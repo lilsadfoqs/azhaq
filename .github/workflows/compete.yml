@@ -6,6 +6,11 @@ name: compete
 #   passive   public bug bounty domains (compete/passive-domains.txt): the passive
 #             subdomain and archive tools, third-party sources only; names are
 #             confirmed afterwards through public resolvers
+#   estate    fresh estates built as the trial's (range/build.py) from secret
+#             seeds: each group of tools (groups=stack,azhaq by default) runs on
+#             its own runner on the same estate and is graded against the key
+# "count=N" (1 to 4, default 1) estates, "minutes=M" (default 30) azhaq's cap
+# and the base of the stack steps' caps, "groups=a,b" the estate groups.
 # Each tool runs in a job of its own, all at once, so they see the same sources
 # in the same window. What the tools found is encrypted to the maintainer's age
 # key and published under compete/NAME/ on the ci-results branch; the log shows
@@ -25,6 +30,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       targets: ${{ steps.p.outputs.targets }}
+      minutes: ${{ steps.p.outputs.minutes }}
+      samples_json: ${{ steps.p.outputs.samples_json }}
+      groups_json: ${{ steps.p.outputs.groups_json }}
     steps:
       - uses: actions/checkout@v7
       - id: p
@@ -34,12 +42,22 @@ jobs:
           targets=","
           for t in $msg; do
             case $t in
-            passive) targets="$targets$t," ;;
+            passive | estate) targets="$targets$t," ;;
             esac
           done
-          [ "$targets" != "," ] || { echo "::error title=compete::name the targets in the tag's message: passive"; exit 1; }
+          [ "$targets" != "," ] || { echo "::error title=compete::name the targets in the tag's message: passive, estate"; exit 1; }
+          count=$(echo " $msg " | sed -n 's/.* count=\([0-9]*\) .*/\1/p')
+          minutes=$(echo " $msg " | sed -n 's/.* minutes=\([0-9]*\) .*/\1/p')
+          groups=$(echo " $msg " | sed -n 's/.* groups=\([a-z,]*\) .*/\1/p')
+          count=${count:-1}
+          minutes=${minutes:-30}
+          groups=${groups:-stack,azhaq}
+          [ "$count" -ge 1 ] && [ "$count" -le 4 ] || { echo "::error title=compete::count=$count: it is 1 to 4"; exit 1; }
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
-          echo "compete:$targets"
+          echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
+          echo "samples_json=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
+          echo "groups_json=$(echo "$groups" | jq -Rc 'split(",") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+          echo "compete:$targets count=$count minutes=$minutes groups=$groups"
   build:
     needs: params
     runs-on: ubuntu-latest
@@ -133,8 +151,10 @@ jobs:
           d=.github/ci/compete/passive-domains.txt
           g=$HOME/graded
           python3 -I .github/ci/compete/passive_pool.py pool "$HOME/results" "$d" "$g"
-          PATH="$HOME/bin:$PATH" .github/ci/compete/verify-names.sh "$g" "$d"
-          python3 -I .github/ci/compete/passive_pool.py grade "$g" "$d"
+          PATH="$HOME/bin:$PATH" .github/ci/compete/verify-names.sh "$g" "$d" | tee "$RUNNER_TEMP/verify.txt"
+          .github/ci/compete/notice.sh "passive verify" "$RUNNER_TEMP/verify.txt"
+          python3 -I .github/ci/compete/passive_pool.py grade "$g" "$d" | tee "$RUNNER_TEMP/grade.txt"
+          .github/ci/compete/notice.sh "passive grade" "$RUNNER_TEMP/grade.txt"
       - name: publish
         if: always()
         env:
@@ -149,3 +169,93 @@ jobs:
             files+=("$HOME/pub/summary.json.age")
           fi
           .github/ci/publish.sh "compete/${GITHUB_REF_NAME#compete-}/passive" "${files[@]}"
+  estate:
+    needs: [params, build]
+    if: contains(needs.params.outputs.targets, ',estate,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: ${{ fromJSON(needs.params.outputs.samples_json) }}
+        group: ${{ fromJSON(needs.params.outputs.groups_json) }}
+    env:
+      MINUTES: ${{ needs.params.outputs.minutes }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: disk
+        run: .github/ci/range/check-disk.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q age jq dnsutils
+      - uses: actions/download-artifact@v7
+        with:
+          name: compete-azhaq
+          path: _bin
+      - name: tools
+        # Every group gets the same tools and wordlists, so the runners match.
+        run: |
+          mkdir -p "$HOME/bin"
+          install -m 755 _bin/azhaq "$HOME/bin/azhaq"
+          .github/ci/compete/install.sh "$HOME/bin" dnsx httpx naabu nuclei katana ffuf arjun gowitness nmap alterx puredns massdns > /dev/null
+          .github/ci/compete/words.sh "$HOME/words"
+          PATH="$HOME/bin:$PATH" timeout 300 nuclei -ut -silent > /dev/null 2>&1 || true
+      - name: estate
+        # The same seed for every group of a sample: each group's runner builds the same estate.
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+        run: |
+          seed=$(.github/ci/parity/seed.sh "$GITHUB_REF_NAME" "${{ matrix.sample }}")
+          echo "::add-mask::$seed"
+          range="$RUNNER_TEMP/range"
+          mkdir -p "$range" "$HOME/keep" "$HOME/pub"
+          sudo sysctl -q -w vm.max_map_count=262144
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/dnsd" ./bench/labdns
+          sudo install -m 755 "$RUNNER_TEMP/dnsd" /usr/local/sbin/dnsd
+          sudo setcap cap_net_bind_service=+ep /usr/local/sbin/dnsd
+          .github/ci/range/fetch-vulhub.sh "$RUNNER_TEMP/vulhub" > /dev/null 2>&1
+          python3 .github/ci/range/build.py "$seed" --out "$range" --count 1
+          python3 .github/ci/range/up.py "$range" --vulhub "$RUNNER_TEMP/vulhub" --labdns /usr/local/sbin/dnsd --run-as nobody
+          age -r "$AGE_RECIPIENT" -o "$HOME/pub/key.json.age" "$range/key.json"
+          install -m 600 "$range/key.json" "$HOME/keep/key.json"
+          cp "$range/vars.json" "$HOME/vars.json"
+          shred -u "$range/key.json" 2>/dev/null || rm -f "$range/key.json"
+          rm -rf "$range" "$RUNNER_TEMP/vulhub" "$RUNNER_TEMP/dnsd"
+      - name: resolver
+        # The estate's names resolve for every tool through the system resolver as well
+        # (split DNS for the estate's domain only), and what is sent to the range and
+        # to its resolver is counted (targets.sh).
+        run: |
+          domain=$(jq -r .DOMAIN1 "$HOME/vars.json"); net=$(jq -r .NET1 "$HOME/vars.json"); dns=$(jq -r .DNS1 "$HOME/vars.json")
+          sudo ip link add compete0 type dummy && sudo ip link set compete0 up
+          sudo resolvectl dns compete0 "$dns"
+          sudo resolvectl domain compete0 "~$domain"
+          if resolvectl query "www.$domain" > /dev/null 2>&1; then echo "split DNS: answers"; else echo "::warning title=compete::split DNS gives no answer"; fi
+          .github/ci/compete/targets.sh "$net" "127.0.0.1:${dns##*:}"
+      - name: run
+        run: |
+          v="$HOME/vars.json"
+          PATH="$HOME/bin:$PATH" AZHAQ="$HOME/bin/azhaq" WORDS="$HOME/words" .github/ci/compete/estate.sh "${{ matrix.group }}" "$HOME/out" \
+            "$(jq -r .DOMAIN1 "$v")" "$(jq -r .NET1 "$v")" "$(jq -r .DNS1 "$v")" "$MINUTES"
+      - name: grade
+        if: always()
+        run: |
+          python3 -I .github/ci/compete/estate_grade.py "$HOME/keep/key.json" "$HOME/out" | tee "$RUNNER_TEMP/grade.txt"
+          .github/ci/compete/notice.sh "estate s${{ matrix.sample }} ${{ matrix.group }}" "$RUNNER_TEMP/grade.txt"
+      - name: publish
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$HOME/pub" "$HOME/out"
+          tar -C "$HOME" -czf "$RUNNER_TEMP/out.tgz" --exclude='out/*/shots' out
+          age -r "$AGE_RECIPIENT" -o "$HOME/pub/out.tgz.age" "$RUNNER_TEMP/out.tgz"
+          files=("$HOME/pub/out.tgz.age")
+          [ -s "$HOME/pub/key.json.age" ] && files+=("$HOME/pub/key.json.age")
+          if [ -s "$HOME/out/summary.json" ]; then
+            age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/out/summary.json"
+            files+=("$HOME/pub/summary.json.age")
+          fi
+          .github/ci/publish.sh "compete/${GITHUB_REF_NAME#compete-}/estate/s${{ matrix.sample }}-${{ matrix.group }}" "${files[@]}"

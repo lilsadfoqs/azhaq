@@ -70,5 +70,68 @@ class PassivePool(unittest.TestCase):
             self.assertEqual(s["urls"]["gau"]["unique"], 0)
 
 
+KEY = {"estates": [{"index": 1, "domain": "acme.test", "ns": [{"host": "ns1.acme.test", "address": "127.9.9.2"}], "wildcard": None,
+                    "hosts": [
+                        {"kind": "service", "host": "ci.acme.test", "address": "127.9.9.10", "vhost": False, "dns_visible": True, "env": "e1",
+                         "product": "Jenkins", "version": "2.441", "cve": ["CVE-2024-23897"], "category": "ci", "vulnerable": True,
+                         "summary": "", "ports": [{"port": 8080, "protocol": "http", "transport": "tcp", "primary": True}]},
+                        {"kind": "service", "host": "db.acme.test", "address": "127.9.9.11", "vhost": False, "dns_visible": True, "env": "e2",
+                         "product": "Redis", "version": "5.0.7", "cve": [], "category": "db", "vulnerable": True,
+                         "summary": "", "ports": [{"port": 6379, "protocol": "redis", "transport": "tcp", "primary": True}]},
+                        {"kind": "service", "host": "wiki.acme.test", "address": "127.9.9.1", "vhost": True, "dns_visible": False, "env": "e3",
+                         "product": "Confluence", "version": "7.13", "cve": [], "category": "web", "vulnerable": True,
+                         "summary": "", "ports": [{"port": 80, "protocol": "http", "primary": True, "via": "reverse proxy"}]},
+                        {"kind": "infra", "host": "www.acme.test", "address": "127.9.9.1", "product": "nginx", "version": "", "cve": [],
+                         "category": "infra", "vulnerable": False, "summary": "", "aliases": ["acme.test"],
+                         "ports": [{"port": 80, "protocol": "http", "primary": True}]}]}]}
+
+NMAP = """<?xml version="1.0"?><nmaprun><host endtime="1764600060"><address addr="127.9.9.11" addrtype="ipv4"/>
+<ports><port protocol="tcp" portid="6379"><state state="open"/><service name="redis" product="Redis key-value store" version="5.0.7"/></port>
+<port protocol="tcp" portid="22"><state state="closed"/></port></ports></host></nmaprun>"""
+
+
+class Estate(unittest.TestCase):
+    def test_rows_and_grade(self):
+        import estate_rows
+        with tempfile.TemporaryDirectory() as d:
+            start = 1764600000
+            out = os.path.join(d, "out")
+            write(os.path.join(out, "group.json"), json.dumps({"group": "stack", "start": start}))
+            m = {"exit": 0, "timed_out": False, "seconds": 30, "peak_mb": 5, "end": start + 30}
+            s1 = os.path.join(out, "names-dnsx")
+            write(os.path.join(s1, "names.jsonl"), '{"host":"ci.acme.test","a":["127.9.9.10"]}\n{"host":"junk.acme.test"}\n')
+            write(os.path.join(s1, "step.measure.json"), json.dumps(m))
+            estate_rows.main([s1, "names", str(start)])
+            s2 = os.path.join(out, "services-nmap")
+            write(os.path.join(s2, "nmap-127.9.9.11.xml"), NMAP)
+            write(os.path.join(s2, "step.measure.json"), json.dumps(dict(m, end=start + 90)))
+            estate_rows.main([s2, "nmap", str(start)])
+            s3 = os.path.join(out, "vulns-nuclei")
+            write(os.path.join(s3, "nuclei.jsonl"), json.dumps({
+                "template-id": "CVE-2024-23897", "info": {"name": "Jenkins file read", "severity": "critical",
+                                                          "classification": {"cve-id": ["cve-2024-23897"]}},
+                "matched-at": "http://ci.acme.test:8080/cli", "timestamp": "2025-12-01T14:41:00.123456789Z"}) + "\n")
+            write(os.path.join(s3, "step.measure.json"), json.dumps(dict(m, end=start + 120)))
+            estate_rows.main([s3, "nuclei", str(start)])
+            with open(os.path.join(s2, "graded", "leads.jsonl")) as f:
+                lead = json.loads(f.readline())
+            self.assertEqual((lead["host"], lead["port"], lead["time"]), ("127.9.9.11", 6379, "2025-12-01T14:41:00Z"))
+            kp = os.path.join(d, "key.json")
+            write(kp, json.dumps(KEY))
+            r = subprocess.run([sys.executable, "-I", os.path.join(here, "estate_grade.py"), kp, out],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(os.path.join(out, "summary.json")) as f:
+                s = json.load(f)
+            g = s["group_total"]
+            self.assertEqual(g["vulns"]["identified"], 2)
+            self.assertEqual(g["vulns"]["strong"], 1)
+            self.assertEqual(g["first_s"], 60)
+            self.assertEqual(g["names"]["visible"], [1, 4])
+            self.assertEqual(g["names"]["hidden"], [0, 1])
+            self.assertEqual(g["names"]["not_in_key"], 1)
+            self.assertEqual(s["steps"]["names-dnsx"]["surface"]["hosts"][0], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

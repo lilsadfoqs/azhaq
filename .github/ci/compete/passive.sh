@@ -38,5 +38,7 @@ while read -r d; do
   : > "$raw"
   "$here/measure.sh" "$out" "$d" $((minutes * 60)) "$(command_for "$d" "$raw")"
   jq -c --arg tool "$tool" --arg domain "$d" --argjson lines "$(wc -l < "$raw")" \
-    '{tool: $tool, domain: $domain, exit, timed_out, seconds, peak_mb, raw_lines: $lines}' "$out/$d.measure.json"
+    '{tool: $tool, domain: $domain, exit, timed_out, seconds, peak_mb, raw_lines: $lines}' "$out/$d.measure.json" | tee -a "$out/runs.jsonl"
 done < "$domains"
+jq -s -r --arg tool "$tool" '"\(length) domains, \(map(select(.exit != 0 or .timed_out)) | length) failed (exits \(map(.exit | tostring) | unique | join(","))), \(map(.raw_lines) | add) output lines, \(map(.seconds) | add | floor) s, max \(map(.peak_mb) | max) MB"' \
+  "$out/runs.jsonl" | "$here/notice.sh" "passive $tool"

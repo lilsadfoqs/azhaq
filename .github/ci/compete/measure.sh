@@ -45,7 +45,7 @@ python3 -I -c '
 import json, sys
 a = sys.argv
 print(json.dumps({"name": a[1], "exit": int(a[2]), "timed_out": a[3] == "true", "cap_seconds": int(a[4]),
-                  "seconds": round(float(a[6]) - float(a[5]), 1), "cpu_seconds": round(int(a[7] or 0) / 1e6, 1),
+                  "start": round(float(a[5]), 1), "end": round(float(a[6]), 1), "seconds": round(float(a[6]) - float(a[5]), 1), "cpu_seconds": round(int(a[7] or 0) / 1e6, 1),
                   "peak_mb": round(int(a[8] or 0) / 1048576, 1), "tcp_connections": int(a[9]),
                   "udp_packets": int(a[10]), "bytes_sent": int(a[11])}))
 ' "$name" "$rc" "$timed_out" "$cap" "$start" "$end" "${cpu:-0}" "${peak:-0}" "${syn:-0}" "${udp:-0}" "${bytes:-0}" > "$out/$name.measure.json"
