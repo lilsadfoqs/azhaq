@@ -77,6 +77,7 @@ Every takeover candidate is also in the summary, under `takeover`, with `host`, 
 The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.md#the-summary) and [exit codes](../OUTPUT.md#exit-codes). These points are specific to `subs`. The counts themselves are in [Details](#details).
 
 - The summary has `degraded` when `sources failed` is above 0.
+- The summary has `sources_complete`: false when a source asked failed, was cut by `-source-timeout` or `-extra-wait`, or was still running when the run stopped; true when every one answered. A source not asked (outside the default set without `-all-sources`, or needing a key that is not given) does not count; one that `-all-sources` asked does, though it does not set `degraded`. A text line says which: `sources incomplete: crtsh, hackertarget failed`. When every passive source failed the results are short, and the run exits 3 (see [Degraded](#degraded)); when some answered, the exit is 0 and `complete` stays true.
 - Names past `-max-names` are left out, and the run ends with exit 3. Guesses past a `-max-names` you gave are not asked, and the run ends with exit 4: `azhaq resume` asks them, up to its own `-max-names`, and not the guesses the stopped run asked.
 - With `-live`, names every resolver failed on (a timeout, a REFUSED) are left out as `no answer`, and the run ends with exit 3. A note names the resolver, how many names and why: `no answer from 8.8.8.8 for 512 names (timed out)`. They are not counted as `did not resolve`: the name may well exist.
 - A signal (Ctrl-C, SIGTERM, SIGHUP), `-timeout` or `-max-time` while names wait for DNS stops the run: exit 4, `complete` false, `stopped` says why (`-max-time 25s reached with N tasks known and not done`). The names DNS had answered before the stop are kept and listed; the names it had not answered are counted as `not asked`, and `azhaq resume` asks only those.
@@ -123,6 +124,7 @@ The text summary ends with the same, and says why the exit code is what it is:
 A stopped run adds the sources it caught asking: `1 of 3 sources answered, 1 failed (listed above), 1 still running when the run stopped`.
 
 ### Degraded
+- `sources_complete` and `degraded` are different questions: `degraded` is about the sources of the default set, `sources_complete` about every source that was asked.
 - True when `sources failed` ([Sources in the summary](#sources-in-the-summary)) is above 0. A source the run relies on did not answer, so the names may be incomplete.
 - The text summary opens with it, naming the sources and why: `DEGRADED: 2 of 4 sources failed: crtsh (HTTP 502, 2 domains), the names may be incomplete`. Past three sources it ends with `+N more`.
 - The JSON summary has `degraded_by`: one `{"source", "error", "domains"}` for each source of the default set that failed, the one that failed for most domains first.

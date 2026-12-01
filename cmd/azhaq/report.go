@@ -32,17 +32,18 @@ import (
 // what failed, what was left alone and why, and whether the work is
 // complete. With -json it is one JSON object with "type":"summary".
 type report struct {
-	Type     string             `json:"type"`
-	Command  string             `json:"command"`
-	Version  string             `json:"version"`
-	Complete bool               `json:"complete"`
-	Exit     int                `json:"exit"`
-	Results  int                `json:"results"`
-	LeftOut  int                `json:"left_out,omitempty"` // run -no-catchall: stored rows left out of the output and of results
-	Stored   int                `json:"stored,omitempty"`   // run: the map rows the database holds, before templates fold; the counts add up to it
-	Folded   *int               `json:"folded,omitempty"`   // run: stored rows a printed row holds (templated URLs, dead names): results + folded + left_out = stored
-	Counts   map[string]int     `json:"counts,omitempty"`
-	Folds    []engine.FoldGroup `json:"folds,omitempty"` // run: the rows by fold class, with the control a catch-all answer was compared with
+	Type            string             `json:"type"`
+	Command         string             `json:"command"`
+	Version         string             `json:"version"`
+	Complete        bool               `json:"complete"`
+	SourcesComplete *bool              `json:"sources_complete,omitempty"` // false when an asked source failed or was still running at the stop; absent when none was asked
+	Exit            int                `json:"exit"`
+	Results         int                `json:"results"`
+	LeftOut         int                `json:"left_out,omitempty"` // run -no-catchall: stored rows left out of the output and of results
+	Stored          int                `json:"stored,omitempty"`   // run: the map rows the database holds, before templates fold; the counts add up to it
+	Folded          *int               `json:"folded,omitempty"`   // run: stored rows a printed row holds (templated URLs, dead names): results + folded + left_out = stored
+	Counts          map[string]int     `json:"counts,omitempty"`
+	Folds           []engine.FoldGroup `json:"folds,omitempty"` // run: the rows by fold class, with the control a catch-all answer was compared with
 	// Tiers counts the rows of the findings output by tier, apart: findings
 	// (what the answer itself shows), identifications (a product and version, with the advisory match
 	// where there is one) and leads (inferred from a name, a path or a guess).
@@ -121,6 +122,8 @@ type report struct {
 	problems  []string
 	audited   bool
 
+	srcKinds []*sourceHealth // run: the subdomain sources and the archives, a block for each kind asked
+
 	warned bool // a note says the results mislead (a role's dead session): exit 3
 	// failedRows, when set, is `failures`: probe counts its rows without an answer.
 	failedRows *int
@@ -197,6 +200,13 @@ func (r *report) settle() {
 		r.start = time.Now()
 	}
 	r.Seconds = float64(time.Since(r.start).Milliseconds()) / 1000
+	if ks := r.sourceKinds(); len(ks) > 0 {
+		ok := true
+		for _, h := range ks {
+			ok = ok && h.complete()
+		}
+		r.SourcesComplete = &ok
+	}
 	r.DNSQueries = egress.DNSTotal() - r.dnsFrom
 	r.BrowserRequests = browserRequestsSince(r.spentFrom, r.chromeAt)
 	r.failUnrecordedSweeps()
@@ -417,6 +427,13 @@ func (r *report) print(w io.Writer) {
 	if r.Sources != nil && r.Sources.failures() > 0 {
 		fmt.Fprintf(w, "  %s\n", r.Sources.line(r.Exit, r.Command == "urls"))
 	}
+	if r.SourcesComplete != nil && !*r.SourcesComplete {
+		for _, h := range r.sourceKinds() {
+			if !h.complete() {
+				fmt.Fprintf(w, "  sources incomplete: %s\n", h.incompleteLine())
+			}
+		}
+	}
 	switch r.Exit {
 	case exitError:
 		if r.Error != "" {
@@ -500,6 +517,9 @@ func fillReport(rep *report, path string, seeds []types.Seed, ents []types.Entit
 	}
 	rep.Unreachable = engine.Unreachable(seeds, ents, obs)
 	rep.targets = tallySeeds(rep.Command, seeds, rep.Unreachable, rep.Failed)
+	if rep.Command == "run" {
+		rep.srcKinds = runSourceKinds(seeds, obs)
+	}
 	rep.Notes = append(rep.Notes, engine.Notes(obs)...)
 	rep.Notes = append(rep.Notes, portcol.Notes(obs)...)
 	if rep.Command == "run" {

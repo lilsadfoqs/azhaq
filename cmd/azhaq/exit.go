@@ -79,6 +79,28 @@ func (r *report) hasFailure() bool {
 	return len(r.Unreachable) > 0 || len(r.Failed) > 0 || r.Degraded || r.warned || r.failedRows != nil && *r.failedRows > 0
 }
 
+// sourceKinds are the health blocks of the third-party sources the run
+// asked: subs and urls have one, run a block for each kind.
+func (r *report) sourceKinds() []*sourceHealth {
+	if len(r.srcKinds) > 0 {
+		return r.srcKinds
+	}
+	if r.Sources != nil {
+		return []*sourceHealth{r.Sources}
+	}
+	return nil
+}
+
+// sourcesDown says every source of one kind failed: what only they hold is missing.
+func (r *report) sourcesDown() bool {
+	for _, h := range r.sourceKinds() {
+		if h.allFailed() {
+			return true
+		}
+	}
+	return false
+}
+
 // jobFailed says the run did not do its job, or did it in part and cannot
 // say which. One rule for every command: a run is done with failures when
 // at least one target it was given answered and each failure is named in
@@ -93,7 +115,7 @@ func (r *report) hasFailure() bool {
 // A run that was given nothing it can count (an address list, a range) says
 // nothing of answers, so any failure fails it, as before.
 func (r *report) jobFailed() bool {
-	if r.warned {
+	if r.warned || r.sourcesDown() {
 		return true
 	}
 	for _, f := range r.Failed {
@@ -149,6 +171,9 @@ func tallySeeds(command string, seeds []types.Seed, unreachable []string, failed
 		if f.Partial || f.Fanout || !engine.IsThirdParty(f.Collector) {
 			continue
 		}
+		if command == "run" && f.Collector == "azhaq-urls" {
+			continue // a payload with a failed archive is degraded, so none of its failures is partial: sourcesDown says when every archive failed
+		}
 		for _, t := range f.Targets {
 			silent[normalize.Hostname(t)] = true
 		}
@@ -192,6 +217,9 @@ func (r *report) failedBecause() string {
 		return "the results are short or misleading (a note above says why), and what is marked ! failed"
 	case r.targets.given > 0 && r.targets.failed >= r.targets.given:
 		return fmt.Sprintf("nothing the run was given answered (%d of %d failed); what is marked ! failed", r.targets.failed, r.targets.given)
+	}
+	if r.sourcesDown() {
+		return "every source of one kind failed (named above), so the results are short; what is marked ! failed"
 	}
 	for _, f := range r.Failed {
 		if ownFailure(f) {
