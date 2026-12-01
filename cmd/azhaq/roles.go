@@ -185,10 +185,13 @@ type roleRow struct {
 	// and hash are of what was read.
 	Truncated []string `json:"truncated,omitempty"`
 	// LandedOn, on a write row: "sender" when the canary a role sent was read
-	// back in that role's own object (the route does not use the name in the
-	// path). LandedBy names those roles. The sender's field is not restored.
+	// back in that role's own object, or its own object was read changed after the
+	// write (the route does not use the name in the path). LandedBy names those roles. The sender's field is not restored.
 	LandedOn string   `json:"landed_on,omitempty"`
 	LandedBy []string `json:"landed_by,omitempty"`
+	// Effects, on a write row: the objects of the roles that sent it that
+	// the write changed, read before and after (the owner's is in owner_by).
+	Effects []writeEffect `json:"effects,omitempty"`
 
 	given   bool             // Owner was given with -id
 	value   string           // the identifier filled into the route
@@ -1055,7 +1058,7 @@ func rolesFailed(rep *report, asJSON bool, err error) error {
 // listed: the verdicts worth a reader's time by default.
 func listed(v string) bool {
 	switch v {
-	case verdictWriteAnyone, verdictWriteCross, verdictWriteUnread, verdictWriteCreate, verdictWriteAccepted, verdictWriteUnverifiable, verdictWriteDry, verdictWriteCanaryRejected, verdictWriteNotAllowed, verdictWriteMixedNotAllowed, verdictAnyoneSecrets, verdictCross, verdictAnyID, verdictObject, verdictSecrets, verdictShared, verdictSignedIn, verdictOnly,
+	case verdictWriteAnyone, verdictWriteCross, verdictWriteUnread, verdictWriteSender, verdictWriteCreate, verdictWriteAccepted, verdictWriteUnverifiable, verdictWriteDry, verdictWriteCanaryRejected, verdictWriteNotAllowed, verdictWriteMixedNotAllowed, verdictAnyoneSecrets, verdictCross, verdictAnyID, verdictObject, verdictSecrets, verdictShared, verdictSignedIn, verdictOnly,
 		verdictRoleGated, verdictFields, verdictPublicObj, verdictStatus:
 		return true
 	}
@@ -1083,7 +1086,7 @@ func printRoles(roles []role, rows []roleRow, compared int, dir string) {
 			line += " found by " + strings.Join(row.FoundBy, ", ")
 		case verdictWriteAnyone, verdictWriteCross:
 			line += " " + row.Confidence + " · " + row.Evidence
-		case verdictWriteNoChange, verdictWriteNotAllowed, verdictWriteMixedNotAllowed:
+		case verdictWriteNoChange, verdictWriteSender, verdictWriteNotAllowed, verdictWriteMixedNotAllowed:
 			if row.Evidence != "" {
 				line += " · " + row.Evidence
 			}
@@ -1189,6 +1192,8 @@ func (row roleRow) label() string {
 		return s
 	case row.Verdict == verdictWriteUnverifiable && len(row.Readers) > 0:
 		return who + "'s " + row.Method + " to " + pathOf(row.URL) + " was accepted: unverifiable (the created object could not be located, so no role read it back and no negative is claimed)"
+	case row.Verdict == verdictWriteSender && len(row.Readers) > 0:
+		return who + "'s " + row.Method + " changed " + who + "'s own object, not " + row.Owner + "'s"
 	case row.Verdict == verdictWriteNoChange && len(row.Readers) > 0:
 		return who + " answered 2xx but changed nothing of " + row.Owner + "'s"
 	case row.Verdict == verdictCross && len(row.Readers) == 1:

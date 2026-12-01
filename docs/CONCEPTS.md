@@ -453,6 +453,8 @@ With `-replay-writes`, three more come before them all:
 - writes another role's object
 - writes another role's object: accepted; the change cannot be read back to confirm
 
+A write that left the owner's object as it was but changed the sender's own (an API that writes the caller's record whatever the path names) is a row too, `the replayed write changed the sender's own object, not the owner's`, ranked after those three. A replayed write changes data on the target: the row's `effects` say which object, and the field before and after.
+
 A write is `proved` only when the owner's object was read before and after it and shows the change; a verification step the user gave adds evidence only where that object cannot show the change, and never overrules a readback that shows none. A write the object cannot show, with no step that measured a change, is `accepted; the change cannot be read back to confirm`: answered 2xx, effect not measured.
 
 ## What azhaq sends

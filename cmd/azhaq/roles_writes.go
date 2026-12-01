@@ -38,9 +38,12 @@ const (
 	// collection), so nobody read it back: this claims no negative.
 	verdictWriteUnverifiable = "create accepted: the created object could not be located to check who reads it"
 	verdictWriteNoChange     = "answered 2xx but changed nothing of the owner's"
-	verdictWriteOwner        = "only its owner writes it"
-	verdictWriteVoid         = "the owner's own write was refused"
-	verdictWriteRefused      = "the other roles were refused"
+	// The owner's object is as it was, and the sender's own object, read
+	// before and after, changed: the route writes the caller's object.
+	verdictWriteSender  = "the replayed write changed the sender's own object, not the owner's"
+	verdictWriteOwner   = "only its owner writes it"
+	verdictWriteVoid    = "the owner's own write was refused"
+	verdictWriteRefused = "the other roles were refused"
 	// Every other role's write ended in a server error: neither refused nor
 	// let through, so nothing is said about who may write.
 	verdictWriteFailed = "the other roles' writes failed with a server error (5xx): neither refused nor accepted"
@@ -83,6 +86,7 @@ func init() {
 	verdictOrder[verdictWriteUnread] = 0
 	verdictOrder[verdictWriteDry] = -3
 	verdictOrder[verdictWriteCanaryRejected] = 18
+	verdictOrder[verdictWriteSender] = 1
 	verdictOrder[verdictWriteNoChange] = 15
 	verdictOrder[verdictWriteCreate] = 16
 	verdictOrder[verdictWriteAccepted] = 16
@@ -550,6 +554,7 @@ func replayWritesPaused(who map[string]identity, roles []role, reqs []writeReq, 
 		sentAs := map[string]writeReq{}
 		pres := map[string][]stepPre{}
 		var landed []senderLand
+		var effects []writeEffect
 		anon := map[string]bool{}
 		for _, r := range otherRoles(roles, w.owner) {
 			if paused[r.name] {
@@ -564,6 +569,10 @@ func replayWritesPaused(who map[string]identity, roles []role, reqs []writeReq, 
 				pres[r.name] = verifyBefore(verify, wr, r, w.owner, who, canaryField, read, send)
 			}
 			sentAs[r.name] = wr
+			var sv senderView
+			if !canaryable {
+				sv = senderBefore(wr, r, vu, verify, who, answers, latest, read)
+			}
 			a, err := send(r, wr)
 			if err != nil {
 				stop = err
@@ -584,38 +593,53 @@ func replayWritesPaused(who map[string]identity, roles []role, reqs []writeReq, 
 			if passwordOf(wr.body) != "" {
 				row.OwnerBy += fmt.Sprintf("; %s's write sets a password: the account it landed on now has that password, and azhaq does not restore it", r.name)
 			}
-			if vu == "" {
-				continue // the owner's object cannot be read: let, but unproven
+			crossed := false
+			var after answer
+			ok := false
+			if vu != "" {
+				after, ok = read(owner, vu)
 			}
-			after, ok := read(owner, vu)
-			if !ok {
-				continue
+			if ok {
+				if provesCross(wr, before, after) {
+					crossed = true
+					proven = append(proven, r.name)
+					proof := writeProof(wr, r.name, after)
+					if vu != w.url {
+						proof += " (read back at " + pathOf(vu) + ")"
+					}
+					if canaryable {
+						proof += fmt.Sprintf(" (canary: %s changed to a value only this replay sent)", canaryField)
+					}
+					row.OwnerBy += "; " + proof
+					if w.method == http.MethodDelete {
+						break // the object is gone
+					}
+				} else if canaryable {
+					// A write the owner's object does not show may have landed on
+					// the sender's own: read it, past the same route.
+					l, note := senderLanding(r, wr, vu, canaryField, stepLandings(verify, r, who), read)
+					if note != "" {
+						row.OwnerBy += "; " + note
+					}
+					if l != nil {
+						landed = append(landed, *l)
+					}
+				}
+				before = after
 			}
-			if provesCross(wr, before, after) {
-				proven = append(proven, r.name)
-				proof := writeProof(wr, r.name, after)
-				if vu != w.url {
-					proof += " (read back at " + pathOf(vu) + ")"
-				}
-				if canaryable {
-					proof += fmt.Sprintf(" (canary: %s changed to a value only this replay sent)", canaryField)
-				}
-				row.OwnerBy += "; " + proof
-				if w.method == http.MethodDelete {
-					break // the object is gone
-				}
-			} else if canaryable {
-				// A write the owner's object does not show may have landed on
-				// the sender's own: read it, past the same route.
-				l, note := senderLanding(r, wr, vu, canaryField, stepLandings(verify, r, who), read)
-				if note != "" {
-					row.OwnerBy += "; " + note
-				}
-				if l != nil {
-					landed = append(landed, *l)
+			if !crossed && !canaryable && !r.anonymous() {
+				// The route may write the caller's own object: read it again.
+				switch {
+				case sv.ok:
+					if after, ok := read(r, sv.url); ok {
+						if e := senderEffect(wr, sv, after); e != nil {
+							effects = append(effects, *e)
+						}
+					}
+				case sv.why != "":
+					row.OwnerBy += fmt.Sprintf("; effect on %s's own object not measured: %s", r.name, sv.why)
 				}
 			}
-			before = after
 		}
 		if stop != nil {
 			break
@@ -659,6 +683,7 @@ func replayWritesPaused(who map[string]identity, roles []role, reqs []writeReq, 
 		}
 		row.Verdict = writeVerdict(&row, let, proven, anon, ownerLet, ownerAsked, vu != "", why, already)
 		noteLandings(&row, landed, why != "")
+		noteEffects(&row, effects)
 		noteNotAllowed(&row, w)
 		if len(let) == 0 && len(rejected) > 0 {
 			row.Verdict = verdictWriteCanaryRejected
@@ -1907,9 +1932,9 @@ func holdsCanary(a answer, field, value string) bool {
 }
 
 // noteLandings puts on the row, as a measured fact, the writes whose canary
-// was read back in the sender's own object. The verdict is not changed:
-// the owner's object is what it was. unread: the owner's object cannot show
-// the field, so it may have changed too.
+// was read back in the sender's own object. The owner's object is what it
+// was, so the row is the sender's own data changed, not a cross write.
+// unread: the owner's object cannot show the field, so it may have changed too.
 func noteLandings(row *roleRow, landed []senderLand, unread bool) {
 	if len(landed) == 0 {
 		return
@@ -1918,6 +1943,7 @@ func noteLandings(row *roleRow, landed []senderLand, unread bool) {
 	var parts []string
 	for _, l := range landed {
 		row.LandedBy = append(row.LandedBy, l.sender)
+		row.Effects = append(row.Effects, writeEffect{Of: l.sender, URL: l.url, Field: l.field, After: []string{l.value}})
 		s := fmt.Sprintf("%s's write landed on %s's own object", l.sender, l.sender)
 		if !unread {
 			s += " (the route does not use the name in the path)"
@@ -1929,6 +1955,9 @@ func noteLandings(row *roleRow, landed []senderLand, unread bool) {
 		parts = append(parts, s)
 	}
 	row.Evidence = strings.TrimPrefix(row.Evidence+"; "+strings.Join(parts, "; "), "; ")
+	if row.Verdict == verdictWriteNoChange {
+		row.Verdict, row.Readers = verdictWriteSender, row.LandedBy
+	}
 }
 
 // senderObjects finds a sender's own object on the route a URL fills: the

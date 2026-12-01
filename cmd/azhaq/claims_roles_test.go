@@ -919,7 +919,7 @@ func TestRolesTheListedColumnOfTheWriteVerdictsIsWhatListedSays(t *testing.T) {
 	}
 	_, table, _ := strings.Cut(string(raw), "#### Write verdicts")
 	table, _, _ = strings.Cut(table, "\n## ")
-	all := []string{verdictWriteAnyone, verdictWriteCross, verdictWriteUnread, verdictWriteDry, verdictWriteNoChange, verdictWriteCreate, verdictWriteAccepted,
+	all := []string{verdictWriteAnyone, verdictWriteCross, verdictWriteUnread, verdictWriteSender, verdictWriteDry, verdictWriteNoChange, verdictWriteCreate, verdictWriteAccepted,
 		verdictWriteUnverifiable, verdictWriteOwner, verdictWriteVoid, verdictWriteRefused, verdictWriteFailed, verdictWriteMixed,
 		verdictWriteRedirected, verdictWriteMixedRedirect, verdictWriteCanaryRejected, verdictWriteNotAllowed, verdictWriteMixedNotAllowed}
 	seen := 0
