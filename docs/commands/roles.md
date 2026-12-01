@@ -287,9 +287,10 @@ That read, and the sign-in a renewal makes, go through the same `-proxy`, `-reso
 A session can die during the replay: a token that lives minutes, or a server that logs a session out. `roles` checks each signed-in role's session on an endpoint only a live session reads.
 
 - `-canary [ROLE:]URL[=REGEX]` names the endpoint. Without ROLE it applies to every signed-in role not given one of its own. With REGEX, a live session's body must match it.
+- The `-canary` URL is the check page of the role's own run too. The run asks it with the session and without it before any other page, and the check follows the rules of [Sessions](../CONCEPTS.md#sessions): new requests are held at the first answer that looks like the end of the session, and the run is checked every `-canary-every` requests (`-session-every` in the run options says otherwise). The first check that finds the session gone stops that role's run, and the command exits 3 with a `session_lost` note that names the role. The role's `-role-cmd`, when it has one, runs again first and the run goes on with the new token; with `-role` headers there is nothing to renew.
 - Without `-canary`, `roles` picks the role's own `/me`-like answer, one of its own objects, or an endpoint the anonymous role was refused. It never picks one the anonymous role reads alike. It prefers JSON, then the shortest URL.
 - When a `-role-login` role still has no check, `roles` looks at what Chrome asked for with GET after the sign-in form was submitted (the pages and calls of the signed-in app, not its images or scripts). It asks each candidate once with the session, unless the role's run already did, and once without it, as the anonymous role is asked. This control is a request, counted in the `controls` stage and in the ledger. A candidate whose control answers the same is not chosen. One is chosen when the control was refused or redirected, or when the URL is `/me`-like and the answers differ. Candidates are asked in the order `/me`-like first, then the shortest URL, and the first that qualifies ends the search. The summary's `notes` names the URL chosen and what the control answered.
-- The check runs before each role's replay, every `-canary-every` requests, and after the replay. The default is 50. `0` means no checks.
+- The check runs before each role's replay, every `-canary-every` requests, and after the replay. The default is 50. `0` means no checks in the replay, and a role's run keeps its own 50.
 - The check must answer as the role's run got it: the same body, the same JSON fields, or the same page title.
 - When a check fails, the session is renewed. `-role-cmd` runs again, or `-role-login` signs in again with Chrome.
 - A role's session is renewed at most 5 times. It is not renewed again once a new session fails its first check.
@@ -656,7 +657,7 @@ The diff lines look like this:
 | `-burp` | string, repeatable |  | NAME=FILE: the same from a Burp "Save items" XML file (repeat a name to add files) |
 | `-no-anon` | bool |  | with -har or -burp: do not add the anonymous role |
 | `-canary` | string, repeatable |  | [ROLE:]URL[=REGEX]: what checks a session during the replay: a URL only a live session reads, and what its body holds (default: the role's own /me-like answer, or a page the anonymous role is refused) |
-| `-canary-every` | int | `50` | replay requests between two checks of a role's session (0: no checks) |
+| `-canary-every` | int | `50` | requests between two checks of a role's session, in its own run and in the replay (0: no checks in the replay; the run keeps its own 50) |
 
 **What to replay**
 

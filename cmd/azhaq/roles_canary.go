@@ -82,6 +82,17 @@ func parseCanaries(specs []string, roles []role) ([]canarySpec, error) {
 	return out, nil
 }
 
+// givenCanary is the -canary for a role: its own, else the first without ROLE.
+func givenCanary(specs []canarySpec, name string) *canarySpec {
+	var given *canarySpec
+	for i := range specs {
+		if specs[i].role == name || specs[i].role == "" && given == nil {
+			given = &specs[i]
+		}
+	}
+	return given
+}
+
 // pickCanaries chooses each signed-in role's canary: the -canary given for
 // it, or for every role; else, of what its run read, its own "/me"-like
 // answer, then one of its own objects (made), then an endpoint the
@@ -100,13 +111,7 @@ func pickCanaries(roles []role, answers map[string]map[string]answer, made map[s
 		if r.anonymous() {
 			continue
 		}
-		var given *canarySpec
-		for i := range specs {
-			if specs[i].role == r.name || specs[i].role == "" && given == nil {
-				given = &specs[i]
-			}
-		}
-		if given != nil {
+		if given := givenCanary(specs, r.name); given != nil {
 			out[r.name] = &canary{url: given.url, re: given.re, want: answers[r.name][given.url]}
 			continue
 		}

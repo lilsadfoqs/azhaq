@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/lilsadfoqs/azhaq/internal/egress"
@@ -27,16 +28,23 @@ func watchSession(ctx context.Context, seeds []types.Seed, home, loginURL string
 	if !fetch.HasSession() {
 		return
 	}
+	hint := rolesSession
+	if hint != nil && renew == nil {
+		renew = hint.renew
+	}
 	s := fetch.Session{Renew: renew, SignIn: loginURL, Every: every}
 	if renew == nil {
 		s.Why = "the session was given with -cookie or -header: give a fresh one and run azhaq resume"
 	}
 	var candidates []string
-	if home != "" {
+	if hint != nil && hint.check != "" {
+		candidates = append(candidates, hint.check)
+	}
+	if home != "" && !slices.Contains(candidates, home) {
 		candidates = append(candidates, home)
 	}
 	for _, sd := range seeds {
-		if sd.Type == types.TypeURL && len(candidates) < 4 {
+		if sd.Type == types.TypeURL && len(candidates) < 4 && !slices.Contains(candidates, sd.Key()) {
 			candidates = append(candidates, sd.Key())
 		}
 	}
@@ -103,6 +111,16 @@ func watchSession(ctx context.Context, seeds []types.Seed, home, loginURL string
 	fetch.WatchSession(s)
 }
 
+// rolesSession is what roles gives the map run of one role: the check page
+// the user named (-canary) and a way to renew the session (-role-cmd), which
+// the run's own flags cannot carry. nil outside roles.
+var rolesSession *roleSession
+
+type roleSession struct {
+	check string
+	renew func(context.Context) error
+}
+
 // turnedAway is a page that sent a session the run cannot renew to sign in,
 // as it does a visitor without one.
 type turnedAway struct {
@@ -124,6 +142,7 @@ func (l landing) ok() bool { return l.Status >= 200 && l.Status < 300 }
 // sessionLossReport is the summary's account of a session that ended and
 // was not renewed.
 type sessionLossReport struct {
+	Role         string   `json:"role,omitempty"`         // roles: the role whose run lost its session
 	FirstAnswer  string   `json:"first_answer,omitempty"` // the URL whose answer first looked like the end; empty when a check found it
 	InFlight     int      `json:"in_flight"`              // GETs answered after that answer: already in the air, possibly answered without the session
 	InFlightURLs []string `json:"in_flight_urls,omitempty"`

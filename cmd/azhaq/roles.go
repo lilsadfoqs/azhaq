@@ -262,7 +262,7 @@ func cmdRoles(args []string) error {
 	rateFlag := fs.Float64("rate", 0, "requests per second for the history reads and the replay, when the run options give none")
 	proxyFlag := fs.String("proxy", "", "send every request through this proxy (http, https or socks5 URL): the runs, the history reads and the replay")
 	fs.Var(&canarySpecs, "canary", "[ROLE:]URL[=REGEX]: what checks a session during the replay: a URL only a live session reads, and what its body holds (default: the role's own /me-like answer, or a page the anonymous role is refused)")
-	canaryEvery := fs.Int("canary-every", 50, "replay requests between two checks of a role's session (0: no checks)")
+	canaryEvery := fs.Int("canary-every", 50, "requests between two checks of a role's session, in its own run and in the replay (0: no checks in the replay; the run keeps its own 50)")
 	refusalSpec := fs.String("refusal", "", "REGEX: a 2xx answer whose body matches is a refusal, for every role (a 200 \"Access denied\" page); each origin's own refusal page is learned besides")
 	// The egress flags of a run, given to roles itself: each role's run takes
 	// them, and the replay reads them from there as it reads the runs' options.
@@ -590,6 +590,10 @@ func cmdRoles(args []string) error {
 			for _, h := range r.headers {
 				args = append(args, "-header", h)
 			}
+			if *canaryEvery > 0 && !hasFlag(runArgs, "session-every") {
+				// How often a role's session is checked is one number.
+				args = append(args, "-session-every", strconv.Itoa(*canaryEvery))
+			}
 			if r.user != "" {
 				args = append(args, "-login", *loginURL, "-login-user", r.user, "-login-pass", r.pass)
 			}
@@ -597,9 +601,11 @@ func cmdRoles(args []string) error {
 				fmt.Fprintf(os.Stderr, "azhaq roles: %s\n", r.name)
 			}
 			browser.OnLogin = func(s browser.Session) { signedIn[r.name] = s }
+			rolesSession = roleSessionOf(r, canaries)
 			endStage := ledger.SetStage(stageRoleMaps)
 			sub, err := quietly(*asJSON, func() (*report, error) { return runEmbedded(args) })
 			endStage()
+			rolesSession = nil
 			rearmKill()
 			browser.OnLogin = nil
 			if err != nil {
@@ -948,6 +954,19 @@ func quietly(on bool, f func() (*report, error)) (*report, error) {
 // notes, and the limit that stopped it.
 func absorb(rep *report, name string, sub *report) {
 	rep.Failed = append(rep.Failed, sub.Failed...)
+	if sl := sub.SessionLost; sl != nil {
+		// The run stopped this role: the others and the replay go on.
+		own := *sl
+		own.Role = name
+		if rep.SessionLost == nil {
+			rep.SessionLost = &own
+		}
+		how := fmt.Sprintf("%d GETs asked since its last good check may have been answered without it", sl.Asked)
+		if sl.FirstAnswer != "" {
+			how = fmt.Sprintf("%s answered like its end, and the %d GETs in flight after it may have been answered without it", sl.FirstAnswer, sl.InFlight)
+		}
+		rep.Notes = append(rep.Notes, fmt.Sprintf("session_lost: role %s's session ended in its own run, which stopped there: %s", name, how))
+	}
 	for _, u := range sub.Unreachable {
 		if !slices.Contains(rep.Unreachable, u) {
 			rep.Unreachable = append(rep.Unreachable, u)
@@ -972,6 +991,36 @@ func absorb(rep *report, name string, sub *report) {
 			rep.Notes = append(rep.Notes, stop)
 		}
 	}
+}
+
+// roleSessionOf is what a role's map run is told of its session: the
+// -canary URL is its check page, and a -role-cmd renews it as the replay does.
+func roleSessionOf(r role, canaries []canarySpec) *roleSession {
+	rs := &roleSession{}
+	if g := givenCanary(canaries, r.name); g != nil {
+		rs.check = g.url
+	}
+	if r.cmd != "" {
+		rs.renew = func(context.Context) error {
+			lines, err := cmdHeaders(r)
+			if err != nil {
+				return err
+			}
+			h := fetch.CurrentExtra().Clone()
+			if h == nil {
+				h = http.Header{}
+			}
+			for k, v := range headerOf(lines) {
+				h[k] = v
+			}
+			fetch.SetExtra(h)
+			return nil
+		}
+	}
+	if rs.check == "" && rs.renew == nil {
+		return nil
+	}
+	return rs
 }
 
 // chromePreflight starts Chrome and closes it again, sending nothing: a
