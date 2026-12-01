@@ -80,6 +80,7 @@ The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.
   - One failed at once, another answered in full: `complete` is true, exit 0, and `failures` counts it.
   - One failed after giving URLs: `complete` is false and the exit code is 3, because the set holds only part of what that archive has (it is in `partial_sources`) and the results are short, though another archive answered in full. The text summary says so on its sources line.
   - Every archive failed, or each one that gave URLs failed after giving them: `complete` is false and the exit code is 3.
+- `sources_complete` says whether every archive asked answered, apart from `complete`. It is false when an archive failed, at once or after giving URLs, or was cut by `-urls-timeout`, and true when every one answered; an archive not asked (left out by `-urls-sources` or `-providers`) does not count. A run that did its job with an archive down has `complete: true`, `sources_complete: false` and exit 0, and a text line says which: `sources incomplete: wayback failed`. Read `sources_complete` when a missing archive matters, and `sources.failed_sources` for the reason. `-strict-exit` still makes any failure exit 3.
 
 ## Details
 
