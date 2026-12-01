@@ -133,5 +133,33 @@ class Estate(unittest.TestCase):
             self.assertEqual(s["steps"]["names-dnsx"]["surface"]["hosts"][0], 1)
 
 
+class Sites(unittest.TestCase):
+    def test_pool_and_grade(self):
+        import sites_pool
+        with tempfile.TemporaryDirectory() as d:
+            m = json.dumps({"exit": 0, "timed_out": False, "seconds": 5, "peak_mb": 9})
+            write(os.path.join(d, "katana", "step.measure.json"), m)
+            write(os.path.join(d, "katana", "crawl.jsonl"),
+                  '{"request":{"endpoint":"http://t.example:80/a?x=1"}}\n{"request":{"endpoint":"http://t.example/app.js"}}\n'
+                  '{"request":{"endpoint":"http://other.example/z"}}\n')
+            write(os.path.join(d, "ffuf", "step.measure.json"), m)
+            write(os.path.join(d, "ffuf", "ffuf.json"), '{"commandline":"ffuf -u http://t.example/FUZZ","results":[{"url":"http://t.example/admin"},{"url":"http://t.example/a"}]}')
+            write(os.path.join(d, "arjun", "step.measure.json"), m)
+            write(os.path.join(d, "arjun", "params.json"), '{"http://t.example/a": {"method": "GET", "params": ["debug", "x"]}}')
+            sites_pool.cmd_pool(d, "http://t.example/")
+            with open(os.path.join(d, "pool.json")) as f:
+                pool = json.load(f)
+            self.assertEqual(pool["tools"]["katana"]["routes"], ["t.example:80/a"])
+            self.assertEqual(pool["tools"]["ffuf"]["routes"], ["t.example:80/a", "t.example:80/admin"])
+            self.assertEqual(sorted(map(tuple, pool["tools"]["arjun"]["params"])), [("t.example:80/a", "debug"), ("t.example:80/a", "x")])
+            write(os.path.join(d, "verified.json"), json.dumps({"asked": 2, "pooled": 2, "routes": {
+                "t.example:80/a": {"confirmed": True}, "t.example:80/admin": {"confirmed": False}}}))
+            sites_pool.cmd_grade(d, "http://t.example/")
+            with open(os.path.join(d, "summary.json")) as f:
+                s = json.load(f)
+            self.assertEqual((s["tools"]["ffuf"]["recall"], s["tools"]["ffuf"]["precision"]), (1.0, 0.5))
+            self.assertEqual(s["tools"]["katana"]["params"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

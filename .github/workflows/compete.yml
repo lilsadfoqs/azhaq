@@ -6,6 +6,9 @@ name: compete
 #   passive   public bug bounty domains (compete/passive-domains.txt): the passive
 #             subdomain and archive tools, third-party sources only; names are
 #             confirmed afterwards through public resolvers
+#   sites     sites built for scanner testing whose owners invite it
+#             (compete/sites.txt): the web tools one after another at about 10
+#             requests a second, GET only; routes confirmed by a GET afterwards
 #   estate    fresh estates built as the trial's (range/build.py) from secret
 #             seeds: each group of tools (groups=stack,azhaq by default) runs on
 #             its own runner on the same estate and is graded against the key
@@ -33,6 +36,7 @@ jobs:
       minutes: ${{ steps.p.outputs.minutes }}
       samples_json: ${{ steps.p.outputs.samples_json }}
       groups_json: ${{ steps.p.outputs.groups_json }}
+      sites_json: ${{ steps.p.outputs.sites_json }}
     steps:
       - uses: actions/checkout@v7
       - id: p
@@ -42,10 +46,10 @@ jobs:
           targets=","
           for t in $msg; do
             case $t in
-            passive | estate) targets="$targets$t," ;;
+            passive | estate | sites) targets="$targets$t," ;;
             esac
           done
-          [ "$targets" != "," ] || { echo "::error title=compete::name the targets in the tag's message: passive, estate"; exit 1; }
+          [ "$targets" != "," ] || { echo "::error title=compete::name the targets in the tag's message: passive, sites, estate"; exit 1; }
           count=$(echo " $msg " | sed -n 's/.* count=\([0-9]*\) .*/\1/p')
           minutes=$(echo " $msg " | sed -n 's/.* minutes=\([0-9]*\) .*/\1/p')
           groups=$(echo " $msg " | sed -n 's/.* groups=\([a-z,]*\) .*/\1/p')
@@ -56,6 +60,7 @@ jobs:
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
           echo "samples_json=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
+          echo "sites_json=$(grep -v -e '^#' -e '^$' .github/ci/compete/sites.txt | jq -Rsc 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
           echo "groups_json=$(echo "$groups" | jq -Rc 'split(",") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
           echo "compete:$targets count=$count minutes=$minutes groups=$groups"
   build:
@@ -169,6 +174,60 @@ jobs:
             files+=("$HOME/pub/summary.json.age")
           fi
           .github/ci/publish.sh "compete/${GITHUB_REF_NAME#compete-}/passive" "${files[@]}"
+  sites:
+    needs: [params, build]
+    if: contains(needs.params.outputs.targets, ',sites,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.params.outputs.sites_json) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q age jq
+      - uses: actions/download-artifact@v7
+        with:
+          name: compete-azhaq
+          path: _bin
+      - name: tools
+        run: |
+          mkdir -p "$HOME/bin"
+          install -m 755 _bin/azhaq "$HOME/bin/azhaq"
+          .github/ci/compete/install.sh "$HOME/bin" katana ffuf arjun nuclei > /dev/null
+          .github/ci/compete/words.sh "$HOME/words"
+          PATH="$HOME/bin:$PATH" timeout 300 nuclei -ut -silent > /dev/null 2>&1 || true
+          docker pull -q ghcr.io/zaproxy/zaproxy:stable > /dev/null
+          host=$(python3 -I -c 'import sys; from urllib.parse import urlsplit; print(urlsplit(sys.argv[1]).hostname)' "${{ matrix.site }}")
+          addrs=$(getent ahostsv4 "$host" | awk '{print $1}' | sort -u)
+          [ -n "$addrs" ] || { echo "::warning title=compete::the site does not resolve"; exit 0; }
+          .github/ci/compete/targets.sh $addrs
+      - name: run
+        run: PATH="$HOME/bin:$PATH" AZHAQ="$HOME/bin/azhaq" WORDS="$HOME/words" .github/ci/compete/sites.sh "${{ matrix.site }}" "$HOME/out"
+      - name: grade
+        if: always()
+        run: |
+          s=.github/ci/compete/sites_pool.py
+          python3 -I "$s" pool "$HOME/out" "${{ matrix.site }}"
+          python3 -I "$s" verify "$HOME/out" "${{ matrix.site }}"
+          python3 -I "$s" grade "$HOME/out" "${{ matrix.site }}" | tee "$RUNNER_TEMP/grade.txt"
+          .github/ci/compete/notice.sh "sites ${{ matrix.site }}" "$RUNNER_TEMP/grade.txt"
+      - name: publish
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$HOME/pub" "$HOME/out"
+          tar -C "$HOME" -czf "$RUNNER_TEMP/out.tgz" --exclude='*.db' out
+          age -r "$AGE_RECIPIENT" -o "$HOME/pub/out.tgz.age" "$RUNNER_TEMP/out.tgz"
+          files=("$HOME/pub/out.tgz.age")
+          if [ -s "$HOME/out/summary.json" ]; then
+            age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/out/summary.json"
+            files+=("$HOME/pub/summary.json.age")
+          fi
+          name=$(echo "${{ matrix.site }}" | sed -E 's#https?://##; s#[/:]+#_#g; s#_$##')
+          .github/ci/publish.sh "compete/${GITHUB_REF_NAME#compete-}/sites/$name" "${files[@]}"
   estate:
     needs: [params, build]
     if: contains(needs.params.outputs.targets, ',estate,')
