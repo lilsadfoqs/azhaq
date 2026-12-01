@@ -224,6 +224,7 @@ var (
 // mapTarget runs the engine as azhaq run does and fills rep; run and the
 // commands built on it print rep.
 func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
+	subcol.ForgetLive() // the sources of an earlier run in this process are not this run's
 	fs := newFlags("run")
 	var urls urlsFlag
 	fs.Var(&urls, "url", "seed URL (repeatable, or comma-separated)")

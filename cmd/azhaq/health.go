@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -8,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/lilsadfoqs/azhaq/engine"
+	"github.com/lilsadfoqs/azhaq/internal/collectors/subcol"
+	"github.com/lilsadfoqs/azhaq/types"
 )
 
 // sourceHealth is the summary's answer to "did the sources answer": how
@@ -218,6 +221,74 @@ func (h *sourceHealth) line(exit int, archives bool) string {
 		s += "; exit 0 because the run did its job: the names the others gave stand, and a failed source's may be missing (-strict-exit makes it 3)"
 	}
 	return s
+}
+
+// complete says every source asked answered: one that failed (a cut by
+// -source-timeout included) or was still running at the stop did not.
+func (h *sourceHealth) complete() bool {
+	return h == nil || h.failures()+h.Running == 0
+}
+
+// allFailed says sources were asked and none answered: the results are short.
+func (h *sourceHealth) allFailed() bool {
+	return h != nil && h.Asked > 0 && h.Answered == 0 && h.failures() > 0
+}
+
+// incompleteLine names the sources that did not answer, for the summary.
+func (h *sourceHealth) incompleteLine() string {
+	names := slices.Sorted(maps.Keys(h.FailedSources))
+	if len(names) > 5 {
+		names = append(names[:5], fmt.Sprintf("+%d more", len(names)-5))
+	}
+	s := strings.Join(names, ", ")
+	if len(names) > 0 {
+		s += " failed"
+	}
+	if h.Running > 0 {
+		if s != "" {
+			s += "; "
+		}
+		s += fmt.Sprintf("%d still running when the run stopped", h.Running)
+	}
+	return s
+}
+
+// runSourceKinds is the health of the subdomain sources and of the archives
+// a run asked, one for each kind that was asked. A domain whose summary row
+// the stop lost has its sources in subcol.Live.
+func runSourceKinds(seeds []types.Seed, obs []types.StoredObservation) []*sourceHealth {
+	subs, arch := newHealthTally(false), newHealthTally(true)
+	have := map[string]bool{}
+	for _, p := range subdomainPayloads(obs) {
+		d, _ := p["domain"].(string)
+		have[d] = true
+		srcs, _ := p["sources"].(map[string]any)
+		subs.add(d, srcs)
+	}
+	for _, s := range seeds {
+		if d := s.Key(); s.Type == types.TypeDomain && !have[d] {
+			if rows, ok := subcol.Live(d); ok {
+				have[d] = true
+				subs.add(d, rows)
+			}
+		}
+	}
+	for _, o := range obs {
+		var p map[string]any
+		if o.Collector != "azhaq-urls" || o.Kind == "error" || json.Unmarshal(o.Payload, &p) != nil {
+			continue
+		}
+		d, _ := p["domain"].(string)
+		srcs, _ := p["sources"].(map[string]any)
+		arch.add(d, srcs)
+	}
+	var out []*sourceHealth
+	for _, t := range []*healthTally{subs, arch} {
+		if h := t.result(); h != nil {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // archiveDomains counts the domains of a urls run and those no archive
