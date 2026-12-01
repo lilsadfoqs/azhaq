@@ -181,6 +181,7 @@ jobs:
     timeout-minutes: 300
     strategy:
       fail-fast: false
+      max-parallel: 4 # the vulnweb sites share a host: a few at a time
       matrix:
         site: ${{ fromJSON(needs.params.outputs.sites_json) }}
     steps:
