@@ -1,4 +1,5 @@
-# Tools the head-to-head runs besides the usual stack (../control/stack.tsv, whose pins install.sh reads too).
+# Tools the head-to-head runs besides the usual stack, and newer pins of it (install.sh reads this first,
+# then ../control/stack.tsv).
 # One row per tool, tab separated: tool, version, kind, source, sha256.
 # kind: zip, tgz or bin (a release asset; the binary named TOOL is found anywhere inside it), pip (a virtualenv),
 # go (go install of SOURCE@VERSION), massdns (built from the source tarball), apt.
@@ -11,3 +12,4 @@ waybackurls	0.1.0	tgz	https://github.com/tomnomnom/waybackurls/releases/download
 assetfinder	v0.1.1	go	github.com/tomnomnom/assetfinder	-
 osmedeus	5.1.4	tgz	https://github.com/j3ssie/osmedeus/releases/download/v5.1.4/osmedeus_5.1.4_linux_amd64.tar.gz	d0214ba0bde04f1f0f56557824e6367c673f1d2ab15ea4ea3cc64a54476580de
 bbot	3.1.0	pip	-	-
+naabu	2.7.0	zip	https://github.com/projectdiscovery/naabu/releases/download/v2.7.0/naabu_2.7.0_linux_amd64.zip	0cc77c0ca32d2f519ffbaa7665bb0e7c88c40753ab22f03551d453a1a823e9f0

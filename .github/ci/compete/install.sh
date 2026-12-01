@@ -1,6 +1,6 @@
 #!/bin/bash
 # install.sh DIR TOOL...: installs the named tools into DIR from their pinned
-# rows: the usual stack's in ../control/stack.tsv, the others in tools.tsv.
+# rows: tools.tsv, else the usual stack's pins in ../control/stack.tsv.
 # Release assets are checked against their sha256 before anything is unpacked.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -11,9 +11,9 @@ dir=$(cd "$dir" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-row() { # prints "version kind source sha" of TOOL, stack.tsv first
-  awk -F'\t' -v t="$1" '$1 !~ /^#/ && $2 == t { print $3, $4, $5, $6; exit }' "$here/../control/stack.tsv"
+row() { # prints "version kind source sha" of TOOL: tools.tsv first (newer pins), then stack.tsv
   awk -F'\t' -v t="$1" '$1 !~ /^#/ && $1 == t { print $2, $3, $4, $5; exit }' "$here/tools.tsv"
+  awk -F'\t' -v t="$1" '$1 !~ /^#/ && $2 == t { print $3, $4, $5, $6; exit }' "$here/../control/stack.tsv"
 }
 
 fetch() { # URL SHA FILE

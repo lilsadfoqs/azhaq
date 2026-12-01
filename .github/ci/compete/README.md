@@ -6,10 +6,13 @@ It answers "how does azhaq compare with what a practitioner would really run",
 which the bench (`bench/`, matched flags on the local labs) and the parity
 replay (`parity.yml`, azhaq alone on an estate) do not.
 
-Push a tag `compete-NAME` whose message names the targets:
+Push a tag `compete-NAME` whose message names the targets (`passive`,
+`estate`) and, for estates, `count=N` (1 to 4), `minutes=M` (azhaq's cap,
+default 30) and `groups=a,b` (default `stack,azhaq`):
 
 ```
 git tag -a compete-p1 -m "passive" && git push origin compete-p1
+git tag -a compete-e1 -m "estate count=2 groups=stack,azhaq" && git push origin compete-e1
 ```
 
 ## passive: public bug bounty domains
@@ -49,6 +52,56 @@ distinct URLs, and URLs no other tool listed).
 Every run is measured by `measure.sh`: wall time, CPU time and peak memory of
 the whole process tree (a cgroup per run), exit code, and whether the cap
 stopped it.
+
+## estate: the trial's estates, graded against their key
+
+Each sample builds a fresh estate from a secret seed (`parity/seed.sh`,
+`range/build.py`, `range/up.py`), as the parity replay does. Every group of
+tools runs on a runner of its own, on the same estate (the seed is the same),
+with the same tools and wordlists installed. The estate's names resolve for
+every tool through the system resolver too (split DNS for its domain only),
+and what each step sends to the range and to its resolver is counted
+(`targets.sh`: new TCP connections, UDP packets, bytes).
+
+| Group | What runs |
+| --- | --- |
+| `azhaq` | the documented flow, unchanged (`parity/replay.sh`: `run -domain -cidr -resolvers -ports default -verify`, `hunt`, `export`) |
+| `stack` | the usual chain, step by step, with the flags experienced users and the recon frameworks give each tool (below) |
+
+The stack's steps, in the order a practitioner runs them (`estate.sh`):
+
+| Step | Command (wordlists from SecLists at the bench's pinned commit) |
+| --- | --- |
+| names-puredns | `puredns bruteforce subdomains-top1million-110000.txt D -r NS --resolvers-trusted NS -l 0 --wildcard-tests 30` |
+| names-dnsx | `dnsx -d D -w subdomains-top1million-110000.txt -r DNS -auto-wildcard -a -resp -t 500 -retry 2 -json` |
+| names-alterx | `alterx -l NAMES -enrich \| puredns resolve -r NS` |
+| ports-top | `naabu -host NET -top-ports 1000 -rate 5000 -c 25 -retries 3 -verify -json` |
+| web-httpx | `httpx -l NAMES+OPEN_PORTS -p <94 web ports> -threads 100 -rl 500 -pa -title -tech-detect -status-code -web-server -location -ip -cname -cdn -fhr -json` |
+| vulns-nuclei | `nuclei -l WEB+OPEN_PORTS -rl 500 -c 50 -ni -jsonl` (the default templates, every severity) |
+| ports-all | `naabu -list LIVE -p - -rate 5000 -c 25 -retries 3 -verify -json` |
+| services-nmap | `nmap -sV -sC -Pn -n --open -T4 --max-retries 2 -p OPEN ADDRESS` per address |
+| services-udp | `nmap -sU --top-ports 20 -sV -Pn -n --open -iL LIVE` |
+| crawl-katana | `katana -list WEB -d 3 -jc -kf all -fs rdn -c 10 -p 10 -rl 500 -jsonl` |
+| fuzz-ffuf | `ffuf -u WEB/FUZZ -w raft-medium-directories.txt -ac -mc all -fc 404 -sf -se -t 100 -recursion -recursion-depth 2 -maxtime 900` per web root |
+| params-arjun | `arjun -i CRAWLED -m GET -t 10 -T 15 -c 250 --stable` (at most 500 endpoints) |
+| shots-gowitness | `gowitness scan file -f WEB --threads 12 --timeout 30 --write-jsonl` |
+
+**Grading** (`estate_rows.py`, `estate_grade.py`). Each step's own output is
+read into the files the trial's grader reads (`range/grade.py`): a surface
+file (hosts, ports, services named) and leads in the trial's format. A lead is
+what `parity/to_leads.py` counts for azhaq, so both sides are read alike: a
+service named with a product (nmap), a web answer's technology or server
+(httpx), a finding (nuclei). Per step and for the group as a whole, from the
+group's start:
+
+- surface: key hosts, ports and services named
+- vulnerabilities: key entries a lead identifies, by CVE or by product, and the
+  seconds to the first one
+- names: key names reported, hidden names (served by the proxy only) reported,
+  and names the key does not hold (a wildcard's answers, guesses)
+- identification: of the key's services, how many were named with product and
+  version (`parity/ident.py`, the same rule for both sides)
+- time, CPU, peak memory, connections and packets sent
 
 ## Output
 
