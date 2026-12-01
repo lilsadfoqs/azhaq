@@ -1,0 +1,42 @@
+#!/bin/bash
+# passive.sh TOOL DOMAINS OUT [MINUTES]: runs one passive tool, as its users
+# run it, on each domain of the file DOMAINS (third-party sources only: no
+# request reaches the domain's own hosts), each run under measure.sh with a
+# cap of MINUTES (default 15). Writes OUT/<domain>.raw (the tool's own output)
+# and OUT/<domain>.measure.json. Tools on PATH (install.sh); azhaq at $AZHAQ.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+tool=${1:?usage: passive.sh TOOL DOMAINS OUT [MINUTES]}
+domains=${2:?}
+out=${3:?}
+minutes=${4:-15}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+azhaq=${AZHAQ:-azhaq}
+
+command_for() { # DOMAIN RAW: the command line for one domain
+  local d=$1 raw=$2
+  case $tool in
+  # Names
+  subfinder) echo "subfinder -d $d -all -silent -oJ -o $raw" ;;
+  assetfinder) echo "assetfinder --subs-only $d > $raw" ;;
+  amass) echo "amass enum -d $d -dir $out/amass-$d -timeout $((minutes - 2)) -nocolor -silent; amass subs -names -d $d -dir $out/amass-$d -nocolor > $raw" ;;
+  bbot) echo "bbot -t $d -p subdomain-enum -rf passive -y --silent -om json -o $out/bbot -n $d && cp $out/bbot/$d/output.json $raw" ;;
+  azhaq-subs) echo "$azhaq subs -d $d -json -silent -o $raw" ;;
+  # Archived URLs
+  gau) echo "gau --subs --threads 5 --o $raw $d" ;;
+  waybackurls) echo "echo $d | waybackurls > $raw" ;;
+  azhaq-urls) echo "$azhaq urls -d $d -subs -silent -o $raw" ;;
+  *) return 1 ;;
+  esac
+}
+
+command_for example.com /dev/null > /dev/null || { echo "passive.sh: unknown tool $tool" >&2; exit 2; }
+while read -r d; do
+  case $d in '' | '#'*) continue ;; esac
+  raw=$out/$d.raw
+  : > "$raw"
+  "$here/measure.sh" "$out" "$d" $((minutes * 60)) "$(command_for "$d" "$raw")"
+  jq -c --arg tool "$tool" --arg domain "$d" --argjson lines "$(wc -l < "$raw")" \
+    '{tool: $tool, domain: $domain, exit, timed_out, seconds, peak_mb, raw_lines: $lines}' "$out/$d.measure.json"
+done < "$domains"

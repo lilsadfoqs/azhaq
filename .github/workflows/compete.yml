@@ -1,0 +1,151 @@
+name: compete
+
+# Head-to-head runs of azhaq and the recon tools people use instead of it, each
+# run the way its users run it (.github/ci/compete/README.md). Push a tag
+# compete-NAME; the first line of its message names the targets, one or more of:
+#   passive   public bug bounty domains (compete/passive-domains.txt): the passive
+#             subdomain and archive tools, third-party sources only; names are
+#             confirmed afterwards through public resolvers
+# Each tool runs in a job of its own, all at once, so they see the same sources
+# in the same window. What the tools found is encrypted to the maintainer's age
+# key and published under compete/NAME/ on the ci-results branch; the log shows
+# counts only.
+on:
+  push:
+    tags: ["compete-*"]
+
+permissions:
+  contents: write
+
+env:
+  AGE_RECIPIENT: age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex
+
+jobs:
+  params:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.p.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: p
+        run: |
+          git fetch -q --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          msg=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$GITHUB_REF_NAME")
+          targets=","
+          for t in $msg; do
+            case $t in
+            passive) targets="$targets$t," ;;
+            esac
+          done
+          [ "$targets" != "," ] || { echo "::error title=compete::name the targets in the tag's message: passive"; exit 1; }
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "compete:$targets"
+  build:
+    needs: params
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: build azhaq
+        run: |
+          v=$(git describe --tags --match 'v[0-9]*' --always)
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$v" -o azhaq ./cmd/azhaq
+          ./azhaq version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: compete-azhaq
+          path: azhaq
+          retention-days: 2
+  passive:
+    needs: [params, build]
+    if: contains(needs.params.outputs.targets, ',passive,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [subfinder, assetfinder, amass, bbot, azhaq-subs, gau, waybackurls, azhaq-urls]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q jq
+      - uses: actions/download-artifact@v7
+        with:
+          name: compete-azhaq
+          path: _bin
+      - name: install
+        run: |
+          mkdir -p "$HOME/bin"
+          install -m 755 _bin/azhaq "$HOME/bin/azhaq"
+          case "${{ matrix.tool }}" in
+          azhaq-*) "$HOME/bin/azhaq" version ;;
+          *) .github/ci/compete/install.sh "$HOME/bin" "${{ matrix.tool }}" ;;
+          esac
+      - name: run
+        run: |
+          PATH="$HOME/bin:$PATH" AZHAQ="$HOME/bin/azhaq" .github/ci/compete/passive.sh "${{ matrix.tool }}" \
+            .github/ci/compete/passive-domains.txt "$HOME/out/${{ matrix.tool }}" 15
+      - name: seal
+        if: always()
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+        run: |
+          mkdir -p "$HOME/out/${{ matrix.tool }}"
+          .github/ci/compete/seal.sh pack "$HOME/out" "$RUNNER_TEMP/passive-${{ matrix.tool }}.sealed"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: passive-${{ matrix.tool }}
+          path: ${{ runner.temp }}/passive-${{ matrix.tool }}.sealed
+          retention-days: 2
+  passive-grade:
+    needs: [params, passive]
+    if: always() && contains(needs.params.outputs.targets, ',passive,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q age jq
+      - name: dnsx
+        run: .github/ci/compete/install.sh "$HOME/bin" dnsx
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: passive-*
+          path: _sealed
+          merge-multiple: true
+      - name: unseal
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+        run: |
+          for f in _sealed/*.sealed; do .github/ci/compete/seal.sh unpack "$f" "$HOME/results"; done
+          ls "$HOME/results"
+      - name: grade
+        run: |
+          d=.github/ci/compete/passive-domains.txt
+          g=$HOME/graded
+          python3 -I .github/ci/compete/passive_pool.py pool "$HOME/results" "$d" "$g"
+          PATH="$HOME/bin:$PATH" .github/ci/compete/verify-names.sh "$g" "$d"
+          python3 -I .github/ci/compete/passive_pool.py grade "$g" "$d"
+      - name: publish
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$HOME/pub" "$HOME/graded" "$HOME/results"
+          tar -C "$HOME" -czf "$RUNNER_TEMP/passive.tgz" results graded
+          age -r "$AGE_RECIPIENT" -o "$HOME/pub/passive.tgz.age" "$RUNNER_TEMP/passive.tgz"
+          files=("$HOME/pub/passive.tgz.age")
+          if [ -s "$HOME/graded/summary.json" ]; then
+            age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/graded/summary.json"
+            files+=("$HOME/pub/summary.json.age")
+          fi
+          .github/ci/publish.sh "compete/${GITHUB_REF_NAME#compete-}/passive" "${files[@]}"
