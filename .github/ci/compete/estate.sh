@@ -10,7 +10,8 @@
 #   azhaq   the documented flow (parity/replay.sh): run, hunt, export
 #   stack   the usual chain, step by step, with the flags experienced users
 #           and the recon frameworks (reconFTW, Osmedeus, BBOT) give each tool:
-#           DNS brute force (puredns, dnsx) and permutations (alterx), ports
+#           DNS brute force (puredns, dnsx) and permutations (alterx), takeovers
+#           (nuclei -tags takeover), ports
 #           (naabu: the top 1000, then every port of each address that
 #           answered), web probe (httpx on the usual web ports), templates
 #           (nuclei, default set), services (nmap -sV -sC), crawl
@@ -69,6 +70,8 @@ stack)
   names > "$out/names.txt"
   step names-alterx names 15 "alterx -l '$out/names.txt' -enrich -silent | puredns resolve -r '$out/resolvers.txt' --resolvers-trusted '$out/resolvers.txt' -l 0 -q -w names.raw"
   names > "$out/names.txt"
+  # Takeovers: nuclei's takeover templates on every name found, as reconFTW runs them
+  step vulns-takeover nuclei 15 "nuclei -l '$out/names.txt' -tags takeover -r '$out/resolver-file.txt' -rl 500 -c 50 -ni -duc -silent -jsonl -o nuclei.jsonl"
   # Ports: the top 1000 of the range, then every port of each address that answered
   step ports-top naabu 15 "naabu -host '$net' -top-ports 1000 -rate 5000 -c 25 -retries 3 -verify -silent -json -o ports.jsonl"
   open_ports | cut -d' ' -f1 | sort -u > "$out/live-addresses.txt"

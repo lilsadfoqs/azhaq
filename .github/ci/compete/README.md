@@ -77,6 +77,7 @@ The stack's steps, in the order a practitioner runs them (`estate.sh`):
 | names-puredns | `puredns bruteforce subdomains-top1million-110000.txt D -r NS --resolvers-trusted NS -l 0 --wildcard-tests 30` |
 | names-dnsx | `dnsx -d D -w subdomains-top1million-110000.txt -r DNS -auto-wildcard -a -resp -t 500 -retry 2 -json` |
 | names-alterx | `alterx -l NAMES -enrich \| puredns resolve -r NS` |
+| vulns-takeover | `nuclei -l NAMES -tags takeover -rl 500 -c 50 -ni` (as reconFTW checks takeovers) |
 | ports-top | `naabu -host NET -top-ports 1000 -rate 5000 -c 25 -retries 3 -verify -json` |
 | web-httpx | `httpx -l NAMES+OPEN_PORTS -p <94 web ports> -threads 100 -rl 500 -pa -title -tech-detect -status-code -web-server -location -ip -cname -cdn -fhr -json` |
 | vulns-nuclei | `nuclei -l WEB+OPEN_PORTS -rl 500 -c 50 -ni -jsonl` (the default templates, every severity) |
