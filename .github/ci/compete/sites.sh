@@ -13,6 +13,9 @@ out=$(cd "$out" && pwd)
 words=${WORDS:?}
 azhaq=${AZHAQ:-azhaq}
 host=$(python3 -I -c 'import sys; from urllib.parse import urlsplit; print(urlsplit(sys.argv[1]).hostname)' "$url")
+# Each site's permission covers its own host and port only (pentest-ground.com: its listed app ports;
+# its subdomains and other ports are not the site): every tool is held to that origin.
+port=$(python3 -I -c 'import sys; from urllib.parse import urlsplit; u = urlsplit(sys.argv[1]); print(u.port or (443 if u.scheme == "https" else 80))' "$url")
 ua="Mozilla/5.0 (compatible; recon-comparison; +https://github.com/lilsadfoqs/azhaq)"
 
 run() { # NAME CAP_MINUTES COMMAND
@@ -21,7 +24,7 @@ run() { # NAME CAP_MINUTES COMMAND
   jq -c --arg tool "$1" '{tool: $tool, exit, timed_out, seconds, peak_mb, tcp_connections}' "$out/$1/step.measure.json"
 }
 
-run katana 20 "katana -u '$url' -d 3 -jc -kf all -fs rdn -c 3 -p 3 -rl 10 -H 'User-Agent: $ua' -silent -jsonl -o crawl.jsonl"
+run katana 20 "katana -u '$url' -d 3 -jc -kf all -fs fqdn -c 3 -p 3 -rl 10 -H 'User-Agent: $ua' -silent -jsonl -o crawl.jsonl"
 # Endpoints for the parameter tools: what katana crawled, without queries, at most 10.
 jq -r '.request.endpoint // empty' "$out/katana/crawl.jsonl" 2> /dev/null | sed 's/[?#].*//' | grep -v -E '\.(css|js|png|jpe?g|gif|svg|ico|woff2?|ttf)$' |
   sort -u | head -10 > "$out/endpoints.txt"
@@ -52,8 +55,11 @@ jobs:
 - type: export
   parameters: {context: site, type: url, source: sitestree, fileName: /zap/wrk/urls.txt}
 PLAN
-run zap 20 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -autorun /zap/wrk/plan.yaml > zap.log 2>&1"
-run azhaq-crawl 20 "'$azhaq' crawl -u '$url' -d 3 -fs rdn -rl 10 -silent -jsonl > crawl.jsonl"
+# Not run: current ZAP rejects this plan's export ("only YAML is supported" for the site tree) and
+# ignores requestWaitTime ("deprecated and non-functional"), so a plan it accepts would spider the
+# shared sites unpaced. It runs again once its Network add-on rate limit is set here.
+# run zap 20 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -autorun /zap/wrk/plan.yaml > zap.log 2>&1"
+run azhaq-crawl 20 "'$azhaq' crawl -u '$url' -d 3 -fs fqdn -rl 10 -silent -jsonl > crawl.jsonl"
 run azhaq-dirs 20 "'$azhaq' dirs -u '$url' -w '$words/common.txt' -rate 10 -json > dirs.jsonl"
 run azhaq-params 25 "'$azhaq' params -i '$out/endpoints.txt' -t 2 -d 0.5 -rate 10 -oJ params.json > /dev/null"
-run azhaq-run 25 "'$azhaq' run -url '$url' -allow '$host' -rate 10 -max-time 20m -db ws.db > run.out 2> run.err; '$azhaq' export -db ws.db -format urls > urls.txt; '$azhaq' export -db ws.db -format jsonl > export.jsonl"
+run azhaq-run 25 "'$azhaq' run -url '$url' -allow '=$host:$port' -rate 10 -max-time 20m -db ws.db > run.out 2> run.err; '$azhaq' export -db ws.db -format urls > urls.txt; '$azhaq' export -db ws.db -format jsonl > export.jsonl"

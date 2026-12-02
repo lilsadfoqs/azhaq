@@ -118,12 +118,15 @@ an identifying user agent (`sites.sh`):
 
 | Tool | Command |
 | --- | --- |
-| katana | `katana -u URL -d 3 -jc -kf all -fs rdn -c 3 -p 3 -rl 10` |
+| katana | `katana -u URL -d 3 -jc -kf all -fs fqdn -c 3 -p 3 -rl 10` (the site's host only) |
 | ffuf | `ffuf -u URL/FUZZ -w common.txt -ac -mc all -fc 404 -sf -se -t 5 -rate 10` |
 | arjun | `arjun -i CRAWLED -m GET -t 2 -d 0.5` (the first 10 pages katana crawled) |
 | nuclei | `nuclei -u URL -t LIST -rl 10 -c 5`: the technology, exposure and panel templates whose every request is a GET (`get_templates.py`; none intrusive) |
-| zap | an automation plan (`zap.sh -cmd -autorun`): the traditional spider, 2 threads 200 ms apart, no form posted, 10 minutes; passive rules; its site tree's URLs exported. Not `zap-baseline.py`: its spider posts forms and its browser spiders click and submit |
-| azhaq | `crawl -d 3 -fs rdn -rl 10`, `dirs -w common.txt -rate 10`, `params` on the same pages, and `run -url URL -allow HOST -rate 10` |
+| zap | not run for now: current ZAP ignores the spider's request wait, so it cannot be paced to about 10 a second without its Network add-on's rate limit (to add). Not `zap-baseline.py` either: its spider posts forms and its browser spiders click and submit |
+| azhaq | `crawl -d 3 -fs fqdn -rl 10`, `dirs -w common.txt -rate 10`, `params` on the same pages, and `run -url URL -allow =HOST:PORT -rate 10` |
+
+Every tool is held to the site's own host and port: a site's permission does not cover its
+subdomains or other ports (a bare `-allow HOST` lets `run` probe every name under HOST).
 
 **Grading** (`sites_pool.py`). The routes (a URL without its query; static
 files left out) every tool reported are pooled, and each is asked once with a
