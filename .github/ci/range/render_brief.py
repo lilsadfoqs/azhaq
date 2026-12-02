@@ -14,7 +14,8 @@ older trials), or one of the gate's kinds (GATE.md, one estate from
   control-a the control (below) for part A: the same brief, with orvel as the candidate
   control-b the control for part B
 
---persona allinone (gate-a, gate-b, baseline, control-a, control-b) renders the
+--persona allinone (gate-a, gate-b, baseline; not the control, whose candidate is
+a front end over the single tools) renders the
 brief for a reviewer who relies on an all-in-one tool (BBOT): the parenthesis
 that names the reviewer's stack in GATE.md's opening line is the only change.
 """
@@ -164,7 +165,10 @@ def render_gate(part, version, variables, trial_dir, tools, origin="build", cont
     """PART "a" or "b" of GATE.md, TOOLS "azhaq" or "usual" for part a's
     engagement (part b always has azhaq already installed). CONTROL renders
     the control's brief (above): the candidate is orvel. PERSONA is "stack"
-    (the default) or "allinone" (persona_text)."""
+    (the default) or "allinone" (persona_text); the control has only "stack",
+    because its candidate, orvel, is a front end over the single tools."""
+    if control and persona != "stack":
+        raise ValueError("the control's reviewer keeps the single tools orvel fronts: no persona %r" % persona)
     with open(os.path.join(trial_dir, GATE_FILE), encoding="utf-8") as f:
         text = gate_part(persona_text(f.read(), persona), part)
     if control:
@@ -203,8 +207,8 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     kind, version, trial_dir = argv[1], argv[2], argv[4]
-    if persona != "stack" and kind not in ("gate-a", "gate-b", "baseline", "control-a", "control-b"):
-        print("render_brief.py: --persona is for the gate, baseline and control kinds, not %s" % kind, file=sys.stderr)
+    if persona != "stack" and kind not in ("gate-a", "gate-b", "baseline"):
+        print("render_brief.py: --persona is for the gate and baseline kinds, not %s" % kind, file=sys.stderr)
         return 2
     origin = argv[5] if len(argv) == 6 else "build"
     with open(argv[3], encoding="utf-8") as f:

@@ -44,7 +44,8 @@ name: trial
 # "seed=WORDS" in the message fixes the draw (a pool entry for gate, control
 # and baseline); without it the draw is secret (research, hunter, switch) or
 # round robin by run number (gate, control, baseline).
-# "persona=allinone" (gate, control and baseline only) makes the reviewer one who
+# "persona=allinone" (gate and baseline only: the control's candidate is a front
+# end over the single tools, so its reviewer keeps them) makes the reviewer one who
 # relies on an all-in-one tool (BBOT) instead of the single-tool stack: the
 # brief's opening parenthesis is the only change (range/render_brief.py), and
 # the score records carry "persona": "allinone" ("stack" without the word).
@@ -92,8 +93,8 @@ jobs:
               *) echo "::error title=persona::persona=$persona is not valid: use persona=allinone"; exit 1 ;;
             esac
             case $kind in
-              gate | control | baseline) ;;
-              *) echo "::error title=persona::persona=$persona is for the gate, control and baseline kinds, not $kind"; exit 1 ;;
+              gate | baseline) ;;
+              *) echo "::error title=persona::persona=$persona is for the gate and baseline kinds, not $kind"; exit 1 ;;
             esac ;;
           esac
           echo "persona=$persona" >> "$GITHUB_OUTPUT"

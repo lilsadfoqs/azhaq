@@ -266,7 +266,7 @@ def gate_text():
 class PersonaBrief(unittest.TestCase):
     """persona=allinone: the reviewer relies on BBOT. The stack's parenthesis in GATE.md's opening line is the only change."""
 
-    CASES = (("a", False, "azhaq"), ("b", False, "azhaq"), ("a", False, "usual"), ("a", True, "azhaq"), ("b", True, "azhaq"))
+    CASES = (("a", False, "azhaq"), ("b", False, "azhaq"), ("a", False, "usual"))
 
     def test_the_default_render_is_byte_identical_to_the_gates_text_filled_in(self):
         # Built here, without render_brief's persona code: GATE.md's part, the placeholders replaced.
@@ -309,6 +309,13 @@ class PersonaBrief(unittest.TestCase):
             base, persona = render(part, None, control, tools).split("\n")[1:], render(part, "allinone", control, tools).split("\n")[1:]
             self.assertEqual(base, persona)
 
+    def test_the_control_has_no_other_persona(self):
+        # orvel fronts the single tools: a reviewer who relies on BBOT would be told it fronts tools they do not use.
+        for part in ("a", "b"):
+            self.assertEqual(render(part, "stack", True), render(part, None, True))
+            with self.assertRaises(ValueError):
+                render(part, "allinone", True)
+
     def test_an_unknown_persona_is_an_error(self):
         with self.assertRaises(ValueError) as e:
             render("a", "bbot")
@@ -333,10 +340,10 @@ class PersonaBrief(unittest.TestCase):
                                   capture_output=True, text=True)
 
     def test_the_cli_takes_persona_anywhere_after_the_kind(self):
-        for kind in ("gate-a", "gate-b", "baseline", "control-a", "control-b"):
+        for kind in ("gate-a", "gate-b", "baseline"):
             plain = self.run_cli(kind)
             for extra in (("--persona", "allinone"), ("--persona=allinone",), ("build", "--persona", "allinone")):
-                if kind in ("baseline", "control-a", "control-b") and extra[0] == "build":
+                if kind == "baseline" and extra[0] == "build":
                     continue
                 r = self.run_cli(kind, *extra)
                 self.assertEqual((r.returncode, r.stderr), (0, ""), (kind, extra))
@@ -350,7 +357,7 @@ class PersonaBrief(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("persona must be one of", r.stderr)
         self.assertEqual(self.run_cli("gate-a", "--persona").returncode, 2)
-        for kind in ("research", "hunter"):
+        for kind in ("research", "hunter", "control-a", "control-b"):
             r = self.run_cli(kind, "--persona", "allinone")
             self.assertEqual(r.returncode, 2, kind)
             self.assertIn("--persona is for", r.stderr)

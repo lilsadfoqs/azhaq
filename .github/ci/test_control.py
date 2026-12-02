@@ -497,7 +497,7 @@ class RunSh(unittest.TestCase):
         self.assertEqual(self.tag_subject("trial-control1"), "control samples=4")
 
     def test_the_persona_word_goes_into_the_tag(self):
-        for kind in ("gate", "control", "baseline"):
+        for kind in ("gate", "baseline"):
             r = self.run_sh("trial", "p-" + kind, kind, "samples=2", "persona=allinone")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(self.tag_subject("trial-p-" + kind), "%s samples=2 persona=allinone" % kind)
@@ -572,12 +572,12 @@ class Workflow(unittest.TestCase):
         for job, part in (("gate-a", "a"), ("gate-b", "b")):
             self.assertIn("name: ${{ needs.kind.outputs.kind == 'control' && 'control-%s' || 'gate-%s' }} (${{ matrix.sample }})" % (part, part), self.jobs[job])
 
-    def test_the_kind_job_reads_the_persona_for_gate_control_and_baseline_only(self):
+    def test_the_kind_job_reads_the_persona_for_gate_and_baseline_only(self):
         kind = self.jobs["kind"]
         self.assertIn("persona: ${{ steps.k.outputs.persona }}", self.text.split("\n  build:")[0])
         self.assertIn('case " $msg " in *" persona="*)', kind)
         self.assertIn("allinone) ;;", kind)
-        self.assertIn("gate | control | baseline) ;;", kind)
+        self.assertIn("gate | baseline) ;;", kind)
         self.assertIn('echo "persona=$persona" >> "$GITHUB_OUTPUT"', kind)
         self.assertIn("persona=$persona is not valid", kind)
 

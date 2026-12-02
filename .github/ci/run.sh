@@ -12,7 +12,7 @@
 # research or hunter, optionally with
 # "seed=WORDS" (a pool entry, for gate, baseline and control) and "samples=N" (N from
 # 1 to 4) to run each part N times, two sessions at a time, and "persona=allinone"
-# (gate, baseline and control) for a reviewer who relies on an all-in-one tool. "gate" as this script's
+# (gate and baseline) for a reviewer who relies on an all-in-one tool. "gate" as this script's
 # own first positional KIND is a different thing: it starts the bench
 # (default flags) and the hunt (WORDS as for a hunt) on this commit at once;
 # fetch.sh gate NAME brings back both. A parity run (an agent-free replay of the

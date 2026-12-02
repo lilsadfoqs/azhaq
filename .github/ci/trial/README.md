@@ -32,8 +32,9 @@ python3 .github/ci/range/grade.py /tmp/t11/key.json /tmp/t11
 ## The reviewer's persona
 
 By default the reviewer relies on a stack of single tools (`GATE.md`'s opening
-line names them). `persona=allinone` in the tag's message, for `gate`, `control`
-and `baseline` only (any other kind refuses it), makes the reviewer one who relies
+line names them). `persona=allinone` in the tag's message, for `gate` and
+`baseline` only (any other kind refuses it; the control's candidate, orvel, is a
+front end over the single tools, so its reviewer keeps them), makes the reviewer one who relies
 on an all-in-one tool instead: the parenthesis in that opening line becomes "(BBOT
 with its subdomain-enum, spider and web presets, nuclei, curl and your own scripts;
 you reach for single tools such as ffuf or nmap only when BBOT falls short)".
@@ -44,7 +45,7 @@ series.
 
 ```
 .github/ci/run.sh trial 22 gate samples=4 persona=allinone
-.github/ci/run.sh trial control2 control samples=4 persona=allinone
+.github/ci/run.sh trial b-allinone baseline samples=4 persona=allinone
 ```
 
 The records show it: each `scores.json` has `"persona": "allinone"` (`"stack"`
