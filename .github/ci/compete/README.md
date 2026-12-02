@@ -80,11 +80,13 @@ The stack's steps, in the order a practitioner runs them (`estate.sh`):
 | vulns-nuclei | `nuclei -l WEB+OPEN_PORTS -rl 500 -c 50 -ni -jsonl` (the default templates, every severity) |
 | ports-all | `naabu -list LIVE -p - -rate 5000 -c 25 -retries 3 -verify -json` |
 | services-nmap | `nmap -sV -sC -Pn -n --open -T4 --max-retries 2 -p OPEN ADDRESS` per address |
-| services-udp | `nmap -sU --top-ports 20 -sV -Pn -n --open -iL LIVE` |
 | crawl-katana | `katana -list WEB -d 3 -jc -kf all -fs rdn -c 10 -p 10 -rl 500 -jsonl` |
 | fuzz-ffuf | `ffuf -u WEB/FUZZ -w raft-medium-directories.txt -ac -mc all -fc 404 -sf -se -t 100 -recursion -recursion-depth 2 -maxtime 900` per web root |
 | params-arjun | `arjun -i CRAWLED -m GET -t 10 -T 15 -c 250 --stable` (at most 500 endpoints) |
 | shots-gowitness | `gowitness scan file -f WEB --threads 12 --timeout 30 --write-jsonl` |
+
+The estates serve no UDP services, so no UDP scan runs. naabu runs as the
+runner's user (a connect scan), as azhaq does.
 
 **Grading** (`estate_rows.py`, `estate_grade.py`). Each step's own output is
 read into the files the trial's grader reads (`range/grade.py`): a surface

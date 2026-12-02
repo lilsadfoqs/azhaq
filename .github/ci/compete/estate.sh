@@ -13,7 +13,7 @@
 #           DNS brute force (puredns, dnsx) and permutations (alterx), ports
 #           (naabu: the top 1000, then every port of each address that
 #           answered), web probe (httpx on the usual web ports), templates
-#           (nuclei, default set), services (nmap -sV -sC; UDP top 20), crawl
+#           (nuclei, default set), services (nmap -sV -sC), crawl
 #           (katana), paths (ffuf, recursive), parameters (arjun), screenshots
 #           (gowitness)
 set -uo pipefail
@@ -62,6 +62,7 @@ stack)
   ns=$(dig +short -p "${dns##*:}" "@${dns%:*}" NS "$domain" | head -1)
   ns_addr=$(dig +short -p "${dns##*:}" "@${dns%:*}" A "$ns" | head -1)
   printf '%s\n' "${ns_addr:-${dns%:*}}" > "$out/resolvers.txt"
+  printf '%s\n' "$dns" > "$out/resolver-file.txt" # for the tools whose -r takes only a file
   # Names: brute force with wildcard filtering, then permutations of what was found
   step names-puredns names 25 "puredns bruteforce '$words/dns.txt' '$domain' -r '$out/resolvers.txt' --resolvers-trusted '$out/resolvers.txt' -l 0 --wildcard-tests 30 -q -w names.raw"
   step names-dnsx names 25 "dnsx -d '$domain' -w '$words/dns.txt' -r '$dns' -auto-wildcard -a -resp -t 500 -retry 2 -silent -json -o names.jsonl"
@@ -77,12 +78,11 @@ stack)
   web_urls > "$out/web-urls.txt"
   # Templates on the web services and every open port: nuclei's default templates, every severity
   { web_urls; open_ports | tr ' ' ':'; } > "$out/nuclei-inputs.txt"
-  step vulns-nuclei nuclei 45 "nuclei -l '$out/nuclei-inputs.txt' -r '$dns' -rl 500 -c 50 -ni -duc -silent -jsonl -o nuclei.jsonl"
+  step vulns-nuclei nuclei 45 "nuclei -l '$out/nuclei-inputs.txt' -r '$out/resolver-file.txt' -rl 500 -c 50 -ni -duc -silent -jsonl -o nuclei.jsonl"
   # Every other port, then services on all of them
   step ports-all naabu 30 "naabu -list '$out/live-addresses.txt' -p - -rate 5000 -c 25 -retries 3 -verify -silent -json -o ports.jsonl"
   open_ports > "$out/open.txt"
   step services-nmap nmap 40 "while read -r a; do p=\$(grep \"^\$a \" '$out/open.txt' | cut -d' ' -f2 | paste -sd,); [ -n \"\$p\" ] && nmap -sV -sC -Pn -n --open -T4 --max-retries 2 -p \"\$p\" -oX \"nmap-\$a.xml\" \"\$a\" > /dev/null; done < '$out/live-addresses.txt'"
-  step services-udp nmap 20 "sudo \$(command -v nmap) -sU --top-ports 20 -sV -Pn -n --open -iL '$out/live-addresses.txt' -oX nmap-udp.xml > /dev/null"
   # Web content
   step crawl-katana urls 25 "katana -list '$out/web-urls.txt' -d 3 -jc -kf all -fs rdn -c 10 -p 10 -rl 500 -silent -jsonl -o crawl.jsonl"
   step fuzz-ffuf urls 45 "n=0; while read -r u; do n=\$((n+1)); ffuf -u \"\${u%/}/FUZZ\" -w '$words/web.txt' -ac -mc all -fc 404 -sf -se -t 100 -recursion -recursion-depth 2 -maxtime 900 -s -of json -o \"ffuf-\$n.json\" > /dev/null; done < '$out/web-urls.txt'"

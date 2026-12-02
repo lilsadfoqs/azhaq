@@ -289,10 +289,17 @@ jobs:
         # to its resolver is counted (targets.sh).
         run: |
           domain=$(jq -r .DOMAIN1 "$HOME/vars.json"); net=$(jq -r .NET1 "$HOME/vars.json"); dns=$(jq -r .DNS1 "$HOME/vars.json")
-          sudo ip link add compete0 type dummy && sudo ip link set compete0 up
-          sudo resolvectl dns compete0 "$dns"
-          sudo resolvectl domain compete0 "~$domain"
-          if resolvectl query "www.$domain" > /dev/null 2>&1; then echo "split DNS: answers"; else echo "::warning title=compete::split DNS gives no answer"; fi
+          # A global server with a routing domain: a link-bound server cannot reach a loopback address.
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=%s\nDomains=~%s\n' "$dns" "$domain" | sudo tee /etc/systemd/resolved.conf.d/compete.conf > /dev/null
+          sudo systemctl restart systemd-resolved
+          ok=
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if getent hosts "www.$domain" > /dev/null || getent hosts "$domain" > /dev/null; then ok=1; break; fi
+            sleep 1
+          done
+          if [ -n "$ok" ] && getent hosts github.com > /dev/null; then echo "split DNS: answers"; else
+            echo "::warning title=compete::split DNS gives no answer"; resolvectl status --no-pager | head -20; fi
           .github/ci/compete/targets.sh "$net" "127.0.0.1:${dns##*:}"
       - name: run
         run: |
