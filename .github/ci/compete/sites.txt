@@ -9,7 +9,7 @@ https://ginandjuice.shop/
 https://demo.testfire.net/
 https://public-firing-range.appspot.com/
 https://brokencrystals.com/
-http://pentest-ground.com:4280/
-http://pentest-ground.com:5013/
-http://pentest-ground.com:9000/
-http://pentest-ground.com:81/
+https://pentest-ground.com:4280/
+https://pentest-ground.com:5013/
+https://pentest-ground.com:9000/
+https://pentest-ground.com:81/
