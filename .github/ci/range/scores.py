@@ -2,9 +2,11 @@
 """scores.py: the private history of review scores.
 
   scores.py extract REPORT.md --kind gate-a|gate-b|baseline|switch|control-a|control-b --tag TAG
-            [--part a1] [--version V] [--run ID] --out scores.json
+            [--part a1] [--version V] [--run ID] [--persona stack|allinone] --out scores.json
       reads the scorecard of a review's REPORT.md (the rows merge_gate.py
-      reads) into one small JSON record: each item's score, the overall.
+      reads) into one small JSON record: each item's score, the overall, and
+      the reviewer's persona ("stack" unless the review was run with
+      persona=allinone: .github/ci/trial/README.md).
       The workflow encrypts it to the maintainer's age key and publishes it
       beside the review's results (trial/TAG/PART/scores.json.age).
 
@@ -45,8 +47,13 @@ def is_control(record):
     return record["kind"].startswith("control")
 
 
-def extract(report_text, kind, tag, part="", version="", run="", now=None):
-    """The record of one review part: {items: {label: score}, overall, ...}."""
+PERSONAS = ("stack", "allinone")
+
+
+def extract(report_text, kind, tag, part="", version="", run="", now=None, persona="stack"):
+    """The record of one review part: {items: {label: score}, overall, persona, ...}."""
+    if persona not in PERSONAS:
+        raise ValueError("persona must be one of %s, not %r" % (", ".join(PERSONAS), persona))
     rows, _ = merge_gate.parse_scorecard(report_text or "")
     items, missing = {}, []
     wanted = KIND_ITEMS[kind]
@@ -70,6 +77,7 @@ def extract(report_text, kind, tag, part="", version="", run="", now=None):
         "format": 1,
         "tag": tag,
         "kind": kind,
+        "persona": persona,
         "part": part,
         "version": version,
         "run": run,
@@ -105,7 +113,8 @@ def build(records, last=0):
     """Reviews in time order, each with its items' scores per sample."""
     reviews = {}
     for r in records:
-        rv = reviews.setdefault(r["tag"], {"tag": r["tag"], "time": r["time"], "version": r.get("version", ""), "items": {}})
+        rv = reviews.setdefault(r["tag"], {"tag": r["tag"], "time": r["time"], "version": r.get("version", ""), "items": {},
+                                           "persona": r.get("persona", "stack")})
         rv["time"] = min(rv["time"], r["time"])
         rv["version"] = rv["version"] or r.get("version", "")
         for label, score in r["items"].items():
@@ -125,7 +134,8 @@ def table(reviews):
             if k not in labels:
                 labels.append(k)
     out = []
-    head = ["item"] + [rv["tag"] + (" " + rv["version"] if rv["version"] else "") for rv in reviews] + ["spread across"]
+    head = (["item"] + [rv["tag"] + (" " + rv["version"] if rv["version"] else "") + (" [%s]" % rv["persona"] if rv["persona"] != "stack" else "")
+                        for rv in reviews] + ["spread across"])
     out.append(head)
     for kind, label in labels:
         row = [("%s: %s" % (kind, label)) if kind != "switch" else label]
@@ -166,6 +176,7 @@ def main(argv=None):
     e.add_argument("--part", default="")
     e.add_argument("--version", default="")
     e.add_argument("--run", default="")
+    e.add_argument("--persona", default="stack", choices=PERSONAS)
     e.add_argument("--out", required=True)
     h = sub.add_parser("history")
     h.add_argument("dirs", nargs="+")
@@ -180,7 +191,7 @@ def main(argv=None):
         except OSError as err:
             print("scores.py: %s" % err, file=sys.stderr)
             return 1
-        rec = extract(text, a.kind, a.tag, a.part, a.version, a.run)
+        rec = extract(text, a.kind, a.tag, a.part, a.version, a.run, persona=a.persona)
         if not rec["items"]:
             print("scores.py: no scorecard row in %s" % a.report, file=sys.stderr)
             return 1
@@ -190,7 +201,7 @@ def main(argv=None):
         return 0
     reviews = build([r for r in load(a.dirs) if a.with_control or not is_control(r)], a.last)
     if a.json:
-        out = [{"tag": r["tag"], "time": r["time"], "version": r["version"],
+        out = [{"tag": r["tag"], "time": r["time"], "version": r["version"], "persona": r["persona"],
                 "items": {"%s: %s" % k: sorted(v) for k, v in r["items"].items()}} for r in reviews]
         json.dump(out, sys.stdout, indent=1)
         print()

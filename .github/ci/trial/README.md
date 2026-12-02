@@ -29,6 +29,28 @@ python3 .github/ci/range/merge_gate.py /tmp/t21 --samples 4  # per-item medians,
 python3 .github/ci/range/grade.py /tmp/t11/key.json /tmp/t11
 ```
 
+## The reviewer's persona
+
+By default the reviewer relies on a stack of single tools (`GATE.md`'s opening
+line names them). `persona=allinone` in the tag's message, for `gate`, `control`
+and `baseline` only (any other kind refuses it), makes the reviewer one who relies
+on an all-in-one tool instead: the parenthesis in that opening line becomes "(BBOT
+with its subdomain-enum, spider and web presets, nuclei, curl and your own scripts;
+you reach for single tools such as ffuf or nmap only when BBOT falls short)".
+`range/render_brief.py` does it (`--persona allinone`); no other word of the brief
+changes, and the items, anchors and coverage rules are the same. It is a different
+comparison basis, so read its scores beside the default persona's, not as the same
+series.
+
+```
+.github/ci/run.sh trial 22 gate samples=4 persona=allinone
+.github/ci/run.sh trial control2 control samples=4 persona=allinone
+```
+
+The records show it: each `scores.json` has `"persona": "allinone"` (`"stack"`
+by default), `merge_gate.py` prints a "Reviewer persona" line from the records,
+and `scores.py history` marks a review with another persona (`[allinone]`).
+
 `research`, `hunter` and `switch` draw a secret estate (a keyed hash of the
 tag) unless `seed=` fixes it, so the public catalog and the public tag name do
 not give the estate away. `gate` and `baseline` instead draw from the fixed
