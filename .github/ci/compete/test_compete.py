@@ -165,6 +165,21 @@ class Sites(unittest.TestCase):
             self.assertEqual(s["tools"]["katana"]["params"], 1)
 
 
+class Wildcards(unittest.TestCase):
+    def test_wildcard_answers_left_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            r, w = os.path.join(d, "r.jsonl"), os.path.join(d, "w.jsonl")
+            write(r, '{"host":"a.x.com","a":["1.1.1.1"]}\n{"host":"b.dev.x.com","a":["9.9.9.9"]}\n'
+                     '{"host":"c.dev.x.com","a":["5.5.5.5"]}\n{"host":"d.x.com","status_code":"NXDOMAIN"}\n')
+            script = os.path.join(here, "wildcards.py")
+            p = subprocess.run([sys.executable, "-I", script, "probes", r, "x.com"], check=True, capture_output=True, text=True)
+            zones = sorted(x.split(".", 1)[1] for x in p.stdout.split())
+            self.assertEqual(zones, ["dev.x.com", "dev.x.com", "x.com", "x.com"])
+            write(w, '{"host":"azqaaaa.dev.x.com","a":["9.9.9.9"]}\n')
+            k = subprocess.run([sys.executable, "-I", script, "keep", r, w], check=True, capture_output=True, text=True)
+            self.assertEqual(k.stdout.split(), ["a.x.com", "c.dev.x.com"])
+
+
 class Templates(unittest.TestCase):
     def test_only_reading_templates(self):
         with tempfile.TemporaryDirectory() as d:

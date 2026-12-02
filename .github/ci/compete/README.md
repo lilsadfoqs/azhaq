@@ -36,10 +36,12 @@ No API keys are given to any tool. Each tool runs in a job of its own and all
 jobs start together, so the sources are asked in the same window.
 
 **Grading.** A public domain has no key, so the truth is built: every tool's
-names for a domain are pooled, and each pooled name is resolved by dnsx through
-public resolvers twice: first with wildcard answers left out (`-wd`), then
-through other resolvers that must also answer A, AAAA or CNAME. A tool is
-credited with the confirmed names it reported:
+names for a domain are pooled, and each pooled name is resolved through public
+resolvers (`verify-names.sh`). Wildcards are filtered by the harness itself,
+not by any tool under comparison (`wildcards.py`): two made-up names are asked
+under each parent zone, and a name whose every answer is among those is left
+out. What is left must answer A, AAAA or CNAME again through other resolvers.
+A tool is credited with the confirmed names it reported:
 
 - **recall**: confirmed names it reported / confirmed names in the pool
 - **precision**: confirmed names it reported / names it reported

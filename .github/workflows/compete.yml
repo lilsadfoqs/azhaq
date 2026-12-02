@@ -173,7 +173,7 @@ jobs:
             age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/graded/summary.json"
             files+=("$HOME/pub/summary.json.age")
           fi
-          .github/ci/publish.sh "compete/${GITHUB_REF_NAME#compete-}/passive" "${files[@]}"
+          .github/ci/compete/pub.sh "compete/${GITHUB_REF_NAME#compete-}/passive" "${files[@]}"
   sites:
     needs: [params, build]
     if: contains(needs.params.outputs.targets, ',sites,')
@@ -228,7 +228,7 @@ jobs:
             files+=("$HOME/pub/summary.json.age")
           fi
           name=$(echo "${{ matrix.site }}" | sed -E 's#https?://##; s#[/:]+#_#g; s#_$##')
-          .github/ci/publish.sh "compete/${GITHUB_REF_NAME#compete-}/sites/$name" "${files[@]}"
+          .github/ci/compete/pub.sh "compete/${GITHUB_REF_NAME#compete-}/sites/$name" "${files[@]}"
   estate:
     needs: [params, build]
     if: contains(needs.params.outputs.targets, ',estate,')
@@ -325,4 +325,4 @@ jobs:
             age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/out/summary.json"
             files+=("$HOME/pub/summary.json.age")
           fi
-          .github/ci/publish.sh "compete/${GITHUB_REF_NAME#compete-}/estate/s${{ matrix.sample }}-${{ matrix.group }}" "${files[@]}"
+          .github/ci/compete/pub.sh "compete/${GITHUB_REF_NAME#compete-}/estate/s${{ matrix.sample }}-${{ matrix.group }}" "${files[@]}"
