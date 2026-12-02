@@ -22,9 +22,10 @@ command_for() { # DOMAIN RAW: the command line for one domain
   assetfinder) echo "assetfinder --subs-only $d > $raw" ;;
   # amass: -timeout is minutes without progress, not a deadline, and its engine outlives the command
   # in a process group of its own (a later run would reuse it): a deadline of its own, then the
-  # engine stopped, then the names listed from the run's folder. The pattern is '[a]mass engine' so
-  # that it does not match this command line itself (measure.sh and its shell carry it).
-  amass) echo "timeout -s INT $(((minutes - 1) * 60)) amass enum -d $d -dir $out/amass-$d -nocolor -silent; pkill -f '[a]mass engine'; sleep 2; amass subs -names -d $d -dir $out/amass-$d -nocolor > $raw" ;;
+  # engine stopped, then the names listed. The pattern is '[a]mass engine' so that it does not match
+  # this command line itself (measure.sh and its shell carry it). enum's -dir holds its config and
+  # log only: the engine keeps its database in its own folder (~/.config/amass), so subs reads that.
+  amass) echo "timeout -s INT $(((minutes - 1) * 60)) amass enum -d $d -dir $out/amass-$d -nocolor -silent; pkill -f '[a]mass engine'; sleep 2; amass subs -names -d $d -nocolor > $raw" ;;
   # bbot has no deadline of its own; on SIGINT it stops cleanly, and its JSON is written as it goes.
   bbot) echo "timeout -s INT $(((minutes - 1) * 60)) bbot -t $d -p subdomain-enum -rf passive -y --silent -om json -o $out/bbot -n $d; cp $out/bbot/$d/output.json $raw" ;;
   azhaq-subs) echo "$azhaq subs -d $d -json -silent -o $raw" ;;
