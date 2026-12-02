@@ -1,9 +1,9 @@
 #!/bin/bash
 # sites.sh URL OUT: maps one scanner-test site with each web tool in turn, the
 # way its users run it, at a polite pace (about 10 requests a second, GET
-# only; nuclei with its technology, exposure and panel templates only). Each
-# tool runs under measure.sh into OUT/<tool>/. Tools on PATH; azhaq at $AZHAQ;
-# wordlists in $WORDS; ZAP as its docker image.
+# only; nuclei with those of its technology, exposure and panel templates that
+# only read). Each tool runs under measure.sh into OUT/<tool>/. Tools on PATH;
+# azhaq at $AZHAQ; wordlists in $WORDS; ZAP as its docker image.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 url=${1:?usage: sites.sh URL OUT}
@@ -28,8 +28,31 @@ jq -r '.request.endpoint // empty' "$out/katana/crawl.jsonl" 2> /dev/null | sed 
 [ -s "$out/endpoints.txt" ] || echo "$url" > "$out/endpoints.txt"
 run ffuf 20 "ffuf -u '${url%/}/FUZZ' -w '$words/common.txt' -ac -mc all -fc 404 -sf -se -t 5 -rate 10 -H 'User-Agent: $ua' -s -of json -o ffuf.json > /dev/null"
 run arjun 25 "arjun -i '$out/endpoints.txt' -m GET -t 2 -d 0.5 --headers 'User-Agent: $ua' -oJ params.json -q"
-run nuclei 15 "nuclei -u '$url' -tags tech,exposure,panel -rl 10 -c 5 -H 'User-Agent: $ua' -duc -silent -jsonl -o nuclei.jsonl"
-run zap 20 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t '$url' -j -m 10 -I -J zap.json > zap.log 2>&1"
+# nuclei: its technology, exposure and panel templates that only GET (get_templates.py)
+python3 -I "$here/get_templates.py" "$HOME/nuclei-templates" tech,exposure,panel > "$out/nuclei-templates.txt"
+run nuclei 15 "nuclei -u '$url' -t '$out/nuclei-templates.txt' -rl 10 -c 5 -H 'User-Agent: $ua' -duc -silent -jsonl -o nuclei.jsonl"
+# ZAP through an automation plan, not zap-baseline.py: the baseline's spider posts forms by default
+# and has no pace, and its browser spiders click and submit. Here: the traditional spider only, two
+# threads 200 ms apart (about 10 a second), no form posted, 10 minutes; then the alerts its passive
+# rules raised and the URLs of its site tree.
+mkdir -p "$out/zap"
+cat > "$out/zap/plan.yaml" << PLAN
+env:
+  contexts:
+  - name: site
+    urls: ["$url"]
+  parameters: {failOnError: false, failOnWarning: false, progressToStdout: false}
+jobs:
+- type: spider
+  parameters: {context: site, url: "$url", maxDuration: 10, threadCount: 2, requestWaitTime: 200, postForm: false, userAgent: "$ua"}
+- type: passiveScan-wait
+  parameters: {maxDuration: 5}
+- type: report
+  parameters: {template: traditional-json, reportDir: /zap/wrk/, reportFile: zap.json}
+- type: export
+  parameters: {context: site, type: url, source: sitestree, fileName: /zap/wrk/urls.txt}
+PLAN
+run zap 20 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -autorun /zap/wrk/plan.yaml > zap.log 2>&1"
 run azhaq-crawl 20 "'$azhaq' crawl -u '$url' -d 3 -fs rdn -rl 10 -silent -jsonl > crawl.jsonl"
 run azhaq-dirs 20 "'$azhaq' dirs -u '$url' -w '$words/common.txt' -rate 10 -json > dirs.jsonl"
 run azhaq-params 25 "'$azhaq' params -i '$out/endpoints.txt' -t 2 -d 0.5 -rate 10 -oJ params.json > /dev/null"

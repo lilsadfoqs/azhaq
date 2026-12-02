@@ -36,7 +36,7 @@ SKIP_FILES = ("step.measure.json", "step.err", "ws.db")
 # request it made, its export every observation): only these files are read.
 OUTPUTS = {"azhaq-run": ("urls.txt",), "azhaq-crawl": ("crawl.jsonl",), "azhaq-dirs": ("dirs.jsonl",),
            "azhaq-params": ("params.json",), "katana": ("crawl.jsonl",), "ffuf": ("ffuf.json",),
-           "arjun": ("params.json",), "nuclei": ("nuclei.jsonl",), "zap": ("zap.json",)}
+           "arjun": ("params.json",), "nuclei": ("nuclei.jsonl",), "zap": ("zap.json", "urls.txt")}
 
 
 def origin(url):

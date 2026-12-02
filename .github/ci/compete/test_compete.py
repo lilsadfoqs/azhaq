@@ -165,5 +165,19 @@ class Sites(unittest.TestCase):
             self.assertEqual(s["tools"]["katana"]["params"], 1)
 
 
+class Templates(unittest.TestCase):
+    def test_only_reading_templates(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "a.yaml"), "id: a\ninfo:\n  tags: tech,nginx\nhttp:\n  - method: GET\n    path: ['{{BaseURL}}']\n")
+            write(os.path.join(d, "b.yaml"), "id: b\ninfo:\n  tags: panel\nhttp:\n  - method: POST\n    path: ['{{BaseURL}}/api']\n")
+            write(os.path.join(d, "c.yaml"), "id: c\ninfo:\n  tags: exposure\nhttp:\n  - raw:\n      - |\n        PUT /x HTTP/1.1\n")
+            write(os.path.join(d, "d.yaml"), "id: d\ninfo:\n  tags: exposure,intrusive\nhttp:\n  - method: GET\n")
+            write(os.path.join(d, "e.yaml"), "id: e\ninfo:\n  tags: cve\nhttp:\n  - method: GET\n")
+            write(os.path.join(d, "f.yaml"), "id: f\ninfo:\n  tags: tech\njavascript:\n  - code: x\n")
+            r = subprocess.run([sys.executable, "-I", os.path.join(here, "get_templates.py"), d, "tech,exposure,panel"],
+                               check=True, capture_output=True, text=True)
+            self.assertEqual([os.path.basename(x) for x in r.stdout.split()], ["a.yaml"])
+
+
 if __name__ == "__main__":
     unittest.main()

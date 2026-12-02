@@ -109,16 +109,15 @@ group's start:
 
 `sites.txt` lists sites their owners publish for testing scanners. Each is
 mapped from a runner of its own, GET only, at about 10 requests a second, with
-an identifying user agent; nuclei runs its technology, exposure and panel
-templates only (`sites.sh`):
+an identifying user agent (`sites.sh`):
 
 | Tool | Command |
 | --- | --- |
 | katana | `katana -u URL -d 3 -jc -kf all -fs rdn -c 3 -p 3 -rl 10` |
 | ffuf | `ffuf -u URL/FUZZ -w common.txt -ac -mc all -fc 404 -sf -se -t 5 -rate 10` |
 | arjun | `arjun -i CRAWLED -m GET -t 2 -d 0.5` (the first 10 pages katana crawled) |
-| nuclei | `nuclei -u URL -tags tech,exposure,panel -rl 10 -c 5` |
-| zap | `zap-baseline.py -t URL -j -m 10` (spider and AJAX spider, passive rules) |
+| nuclei | `nuclei -u URL -t LIST -rl 10 -c 5`: the technology, exposure and panel templates whose every request is a GET (`get_templates.py`; none intrusive) |
+| zap | an automation plan (`zap.sh -cmd -autorun`): the traditional spider, 2 threads 200 ms apart, no form posted, 10 minutes; passive rules; its site tree's URLs exported. Not `zap-baseline.py`: its spider posts forms and its browser spiders click and submit |
 | azhaq | `crawl -d 3 -fs rdn -rl 10`, `dirs -w common.txt -rate 10`, `params` on the same pages, and `run -url URL -allow HOST -rate 10` |
 
 **Grading** (`sites_pool.py`). The routes (a URL without its query; static
