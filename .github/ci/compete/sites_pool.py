@@ -11,7 +11,8 @@ grades each tool against what a plain GET confirms.
 A route is the URL without its query (scheme left out, host and port kept),
 static files (styles, scripts, images, fonts) left out. A route is confirmed
 when its answer is not 404 or 410, not a connection failure, and not the
-directory's catch-all answer (same status and a length within 2%).
+directory's catch-all answer for a path of the same shape (with or without a
+trailing slash): same status and a length within 2%.
 """
 import glob
 import hashlib
@@ -31,6 +32,11 @@ import rows  # noqa: E402
 
 STATIC = (".css", ".js", ".mjs", ".map", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".woff", ".woff2", ".ttf", ".eot", ".otf")
 SKIP_FILES = ("step.measure.json", "step.err", "ws.db")
+# What each tool reports, where the tool keeps more (azhaq's ledger lists every
+# request it made, its export every observation): only these files are read.
+OUTPUTS = {"azhaq-run": ("urls.txt",), "azhaq-crawl": ("crawl.jsonl",), "azhaq-dirs": ("dirs.jsonl",),
+           "azhaq-params": ("params.json",), "katana": ("crawl.jsonl",), "ffuf": ("ffuf.json",),
+           "arjun": ("params.json",), "nuclei": ("nuclei.jsonl",), "zap": ("zap.json",)}
 
 
 def origin(url):
@@ -55,8 +61,15 @@ def route(u, site):
 
 
 def tool_files(d):
+    only = OUTPUTS.get(os.path.basename(d))
+    if only:
+        for name in only:
+            p = os.path.join(d, name)
+            if os.path.isfile(p):
+                yield p
+        return
     for p in glob.glob(os.path.join(d, "**", "*"), recursive=True):
-        if os.path.isfile(p) and os.path.basename(p) not in SKIP_FILES and os.path.getsize(p) < 200 * 1024 * 1024:
+        if os.path.isfile(p) and os.path.basename(p) not in SKIP_FILES and ".ledger" not in p and os.path.getsize(p) < 200 * 1024 * 1024:
             yield p
 
 
@@ -149,10 +162,12 @@ def cmd_verify(out, url, rate=5.0, limit=3000):
     for r in sorted(full)[:limit]:
         u = full[r].split("?")[0]
         base = u[: u.rstrip("/").rfind("/") + 1] if u.count("/") > 3 else u.rstrip("/") + "/"
-        if base not in catch:
-            catch[base] = get(base + "azq" + "".join(random.choice(string.ascii_lowercase) for _ in range(10)))
+        # The made-up path has the route's shape: some sites answer every "dir/" alike (400, 403).
+        slash = "/" if u.endswith("/") and u.count("/") > 3 else ""
+        if (base, slash) not in catch:
+            catch[(base, slash)] = get(base + "azq" + "".join(random.choice(string.ascii_lowercase) for _ in range(10)) + slash)
         st, ln, h = get(u)
-        cst, cln, ch = catch[base]
+        cst, cln, ch = catch[(base, slash)]
         is_catch = st == cst and st != 0 and (h == ch or abs(ln - cln) <= max(16, 0.02 * max(ln, cln)))
         res[r] = {"status": st, "length": ln, "catchall": is_catch, "confirmed": st not in (0, 404, 410) and not is_catch}
     with open(os.path.join(out, "verified.json"), "w") as f:
@@ -168,12 +183,15 @@ def cmd_grade(out, url):
         pool = json.load(f)
     with open(os.path.join(out, "verified.json")) as f:
         ver = json.load(f)
-    ok = {r for r, v in ver["routes"].items() if v["confirmed"]}
-    asked = set(ver["routes"])
+    pooled = set()
+    for t in pool["tools"].values():
+        pooled.update(t["routes"])
+    asked = set(ver["routes"]) & pooled  # verified.json may hold more (a pool made before)
+    ok = {r for r in asked if ver["routes"][r]["confirmed"]}
     all_params = set()
     for t in pool["tools"].values():
         all_params.update(map(tuple, t["params"]))
-    summary = {"site_routes_confirmed": len(ok), "pooled": ver["pooled"], "asked": ver["asked"], "tools": {}}
+    summary = {"site_routes_confirmed": len(ok), "pooled": len(pooled), "asked": len(asked), "tools": {}}
     for tool, t in pool["tools"].items():
         mine = set(t["routes"]) & asked
         others = set()
@@ -188,7 +206,7 @@ def cmd_grade(out, url):
     with open(os.path.join(out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
     print("routes confirmed %d of %d pooled (%d asked); tool, reported, confirmed, recall, precision, unique, params, params share, seconds, MB, conns"
-          % (len(ok), ver["pooled"], ver["asked"]))
+          % (len(ok), len(pooled), len(asked)))
     for tool, t in sorted(summary["tools"].items(), key=lambda kv: -(kv[1]["recall"] or 0)):
         m = t["measure"]
         print("  %-13s %6d %6d %6s %6s %5d %5d %6s %6s %6s %6s%s" % (tool, t["reported"], t["confirmed"], t["recall"], t["precision"],

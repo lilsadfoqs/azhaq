@@ -87,7 +87,7 @@ stack)
   step crawl-katana urls 25 "katana -list '$out/web-urls.txt' -d 3 -jc -kf all -fs rdn -c 10 -p 10 -rl 500 -silent -jsonl -o crawl.jsonl"
   step fuzz-ffuf urls 45 "n=0; while read -r u; do n=\$((n+1)); ffuf -u \"\${u%/}/FUZZ\" -w '$words/web.txt' -ac -mc all -fc 404 -sf -se -t 100 -recursion -recursion-depth 2 -maxtime 900 -s -of json -o \"ffuf-\$n.json\" > /dev/null; done < '$out/web-urls.txt'"
   jq -r '.request.endpoint // empty' "$out"/crawl-katana/*.jsonl 2> /dev/null | sed 's/[?#].*//' | sort -u | head -500 > "$out/param-inputs.txt"
-  step params-arjun urls 30 "arjun -i '$out/param-inputs.txt' -m GET -t 10 -T 15 -c 250 --stable -oJ params.json -q"
+  step params-arjun urls 60 "arjun -i '$out/param-inputs.txt' -m GET -t 20 -T 15 -c 250 -oJ params.json -q"
   step shots-gowitness urls 15 "gowitness scan file -f '$out/web-urls.txt' --threads 12 --timeout 30 --write-jsonl --screenshot-path shots -q"
   ;;
 *)

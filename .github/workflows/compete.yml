@@ -198,7 +198,7 @@ jobs:
           install -m 755 _bin/azhaq "$HOME/bin/azhaq"
           .github/ci/compete/install.sh "$HOME/bin" katana ffuf arjun nuclei > /dev/null
           .github/ci/compete/words.sh "$HOME/words"
-          PATH="$HOME/bin:$PATH" timeout 300 nuclei -ut -silent > /dev/null 2>&1 || true
+          PATH="$HOME/bin:$PATH" GITHUB_TOKEN="${{ github.token }}" .github/ci/compete/templates.sh
           docker pull -q ghcr.io/zaproxy/zaproxy:stable > /dev/null
           host=$(python3 -I -c 'import sys; from urllib.parse import urlsplit; print(urlsplit(sys.argv[1]).hostname)' "${{ matrix.site }}")
           addrs=$(getent ahostsv4 "$host" | awk '{print $1}' | sort -u)
@@ -261,7 +261,7 @@ jobs:
           install -m 755 _bin/azhaq "$HOME/bin/azhaq"
           .github/ci/compete/install.sh "$HOME/bin" dnsx httpx naabu nuclei katana ffuf arjun gowitness nmap alterx puredns massdns > /dev/null
           .github/ci/compete/words.sh "$HOME/words"
-          PATH="$HOME/bin:$PATH" timeout 300 nuclei -ut -silent > /dev/null 2>&1 || true
+          PATH="$HOME/bin:$PATH" GITHUB_TOKEN="${{ github.token }}" .github/ci/compete/templates.sh
       - name: estate
         # The same seed for every group of a sample: each group's runner builds the same estate.
         env:

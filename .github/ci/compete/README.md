@@ -7,7 +7,7 @@ which the bench (`bench/`, matched flags on the local labs) and the parity
 replay (`parity.yml`, azhaq alone on an estate) do not.
 
 Push a tag `compete-NAME` whose message names the targets (`passive`,
-`estate`) and, for estates, `count=N` (1 to 4), `minutes=M` (azhaq's cap,
+`sites`, `estate`) and, for estates, `count=N` (1 to 4), `minutes=M` (azhaq's cap,
 default 30) and `groups=a,b` (default `stack,azhaq`):
 
 ```
@@ -82,7 +82,7 @@ The stack's steps, in the order a practitioner runs them (`estate.sh`):
 | services-nmap | `nmap -sV -sC -Pn -n --open -T4 --max-retries 2 -p OPEN ADDRESS` per address |
 | crawl-katana | `katana -list WEB -d 3 -jc -kf all -fs rdn -c 10 -p 10 -rl 500 -jsonl` |
 | fuzz-ffuf | `ffuf -u WEB/FUZZ -w raft-medium-directories.txt -ac -mc all -fc 404 -sf -se -t 100 -recursion -recursion-depth 2 -maxtime 900` per web root |
-| params-arjun | `arjun -i CRAWLED -m GET -t 10 -T 15 -c 250 --stable` (at most 500 endpoints) |
+| params-arjun | `arjun -i CRAWLED -m GET -t 20 -T 15 -c 250` (at most 500 endpoints, as reconFTW runs it: five threads a core) |
 | shots-gowitness | `gowitness scan file -f WEB --threads 12 --timeout 30 --write-jsonl` |
 
 The estates serve no UDP services, so no UDP scan runs. naabu runs as the
@@ -104,6 +104,32 @@ group's start:
 - identification: of the key's services, how many were named with product and
   version (`parity/ident.py`, the same rule for both sides)
 - time, CPU, peak memory, connections and packets sent
+
+## sites: public sites built for scanner testing
+
+`sites.txt` lists sites their owners publish for testing scanners. Each is
+mapped from a runner of its own, GET only, at about 10 requests a second, with
+an identifying user agent; nuclei runs its technology, exposure and panel
+templates only (`sites.sh`):
+
+| Tool | Command |
+| --- | --- |
+| katana | `katana -u URL -d 3 -jc -kf all -fs rdn -c 3 -p 3 -rl 10` |
+| ffuf | `ffuf -u URL/FUZZ -w common.txt -ac -mc all -fc 404 -sf -se -t 5 -rate 10` |
+| arjun | `arjun -i CRAWLED -m GET -t 2 -d 0.5` (the first 10 pages katana crawled) |
+| nuclei | `nuclei -u URL -tags tech,exposure,panel -rl 10 -c 5` |
+| zap | `zap-baseline.py -t URL -j -m 10` (spider and AJAX spider, passive rules) |
+| azhaq | `crawl -d 3 -fs rdn -rl 10`, `dirs -w common.txt -rate 10`, `params` on the same pages, and `run -url URL -allow HOST -rate 10` |
+
+**Grading** (`sites_pool.py`). The routes (a URL without its query; static
+files left out) every tool reported are pooled, and each is asked once with a
+plain GET, redirects not followed, beside a made-up path of the same shape in
+the same directory. A route is confirmed when it does not answer 404 or 410
+and does not answer like the made-up path (a catch-all). Only what a tool
+reports counts: its result file, not its logs (azhaq's request ledger lists
+every request made, found or not). Per tool: routes reported and confirmed,
+recall against all confirmed routes, precision, routes no other tool found,
+parameters, time, memory and connections.
 
 ## Output
 

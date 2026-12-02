@@ -146,11 +146,15 @@ class Sites(unittest.TestCase):
             write(os.path.join(d, "ffuf", "ffuf.json"), '{"commandline":"ffuf -u http://t.example/FUZZ","results":[{"url":"http://t.example/admin"},{"url":"http://t.example/a"}]}')
             write(os.path.join(d, "arjun", "step.measure.json"), m)
             write(os.path.join(d, "arjun", "params.json"), '{"http://t.example/a": {"method": "GET", "params": ["debug", "x"]}}')
+            write(os.path.join(d, "azhaq-run", "step.measure.json"), m)
+            write(os.path.join(d, "azhaq-run", "urls.txt"), "http://t.example/a\n")
+            write(os.path.join(d, "azhaq-run", "ws.db.ledger.jsonl"), '{"target":"http://t.example/probed"}\n')
             sites_pool.cmd_pool(d, "http://t.example/")
             with open(os.path.join(d, "pool.json")) as f:
                 pool = json.load(f)
             self.assertEqual(pool["tools"]["katana"]["routes"], ["t.example:80/a"])
             self.assertEqual(pool["tools"]["ffuf"]["routes"], ["t.example:80/a", "t.example:80/admin"])
+            self.assertEqual(pool["tools"]["azhaq-run"]["routes"], ["t.example:80/a"])  # its ledger is not what it reports
             self.assertEqual(sorted(map(tuple, pool["tools"]["arjun"]["params"])), [("t.example:80/a", "debug"), ("t.example:80/a", "x")])
             write(os.path.join(d, "verified.json"), json.dumps({"asked": 2, "pooled": 2, "routes": {
                 "t.example:80/a": {"confirmed": True}, "t.example:80/admin": {"confirmed": False}}}))
