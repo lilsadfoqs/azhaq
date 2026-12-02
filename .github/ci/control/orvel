@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # orvel: a thin front end over the usual recon tools. Each subcommand runs one
 # tool and passes every argument through; the exit code is the tool's. `run`
-# chains five of them. It adds nothing of its own (README.md, orvel-README.md
-# beside the binary).
+# chains them with the flags experienced users give each. It adds nothing of
+# its own (README.md, orvel-README.md beside the binary).
 set -u
 VERSION=0.1.0
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -40,9 +40,23 @@ EOF
   cat <<EOF
 
   run [-r RESOLVERS] TARGET...
-                  a default pipeline over those tools: subfinder, dnsx, naabu
-                  (top 100 ports), httpx, katana; each tool's JSON lines go to a
-                  folder (orvel-run-DATE, or ORVEL_OUT) and the script prints where
+                  the chain experienced users run, tool after tool; each tool's
+                  output goes to a folder (orvel-run-DATE, or ORVEL_OUT) and the
+                  script prints where. -r (an address or a file of them) is the
+                  resolver of every tool that resolves names. In order:
+                    subfinder -dL domains.txt [-r RESOLVERS] -all -duc -silent -oJ -o subfinder.jsonl
+                    dnsx -d domains.txt -w WORDLIST [-r RESOLVERS] -auto-wildcard -a -resp -duc -silent -json -o brute.jsonl
+                    alterx -l hosts.txt -enrich -silent -o alterx.txt
+                    dnsx -l alterx.txt [-r RESOLVERS] -auto-wildcard -a -resp -duc -silent -json -o permutations.jsonl
+                    dnsx -l hosts.txt [-r RESOLVERS] -a -cname -resp -duc -silent -json -o dnsx.jsonl
+                    nuclei -l names.txt [-r RESOLVERS] -tags takeover -ni -duc -silent -jsonl -o nuclei-takeover.jsonl
+                    naabu -list resolved.txt [-r RESOLVERS] -top-ports 1000 -duc -silent -json -o naabu.jsonl
+                    httpx -l hostports.txt [-r RESOLVERS] -title -tech-detect -status-code -web-server -follow-host-redirects -duc -silent -json -o httpx.jsonl
+                    nmap -sV -Pn -n --open -p PORTS -oX nmap/nmap-ADDRESS.xml ADDRESS
+                    katana -list urls.txt [-r RESOLVERS] -d 3 -jc -kf all -fs rdn -duc -silent -jsonl -o katana.jsonl
+                  The brute force and the permutations (the two dnsx commands with
+                  -auto-wildcard, and alterx) run only with a wordlist: ORVEL_WORDS,
+                  or orvel-words.txt beside orvel.
   version         this version and the tool versions behind the subcommands
   help            this text
 
@@ -79,12 +93,17 @@ stage() {
   "$p" "$@" </dev/null || { rc=$?; echo "orvel run: $tool exited $rc; stopping" >&2; exit "$rc"; }
 }
 
-# hostports FILE: "host:port" lines from naabu's JSON lines.
-hostports() {
-  awk '{
-    h = ""; p = ""
-    if (match($0, /"host":"[^"]*"/)) h = substr($0, RSTART + 8, RLENGTH - 9)
-    if (h == "" && match($0, /"ip":"[^"]*"/)) h = substr($0, RSTART + 6, RLENGTH - 7)
+# endpoints FILE FIRST SECOND: "name:port" lines from naabu's JSON lines, the name being
+# the field FIRST holds, or SECOND when it has none.
+endpoints() {
+  awk -v first="$2" -v second="$3" '
+  function str(key,   v) {
+    if (match($0, "\"" key "\":\"[^\"]*\"")) { v = substr($0, RSTART, RLENGTH); sub(/^[^:]*:"/, "", v); sub(/"$/, "", v); return v }
+    return ""
+  }
+  {
+    h = str(first); if (h == "") h = str(second)
+    p = ""
     if (match($0, /"port":[0-9]+/)) p = substr($0, RSTART + 7, RLENGTH - 7)
     if (h != "" && p != "") print h ":" p
   }' "$1" | sort -u
@@ -105,43 +124,91 @@ stop_if_empty() {
 run() {
   # -r RESOLVERS (an address or a file of them) goes to the tools that resolve names.
   # -duc: an update check that cannot reach its server otherwise holds a stage.
-  local res=()
+  local rarg=""
   if [ "${1:-}" = -r ]; then
     [ $# -ge 2 ] || { echo "usage: orvel run [-r RESOLVERS] TARGET..." >&2; exit 2; }
-    res=(-r "$2")
+    rarg=$2
     shift 2
   fi
   [ $# -gt 0 ] || { echo "usage: orvel run [-r RESOLVERS] TARGET..." >&2; exit 2; }
   local out=${ORVEL_OUT:-orvel-run-$(date -u +%Y%m%dT%H%M%SZ)}
   mkdir -p "$out" || exit 1
+  # nuclei's -r takes a file only: an address is written to one, one a line.
+  local res=() nres=()
+  if [ -n "$rarg" ]; then
+    res=(-r "$rarg")
+    if [ -f "$rarg" ]; then
+      nres=(-r "$rarg")
+    else
+      printf '%s\n' "${rarg//,/$'\n'}" > "$out/resolvers.txt"
+      nres=(-r "$out/resolvers.txt")
+    fi
+  fi
+  # The wordlist for the DNS brute force: ORVEL_WORDS, else the one install-stack.sh put beside orvel.
+  local words=${ORVEL_WORDS:-}
+  if [ -z "$words" ] && [ -f "$here/orvel-words.txt" ]; then words=$here/orvel-words.txt; fi
+  if [ -n "$words" ] && [ ! -f "$words" ]; then
+    echo "orvel run: the wordlist $words is not a file" >&2
+    exit 2
+  fi
   printf '%s\n' "$@" | sort -u > "$out/targets.txt"
   # A target is a domain or an address. subfinder takes domains; an address skips it.
   grep -Ev '^[0-9.:]+(/[0-9]+)?$' "$out/targets.txt" > "$out/domains.txt" || true
   if [ -s "$out/domains.txt" ]; then
-    stage "subdomains" subfinder -dL "$out/domains.txt" "${res[@]}" -duc -silent -oJ -o "$out/subfinder.jsonl"
+    stage "subdomains" subfinder -dL "$out/domains.txt" "${res[@]}" -all -duc -silent -oJ -o "$out/subfinder.jsonl"
   else
     : > "$out/subfinder.jsonl"
   fi
   { cat "$out/domains.txt"; field host "$out/subfinder.jsonl"; } | sort -u > "$out/hosts.txt"
+  if [ -z "$words" ]; then
+    echo "orvel run: no wordlist (set ORVEL_WORDS); skipping the DNS brute force and permutations" >&2
+  elif [ ! -s "$out/domains.txt" ]; then
+    echo "orvel run: no domain in the targets; skipping the DNS brute force and permutations" >&2
+  else
+    stage "dns brute force" dnsx -d "$out/domains.txt" -w "$words" "${res[@]}" -auto-wildcard -a -resp -duc -silent -json -o "$out/brute.jsonl"
+    { cat "$out/hosts.txt"; field host "$out/brute.jsonl"; } | sort -u > "$out/hosts.all"
+    mv "$out/hosts.all" "$out/hosts.txt"
+    stage "permutations" alterx -l "$out/hosts.txt" -enrich -silent -o "$out/alterx.txt"
+    if [ -s "$out/alterx.txt" ]; then
+      stage "permutations (resolve)" dnsx -l "$out/alterx.txt" "${res[@]}" -auto-wildcard -a -resp -duc -silent -json -o "$out/permutations.jsonl"
+      { cat "$out/hosts.txt"; field host "$out/permutations.jsonl"; } | sort -u > "$out/hosts.all"
+      mv "$out/hosts.all" "$out/hosts.txt"
+    fi
+  fi
   if [ -s "$out/hosts.txt" ]; then
-    stage "resolve" dnsx -l "$out/hosts.txt" "${res[@]}" -duc -silent -json -a -resp -o "$out/dnsx.jsonl"
+    stage "resolve" dnsx -l "$out/hosts.txt" "${res[@]}" -a -cname -resp -duc -silent -json -o "$out/dnsx.jsonl"
   else
     : > "$out/dnsx.jsonl"
   fi
-  field host "$out/dnsx.jsonl" > "$out/resolved.txt"
+  field host "$out/dnsx.jsonl" > "$out/names.txt"
+  cp "$out/names.txt" "$out/resolved.txt"
   # An address or a range in the targets is not a name dnsx answers: it goes on as it is.
   grep -E '^[0-9.:]+(/[0-9]+)?$' "$out/targets.txt" >> "$out/resolved.txt" || true
   sort -u -o "$out/resolved.txt" "$out/resolved.txt"
   stop_if_empty "$out/resolved.txt" resolve
-  stage "ports (top 100)" naabu -list "$out/resolved.txt" -top-ports 100 -duc -silent -json -o "$out/naabu.jsonl"
-  hostports "$out/naabu.jsonl" > "$out/hostports.txt"
+  # Takeover templates on the names (an address has no name to take over).
+  if [ -s "$out/names.txt" ]; then
+    stage "takeovers" nuclei -l "$out/names.txt" "${nres[@]}" -tags takeover -ni -duc -silent -jsonl -o "$out/nuclei-takeover.jsonl"
+  fi
+  stage "ports (top 1000)" naabu -list "$out/resolved.txt" "${res[@]}" -top-ports 1000 -duc -silent -json -o "$out/naabu.jsonl"
+  endpoints "$out/naabu.jsonl" host ip > "$out/hostports.txt"
   stop_if_empty "$out/hostports.txt" ports
-  stage "probe" httpx -l "$out/hostports.txt" -duc -silent -json -o "$out/httpx.jsonl"
+  stage "probe" httpx -l "$out/hostports.txt" "${res[@]}" -title -tech-detect -status-code -web-server -follow-host-redirects -duc -silent -json -o "$out/httpx.jsonl"
   field url "$out/httpx.jsonl" > "$out/urls.txt"
+  # Services on the open ports of each address (a name's address when naabu gives one).
+  endpoints "$out/naabu.jsonl" ip host | awk -F: '{
+    a = $0; sub(/:[0-9]+$/, "", a); p = $NF
+    if (a in ports) ports[a] = ports[a] "," p; else { ports[a] = p; order[++n] = a }
+  } END { for (i = 1; i <= n; i++) print order[i], ports[order[i]] }' > "$out/nmap-targets.txt"
+  mkdir -p "$out/nmap"
+  local addr plist
+  while read -r addr plist; do
+    stage "services ($addr)" nmap -sV -Pn -n --open -p "$plist" -oX "$out/nmap/nmap-${addr//:/_}.xml" "$addr"
+  done < "$out/nmap-targets.txt"
   stop_if_empty "$out/urls.txt" probe
-  stage "crawl" katana -list "$out/urls.txt" -duc -silent -jsonl -o "$out/katana.jsonl"
+  stage "crawl" katana -list "$out/urls.txt" "${res[@]}" -d 3 -jc -kf all -fs rdn -duc -silent -jsonl -o "$out/katana.jsonl"
   echo "orvel run: results in $out" >&2
-  wc -l "$out"/*.jsonl | sed 's/^/  /'
+  wc -l "$out"/*.jsonl "$out"/nmap/*.xml 2>/dev/null | sed 's/^/  /'
 }
 
 [ $# -gt 0 ] || { usage; exit 0; }

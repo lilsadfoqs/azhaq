@@ -100,9 +100,12 @@ ruler can give 9 at all when the candidate is the reviewer's own stack. It
 is the gate's review (the same persona, brief, anchors, coverage rules,
 estates, labs, isolation, timeouts and publish paths), but the candidate is
 `orvel` (`.github/ci/control/`): a thin front end that runs the reviewer's own
-stack (subfinder, dnsx, httpx, katana, ffuf, arjun, gau, naabu, nmap, nuclei,
-gowitness) 1:1, with the arguments and exit codes passed through, and a default
-`orvel run` pipeline. Its README (shipped as `./bin/orvel-README.md`) says that
+stack (subfinder, dnsx, alterx, httpx, katana, ffuf, arjun, gau, naabu, nmap,
+nuclei, gowitness) 1:1, with the arguments and exit codes passed through, and an
+`orvel run` chain of the flags experienced users give those tools (subfinder
+`-all`, a DNS brute force and permutations with a pinned wordlist, takeover
+templates, the top 1000 ports, httpx's fingerprints, nmap `-sV`, katana at depth
+3; the README lists each command). Its README (shipped as `./bin/orvel-README.md`) says that
 it is a front end, lists the exact tool and version behind each subcommand and
 makes no claim of its own: no scope enforcement, no ledger, no safety features.
 If the control cannot reach 9 in the areas where it is identical to the stack,
@@ -134,8 +137,11 @@ control measures.
 are the gate's `gate-a` and `gate-b` (shown as `control-a` and `control-b`),
 with `orvel` and the pinned stack installed in `./bin` by
 `.github/ci/control/install-stack.sh` instead of azhaq. No `build` job runs.
-The pins are the ones `bench/tools.go` has (nuclei's is its own), nmap comes
-from apt as in the gate, and nuclei fetches its templates as it normally does.
+The pins are the ones `bench/tools.go` has (nuclei's and alterx's are their
+own), nmap comes from apt as in the gate, and nuclei fetches its templates as it
+normally does. The installer also puts the brute-force wordlist (SecLists'
+`subdomains-top1million-110000.txt`, pinned by sha256 in `control/words.tsv`)
+beside orvel as `orvel-words.txt`.
 
 ```
 .github/ci/run.sh trial control1 control samples=4        # a1..a4, b1..b4
