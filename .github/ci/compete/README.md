@@ -27,7 +27,7 @@ scope. Only passive work is done on them: each tool asks third-party sources
 | --- | --- |
 | subfinder | `subfinder -d D -all -silent -oJ` |
 | assetfinder | `assetfinder --subs-only D` |
-| amass | `amass enum -d D` (passive is its default), then `amass subs -names -d D` |
+| amass | `amass enum -d D -config ~/.config/amass/config.yaml` (passive is its default; its own default config, no `-dir`: that folder is where enum looks for the config), then `amass subs -names -d D`; the engine and session logs are kept in `amass-D/` |
 | bbot | `bbot -t D -p subdomain-enum -rf passive -y` |
 | azhaq | `azhaq subs -d D -json` |
 | gau | `gau --subs --threads 5 D` |

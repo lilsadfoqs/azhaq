@@ -23,9 +23,16 @@ command_for() { # DOMAIN RAW: the command line for one domain
   # amass: -timeout is minutes without progress, not a deadline, and its engine outlives the command
   # in a process group of its own (a later run would reuse it): a deadline of its own, then the
   # engine stopped, then the names listed. The pattern is '[a]mass engine' so that it does not match
-  # this command line itself (measure.sh and its shell carry it). enum's -dir holds its config and
-  # log only: the engine keeps its database in its own folder (~/.config/amass), so subs reads that.
-  amass) echo "timeout -s INT $(((minutes - 1) * 60)) amass enum -d $d -dir $out/amass-$d -nocolor -silent; pkill -f '[a]mass engine'; sleep 2; amass subs -names -d $d -nocolor > $raw" ;;
+  # this command line itself (measure.sh and its shell carry it).
+  # No -dir: it moves enum's config lookup to that (empty) folder, so enum sent the engine a config
+  # without transformations and the engine ran no source after the root (config/config.go
+  # AcquireConfig, engine/registry/pipelines.go handlerTask). The default config in ~/.config/amass
+  # (written by amass itself on first use; keyless sources are on, keyed ones need datasources.yaml)
+  # is passed with -config so that a missing one is an error. No -silent: it hides enum's errors.
+  # The engine's own log and the session log are in that folder; they are moved, with the configs,
+  # to OUT/amass-DOMAIN/ after each run: that is the evidence if the names are few again.
+  amass) local cfg=${XDG_CONFIG_HOME:-$HOME/.config}/amass keep=$out/amass-$d
+    echo "mkdir -p $keep; pgrep -af '[a]mass engine' > $keep/engine-before.txt; timeout -s INT $(((minutes - 1) * 60)) amass enum -d $d -config $cfg/config.yaml -nocolor; pkill -f '[a]mass engine'; sleep 2; mv -f $cfg/amass_engine_*.log $cfg/session-*.log $keep/ 2> /dev/null; cp $cfg/*.yaml $keep/ 2> /dev/null; ls -lR $cfg > $keep/config-dir.txt 2>&1; amass subs -names -d $d -nocolor > $raw" ;;
   # bbot has no deadline of its own; on SIGINT it stops cleanly, and its JSON is written as it goes.
   bbot) echo "timeout -s INT $(((minutes - 1) * 60)) bbot -t $d -p subdomain-enum -rf passive -y --silent -om json -o $out/bbot -n $d; cp $out/bbot/$d/output.json $raw" ;;
   azhaq-subs) echo "$azhaq subs -d $d -json -silent -o $raw" ;;
