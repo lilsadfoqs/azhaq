@@ -356,6 +356,36 @@ class PersonaBrief(unittest.TestCase):
             self.assertIn("--persona is for", r.stderr)
 
 
+class BriefsNameTheRealStack(unittest.TestCase):
+    """The briefs' stack sentence lists what experienced people run: brute force and permutations (puredns with
+    alterx) and nuclei's takeover and technology templates beside the single tools. Nothing else about them changes."""
+
+    def first_line(self, name):
+        with open(os.path.join(TRIAL, name), encoding="utf-8") as f:
+            return f.readline()
+
+    def test_every_brief_names_puredns_with_alterx_and_nuclei_with_its_templates(self):
+        for name in ("GATE.md", "BRIEF.md", "HUNTER.md", "RESEARCH.md"):
+            line = self.first_line(name)
+            for tool in ("subfinder", "dnsx", "puredns with alterx", "httpx", "katana", "ffuf", "arjun", "gau", "naabu", "nmap",
+                         "nuclei with its takeover and technology templates"):
+                self.assertIn(tool, line, (name, tool))
+            self.assertNotIn("if you like it", line, name)
+            self.assertLess(line.index("dnsx"), line.index("puredns with alterx"), name)
+            self.assertLess(line.index("puredns with alterx"), line.index("httpx"), name)
+
+    def test_the_gates_sentence_is_the_one_asked_for(self):
+        self.assertIn("(subfinder, dnsx, puredns with alterx for brute force and permutations, httpx, katana, ffuf, arjun, gau, naabu, "
+                      "nmap, nuclei with its takeover and technology templates, gowitness, curl and your own scripts)", self.first_line("GATE.md"))
+        self.assertIn("(subfinder, dnsx, puredns with alterx, httpx, katana, ffuf, arjun, gau, naabu, nmap, "
+                      "nuclei with its takeover and technology templates, gowitness)", self.first_line("BRIEF.md"))
+
+    def test_the_older_briefs_still_render(self):
+        for kind in ("research", "hunter"):
+            text = render_brief.render(kind, "9", dict(VARS, DOMAIN2="b.test", NET2="10.0.1.0/24", DNS2="10.0.1.53"), TRIAL)
+            self.assertIn("puredns with alterx", text.split("\n")[0])
+
+
 class PersonaRecords(unittest.TestCase):
     def test_a_record_says_the_persona_and_stack_is_the_default(self):
         self.assertEqual(scores.extract(GATE_A, "gate-a", "t")["persona"], "stack")
