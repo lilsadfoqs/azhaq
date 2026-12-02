@@ -122,7 +122,7 @@ an identifying user agent (`sites.sh`):
 | ffuf | `ffuf -u URL/FUZZ -w common.txt -ac -mc all -fc 404 -sf -se -t 5 -rate 10` |
 | arjun | `arjun -i CRAWLED -m GET -t 2 -d 0.5` (the first 10 pages katana crawled) |
 | nuclei | `nuclei -u URL -t LIST -rl 10 -c 5`: the technology, exposure and panel templates whose every request is a GET (`get_templates.py`; none intrusive) |
-| zap | an automation plan: the traditional spider only (no form processed, so none posted), 10 minutes, its context the site's origin; paced by the Network add-on's rate limit (one rule, 10 a second, set in `zap.properties` with `-configfile`); `-silent`; then the alerts its passive rules raised and an export of every URL it requested. Not `zap-baseline.py`: its spider posts forms and its browser spiders click and submit |
+| zap | an automation plan: the traditional spider only (no form processed, so none posted), 10 minutes, its context the site's origin, one thread; paced by the Network add-on's rate limit (one rule, 10 a second, set in `zap.properties` with `-configfile`); `-silent`; then the alerts its passive rules raised and an export of every URL it requested (also as HAR, with each request's start time). Not `zap-baseline.py`: its spider posts forms and its browser spiders click and submit |
 | azhaq | `crawl -d 3 -fs fqdn -rl 10`, `dirs -w common.txt -rate 10`, `params` on the same pages, and `run -url URL -allow =HOST:PORT -rate 10` |
 
 Every tool is held to the site's own host and port: a site's permission does not cover its

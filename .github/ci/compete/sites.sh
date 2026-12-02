@@ -53,6 +53,8 @@ network.ratelimit.rules.rule(0).groupBy=RULE
 PROPS
 # The export is every URL ZAP requested in the context (type url, source all): the site tree can only
 # be exported as YAML. That file is urls.txt, one URL a line, which sites_pool.py reads with zap.json.
+# One spider thread, and the same requests as HAR (each with its start time), so that the pace the
+# rate limit kept can be read afterwards: one thread also bounds it if the limit were not applied.
 cat > "$out/zap/plan.yaml" << PLAN
 env:
   contexts:
@@ -61,13 +63,15 @@ env:
   parameters: {failOnError: false, failOnWarning: false, progressToStdout: false}
 jobs:
 - type: spider
-  parameters: {context: site, url: "$url", maxDuration: 10, threadCount: 2, postForm: false, processForm: false, userAgent: "$ua"}
+  parameters: {context: site, url: "$url", maxDuration: 10, threadCount: 1, postForm: false, processForm: false, userAgent: "$ua"}
 - type: passiveScan-wait
   parameters: {maxDuration: 5}
 - type: report
   parameters: {template: traditional-json, reportDir: /zap/wrk/, reportFile: zap.json}
 - type: export
   parameters: {context: site, type: url, source: all, fileName: /zap/wrk/urls.txt}
+- type: export
+  parameters: {context: site, type: har, source: all, fileName: /zap/wrk/requests.har}
 PLAN
 # To check the plan without a request: the same command with -autocheck /zap/wrk/plan.yaml in place of -autorun.
 run zap 20 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -silent -configfile /zap/wrk/zap.properties -autorun /zap/wrk/plan.yaml > zap.log 2>&1"
