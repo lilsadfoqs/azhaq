@@ -4,8 +4,10 @@ grades each tool against what a plain GET confirms.
 
   sites_pool.py pool OUT URL      OUT/pool.json: per tool, the site's routes and parameters it reported
   sites_pool.py verify OUT URL    asks each pooled route once (GET, no redirects followed, 5 a second,
-                                  at most 3000), and a made-up path in each directory, so an answer the
-                                  site gives for any path (a catch-all) does not count: OUT/verified.json
+                                  at most 3000, for at most 40 minutes, in a fixed random order so that
+                                  a cut is a fair sample), and a made-up path in each directory, so an
+                                  answer the site gives for any path (a catch-all) does not count:
+                                  OUT/verified.json
   sites_pool.py grade OUT URL     OUT/summary.json; prints counts only
 
 A route is the URL without its query (scheme left out, host and port kept),
@@ -139,7 +141,7 @@ def fetch(u, ctx):
         return 0, 0, ""
 
 
-def cmd_verify(out, url, rate=5.0, limit=3000):
+def cmd_verify(out, url, rate=5.0, limit=3000, deadline=2400):
     with open(os.path.join(out, "pool.json")) as f:
         pool = json.load(f)
     scheme = urlsplit(url).scheme
@@ -159,7 +161,13 @@ def cmd_verify(out, url, rate=5.0, limit=3000):
         last = time.time()
         return fetch(u, ctx)
     catch, res = {}, {}
-    for r in sorted(full)[:limit]:
+    order = sorted(full)
+    random.Random(len(order)).shuffle(order)
+    t0, cut = time.time(), False
+    for r in order[:limit]:
+        if time.time() - t0 > deadline:
+            cut = True
+            break
         u = full[r].split("?")[0]
         base = u[: u.rstrip("/").rfind("/") + 1] if u.count("/") > 3 else u.rstrip("/") + "/"
         # The made-up path has the route's shape: some sites answer every "dir/" alike (400, 403).
@@ -171,7 +179,7 @@ def cmd_verify(out, url, rate=5.0, limit=3000):
         is_catch = st == cst and st != 0 and (h == ch or abs(ln - cln) <= max(16, 0.02 * max(ln, cln)))
         res[r] = {"status": st, "length": ln, "catchall": is_catch, "confirmed": st not in (0, 404, 410) and not is_catch}
     with open(os.path.join(out, "verified.json"), "w") as f:
-        json.dump({"asked": len(res), "pooled": len(full), "routes": res}, f)
+        json.dump({"asked": len(res), "pooled": len(full), "deadline_hit": cut, "routes": res}, f)
 
 
 def ratio(a, b):

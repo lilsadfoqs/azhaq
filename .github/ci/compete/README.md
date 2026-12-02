@@ -8,11 +8,13 @@ replay (`parity.yml`, azhaq alone on an estate) do not.
 
 Push a tag `compete-NAME` whose message names the targets (`passive`,
 `sites`, `estate`) and, for estates, `count=N` (1 to 4), `minutes=M` (azhaq's cap,
-default 30) and `groups=a,b` (default `stack,azhaq`):
+default 30) and `groups=a,b` (default `stack,azhaq`). `tools=a,b` runs only those
+passive tools, and `sites=a,b` only the sites whose URL contains one of the words:
 
 ```
 git tag -a compete-p1 -m "passive" && git push origin compete-p1
 git tag -a compete-e1 -m "estate count=2 groups=stack,azhaq" && git push origin compete-e1
+git tag -a compete-s3 -m "sites sites=testphp,testhtml5" && git push origin compete-s3
 ```
 
 ## passive: public bug bounty domains

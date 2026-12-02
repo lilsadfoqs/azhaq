@@ -14,7 +14,8 @@ name: compete
 #             its own runner on the same estate and is graded against the key
 # "count=N" (1 to 4, default 1) estates, "minutes=M" (default 30) azhaq's cap
 # and the base of the stack steps' caps, "groups=a,b" the estate groups,
-# "tools=a,b" the passive tools (default all of them).
+# "tools=a,b" the passive tools (default all of them), "sites=a,b" the sites
+# whose URL contains one of the words (default all of them).
 # Each tool runs in a job of its own, all at once, so they see the same sources
 # in the same window. What the tools found is encrypted to the maintainer's age
 # key and published under compete/NAME/ on the ci-results branch; the log shows
@@ -58,6 +59,7 @@ jobs:
           tools=$(echo " $msg " | sed -n 's/.* tools=\([a-z,-]*\) .*/\1/p')
           all=subfinder,assetfinder,amass,bbot,azhaq-subs,gau,waybackurls,azhaq-urls
           tools=${tools:-$all}
+          sites=$(echo " $msg " | sed -n 's/.* sites=\([a-z0-9.,:-]*\) .*/\1/p')
           for t in ${tools//,/ }; do
             case ",$all," in *",$t,"*) ;; *) echo "::error title=compete::tools=$t: not one of $all"; exit 1 ;; esac
           done
@@ -68,7 +70,8 @@ jobs:
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
           echo "samples_json=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
-          echo "sites_json=$(grep -v -e '^#' -e '^$' .github/ci/compete/sites.txt | jq -Rsc 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+          echo "sites_json=$(grep -v -e '^#' -e '^$' .github/ci/compete/sites.txt | jq -Rsc --arg w "$sites" \
+            'split("\n") | map(select(. != "")) | map(select(. as $u | $w == "" or any($w | split(",")[]; . as $x | $x != "" and ($u | contains($x)))))')" >> "$GITHUB_OUTPUT"
           echo "groups_json=$(echo "$groups" | jq -Rc 'split(",") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
           echo "tools_json=$(echo "$tools" | jq -Rc 'split(",") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
           echo "compete:$targets count=$count minutes=$minutes groups=$groups tools=$tools"
@@ -217,8 +220,10 @@ jobs:
           .github/ci/compete/targets.sh $addrs
       - name: run
         run: PATH="$HOME/bin:$PATH" AZHAQ="$HOME/bin/azhaq" WORDS="$HOME/words" .github/ci/compete/sites.sh "${{ matrix.site }}" "$HOME/out"
+      # a deadline of its own (verify stops asking at 40 minutes), so that publishing always runs
       - name: grade
         if: always()
+        timeout-minutes: 60
         run: |
           s=.github/ci/compete/sites_pool.py
           python3 -I "$s" pool "$HOME/out" "${{ matrix.site }}"
