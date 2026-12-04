@@ -53,6 +53,7 @@ azhaq run -url https://app.example.com/ -browser -login https://app.example.com/
 The map has one row per entity, best first: the target's own pages and APIs, then what they led to. The summary goes to stderr.
 
 - Plain: one row per line, with forms and parameters indented below ([The text map](#the-text-map)).
+- Before the first request, stderr names the fence: one `scope: …` line for each `-allow`, `-deny` and `-deny-path` rule, or `no -allow: the targets given are the scope`; not with `-quiet` or `-json`. The lines are `plan`'s ([The scope](plan.md#the-scope)).
 - `-json`: one JSON object per row, and the summary as one JSON object on stderr.
 - `-quiet`: no map and no progress lines, only the summary.
 - `-o FILE`: also writes the rows to FILE, as they are printed (JSON lines with `-json`, the text map without), replacing it, as `crawl`, `probe` and `ports` do. The file is made before anything is sent, so a path that cannot be written fails at once with exit 1, and a directory is a usage error. With `-quiet` nothing is printed and the file still gets the rows. The summary lists the file under `wrote`.

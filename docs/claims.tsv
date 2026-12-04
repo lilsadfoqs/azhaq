@@ -2240,3 +2240,14 @@ run.every-source-of-a-kind-exit-3	docs/commands/run.md	When every source of one 
 subs.every-source-failed-exit-3	docs/commands/subs.md	When every passive source failed the results are short, and the run exits 3 (see [Degraded](#degraded)); when some answered, the exit is 0 and `complete` stays true.	test:cmd/azhaq:TestSubsEverySourceFailedExits3,TestSubsSourcesCompleteFalseWhenOneFailed
 urls.archive-down-complete-true-sources-false	docs/commands/urls.md	A run that did its job with an archive down has `complete: true`, `sources_complete: false` and exit 0, and a text line says which: `sources incomplete: wayback failed`.	test:cmd/azhaq:TestURLsSourcesCompleteByHowTheArchivesAnswered
 urls.sources-complete-strict-exit	docs/commands/urls.md	`-strict-exit` still makes any failure exit 3.	test:cmd/azhaq:TestURLsSourcesCompleteByHowTheArchivesAnswered,TestSubsStrictExitUnchangedBySourcesComplete
+plan.scope-lists-rules	docs/commands/plan.md	`scope` lists every `-allow` and `-deny` rule (a program's `-scope` rules included) as given, and says what it covers.	test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen,TestPlanSaysTheTargetsAreTheScopeWithoutAllow;test:scope:TestDescribe
+plan.scope-kinds	docs/commands/plan.md	- `kind` is `domain`	test:scope:TestDescribe
+plan.scope-bare-allow	docs/commands/plan.md	- A bare `-allow HOST` covers every name under it, on every port.	test:scope:TestDescribe,TestDescribeAgreesWithTheMatcher
+plan.scope-range-ports	docs/commands/plan.md	A range is on every port.	test:scope:TestDescribe;test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen
+plan.scope-deny-ports	docs/commands/plan.md	- A `-deny` rule keeps its host out on every port, whatever port it names;	test:scope:TestDescribe,TestDescribeAgreesWithTheMatcher
+plan.scope-text-cut	docs/commands/plan.md	- The text lists at most 30 rules of each kind and says how many more there are; `-json` lists them all.	test:cmd/azhaq:TestFenceTextCutsALongList
+plan.scope-run-stderr	docs/commands/plan.md	`run` prints the same lines on stderr before it sends anything,	test:cmd/azhaq:TestRunPrintsTheFenceFirst
+run.scope-stderr	docs/commands/run.md	- Before the first request, stderr names the fence:	test:cmd/azhaq:TestRunPrintsTheFenceFirst
+plan.scope-sends-nothing	docs/commands/plan.md	Printing it sends nothing.	test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen
+plan.scope-host-port	docs/commands/plan.md	`-allow HOST:PORT` covers that host and every name under it on that port only	test:scope:TestDescribeAgreesWithTheMatcher
+plan.scope-ports-field	docs/commands/plan.md	`ports` says `every port` or `port N only`.	test:scope:TestDescribe;test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen
