@@ -1,0 +1,4 @@
+# A v5 broker: CONNACK with a properties length and one property.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+reply 2006000003210014

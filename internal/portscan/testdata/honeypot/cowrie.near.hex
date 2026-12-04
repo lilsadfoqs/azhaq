@@ -1,0 +1,5 @@
+# OpenSSH 9.6 refusing the same identification.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+connect 5353482d322e302d4f70656e5353485f392e367031205562756e74752d337562756e747531332e350d0a
+reply 496e76616c696420535348206964656e74696669636174696f6e20737472696e672e0d0a

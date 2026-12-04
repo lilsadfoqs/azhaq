@@ -1,0 +1,4 @@
+# A PLC echoing the TSAPs and the TPDU size it was asked for.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+reply 0300001611d00004000100c1020100c2020102c0010a

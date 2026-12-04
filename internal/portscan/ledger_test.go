@@ -52,8 +52,13 @@ func TestEveryConnectIsRecorded(t *testing.T) {
 			}
 		}()
 	}
-	for p := 1; p <= 60; p++ { // closed ports, most of them
-		ports = append(ports, p)
+	for i := 0; i < 60; i++ { // closed ports: a low port may hold a real service (sshd on 22)
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ports = append(ports, ln.Addr().(*net.TCPAddr).Port)
+		ln.Close()
 	}
 	var takes atomic.Int32
 	s := &Scanner{Take: func() error { takes.Add(1); return nil }}
@@ -70,11 +75,12 @@ func TestEveryConnectIsRecorded(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if got != int(takes.Load()) || got != len(ports) {
-		t.Fatalf("ledger has %d tcp entries, the scanner took %d, %d ports were given", got, takes.Load(), len(ports))
+	// Each of the 3 listeners that greeted as SSH is asked once more by the honeypot guard.
+	if want := len(ports) + 3; got != int(takes.Load()) || got != want {
+		t.Fatalf("ledger has %d tcp entries, the scanner took %d, want %d", got, takes.Load(), want)
 	}
-	if accepted.Load() != 3 {
-		t.Fatalf("the listeners accepted %d connections, want 3", accepted.Load())
+	if accepted.Load() != 6 {
+		t.Fatalf("the listeners accepted %d connections, want 6", accepted.Load())
 	}
 }
 

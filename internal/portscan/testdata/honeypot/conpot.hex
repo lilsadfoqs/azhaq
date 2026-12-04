@@ -1,0 +1,4 @@
+# Conpot: a COTP connection confirm that echoes no TSAP.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+reply 030000130ed00000000000c1020000c2020000

@@ -1,0 +1,5 @@
+# Cowrie: its banner, then the answer to an SSH-1337 identification.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+connect 5353482d322e302d4f70656e5353485f362e3070312044656269616e2d342b6465623775320d0a
+reply 50726f746f636f6c206d616a6f722076657273696f6e73206469666665722e0a

@@ -228,7 +228,9 @@ func TestUsualPortAsksItsOwnProtocolFirst(t *testing.T) {
 	if err != nil || len(rep.Open) != 1 || rep.Open[0].Service != "redis" || asked.Load() == nil {
 		t.Fatalf("%+v %v", rep, err)
 	}
-	if takes.Load() != 1 {
+	// Its own protocol on the connection already open, then the honeypot
+	// guard's request on one of its own.
+	if takes.Load() != 2 {
 		t.Errorf("%d connects: its own protocol is asked on the connection already open", takes.Load())
 	}
 }

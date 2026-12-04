@@ -1,0 +1,5 @@
+# Dionaea FTP: the answer to a PASS with no argument.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+connect 3232302057656c636f6d6520746f207468652066747020736572766963650d0a
+reply 3530302053796e746178206572726f723a205041535320726571756972657320616e20617267756d656e740d0a

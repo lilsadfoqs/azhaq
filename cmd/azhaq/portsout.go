@@ -30,7 +30,7 @@ type portRow struct {
 	TLS      bool
 	CDN      string
 	At       time.Time
-	Fields   map[string]any // service, product, version, extrainfo, banner, title, tls_version, cipher, subject_cn, subject_an
+	Fields   map[string]any // service, product, version, extrainfo, banner, title, tls_version, cipher, subject_cn, subject_an, honeypot
 	Silent   *silentUDP     // set on the one row that stands for an address's silent UDP ports
 	nmapOnly bool           // a silent port the stream prints as part of its address's one row: for the nmap files only
 }
@@ -47,7 +47,7 @@ type silentUDP struct {
 func (r portRow) str(k string) string { s, _ := r.Fields[k].(string); return s }
 
 // the fields a row of -json and -csv has, in the order -csv writes them.
-var portFields = []string{"host", "ip", "port", "protocol", "state", "tls", "cdn", "cdn-name", "timestamp", "service", "product", "version", "extrainfo", "banner", "title", "tls_version", "cipher", "subject_cn", "subject_an", "ports", "silent", "asked", "refused", "version_range", "version_range_basis"}
+var portFields = []string{"host", "ip", "port", "protocol", "state", "tls", "cdn", "cdn-name", "timestamp", "service", "product", "version", "extrainfo", "banner", "title", "tls_version", "cipher", "subject_cn", "subject_an", "ports", "silent", "asked", "refused", "version_range", "version_range_basis", "honeypot"}
 
 // udpOnlyFields are the columns of portFields that only a row of silent UDP
 // ports has: -csv writes them when the scan asks UDP ports.

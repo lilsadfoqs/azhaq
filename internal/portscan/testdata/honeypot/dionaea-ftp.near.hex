@@ -1,0 +1,5 @@
+# vsftpd refusing a PASS before any USER.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+connect 323230202876734654506420332e302e35290d0a
+reply 353033204c6f67696e207769746820555345522066697273742e0d0a
