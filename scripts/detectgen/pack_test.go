@@ -78,10 +78,35 @@ func TestCompilePack(t *testing.T) {
 	if _, err := compilePack(src, []packID{{"missing", "dev"}}); err == nil {
 		t.Error("an id with no template compiled")
 	}
-	doc := packDoc(res, len(ids), "", "abc")
-	for _, id := range []string{"- status-only:", "- post-it:", "- raw-tricky:"} {
+	doc := packDoc(res, len(ids), [][2]string{{"rebuild-it", "its path names a state change"}}, "", "abc")
+	for _, id := range []string{"- status-only:", "- post-it:", "- raw-tricky:", "- rebuild-it: its path names a state change"} {
 		if !strings.Contains(doc, id) {
 			t.Errorf("SOURCE.md does not list %s", id)
+		}
+	}
+}
+
+func TestReadLeftOut(t *testing.T) {
+	dir := t.TempDir()
+	ids := []packID{{"listed", "dev"}}
+	if got, err := readLeftOut(filepath.Join(dir, "none.tsv"), ids); err != nil || got != nil {
+		t.Errorf("no file: %v %v", got, err)
+	}
+	p := filepath.Join(dir, "left-out.tsv")
+	write := func(s string) {
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a\tbecause one\nb\tbecause two\n")
+	got, err := readLeftOut(p, ids)
+	if err != nil || len(got) != 2 || got[1] != [2]string{"b", "because two"} {
+		t.Errorf("read %v, %v", got, err)
+	}
+	for _, bad := range []string{"a\n", "a\t\n", "listed\tit is in ids.tsv\n"} {
+		write(bad)
+		if _, err := readLeftOut(p, ids); err == nil {
+			t.Errorf("%q was accepted", bad)
 		}
 	}
 }

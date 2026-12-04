@@ -50,6 +50,18 @@ var packFiles = []packFile{
 	{"dev", "circleci-config", ".circleci/config.yml", "text/yaml",
 		"version: 2.1\njobs:\n  build:\n    docker:\n      - image: cimg/base:stable\n    environment:\n      DEPLOY_TOKEN: 9f8e7d6c5b4a39281706\n",
 		[]string{"9f8e7d6c5b4a39281706"}},
+	{"debug", "nginx-status", "nginx_status", "text/plain",
+		"Active connections: 291 \nserver accepts handled requests\n 16630948 16630948 31070465 \nReading: 6 Writing: 179 Waiting: 106 \n",
+		nil},
+	{"logs", "laravel-log-file", "storage/logs/laravel.log", "text/plain",
+		"[2026-11-02 10:14:09] local.ERROR: SQLSTATE[HY000] [1045] Access denied for user 'forge'@'localhost' (password: YES) {\"userId\":3}\nGET /api/user?api_token=9f8e7d6c5b4a39281706\n#0 /var/www/vendor/laravel/framework/src/Illuminate/Database/Connection.php(664)\n",
+		[]string{"9f8e7d6c5b4a39281706"}},
+	{"api", "prometheus-targets", "api/v1/targets", "application/json",
+		`{"status": "success", "data": {"activeTargets": [{"labels": {"instance": "10.0.0.5:9100", "job": "node"}, "health": "up"}]}}`,
+		nil},
+	{"listing", "umbraco-directory-listing", "App_Data/", "text/html",
+		"<html><head><title>127.0.0.1 - /App_Data/</title></head><body><H1>127.0.0.1 - /App_Data/</H1><hr>\n<pre><A HREF=\"/\">[To Parent Directory]</A><br><br> 2/11/2026 10:14 AM &lt;dir&gt; <A HREF=\"/App_Data/TEMP/\">TEMP</A><br> 2/11/2026 10:14 AM 1024 <A HREF=\"/App_Plugins/x\">/App_Plugins/</A><br></pre><hr></body></html>",
+		nil},
 }
 
 type exposureRow struct {
@@ -201,18 +213,21 @@ func TestExposurePackAnswerWithOtherTextIsNoHit(t *testing.T) {
 }
 
 func TestExposurePackWildcardHostGivesNoHit(t *testing.T) {
-	f := packFiles[0]
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", f.ctype)
-		_, _ = w.Write([]byte(f.body)) // every path, the root and the made-up ones too
-	}))
-	t.Cleanup(srv.Close)
-	run := runPack(t, srv.URL)
-	if len(run.hits) != 0 {
-		t.Fatalf("a host that answers every path the same way gave hits: %v", run.hits)
-	}
-	if run.guard == nil || run.guard["dropped"] == nil {
-		t.Fatalf("the guard dropped nothing: %v", run.guard)
+	for _, f := range packFiles {
+		t.Run(f.kind, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", f.ctype)
+				_, _ = w.Write([]byte(f.body)) // every path, the root and the made-up ones too
+			}))
+			t.Cleanup(srv.Close)
+			run := runPack(t, srv.URL)
+			if len(run.hits) != 0 {
+				t.Fatalf("a host that answers every path the same way gave hits: %v", run.hits)
+			}
+			if run.guard == nil || run.guard["dropped"] == nil {
+				t.Fatalf("the guard dropped nothing: %v", run.guard)
+			}
+		})
 	}
 }
 
@@ -369,6 +384,9 @@ func TestMaskedExcerpt(t *testing.T) {
 		"htpasswd":   {"admin:$apr1$x7Kq9d$hV3s8Uo1mZk2Ol0pQ9rT./\n", []string{"admin:" + kept}, []string{"hV3s8Uo1mZk2Ol0pQ9rT"}},
 		"sql":        {"CREATE TABLE users (id int);\nINSERT INTO users VALUES (1,'ada','ada@example.com');\n", []string{"CREATE TABLE users", "VALUES (" + kept + ")"}, []string{"ada@example.com"}},
 		"token":      {"auth:\n  note: deploy\n  ref: ghp_abcdefghijklmnopqrstuvwxyz0123456789\n", []string{"ghp_ab"}, []string{"ghp_abcdefghijklmnopqrstuvwxyz0123456789"}},
+		"log line":   {"[2026-11-02 10:14:09] local.ERROR: GET /api/user?api_token=9f8e7d6c5b4a39281706&page=2 by ada@acme.test\n", []string{"local.ERROR", "api_token=" + kept, "page=2", kept + "@acme.test"}, []string{"9f8e7d6c5b4a39281706", "ada@"}},
+		"bearer":     {"request headers: Authorization: Bearer eyJhbGciOiJIUzI1NiJ9abcdef\n", []string{"request headers", "Bearer " + kept}, []string{"eyJhbGciOiJIUzI1NiJ9abcdef"}},
+		"debug cell": {`<tr><td class="e">DB_PASSWORD </td><td class="v">hunter2hunter2 </td></tr><tr><td class="e">APP_ENV </td><td class="v">prod </td></tr>`, []string{"APP_ENV", "prod", `<td class="v">` + kept + "</td>"}, []string{"hunter2hunter2"}},
 		"binary":     {"SQLite format 3\x00\x10\x00 secret rows", []string{"binary, SQLite f"}, []string{"secret rows"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -435,7 +453,7 @@ func TestExposurePackSize(t *testing.T) {
 			}
 		}
 	}
-	if got := len(ExposureWords()); got != 400 || held != 15 || len(paths) != 400+held+1 { // the +1 is the root, which is the page
+	if got := len(ExposureWords()); got != 662 || held != 15 || len(paths) != 662+held+1 { // the +1 is the root, which is the page
 		t.Errorf("%d words, %d held back for a state change, %d paths in all", got, held, len(paths))
 	}
 }

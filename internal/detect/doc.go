@@ -12,6 +12,7 @@
 //
 // The exposure pack (exposures/, MatchExposure) is a second, smaller set of
 // the same units: templates for configuration, secret, backup, version-control
-// and development files, ordered by severity, whose hits need the template's
+// and development files, debug and status pages, logs, API descriptions and
+// directory listings, ordered by severity, whose hits need the template's
 // own words or patterns, never a status alone.
 package detect

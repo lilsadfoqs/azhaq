@@ -19,7 +19,7 @@ var packDirs = []string{"http/exposures", "http/misconfiguration"}
 // Orders of the pack: what is asked first when a run is capped.
 var (
 	severityOrder = []string{"critical", "high", "medium", "low", "info"}
-	kindOrder     = []string{"credentials", "vcs", "config", "backup", "dev"}
+	kindOrder     = []string{"credentials", "vcs", "config", "backup", "dev", "debug", "logs", "api", "listing"}
 )
 
 func rank(order []string, v string) int {
@@ -51,6 +51,31 @@ func readIDs(path string) ([]packID, error) {
 		}
 		seen[id] = true
 		out = append(out, packID{id, kind})
+	}
+	return out, nil
+}
+
+// readLeftOut reads left-out.tsv: one "id<TAB>reason" per line, a template
+// the pack's rule would take that a plain GET read does not describe.
+func readLeftOut(path string, ids []packID) ([][2]string, error) {
+	raw, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	listed := map[string]bool{}
+	for _, p := range ids {
+		listed[p.id] = true
+	}
+	var out [][2]string
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		id, why, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if !ok || id == "" || why == "" || listed[id] {
+			return nil, fmt.Errorf("%s: bad line %q (or %s is listed in ids.tsv too)", path, line, id)
+		}
+		out = append(out, [2]string{id, why})
 	}
 	return out, nil
 }
@@ -206,6 +231,10 @@ func runPack(src, out, tag, commit string) error {
 	if err != nil {
 		return err
 	}
+	left, err := readLeftOut(filepath.Join(out, "left-out.tsv"), ids)
+	if err != nil {
+		return err
+	}
 	var buf bytes.Buffer
 	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 	enc := json.NewEncoder(zw)
@@ -219,25 +248,34 @@ func runPack(src, out, tag, commit string) error {
 	if err := os.WriteFile(filepath.Join(out, "templates.json.gz"), buf.Bytes(), 0o644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(out, "SOURCE.md"), []byte(packDoc(res, len(ids), tag, commit)), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(out, "SOURCE.md"), []byte(packDoc(res, len(ids), left, tag, commit)), 0o644); err != nil {
 		return err
 	}
 	fmt.Printf("compiled %d units from %d of %d templates, %d bytes\n", len(res.data.Units), res.templates, len(ids), buf.Len())
 	return nil
 }
 
-func packDoc(res *packResult, listed int, tag, commit string) string {
+func packDoc(res *packResult, listed int, left [][2]string, tag, commit string) string {
 	var b strings.Builder
 	b.WriteString("# Exposure pack\n\n")
 	b.WriteString("`templates.json.gz` is compiled from the MIT-licensed nuclei-templates (`http/exposures` and\n")
 	b.WriteString("`http/misconfiguration`, see `../LICENSE.md`): the templates `ids.tsv` lists, each a plain GET read of a\n")
-	b.WriteString("configuration, secret, backup, version-control or development file.\n\n")
+	b.WriteString("configuration, secret, backup, version-control or development file, a debug or status page, a log or\n")
+	b.WriteString("stack trace, an API description or a directory listing.\n\n")
 	fmt.Fprintf(&b, "- Release tag: %s\n- Commit: %s\n", orNone(tag), orNone(commit))
 	fmt.Fprintf(&b, "- Listed: %d templates\n- Compiled: %d requests from %d templates\n", listed, len(res.data.Units), res.templates)
 	fmt.Fprintf(&b, "- Not compiled: %d templates\n\n", len(res.skipped))
+	b.WriteString("## Selection\n\n")
+	b.WriteString("The templates of the nuclei-templates tree under `http/exposures` and `http/misconfiguration` that are plain\n")
+	b.WriteString("GET reads and are about one of: configuration and secret files, backups, version control and development\n")
+	b.WriteString("files (kinds credentials, vcs, config, backup, dev); debug and status pages (debug); logs, histories and\n")
+	b.WriteString("stack traces (logs); API specifications, documentation and unauthenticated API reads (api); directory\n")
+	b.WriteString("listings (listing); whose paths no earlier azhaq list asked. A template of these groups with a body, a\n")
+	b.WriteString("method other than GET, a header of its own, or a path whose name declares a state change or is spelled to\n")
+	b.WriteString("get past a filter is not listed (see Left out), or is listed and named under Not compiled.\n\n")
 	b.WriteString("## Order\n\n")
 	b.WriteString("Units are in the order a capped run asks them: the template's severity (critical, high, medium, low, info),\n")
-	b.WriteString("then its kind (credentials, vcs, config, backup, dev), then its id.\n\n")
+	b.WriteString("then its kind (credentials, vcs, config, backup, dev, debug, logs, api, listing), then its id.\n\n")
 	b.WriteString("## Not compiled\n\n")
 	if len(res.skipped) == 0 {
 		b.WriteString("None.\n\n")
@@ -249,6 +287,13 @@ func packDoc(res *packResult, listed int, tag, commit string) string {
 	sort.Strings(ids)
 	for _, id := range ids {
 		fmt.Fprintf(&b, "- %s: %s\n", id, strings.Join(res.skipped[id], "; "))
+	}
+	if len(left) > 0 {
+		b.WriteString("\n## Left out\n\n")
+		b.WriteString("Templates of the same groups that the pack does not list, each with its reason.\n\n")
+		for _, l := range left {
+			fmt.Fprintf(&b, "- %s: %s\n", l[0], l[1])
+		}
 	}
 	b.WriteString("\n## Semantics\n\n")
 	b.WriteString("- The caller supplies the response, so `redirects` are ignored; a hit is the path's own answer, not a redirect's target.\n")

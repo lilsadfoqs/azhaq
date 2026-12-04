@@ -27,7 +27,9 @@ func newAddressLab(t *testing.T) *addressLab {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/":
-			l.root.Add(1)
+			if r.URL.RawQuery == "" { // an exposure check may ask the root with a query (/?view=log)
+				l.root.Add(1)
+			}
 			w.Header().Set("Content-Type", "text/html")
 			fmt.Fprint(w, `<html><title>lab</title><a href="/about">about</a>`)
 		case "/about":

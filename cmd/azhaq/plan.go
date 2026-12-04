@@ -77,7 +77,8 @@ type runPlan struct {
 	// of each web service besides the path checks, to name the product.
 	ProductChecks int `json:"product_checks,omitempty"`
 	// ExposureChecks is how many paths of the exposure pack (configuration,
-	// secret, backup, version-control and development files) each web service
+	// secret, backup, version-control and development files, debug and status
+	// pages, logs, API descriptions and directory listings) each web service
 	// is asked besides those.
 	ExposureChecks int `json:"exposure_checks,omitempty"`
 	// ExposureFirst are the first paths of the pack a capped run asks.
@@ -664,7 +665,7 @@ func printPlanText(w io.Writer, p runPlan) {
 		fmt.Fprintf(w, "product checks on each web service (%d; -no-paths turns them off): the paths published detection templates ask, to name the product\n", p.ProductChecks)
 	}
 	if p.ExposureChecks > 0 {
-		fmt.Fprintf(w, "exposure checks on each web service (%d; -no-paths turns them off): configuration, secret, backup, version-control and development files published templates name, GET only, once each, in the order of the severity of their template (credentials and secrets first: %s ...); a hit needs the template's own words or patterns in the answer\n", p.ExposureChecks, strings.Join(p.ExposureFirst, " "))
+		fmt.Fprintf(w, "exposure checks on each web service (%d; -no-paths turns them off): configuration, secret, backup, version-control and development files, debug and status pages, logs, API descriptions and directory listings that published templates name, GET only, once each, in the order of the severity of their template (credentials and secrets first: %s ...); a hit needs the template's own words or patterns in the answer\n", p.ExposureChecks, strings.Join(p.ExposureFirst, " "))
 	}
 	active := "none"
 	if len(p.Active) > 0 {
