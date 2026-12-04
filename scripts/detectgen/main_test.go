@@ -60,7 +60,7 @@ func TestCompileFixtures(t *testing.T) {
 		t.Errorf("shared-detect = %+v", shared)
 	}
 
-	want := map[string]int{"dsl function compare_versions": 1, "raw request": 1}
+	want := map[string]int{"dsl function compare_versions": 1, "raw request method POST": 1}
 	for r, n := range want {
 		if res.data.Skipped[r] != n {
 			t.Errorf("skipped[%q] = %d, want %d (all: %v)", r, res.data.Skipped[r], n, res.data.Skipped)
@@ -104,7 +104,7 @@ func TestRunIsDeterministic(t *testing.T) {
 		}
 	}
 	src := string(ra["SOURCE.md"])
-	for _, want := range []string{"v0.0.1", "abc123", "Compiled: 4 requests", "Skipped: 2", "raw request: 1", "dsl function compare_versions: 1", "go run ./scripts/detectgen"} {
+	for _, want := range []string{"v0.0.1", "abc123", "Compiled: 4 requests", "Skipped: 2", "raw request method POST: 1", "dsl function compare_versions: 1", "go run ./scripts/detectgen"} {
 		if !strings.Contains(src, want) {
 			t.Errorf("SOURCE.md lacks %q:\n%s", want, src)
 		}
@@ -302,5 +302,65 @@ func TestWeakChecksAreLeftOut(t *testing.T) {
 		if !strings.Contains(string(doc), want) {
 			t.Errorf("SOURCE.md lacks %q:\n%s", want, doc)
 		}
+	}
+}
+
+func compileRaw(t *testing.T, raw string) (*result, string) {
+	t.Helper()
+	doc := "id: t\ninfo:\n  name: T\nhttp:\n  - raw:\n" + raw + "    matchers:\n      - type: word\n        words: [acme-control-panel-login]\n      - type: status\n        status: [200]\n    matchers-condition: and\n"
+	res := &result{data: detect.Data{Version: 1, Skipped: map[string]int{}}}
+	compileFile(res, []byte(doc), rawGet, nil)
+	var reason string
+	for r := range res.data.Skipped {
+		reason = r
+	}
+	return res, reason
+}
+
+func TestRawGetCompiles(t *testing.T) {
+	for _, c := range []struct{ name, raw, paths string }{
+		{"host only", "      - |\n        GET /health HTTP/1.1\n        Host: {{Hostname}}\n\n", "/health"},
+		{"http 1.0 and no host", "      - |\n        GET /a HTTP/1.0\n", "/a"},
+		{"two requests", "      - |\n        GET / HTTP/1.1\n        Host: {{Hostname}}\n      - |\n        GET /api/status HTTP/1.1\n        Host: {{Hostname}}\n\n", "/ /api/status"},
+		{"base url path", "      - |\n        GET {{BaseURL}}/x HTTP/1.1\n        Host: {{Hostname}}\n", "/x"},
+		{"root url path", "      - |\n        GET {{RootURL}}/y HTTP/1.1\n        Host: {{Hostname}}\n", "/y"},
+		{"harmless headers", "      - |\n        GET /z HTTP/1.1\n        Host: {{Hostname}}\n        User-Agent: x\n        Accept: */*\n        Accept-Language: en\n        Connection: close\n", "/z"},
+		{"double space", "      - |\n        GET /w  HTTP/1.1\n        Host: {{Hostname}}\n", "/w"},
+	} {
+		res, reason := compileRaw(t, c.raw)
+		if reason != "" || len(res.data.Units) != 1 || strings.Join(res.data.Units[0].Paths, " ") != c.paths {
+			t.Errorf("%s: units %+v, skipped %v", c.name, res.data.Units, res.data.Skipped)
+		}
+	}
+}
+
+func TestRawGetStaysSkipped(t *testing.T) {
+	for _, c := range []struct{ name, raw, reason string }{
+		{"post", "      - |\n        POST / HTTP/1.1\n        Host: {{Hostname}}\n\n", "raw request method POST"},
+		{"post with body", "      - |\n        POST / HTTP/1.1\n        Host: {{Hostname}}\n\n        a=b\n", "raw request method POST"},
+		{"get with body", "      - |\n        GET / HTTP/1.1\n        Host: {{Hostname}}\n\n        TESTME\n", "raw request with a body"},
+		{"custom header", "      - |\n        GET / HTTP/1.1\n        Host: {{Hostname}}\n        X-Aggregate-Auth: 1\n", "raw request custom headers"},
+		{"referer", "      - |\n        GET / HTTP/1.1\n        Host: {{Hostname}}\n        Referer: {{BaseURL}}\n", "raw request custom headers"},
+		{"header variable", "      - |\n        GET / HTTP/1.1\n        Host: {{Hostname}}\n        User-Agent: {{rand}}\n", "raw request custom headers"},
+		{"other host", "      - |\n        GET / HTTP/1.1\n        Host: {{randstr}}.com\n", "raw request host is not the target"},
+		{"path variable", "      - |\n        GET {{path}} HTTP/1.1\n        Host: {{Hostname}}\n", "raw request path uses variables"},
+		{"variable after a plain request", "      - |\n        GET / HTTP/1.1\n        Host: {{Hostname}}\n      - |\n        GET /{{x}} HTTP/1.1\n        Host: {{Hostname}}\n", "raw request path uses variables"},
+		{"absolute path", "      - |\n        GET http://example.com/ HTTP/1.1\n        Host: {{Hostname}}\n", "raw request path is not relative to the base URL"},
+		{"not a request line", "      - |\n        GET /\n", "raw request is not a plain request line"},
+	} {
+		res, reason := compileRaw(t, c.raw)
+		if reason != c.reason || len(res.data.Units) != 0 || res.data.Skipped[c.reason] != 1 {
+			t.Errorf("%s: skipped %v, units %d, want %q", c.name, res.data.Skipped, len(res.data.Units), c.reason)
+		}
+	}
+}
+
+func TestRawGetLeavesTemplateReasons(t *testing.T) {
+	// A flow template keeps its own reason, not the raw request's.
+	doc := "id: t\nflow: http(1)\nhttp:\n  - raw:\n      - |\n        POST / HTTP/1.1\n    matchers:\n      - type: word\n        words: [abcdefgh]\n"
+	res := &result{data: detect.Data{Version: 1, Skipped: map[string]int{}}}
+	compileFile(res, []byte(doc), rawGet, nil)
+	if res.data.Skipped["flow"] != 1 || total(res.data.Skipped) != 1 {
+		t.Errorf("skipped %v", res.data.Skipped)
 	}
 }
