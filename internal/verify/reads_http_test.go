@@ -285,8 +285,8 @@ func TestUnauthReadIsOneGETWithNoCredential(t *testing.T) {
 // Every read of the catalog is a plain GET of a path with no sign-in in it:
 // nothing in an entry can send a body, a credential or another method.
 func TestEveryUnauthReadIsAPlainGET(t *testing.T) {
-	if n := len(UnauthReads()); n != 16 {
-		t.Fatalf("%d reads, want the 16 plain reads of the catalog", n)
+	if n := len(UnauthReads()); n != 17 {
+		t.Fatalf("%d reads, want the 17 plain reads of the catalog", n)
 	}
 	for _, u := range UnauthReads() {
 		var methods []string
@@ -353,6 +353,143 @@ func TestDockerEngineVersionIsReadWithOneGET(t *testing.T) {
 		})
 		if found, _, _, err := reads[0].Check(context.Background(), testDoer(), origin); err != nil || found {
 			t.Errorf("%s: found %v err %v", name, found, err)
+		}
+	}
+}
+
+// A Nexus that lists its repositories to anyone is one finding: one GET, no
+// credential, and the evidence names the count and the formats, the names an
+// anonymous visitor sees, and no url.
+func TestNexusRepositoryListIsReadWithOneGET(t *testing.T) {
+	reads := ReadsForProduct("Nexus")
+	if len(reads) != 1 || reads[0].Path != "/service/rest/v1/repositories" || len(reads[0].Ports) != 1 || reads[0].Ports[0] != 8081 ||
+		!strings.HasPrefix(reads[0].Source, "https://help.sonatype.com/") {
+		t.Fatalf("catalog for Nexus: %+v", reads)
+	}
+	const list = `[{"name":"maven-central","format":"maven2","type":"proxy","url":"http://127.0.0.1:8081/repository/maven-central"},` +
+		`{"name":"maven-releases","format":"maven2","type":"hosted","url":"http://127.0.0.1:8081/repository/maven-releases"},` +
+		`{"name":"maven-snapshots","format":"maven2","type":"hosted","url":"http://127.0.0.1:8081/repository/maven-snapshots"},` +
+		`{"name":"maven-public","format":"maven2","type":"group","url":"http://127.0.0.1:8081/repository/maven-public"},` +
+		`{"name":"npm-hosted","format":"npm","type":"hosted","url":"http://127.0.0.1:8081/repository/npm-hosted"},` +
+		`{"name":"npm-proxy","format":"npm","type":"proxy","url":"http://127.0.0.1:8081/repository/npm-proxy"},` +
+		`{"name":"docker-hosted","format":"docker","type":"hosted","url":null}]`
+	var mu sync.Mutex
+	var methods, paths []string
+	origin, h := newFixture(t, func(n int, w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		methods = append(methods, r.Method)
+		paths = append(paths, r.URL.RequestURI())
+		mu.Unlock()
+		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			t.Errorf("the read carried a credential")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, list)
+	})
+	found, req, ev, err := reads[0].Check(context.Background(), testDoer(), origin)
+	if err != nil || !found {
+		t.Fatalf("found %v err %v", found, err)
+	}
+	if req != "GET /service/rest/v1/repositories with no credential" {
+		t.Errorf("request %q", req)
+	}
+	if !strings.HasPrefix(ev, "unauthenticated: 200 7 repositories: maven2 4, npm 2, docker 1; names: maven-central, maven-releases") {
+		t.Errorf("evidence %q", ev)
+	}
+	if strings.Contains(ev, "http") || strings.Contains(ev, "127.0.0.1") {
+		t.Errorf("evidence holds a url: %q", ev)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if h.count() != 1 || len(methods) != 1 || methods[0] != http.MethodGet || paths[0] != "/service/rest/v1/repositories" {
+		t.Errorf("%d requests %v %v, want one GET of the list and nothing else", h.count(), methods, paths)
+	}
+}
+
+// A refusal, a sign-in page, an empty list and a body that is not a list of
+// repositories are no finding: the read is made once and nothing else is asked.
+func TestNexusRepositoryListThatIsNotOpenIsNoFinding(t *testing.T) {
+	for name, c := range map[string]struct {
+		status int
+		body   string
+	}{
+		"401":                   {401, `{"error":"Unauthorized"}`},
+		"403":                   {403, `{"error":"Forbidden"}`},
+		"a list in a 403":       {403, `[{"name":"a","format":"npm","type":"hosted"}]`},
+		"a sign-in page":        {200, `<!DOCTYPE html><html><head><title>Sign in</title></head><body>Sign in to Nexus Repository</body></html>`},
+		"an empty list":         {200, `[]`},
+		"another json array":    {200, `[{"id":1,"title":"x"}]`},
+		"an entry without type": {200, `[{"name":"a","format":"npm","type":"hosted"},{"name":"b","format":"npm"}]`},
+		"an object":             {200, `{"name":"a","format":"npm","type":"hosted"}`},
+		"a redirect":            {302, ``},
+	} {
+		origin, h := newFixture(t, func(n int, w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(c.status)
+			fmt.Fprint(w, c.body)
+		})
+		found, _, _, err := ReadsForProduct("Nexus")[0].Check(context.Background(), testDoer(), origin)
+		if err != nil || found {
+			t.Errorf("%s: found %v err %v", name, found, err)
+		}
+		if h.count() != 1 {
+			t.Errorf("%s: %d requests, want one", name, h.count())
+		}
+	}
+}
+
+// One repository is the singular, and a long list keeps its count and its
+// formats before any name, whatever the cut.
+func TestNexusRepositorySummaryKeepsTheCountFirst(t *testing.T) {
+	if got := nexusSummary([]byte(`[{"name":"only","format":"raw","type":"hosted"}]`)); got != "1 repository: raw 1; names: only" {
+		t.Errorf("one repository: %q", got)
+	}
+	var sb strings.Builder
+	sb.WriteString("[")
+	for i := 0; i < 60; i++ {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		fmt.Fprintf(&sb, `{"name":"repository-number-%d","format":"maven2","type":"hosted"}`, i)
+	}
+	sb.WriteString("]")
+	origin, _ := newFixture(t, func(n int, w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, sb.String()) })
+	_, _, ev, err := ReadsForProduct("Nexus")[0].Check(context.Background(), testDoer(), origin)
+	if err != nil || !strings.HasPrefix(ev, "unauthenticated: 200 60 repositories: maven2 60; names: repository-number-0, ") {
+		t.Errorf("err %v evidence %q", err, ev)
+	}
+}
+
+// Every name the scan or a page gives a Nexus 3 asks the one read, once: the
+// Server token and the nexus-panel template ("Nexus"), a page title and the
+// product's own names, and the nexus-detect template's title as the scan names
+// it. NexusPHP and a bare vendor are not a Nexus.
+func TestNexusEveryNameTheScanGivesAsksTheRead(t *testing.T) {
+	for _, name := range []string{
+		"Nexus", "nexus", "Nexus Repository Manager", "Nexus Repository", "Sonatype Nexus Repository",
+		"Sonatype Nexus Repository Manager", "sonatype nexus repository manager",
+		"Nexus Repository Manager (NRM) Instance Detection Template",
+	} {
+		if got := ReadsForProduct(name); len(got) != 1 || got[0].ID != "nexus-repositories" {
+			t.Errorf("%q: reads %+v", name, got)
+		}
+	}
+	for _, name := range []string{"NexusPHP", "Sonatype", "Nexus IQ Server", ""} {
+		for _, u := range ReadsForProduct(name) {
+			if u.ID == "nexus-repositories" {
+				t.Errorf("%q asks the Nexus read", name)
+			}
+		}
+	}
+}
+
+// Probe says the status of the answer: a refusal is told apart from a page
+// that is not the product's.
+func TestProbeSaysTheStatusOfTheAnswer(t *testing.T) {
+	for _, status := range []int{200, 401, 403, 404} {
+		origin, _ := newFixture(t, func(n int, w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) })
+		got, found, _, _, err := ReadsForProduct("Nexus")[0].Probe(context.Background(), testDoer(), origin)
+		if err != nil || got != status || found {
+			t.Errorf("status %d: got %d found %v err %v", status, got, found, err)
 		}
 	}
 }

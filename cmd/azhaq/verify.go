@@ -127,7 +127,8 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 		}
 		keep(r)
 	}
-	plainReads(cctx, obs, command, keep, func(err error) {
+	var plain plainTally
+	plainReads(cctx, obs, command, keep, &plain, func(err error) {
 		switch {
 		case isDenied(err):
 			denied++
@@ -180,6 +181,9 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 	}
 	note = fmt.Sprintf("verify: %d results (%d proved, %d version-read, %d version-only, %d conditional) from the enumerated read-only checks; each result is a stored verify row and a line of the output, carries the exact request sent and an excerpt of the answer, and proved names that read only, never exploitability",
 		len(results), proved, versionRead, versionOnly, conditional)
+	if plain.answered > 0 {
+		note += fmt.Sprintf("; plain reads: %d answered, %d proved, %d not open (401 or 403)", plain.answered, plain.proved, plain.notOpen)
+	}
 	if n := len(declined); n > 0 {
 		note += fmt.Sprintf("; %d declined: the service refused the read and nothing was identified, so they are no result rows", n)
 	}
@@ -195,6 +199,10 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 	return results, failures, note
 }
 
+// plainTally counts the plain reads that were answered, how many showed the
+// product's content and how many were refused with a 401 or a 403.
+type plainTally struct{ answered, proved, notOpen int }
+
 // plainReads is the catalog's one GET of each web product a run confirmed
 // (internal/verify's reads_http.go), sent with no credential through egress:
 // the scope, -deny-path, the budget, the pace, the kill file and the ledger.
@@ -202,29 +210,34 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 // unauthenticated-read, given to keep; one that is refused, or shows something
 // else, is no result. onErr is told of each read that was not answered, for the
 // caller to sort by cause.
-func plainReads(ctx context.Context, obs []types.StoredObservation, command string, keep func(verify.Result), onErr func(error)) {
+func plainReads(ctx context.Context, obs []types.StoredObservation, command string, keep func(verify.Result), tally *plainTally, onErr func(error)) {
 	client := egress.TargetClient(egress.TargetOptions{Timeout: 15 * time.Second})
 	doer := verify.HTTPDoer{Client: client, Spend: func(ctx context.Context) error { return egress.Spend(ctx) }}
-	done := map[string]bool{} // origin + product already asked this run
+	done := map[string]bool{} // origin + read already asked this run: a product's aliases ask it once
 	for _, svc := range loginWebServices(obs) {
 		reads := verify.ReadsForProduct(svc.Product)
 		if len(reads) == 0 || svc.Origin == "" {
 			continue
 		}
-		key := svc.Origin + "\x00" + loginsKey(svc.Product)
-		if done[key] {
-			continue
-		}
-		done[key] = true
 		for _, u := range reads {
-			ok, request, evidence, err := u.Check(ctx, doer, svc.Origin)
+			key := svc.Origin + "\x00" + u.ID
+			if done[key] {
+				continue
+			}
+			done[key] = true
+			status, ok, request, evidence, err := u.Probe(ctx, doer, svc.Origin)
 			if err != nil {
 				onErr(err)
 				continue
 			}
+			tally.answered++
 			if !ok {
+				if status == http.StatusUnauthorized || status == http.StatusForbidden {
+					tally.notOpen++
+				}
 				continue
 			}
+			tally.proved++
 			r := verify.Result{
 				Kind: verify.KindUnauthenticatedRead, Label: verify.Proved,
 				Host: svcHost(svc), Port: svc.Port, Target: svc.Target(),
