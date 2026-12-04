@@ -185,10 +185,13 @@ type roleRow struct {
 	// and hash are of what was read.
 	Truncated []string `json:"truncated,omitempty"`
 	// LandedOn, on a write row: "sender" when the canary a role sent was read
-	// back in that role's own object (the route does not use the name in the
-	// path). LandedBy names those roles. The sender's field is not restored.
+	// back in that role's own object, or its own object was read changed after the
+	// write (the route does not use the name in the path). LandedBy names those roles. The sender's field is not restored.
 	LandedOn string   `json:"landed_on,omitempty"`
 	LandedBy []string `json:"landed_by,omitempty"`
+	// Effects, on a write row: the objects of the roles that sent it that
+	// the write changed, read before and after (the owner's is in owner_by).
+	Effects []writeEffect `json:"effects,omitempty"`
 
 	given   bool             // Owner was given with -id
 	value   string           // the identifier filled into the route
@@ -262,7 +265,7 @@ func cmdRoles(args []string) error {
 	rateFlag := fs.Float64("rate", 0, "requests per second for the history reads and the replay, when the run options give none")
 	proxyFlag := fs.String("proxy", "", "send every request through this proxy (http, https or socks5 URL): the runs, the history reads and the replay")
 	fs.Var(&canarySpecs, "canary", "[ROLE:]URL[=REGEX]: what checks a session during the replay: a URL only a live session reads, and what its body holds (default: the role's own /me-like answer, or a page the anonymous role is refused)")
-	canaryEvery := fs.Int("canary-every", 50, "replay requests between two checks of a role's session (0: no checks)")
+	canaryEvery := fs.Int("canary-every", 50, "requests between two checks of a role's session, in its own run and in the replay (0: no checks in the replay; the run keeps its own 50)")
 	refusalSpec := fs.String("refusal", "", "REGEX: a 2xx answer whose body matches is a refusal, for every role (a 200 \"Access denied\" page); each origin's own refusal page is learned besides")
 	// The egress flags of a run, given to roles itself: each role's run takes
 	// them, and the replay reads them from there as it reads the runs' options.
@@ -590,6 +593,10 @@ func cmdRoles(args []string) error {
 			for _, h := range r.headers {
 				args = append(args, "-header", h)
 			}
+			if *canaryEvery > 0 && !hasFlag(runArgs, "session-every") {
+				// How often a role's session is checked is one number.
+				args = append(args, "-session-every", strconv.Itoa(*canaryEvery))
+			}
 			if r.user != "" {
 				args = append(args, "-login", *loginURL, "-login-user", r.user, "-login-pass", r.pass)
 			}
@@ -597,9 +604,11 @@ func cmdRoles(args []string) error {
 				fmt.Fprintf(os.Stderr, "azhaq roles: %s\n", r.name)
 			}
 			browser.OnLogin = func(s browser.Session) { signedIn[r.name] = s }
+			rolesSession = roleSessionOf(r, canaries)
 			endStage := ledger.SetStage(stageRoleMaps)
 			sub, err := quietly(*asJSON, func() (*report, error) { return runEmbedded(args) })
 			endStage()
+			rolesSession = nil
 			rearmKill()
 			browser.OnLogin = nil
 			if err != nil {
@@ -948,6 +957,19 @@ func quietly(on bool, f func() (*report, error)) (*report, error) {
 // notes, and the limit that stopped it.
 func absorb(rep *report, name string, sub *report) {
 	rep.Failed = append(rep.Failed, sub.Failed...)
+	if sl := sub.SessionLost; sl != nil {
+		// The run stopped this role: the others and the replay go on.
+		own := *sl
+		own.Role = name
+		if rep.SessionLost == nil {
+			rep.SessionLost = &own
+		}
+		how := fmt.Sprintf("%d GETs asked since its last good check may have been answered without it", sl.Asked)
+		if sl.FirstAnswer != "" {
+			how = fmt.Sprintf("%s answered like its end, and the %d GETs in flight after it may have been answered without it", sl.FirstAnswer, sl.InFlight)
+		}
+		rep.Notes = append(rep.Notes, fmt.Sprintf("session_lost: role %s's session ended in its own run, which stopped there: %s", name, how))
+	}
 	for _, u := range sub.Unreachable {
 		if !slices.Contains(rep.Unreachable, u) {
 			rep.Unreachable = append(rep.Unreachable, u)
@@ -972,6 +994,36 @@ func absorb(rep *report, name string, sub *report) {
 			rep.Notes = append(rep.Notes, stop)
 		}
 	}
+}
+
+// roleSessionOf is what a role's map run is told of its session: the
+// -canary URL is its check page, and a -role-cmd renews it as the replay does.
+func roleSessionOf(r role, canaries []canarySpec) *roleSession {
+	rs := &roleSession{}
+	if g := givenCanary(canaries, r.name); g != nil {
+		rs.check = g.url
+	}
+	if r.cmd != "" {
+		rs.renew = func(context.Context) error {
+			lines, err := cmdHeaders(r)
+			if err != nil {
+				return err
+			}
+			h := fetch.CurrentExtra().Clone()
+			if h == nil {
+				h = http.Header{}
+			}
+			for k, v := range headerOf(lines) {
+				h[k] = v
+			}
+			fetch.SetExtra(h)
+			return nil
+		}
+	}
+	if rs.check == "" && rs.renew == nil {
+		return nil
+	}
+	return rs
 }
 
 // chromePreflight starts Chrome and closes it again, sending nothing: a
@@ -1006,7 +1058,7 @@ func rolesFailed(rep *report, asJSON bool, err error) error {
 // listed: the verdicts worth a reader's time by default.
 func listed(v string) bool {
 	switch v {
-	case verdictWriteAnyone, verdictWriteCross, verdictWriteUnread, verdictWriteCreate, verdictWriteAccepted, verdictWriteUnverifiable, verdictWriteDry, verdictWriteCanaryRejected, verdictWriteNotAllowed, verdictWriteMixedNotAllowed, verdictAnyoneSecrets, verdictCross, verdictAnyID, verdictObject, verdictSecrets, verdictShared, verdictSignedIn, verdictOnly,
+	case verdictWriteAnyone, verdictWriteCross, verdictWriteUnread, verdictWriteSender, verdictWriteCreate, verdictWriteAccepted, verdictWriteUnverifiable, verdictWriteDry, verdictWriteCanaryRejected, verdictWriteNotAllowed, verdictWriteMixedNotAllowed, verdictAnyoneSecrets, verdictCross, verdictAnyID, verdictObject, verdictSecrets, verdictShared, verdictSignedIn, verdictOnly,
 		verdictRoleGated, verdictFields, verdictPublicObj, verdictStatus:
 		return true
 	}
@@ -1034,7 +1086,7 @@ func printRoles(roles []role, rows []roleRow, compared int, dir string) {
 			line += " found by " + strings.Join(row.FoundBy, ", ")
 		case verdictWriteAnyone, verdictWriteCross:
 			line += " " + row.Confidence + " · " + row.Evidence
-		case verdictWriteNoChange, verdictWriteNotAllowed, verdictWriteMixedNotAllowed:
+		case verdictWriteNoChange, verdictWriteSender, verdictWriteNotAllowed, verdictWriteMixedNotAllowed:
 			if row.Evidence != "" {
 				line += " · " + row.Evidence
 			}
@@ -1140,6 +1192,8 @@ func (row roleRow) label() string {
 		return s
 	case row.Verdict == verdictWriteUnverifiable && len(row.Readers) > 0:
 		return who + "'s " + row.Method + " to " + pathOf(row.URL) + " was accepted: unverifiable (the created object could not be located, so no role read it back and no negative is claimed)"
+	case row.Verdict == verdictWriteSender && len(row.Readers) > 0:
+		return who + "'s " + row.Method + " changed " + who + "'s own object, not " + row.Owner + "'s"
 	case row.Verdict == verdictWriteNoChange && len(row.Readers) > 0:
 		return who + " answered 2xx but changed nothing of " + row.Owner + "'s"
 	case row.Verdict == verdictCross && len(row.Readers) == 1:

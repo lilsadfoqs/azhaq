@@ -76,6 +76,7 @@ var notReportable = map[string]string{
 	"verdictUnanswered":           "no answer: nothing to report",
 	"verdictAnyID":                "the control showed the route answers any identifier, so its 2xx says nothing of who may read what",
 	"verdictWriteNoChange":        "answered 2xx but changed nothing of the owner's: no proof of a write",
+	"verdictWriteSender":          "the write changed the sender's own object and the owner's is as it was: no write across roles",
 	"verdictWriteOwner":           "only the owner writes: access control working",
 	"verdictWriteVoid":            "the owner's own write was refused: no comparison possible",
 	"verdictWriteRefused":         "the other roles were refused: access control working",

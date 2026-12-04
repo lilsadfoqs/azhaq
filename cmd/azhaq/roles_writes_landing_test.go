@@ -67,9 +67,9 @@ func landingHARs(t *testing.T, srv *httptest.Server) []string {
 var canaryEmail = regexp.MustCompile(`^azhaq-[0-9a-f]{16}@x\.test$`)
 
 // A service that writes the bearer's own record whatever name the path has:
-// the owner's object is unchanged, so the verdict stays "changed nothing of
-// the owner's", and the row says, as a measured fact, that the canary was
-// read back in the sender's own object, with the one extra read it cost.
+// the owner's object is unchanged, so the row is the sender's own object
+// changed, not a cross write, and says, as a measured fact, that the canary
+// was read back in the sender's own object, with the one extra read it cost.
 func TestRolesAWriteThatLandsOnTheSendersOwnObjectSaysSo(t *testing.T) {
 	srv, email := landingServer(true)
 	defer srv.Close()
@@ -79,8 +79,8 @@ func TestRolesAWriteThatLandsOnTheSendersOwnObjectSaysSo(t *testing.T) {
 	}
 	for owner, sender := range map[string]string{"alice": "bob", "bob": "alice"} {
 		row := rows["/users/v1/"+owner+"/email"]
-		if row.Verdict != verdictWriteNoChange {
-			t.Fatalf("%s's row: verdict %q, want it kept as %q", owner, row.Verdict, verdictWriteNoChange)
+		if row.Verdict != verdictWriteSender {
+			t.Fatalf("%s's row: verdict %q, want %q", owner, row.Verdict, verdictWriteSender)
 		}
 		if row.LandedOn != "sender" || len(row.LandedBy) != 1 || row.LandedBy[0] != sender {
 			t.Errorf("%s's row: landed_on %q by %v, want sender by [%s]", owner, row.LandedOn, row.LandedBy, sender)

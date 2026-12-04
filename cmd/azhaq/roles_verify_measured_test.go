@@ -129,8 +129,8 @@ func readAs0(t *testing.T, u, who string) answer {
 
 // #517: the owner's email already equals the recorded value and the app wrote
 // the sender's own account. The owner's object was read before and after and
-// did not change, so no verification step may call the write proved, and the
-// canary that landed on the sender's object is said so.
+// did not change, so no verification step may call the write proved. The
+// sender's own object, read before and after, changed: the row says so.
 func TestRolesAVerifyStepCannotOverruleAnOwnerReadbackThatShowsNoChange(t *testing.T) {
 	for _, steps := range [][]string{
 		{"read:SRV/users/v1/{owner};field=email"},
@@ -148,14 +148,20 @@ func TestRolesAVerifyStepCannotOverruleAnOwnerReadbackThatShowsNoChange(t *testi
 			if row.Verdict == verdictWriteCross || row.WriteVerification == verifyProved {
 				t.Errorf("%v canary %v: proved though alice's email did not change: verdict %q verification %q owner_by %q", steps, canary, row.Verdict, row.WriteVerification, row.OwnerBy)
 			}
-			if row.Verdict != verdictWriteNoChange || !strings.Contains(row.OwnerBy, "was not applied") {
-				t.Errorf("%v canary %v: want changed-nothing with the step not applied: verdict %q owner_by %q", steps, canary, row.Verdict, row.OwnerBy)
+			// A read step names bob's own object, so the write that landed on it is seen.
+			readable := strings.HasPrefix(steps[0], "read:")
+			want := verdictWriteNoChange
+			if readable {
+				want = verdictWriteSender
 			}
-			if canary && strings.HasPrefix(steps[0], "read:") && (row.LandedOn != "sender" || len(row.LandedBy) != 1 || row.LandedBy[0] != "bob") {
-				t.Errorf("%v: the canary is on bob's own object: landed_on %q by %v owner_by %q evidence %q", steps, row.LandedOn, row.LandedBy, row.OwnerBy, row.Evidence)
+			if row.Verdict != want || !strings.Contains(row.OwnerBy, "was not applied") {
+				t.Errorf("%v canary %v: want %q with the step not applied: verdict %q owner_by %q", steps, canary, want, row.Verdict, row.OwnerBy)
 			}
-			if !canary && row.LandedOn != "" {
-				t.Errorf("%v: no canary was sent, so no landing is claimed: %q", steps, row.LandedOn)
+			if readable && (row.LandedOn != "sender" || len(row.LandedBy) != 1 || row.LandedBy[0] != "bob" || len(row.Effects) == 0) {
+				t.Errorf("%v canary %v: bob's own object changed: landed_on %q by %v effects %v evidence %q", steps, canary, row.LandedOn, row.LandedBy, row.Effects, row.Evidence)
+			}
+			if !readable && row.LandedOn != "" {
+				t.Errorf("%v: bob's own object cannot be read, so no landing is claimed: %q", steps, row.LandedOn)
 			}
 			if got := app.email["alice"]; got != "alice@x.test" {
 				t.Errorf("stub: alice's email %q", got)
@@ -170,7 +176,8 @@ func TestRolesAnOwnerValueThatDiffersIsStillNotAWriteOnTheOwner(t *testing.T) {
 	app.email["alice"] = "other@x.test"
 	put := putOf(srv, "alice", "/users/v1/alice/email", `{"email":"alice@x.test"}`)
 	row := replayOne(t, srv, put, true, []string{"read:" + srv.URL + "/users/v1/{owner};field=email"}, "email")
-	if row.Verdict != verdictWriteNoChange || row.WriteVerification == verifyProved {
+	// The owner's object is as it was; the app wrote bob's account.
+	if row.Verdict != verdictWriteSender || row.WriteVerification == verifyProved {
 		t.Errorf("verdict %q verification %q", row.Verdict, row.WriteVerification)
 	}
 }

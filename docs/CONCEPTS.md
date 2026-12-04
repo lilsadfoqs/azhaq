@@ -159,7 +159,7 @@ A run with a session (`-login`, `-cookie`, `-header` carrying a token) sends it 
 - **A session that failed its check, given with `-cookie` or `-header`.** The run cannot sign in again. From the check that finds it ended, it refuses every later request with `the session ended: …`, lists the failure (naming the first answer that looked like the end, `/logout answered 302 to /login`), and exits 3, a failure that names no target. The failure says what is true of the requests sent meanwhile: with an answer that looked like the end, `N GETs answered after that answer, already in flight, may have been answered without it` (or `no other GET was in flight when that answer was read`); with none, `the N GETs asked since the last good check may have been answered without it`. Treat those answers as an anonymous visitor's. Give a fresh session and `azhaq resume`.
 - **With workers (`-serve`).** The same holds. A worker that sees a 401, a redirect to the sign-in page or a cleared session cookie tells the run, and the run makes the check; the requests of every worker count toward the 50. After a new sign-in the workers take the new headers with their next task, and the pages they asked since the last good check are asked again. With a session that cannot be renewed the run lends no more work and ends with the failure above.
 - **Sweeps and page tasks.** The `-dirs` and `-params` tasks, and the `-browser` page loads and `-screenshots`, that ran since the last good check run again after the new sign-in: what they reported is dropped and they ask again with the new session. The note counts the requests they sent in the same stretch. A task that ran again and met a session that ended once more is not run a third time; `azhaq resume` runs it.
-- **`roles`.** Each signed-in role's session has its own check (a page only a live session reads), every `-canary-every` requests; see [roles](commands/roles.md). A role's logout is requested like any other URL, and the check says when it mattered.
+- **`roles`.** Each signed-in role's session has its own check (a page only a live session reads), every `-canary-every` requests, in the role's own run as in the replay: the `-canary` URL is the run's check page, a lost session stops that role's run (exit 3, `session_lost` naming the role) and its `-role-cmd` renews it; see [roles](commands/roles.md). A role's logout is requested like any other URL, and the check says when it mattered.
 
 ## Budget, pace and the kill switch
 
@@ -452,6 +452,8 @@ With `-replay-writes`, three more come before them all:
 - anyone writes another role's object
 - writes another role's object
 - writes another role's object: accepted; the change cannot be read back to confirm
+
+A write that left the owner's object as it was but changed the sender's own (an API that writes the caller's record whatever the path names) is a row too, `the replayed write changed the sender's own object, not the owner's`, ranked after those three. A replayed write changes data on the target: the row's `effects` say which object, and the field before and after.
 
 A write is `proved` only when the owner's object was read before and after it and shows the change; a verification step the user gave adds evidence only where that object cannot show the change, and never overrules a readback that shows none. A write the object cannot show, with no step that measured a change, is `accepted; the change cannot be read back to confirm`: answered 2xx, effect not measured.
 
