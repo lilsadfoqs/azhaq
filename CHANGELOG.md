@@ -1,5 +1,42 @@
 # Changelog
 
+## v0.29.0
+
+### Added
+
+- **TLS certificate findings from the handshake already made.**
+  - `run`, `crawl` and `probe` record the certificate on every `https` answer, with no new connection. The certificate is judged for the name sent in SNI.
+  - An expired certificate, a self-signed one, or one that is not for the name asked becomes a `tls-certificate` finding: low severity, labelled `observed-certificate`, one per host:port. Its `reproduce` line uses `openssl s_client`.
+  - A plain `http://` request to a TLS port that ends in a bare EOF now says "this port may speak TLS; try https://HOST:PORT".
+- **`sources_complete`,** next to `complete` in `urls`, `subs` and `run`'s subdomain and archive stages.
+  - It is false when a source you asked for failed, was cut by `-source-timeout`, or was still running at a stop. A text line names those sources.
+  - Exit 3 when every source of one kind failed, since the results are then short. If some answered, the run exits 0 with the field false.
+- **`urls -raw-urls`** (and `run -urls-raw-urls`) prints each distinct string as the archive gave it, as gau does. `-json` carries both `url` and `normalized`.
+
+### Changed
+
+- **The default connect pace follows the answers.**
+  - It starts at 1500/s and rises to 20,000/s while answers come back in time.
+  - On loss it drops to 70%, with a floor of 200/s or `-min-rate`. Ports lost to a back-off are asked again, up to 3 passes.
+  - A given `-rate` or `-port-rate` stays fixed. UDP, proxied scans and the probes of an open port keep 1500/s.
+  - `plan` gives the time at both rates. On a lossy loopback stand-in, a full-range scan took 15.4 s instead of 43.6 s, with the same open ports.
+- **Product checks cost about 60% less CPU,** with the same names and the same requests: connections are kept, workers reused, and a repeated body is scanned once.
+- **`params` asks fewer requests on a sparse page.** It asks the other halves of a group together at the end, with the same names found. On 19 random layouts that was 931 → 821 requests.
+- **The crawl requests the scripts a last-level page loads.**
+  - A script keeps its page's depth; only links to further pages count against `-d`.
+  - Library builds a page loads are requested and listed as `observed`, but not read for routes. They count toward `-max-scripts`.
+- **The examples in help and docs no longer aim `ports` at scanme.nmap.org.** Its owner allows scans with Nmap only. The ports benchmark drops that leg.
+
+### Fixed
+
+- `roles`:
+  - A role's map stops when its token is gone. The run checks its session by the `-canary` URL, as `-cookie` and `-header` runs do, and the first answer that shows the session gone stops that role: exit 3, with a `session_lost` note that names it. A role with a `-role-cmd` gets a new token and goes on. `-canary-every` sets how often the run checks.
+  - A replayed write that changed the sender's own object is a row, with the field before and after and whose object it is, no longer folded into "changed nothing".
+- `subs`:
+  - A sampled source cut at `-source-timeout` is named as cut, and the names it had already given are kept.
+  - The `-permute` note counts the names the scope held out, so its numbers add up.
+- `urls` keeps a URL's default port when you ask for the archive's strings (above). Before, gau's `:80` and bare forms were folded into one line with no way to get both.
+
 ## v0.28.0
 
 ### Added
