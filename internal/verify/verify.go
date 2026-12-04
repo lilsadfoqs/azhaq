@@ -778,10 +778,15 @@ type Read struct {
 // listener answer of its own and stays a read of its own. addrs is the
 // address each name resolved to (advisory.NameAddrs).
 func Reads(svcs []advisory.Service, addrs map[string]string) []Read {
+	return readsOf(svcs, addrs, ForService)
+}
+
+// readsOf is Reads for the checks pick names.
+func readsOf(svcs []advisory.Service, addrs map[string]string, pick func(advisory.Service) (Check, bool)) []Read {
 	var out []Read
 	at := map[string][]int{} // key → reads of it, by version compatibility
 	for _, svc := range svcs {
-		c, ok := ForService(svc)
+		c, ok := pick(svc)
 		if !ok {
 			continue
 		}

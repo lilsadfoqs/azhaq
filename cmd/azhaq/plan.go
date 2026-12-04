@@ -273,7 +273,7 @@ func planSends(b engine.Budgets, send sendLimits) (gets, others []string) {
 	}
 	if send.verifyLogins {
 		for _, l := range verify.TCPLogins() {
-			*out = append(*out, fmt.Sprintf("for each %s service confirmed, one connect and one login attempt (-verify-logins %s): sends %s, after the server's greeting; an accepted login is closed at once and no query is sent, a refusal is counted and not a finding; an authentication switch is answered with an empty response and nothing else; 1 request, in the ledger; precondition: %s; source: %s", l.Service, l.ID, l.Request, l.Precondition, l.Source))
+			*out = append(*out, fmt.Sprintf("for each %s service confirmed, one connect and one login attempt (-verify-logins %s): sends %s, after the server's greeting; %s; a refusal is counted and not a finding; 1 request, in the ledger; precondition: %s; source: %s", l.Service, l.ID, l.Request, l.Limits, l.Precondition, l.Source))
 		}
 	}
 	if send.shots != "" {

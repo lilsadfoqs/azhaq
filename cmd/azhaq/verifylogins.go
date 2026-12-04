@@ -30,7 +30,7 @@ type verifyLoginsFlags struct {
 }
 
 func (v *verifyLoginsFlags) register(fs *flag.FlagSet) {
-	fs.BoolVar(&v.on, "verify-logins", false, "with the services this run confirmed: for a product internal/verify's logins catalog names, one sign-in attempt per published default credential pair (each sourced to a vendor doc or an advisory), sent after two controls on the same request, one with no credential and one with a random wrong one, and accepted only when the controls are refused or answered measurably differently (a page that answers the same without a credential proves nothing); stopping at the first success and, for that host, at a lockout sign, a 429 or a captcha on the sign-in page; for a confirmed MySQL or MariaDB, one handshake response with an empty user name and no password, sent after the greeting and closed at once when accepted, with no query (a refusal is counted as \"tried, refused\"); `azhaq plan` lists every check the catalog has before anything is sent. Off by default. The sign-in attempts are the writes this flag asks for and no others; a password is never printed, only \"the published default\"; no session is kept after a check, and a logout is sent where the product has one. Every request goes through the scope, run's -deny-path, -max-requests, the pace and the kill file, and is a ledger line of the collector azhaq-verify-logins")
+	fs.BoolVar(&v.on, "verify-logins", false, "with the services this run confirmed: for a product internal/verify's logins catalog names, one sign-in attempt per published default credential pair (each sourced to a vendor doc or an advisory), sent after two controls on the same request, one with no credential and one with a random wrong one, and accepted only when the controls are refused or answered measurably differently (a page that answers the same without a credential proves nothing); stopping at the first success and, for that host, at a lockout sign, a 429 or a captcha on the sign-in page; for a confirmed MySQL or MariaDB, one handshake response with an empty user name and no password, sent after the greeting and closed at once when accepted, with no query (a refusal is counted as \"tried, refused\"); for a confirmed plain FTP service (named ftp from its 220 greeting), one USER anonymous and a PASS with a fixed string that is not an address, then on acceptance one PWD and a QUIT, with no listing, no data connection and no directory change; `azhaq plan` lists every check the catalog has before anything is sent. Off by default. The sign-in attempts are the writes this flag asks for and no others; a password is never printed, only \"the published default\"; no session is kept after a check, and a logout is sent where the product has one. Every request goes through the scope, run's -deny-path, -max-requests, the pace and the kill file, and is a ledger line of the collector azhaq-verify-logins")
 }
 
 // loginsStage is the whole of -verify-logins after a run: for each web
@@ -203,7 +203,7 @@ func (c tcpLoginCounts) note() string {
 }
 
 // tcpLoginsStage makes the logins of internal/verify's TCP list (the MySQL
-// empty-user login) on each confirmed listener: one connect each, through the
+// empty-user login, FTP's anonymous account) on each confirmed listener: one connect each, through the
 // scope, the budget, the pace and the ledger, as the web pairs are. An
 // accepted login is given to keep; a refusal is only counted. onErr is told of
 // each attempt that was not made or not answered.
@@ -250,6 +250,9 @@ func tcpLoginsStage(ctx context.Context, obs []types.StoredObservation, command 
 				Request: lg.Request, Evidence: out.Evidence, Command: command, Proof: out.Proof, Names: rdNames(rd),
 			}
 			r.Severity = verify.SeverityOf(r)
+			if lg.Severity != "" {
+				r.Severity = lg.Severity
+			}
 			keep(r)
 		case out.Refused:
 			if out.Tried {

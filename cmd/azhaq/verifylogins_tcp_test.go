@@ -218,3 +218,188 @@ func TestPlanListsTheMySQLEmptyUserLogin(t *testing.T) {
 		t.Errorf("plan lists the login without -verify-logins:\n%s", s)
 	}
 }
+
+// ---- FTP: the anonymous account ----
+
+// ftpStandIn greets, then answers each command by its first word from replies
+// (502 for any other) until QUIT or a close. It keeps what it was sent.
+type ftpStandIn struct {
+	port  int
+	mu    sync.Mutex
+	conns int
+	cmds  []string
+}
+
+func newFTPStandIn(t *testing.T, replies map[string]string) *ftpStandIn {
+	t.Helper()
+	f := &ftpStandIn{}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	f.port = ln.Addr().(*net.TCPAddr).Port
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			f.mu.Lock()
+			f.conns++
+			f.mu.Unlock()
+			go func(c net.Conn) {
+				defer c.Close()
+				_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+				_, _ = c.Write([]byte("220 (vsFTPd 3.0.5)\r\n"))
+				buf := make([]byte, 4096)
+				for {
+					n, _ := c.Read(buf)
+					if n == 0 {
+						return
+					}
+					line := strings.TrimSpace(string(buf[:n]))
+					f.mu.Lock()
+					f.cmds = append(f.cmds, line)
+					f.mu.Unlock()
+					word, _, _ := strings.Cut(line, " ")
+					r, ok := replies[word]
+					if !ok {
+						r = "502 Command not implemented.\r\n"
+					}
+					if word == "QUIT" || r == "" {
+						return
+					}
+					_, _ = c.Write([]byte(r))
+				}
+			}(c)
+		}
+	}()
+	return f
+}
+
+func (f *ftpStandIn) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.conns
+}
+
+func (f *ftpStandIn) sent() []string {
+	for i := 0; i < 40; i++ {
+		f.mu.Lock()
+		n := len(f.cmds)
+		f.mu.Unlock()
+		if n > 0 && f.count() > 0 {
+			time.Sleep(20 * time.Millisecond)
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.cmds...)
+}
+
+func ftpObs(port int, service, banner string) []types.StoredObservation {
+	raw, _ := json.Marshal(map[string]any{
+		"host": "127.0.0.1", "ip": "127.0.0.1",
+		"services": []map[string]any{{"port": port, "service": service, "product": "vsftpd", "version": "3.0.5", "banner": banner}},
+	})
+	return []types.StoredObservation{{Observation: types.Observation{Collector: "azhaq-ports", Kind: "ports", Payload: raw}}}
+}
+
+var ftpAccepts = map[string]string{
+	"USER": "331 Please specify the password.\r\n", "PASS": "230 Login successful.\r\n", "PWD": "257 \"/\" is the current directory\r\n",
+}
+
+func TestVerifyLoginsFTPAnonymousAcceptedIsAProvedFinding(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	fx := newFTPStandIn(t, ftpAccepts)
+	results, note, failed, led := runTCPLogins(t, ftpObs(fx.port, "ftp", "220 (vsFTPd 3.0.5)"))
+	if len(results) != 1 || failed != 0 {
+		t.Fatalf("results %+v failed %d, note %q", results, failed, note)
+	}
+	r := results[0]
+	if r.Kind != verify.KindDefaultLogin || r.Label != verify.Proved || r.Port != fx.port || r.Service != "ftp" || r.Severity != "medium" ||
+		!strings.Contains(r.Request, "USER anonymous") || r.Proof == nil || !r.Proof.Complete() {
+		t.Errorf("result %+v", r)
+	}
+	for _, want := range []string{"USER anonymous: 331", "PASS azhaq: 230", "PWD: 257"} {
+		if !strings.Contains(r.Evidence, want) {
+			t.Errorf("evidence %q lacks %q", r.Evidence, want)
+		}
+	}
+	if !strings.Contains(note, "1 accepted, 0 tried, refused") {
+		t.Errorf("note %q", note)
+	}
+	if led != 1 || fx.count() != 1 {
+		t.Errorf("ledger lines %d, connects %d, want 1 each", led, fx.count())
+	}
+	if got := strings.Join(fx.sent(), "|"); got != "USER anonymous|PASS azhaq|PWD|QUIT" {
+		t.Errorf("sent %q", got)
+	}
+}
+
+func TestVerifyLoginsFTPAnonymousRefusedIsCounted(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	fx := newFTPStandIn(t, map[string]string{"USER": "331 Password please.\r\n", "PASS": "530 Login incorrect.\r\n"})
+	results, note, failed, led := runTCPLogins(t, ftpObs(fx.port, "ftp", "220 (vsFTPd 3.0.5)"))
+	if len(results) != 0 || failed != 0 {
+		t.Fatalf("results %+v failed %d, want neither", results, failed)
+	}
+	if !strings.Contains(note, "0 accepted, 1 tried, refused") || !strings.Contains(note, "error 530") || strings.Contains(note, "none asked") {
+		t.Errorf("note %q", note)
+	}
+	if led != 1 {
+		t.Errorf("ledger lines %d, want 1", led)
+	}
+}
+
+func TestVerifyLoginsFTPAnonymousClosedIsNoAnswer(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	fx := newFTPStandIn(t, map[string]string{"USER": ""})
+	results, note, failed, _ := runTCPLogins(t, ftpObs(fx.port, "ftp", "220 (vsFTPd 3.0.5)"))
+	if len(results) != 0 || failed != 1 || !strings.Contains(note, "1 got no answer") {
+		t.Errorf("results %+v failed %d note %q", results, failed, note)
+	}
+}
+
+// A port the scan only guessed ("ftp?", from its number, with a greeting that
+// is not a 220) is not asked, and nothing is sent.
+func TestVerifyLoginsFTPAnonymousSkipsAGuessedPort(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	fx := newFTPStandIn(t, ftpAccepts)
+	obs := ftpObs(fx.port, "ftp?", "SSH-2.0-OpenSSH_9.6")
+	results, note, failed, led := runTCPLogins(t, obs)
+	if len(results) != 0 || failed != 0 || led != 0 || fx.count() != 0 {
+		t.Errorf("results %+v failed %d ledger %d connects %d note %q", results, failed, led, fx.count(), note)
+	}
+}
+
+func TestVerifyLoginsFTPAnonymousStopsAtTheBudget(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	fx := newFTPStandIn(t, ftpAccepts)
+	egress.Current().SetMaxRequests(1)
+	_ = egress.Take()
+	results, note, failed, _ := runTCPLogins(t, ftpObs(fx.port, "ftp", "220 (vsFTPd 3.0.5)"))
+	if len(results) != 0 || failed != 0 || fx.count() != 0 || !strings.Contains(note, "the run's limit stopped them") {
+		t.Errorf("results %+v failed %d connects %d note %q", results, failed, fx.count(), note)
+	}
+}
+
+func TestPlanListsTheFTPAnonymousLogin(t *testing.T) {
+	s := strings.Join(planJSON(t, "-url", "http://127.0.0.1:3001/", "-verify-logins").Sends, "\n")
+	for _, want := range []string{"ftp-anonymous", "USER anonymous", "PASS azhaq", "no listing, no PASV or PORT, no data connection"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("plan sends lack %q:\n%s", want, s)
+		}
+	}
+	if s := strings.Join(planJSON(t, "-url", "http://127.0.0.1:3001/").Sends, "\n"); strings.Contains(s, "ftp-anonymous") {
+		t.Errorf("plan lists the login without -verify-logins:\n%s", s)
+	}
+}
