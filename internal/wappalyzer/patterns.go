@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 )
 
 // ParsedPattern encapsulates a regular expression with
@@ -26,6 +28,8 @@ type ParsedPattern struct {
 	Confidence int
 	Version    string
 	SkipRegex  bool
+	// WidensVersion: the version capture also keeps a pre-release tail.
+	WidensVersion bool
 }
 
 const (
@@ -43,6 +47,116 @@ const (
 // this long disables the prefilter so the regexp still runs.
 const literalPrefilterMin = 3
 
+// expandRepeats turns the "+" and "*" of an upstream pattern into bounded
+// repetition (see ParsedPattern.expr), leaving the version captures bounded too.
+func expandRepeats(pattern string) string {
+	// save version capture groups
+	pattern = strings.ReplaceAll(pattern, verCap1, verCap1Fill)
+	pattern = strings.ReplaceAll(pattern, verCap2, verCap2Fill)
+
+	pattern = strings.ReplaceAll(pattern, "\\+", "__escapedPlus__")
+	pattern = strings.ReplaceAll(pattern, "+", "{1,250}")
+	pattern = strings.ReplaceAll(pattern, "*", "{0,250}")
+	pattern = strings.ReplaceAll(pattern, "__escapedPlus__", "\\+")
+
+	// restore version capture groups
+	pattern = strings.ReplaceAll(pattern, verCap1Fill, verCap1Limited)
+	return strings.ReplaceAll(pattern, verCap2Fill, verCap2Limited)
+}
+
+// preReleaseTail is what a version capture may take after its digits: a
+// pre-release word with optional digits, as in 8.1.0-dev, 2.0-rc1, 1.2.3-beta.2
+// or 8.1.0RC1. Any other tail (-ubuntu4, -1ubuntu) is no pre-release. No "+" or
+// "*": expandRepeats has already run.
+const preReleaseTail = `(?:-?(?:alpha|beta|dev|rc|snapshot)(?:\.?\d{1,9})?\b)?`
+
+// versionGroups are the captures that read digits and dots only (upstream's
+// spelling of them), in the form expandRepeats leaves them.
+var versionGroups = func() []string {
+	var out []string
+	for _, g := range []string{
+		`([\d.]+)`, `([\d\.]+)`, `([0-9.]+)`, `([0-9\.]+)`, `([.\d]+)`,
+		`([\d.]+\d)`, `([\d.]*\d)`, `([\d.]*\d+)`, verCap1, verCap2,
+	} {
+		out = append(out, expandRepeats(g))
+	}
+	return out
+}()
+
+var (
+	groupRef    = lazyre.New(`\\(\d)`)
+	tailOfGroup = lazyre.New(`^[)?]*\$?[)?]*$`)
+)
+
+// widenVersionCapture gives the group a version template reads a pre-release
+// tail, when the group ends the pattern (nothing but closing parentheses, "?"
+// and "$" follow it). The tail is optional and nothing comes after it to
+// compete, so it changes the text the capture takes, not what the pattern finds.
+func widenVersionCapture(expr, template string) (string, bool) {
+	used := map[int]bool{}
+	for _, m := range groupRef.FindAllStringSubmatch(template, -1) {
+		n, _ := strconv.Atoi(m[1])
+		used[n] = true
+	}
+	if len(used) == 0 {
+		return expr, false
+	}
+	widened := false
+	for _, g := range versionGroups {
+		for from := 0; ; {
+			i := strings.Index(expr[from:], g)
+			if i < 0 {
+				break
+			}
+			i += from
+			from = i + 1
+			end := i + len(g)
+			if escaped(expr, i) || !tailOfGroup.MatchString(expr[end:]) || !used[groupIndex(expr[:i])] {
+				continue
+			}
+			expr = expr[:end-1] + preReleaseTail + expr[end-1:]
+			from = end + len(preReleaseTail)
+			widened = true
+		}
+	}
+	return expr, widened
+}
+
+// escaped says the byte at i follows an odd run of backslashes.
+func escaped(s string, i int) bool {
+	n := 0
+	for i-n > 0 && s[i-n-1] == '\\' {
+		n++
+	}
+	return n%2 == 1
+}
+
+// groupIndex is the number the next capturing group of expr would get.
+func groupIndex(before string) int {
+	n, inClass := 1, false
+	for i := 0; i < len(before); i++ {
+		switch c := before[i]; {
+		case c == '\\':
+			i++
+		case inClass:
+			inClass = c != ']'
+		case c == '[':
+			inClass = true
+			if strings.HasPrefix(before[i+1:], "^]") {
+				i += 2
+			} else if strings.HasPrefix(before[i+1:], "]") {
+				i++
+			}
+		case c == '(':
+			rest := before[i+1:]
+			if !strings.HasPrefix(rest, "?") || strings.HasPrefix(rest, "?P<") || strings.HasPrefix(rest, "?<") && !strings.HasPrefix(rest, "?<=") && !strings.HasPrefix(rest, "?<!") {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // ParsePattern extracts information from a pattern, supporting both regex and simple patterns
 func ParsePattern(pattern string) (*ParsedPattern, error) {
 	parts := strings.Split(pattern, "\\;")
@@ -51,32 +165,13 @@ func ParsePattern(pattern string) (*ParsedPattern, error) {
 	if parts[0] == "" {
 		p.SkipRegex = true
 	}
+	var base string
 	for i, part := range parts {
 		if i == 0 {
 			if p.SkipRegex {
 				continue
 			}
-			regexPattern := part
-
-			// save version capture groups
-			regexPattern = strings.ReplaceAll(regexPattern, verCap1, verCap1Fill)
-			regexPattern = strings.ReplaceAll(regexPattern, verCap2, verCap2Fill)
-
-			regexPattern = strings.ReplaceAll(regexPattern, "\\+", "__escapedPlus__")
-			regexPattern = strings.ReplaceAll(regexPattern, "+", "{1,250}")
-			regexPattern = strings.ReplaceAll(regexPattern, "*", "{0,250}")
-			regexPattern = strings.ReplaceAll(regexPattern, "__escapedPlus__", "\\+")
-
-			// restore version capture groups
-			regexPattern = strings.ReplaceAll(regexPattern, verCap1Fill, verCap1Limited)
-			regexPattern = strings.ReplaceAll(regexPattern, verCap2Fill, verCap2Limited)
-
-			p.expr = "(?i)" + regexPattern
-			re, err := syntax.Parse(p.expr, syntax.Perl)
-			if err != nil {
-				return nil, err
-			}
-			p.literals = selectiveLiterals(cover(re))
+			base = expandRepeats(part)
 		} else {
 			keyValue := strings.SplitN(part, ":", 2)
 			if len(keyValue) < 2 {
@@ -96,6 +191,16 @@ func ParsePattern(pattern string) (*ParsedPattern, error) {
 				p.Version = keyValue[1]
 			}
 		}
+	}
+	if base != "" {
+		// After the loop: the widening reads which group the version names.
+		base, p.WidensVersion = widenVersionCapture(base, p.Version)
+		p.expr = "(?i)" + base
+		re, err := syntax.Parse(p.expr, syntax.Perl)
+		if err != nil {
+			return nil, err
+		}
+		p.literals = selectiveLiterals(cover(re))
 	}
 	return p, nil
 }

@@ -37,7 +37,7 @@ func TestParsePattern(t *testing.T) {
 		{
 			name:          "Complex pattern - 1",
 			input:         "/wp-content/themes/make(?:-child)?/.+frontend\\.js(?:\\?ver=(\\d+(?:\\.\\d+)+))?\\;version:\\1",
-			expectedRegex: `(?i)/wp-content/themes/make(?:-child)?/.{1,250}frontend\.js(?:\?ver=(\d{1,20}(?:\.\d{1,20}){1,20}))?`,
+			expectedRegex: `(?i)/wp-content/themes/make(?:-child)?/.{1,250}frontend\.js(?:\?ver=(\d{1,20}(?:\.\d{1,20}){1,20}` + preReleaseTail + `))?`,
 			expectedConf:  100,
 			expectedVer:   "\\1",
 		},
