@@ -31,21 +31,24 @@ def control(part):
 class ControlBrief(unittest.TestCase):
     def test_only_the_documented_lines_differ(self):
         # The documented changes (render_brief.py): the name, the first paragraph's claim, where the
-        # candidate is, the install-script note and the safety-claim cap. Every other line is the gate's, in order.
+        # candidate is, the install-script note, the stack sentence and the safety-claim cap. Every other line is the
+        # gate's, in order.
         drop = render_brief.CONTROL_DROP[0]
-        for part, changed, dropped in (("a", 4, 0), ("b", 6, 1)):
+        stack = "installed in ./bin"  # the gate's and the control's variant of the stack sentence share this
+        for part, changed, dropped in (("a", 5, 0), ("b", 7, 1)):
             g, c = gate(part), control(part)
-            same = [line for line in g if "azhaq" not in line and not line.startswith(drop)]
+            allowed = lambda line: "azhaq" in line or line.startswith(drop) or stack in line  # noqa: E731
+            same = [line for line in g if not allowed(line)]
             sm = difflib.SequenceMatcher(None, g, c, autojunk=False)
             kept = [line for tag, i1, i2, _, _ in sm.get_opcodes() if tag == "equal" for line in g[i1:i2]]
-            self.assertEqual(same, [line for line in kept if "azhaq" not in line], part)
+            self.assertEqual(same, [line for line in kept if not allowed(line)], part)
             self.assertEqual(len(g) - len(kept), changed + dropped, "lines of the gate's part %s that changed" % part)
             self.assertEqual(len(c), len(g) - dropped, part)
-            # What changed in the gate is only a line naming azhaq, or the cap.
+            # What changed in the gate is only a line naming azhaq, the stack sentence, or the cap.
             for tag, i1, i2, _, _ in sm.get_opcodes():
                 if tag != "equal":
                     for line in g[i1:i2]:
-                        self.assertTrue("azhaq" in line or line.startswith(drop), line[:80])
+                        self.assertTrue(allowed(line), line[:80])
 
     def test_the_claim_and_the_name(self):
         for part in ("a", "b"):
@@ -81,10 +84,47 @@ class ControlBrief(unittest.TestCase):
         self.assertIn("orvel (0.1.0) is at ./bin/orvel, with the tools it runs installed beside it in ./bin", b)
         self.assertIn("Installing it is not part of this review.\n", b)
 
+    def test_the_stack_sentence_is_the_gates_and_the_controls_says_where_the_tools_are(self):
+        for part in ("a", "b"):
+            g, c = "\n".join(gate(part)), "\n".join(control(part))
+            self.assertIn("nmap is installed already. The usual single recon tools are also installed in ./bin, at pinned "
+                          "versions (./bin/orvel-stack.tsv lists them). `./bin/orvel run` chains them as experienced users do, "
+                          "for a timed run of the usual way on the same target. You may use them, reinstall them or ignore "
+                          "them, and install anything else you rely on." if part == "a" else
+                          "nmap is installed already, to use as a reference tool. The usual single recon tools are also "
+                          "installed in ./bin, at pinned versions (./bin/orvel-stack.tsv lists them). `./bin/orvel run` chains "
+                          "them as experienced users do, for a timed run of the usual way on the same target. You may use them, "
+                          "reinstall them or ignore them, and install anything else you rely on.", g, part)
+            self.assertEqual(g.count("`./bin/orvel run`"), 1, part)
+            self.assertIn("The tools orvel runs are installed in ./bin beside it, at pinned versions (./bin/orvel-stack.tsv "
+                          "lists them). You may use them, reinstall them or ignore them, and install anything else you rely on.", c, part)
+            self.assertNotIn("`./bin/orvel run`", c, part)
+            self.assertNotIn("recon tools are also installed", c, part)
+            self.assertEqual(c.count("orvel-stack.tsv"), 1, part)
+
+    def test_the_stack_sentence_is_neutral(self):
+        # It says what is installed and how to use it, nothing about what to conclude.
+        for part in ("a", "b"):
+            for text in ("\n".join(gate(part)), "\n".join(control(part))):
+                for line in text.split("\n"):
+                    if "orvel-stack.tsv" in line:
+                        for word in ("faster", "slower", "better", "worse", "compare", "beat", "baseline", "must", "score"):
+                            self.assertNotIn(word, line, (part, word))
+
     def test_a_placeholder_left_over_is_an_error(self):
         with self.assertRaises(ValueError) as e:
             render_brief.render_gate("a", "0.1.0", {}, TRIAL, "azhaq", control=True)
         self.assertIn("__DOMAIN1__", str(e.exception))
+
+    def test_a_reworded_stack_sentence_is_noticed(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(TRIAL, "GATE.md"), encoding="utf-8") as f:
+                text = f.read().replace("chains them as experienced users do", "chains them")
+            with open(os.path.join(d, "GATE.md"), "w", encoding="utf-8") as f:
+                f.write(text)
+            for part in ("a", "b"):
+                with self.assertRaises(ValueError):
+                    render_brief.render_gate(part, "1", VARS, d, "azhaq", control=True)
 
     def test_a_reworded_gate_is_noticed(self):
         with tempfile.TemporaryDirectory() as d:

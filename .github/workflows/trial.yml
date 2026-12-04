@@ -188,6 +188,14 @@ jobs:
           mkdir -p "$HOME/trial/bin" "$HOME/ci"
           .github/ci/control/install-stack.sh "$HOME/trial/bin"
           "$HOME/trial/bin/orvel" version | awk 'NR == 1 { print $2 }' > "$HOME/ci/orvel.version"
+      - name: stack
+        # The reviewer's usual tools, at the control's pins and checksums
+        # (install-stack.sh), in ./bin to time against. Before azhaq's own
+        # install, which stays as it is; the table has no azhaq row.
+        if: needs.kind.outputs.kind == 'gate'
+        run: |
+          mkdir -p "$HOME/trial/bin"
+          .github/ci/control/install-stack.sh "$HOME/trial/bin"
       - name: azhaq
         if: needs.kind.outputs.kind == 'gate'
         # A release's commit: the release, by its install script with the
@@ -354,6 +362,14 @@ jobs:
           mkdir -p "$HOME/trial/bin" "$HOME/ci"
           .github/ci/control/install-stack.sh "$HOME/trial/bin"
           "$HOME/trial/bin/orvel" version | awk 'NR == 1 { print $2 }' > "$HOME/ci/orvel.version"
+      - name: stack
+        # The reviewer's usual tools, at the control's pins and checksums
+        # (install-stack.sh), in ./bin to time against. Before azhaq's own
+        # install, which stays as it is; the table has no azhaq row.
+        if: needs.kind.outputs.kind == 'gate'
+        run: |
+          mkdir -p "$HOME/trial/bin"
+          .github/ci/control/install-stack.sh "$HOME/trial/bin"
       - name: azhaq
         if: needs.kind.outputs.kind == 'gate'
         # Installed before the review, as in part A: a release's commit gets
@@ -488,6 +504,12 @@ jobs:
           go-version: stable
       - name: packages
         run: sudo apt-get update -q && sudo apt-get install -y -q dnsutils age nmap jq
+      - name: stack
+        # The same usual tools as the gate's reviewer has (the baseline shares
+        # its brief), in ./bin; azhaq is never installed.
+        run: |
+          mkdir -p "$HOME/trial/bin"
+          .github/ci/control/install-stack.sh "$HOME/trial/bin"
       - name: codex
         env:
           CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}

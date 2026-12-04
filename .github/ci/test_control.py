@@ -554,6 +554,48 @@ class Workflow(unittest.TestCase):
             for shared in ("codex", "part", "heartbeat", "isolate", "remove the source", "review", "publish"):
                 self.assertNotIn("if: needs.kind", by[shared].split("run:")[0].split("env:")[0], (job, shared))
 
+    def steps(self, job):
+        by = {}
+        for st in re.split(r"^      - ", self.jobs[job].split("\n    steps:\n", 1)[1], flags=re.M)[1:]:
+            m = re.match(r"(?:name: (.+)|uses: (.+))\n", st)
+            by[m.group(1) or m.group(2)] = st
+        return by
+
+    def test_the_gate_reviewers_get_the_pinned_stack_before_azhaq_and_the_control_is_unchanged(self):
+        install = '.github/ci/control/install-stack.sh "$HOME/trial/bin"'
+        for job in ("gate-a", "gate-b"):
+            by = self.steps(job)
+            self.assertIn("if: needs.kind.outputs.kind == 'gate'", by["stack"], job)
+            self.assertIn(install, by["stack"], job)
+            self.assertNotIn("azhaq", by["stack"].split("run:")[1], job)
+            self.assertNotIn("orvel.version", by["stack"], job)  # only the control records orvel's version
+            order = list(by)
+            self.assertLess(order.index("stack"), order.index("azhaq"), job)  # azhaq's install comes last, as it was
+            self.assertLess(order.index("stack"), order.index("isolate"), job)
+            self.assertEqual(by["stack"].count("install-stack.sh"), 2, job)  # the comment names it, the run calls it
+            self.assertIn(install, by["orvel"], job)
+            self.assertIn("if: needs.kind.outputs.kind == 'control'", by["orvel"], job)
+            self.assertEqual(by["azhaq"].count("install-stack"), 0, job)
+        # The baseline shares the gate's brief (part A, usual tools only), so it has the same tools, and no azhaq.
+        by = self.steps("baseline")
+        self.assertIn(install, by["stack"])
+        self.assertNotIn("if:", by["stack"].split("run:")[0])
+        self.assertNotIn("azhaq", by["stack"].split("run:")[1])
+        order = list(by)
+        self.assertLess(order.index("stack"), order.index("isolate"))
+        self.assertNotIn("azhaq", order)
+        # The other kinds do not get it.
+        for job in ("switch", "work"):
+            if job in self.jobs:
+                self.assertNotIn("install-stack", self.jobs[job], job)
+
+    def test_the_stack_table_has_no_azhaq_row_so_it_cannot_overwrite_azhaq(self):
+        for _, tool, *_ in table():
+            self.assertNotEqual(tool, "azhaq")
+        with open(os.path.join(CONTROL, "install-stack.sh")) as f:
+            installs = re.findall(r'"\$dir/([^"]+)"', f.read())
+        self.assertNotIn("azhaq", installs)
+
     def test_the_review_and_the_records_use_the_control_kinds(self):
         for job, part in (("gate-a", "a"), ("gate-b", "b")):
             body = self.jobs[job]
