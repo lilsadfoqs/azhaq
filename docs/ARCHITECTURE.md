@@ -821,6 +821,22 @@ These are asked one at a time, likeliest first. They stop at the first answer th
 
 A page that is byte for byte what the site root answers for a made-up path is the catch-all answer. This is a single-page app's shell. In a directory whose own baseline has not been asked, that baseline is not requested. A directory with answers of its own is still asked.
 
+#### The wildcard guard
+
+A host that answers `200` to every path must not turn a long list into hits. Before an answer of the sweep counts, the guard compares it with what the host gives a path that cannot exist, and drops it, with a named reason, when it says nothing of the path. It asks nothing until an answer could be a hit, and then at most 2 requests for the origin, whatever the number of paths:
+
+- the **reference answer**: a made-up path at the root (`fetch.Reference`; the run's one such request for the origin, which a catch-all check of the page stage may already have sent). An answer equal to it, with the path asked taken out of both, is dropped (`fetch.MatchesReference`), the same comparison the catch-all check makes;
+- the **root page**, read from the run's own answer when the page stage asked it.
+
+The guard drops an answer for one of four reasons:
+
+- it is the host's answer for a path that cannot exist, at the root;
+- it is that answer in its own directory (`fetch.CatchAll`: the directory references, 24 an origin at most for the whole run);
+- it is the same page as the root (`fetch.SameAsRoot`: the same bytes, or for a page of 20 words or more the same shape);
+- it is a login or not-found page that repeats the path asked (`proof.EchoPage`; a path that itself names a login is not judged a login page).
+
+A 404 is never dropped by the guard. A refusal (401, 403) is dropped as the reference answer only when the reference itself is the same refusal, with the same `WWW-Authenticate` and the same shape: a host that gates every path did not tell this one apart. A refusal that differs from the reference (another realm, another body), or on a host whose reference is a 404, is kept. The directory rule of `fetch.CatchAll` is unchanged: it never takes a refusal for the catch-all page, so a gated route such as `/api/Feedbacks/1` under a prefix is kept for the crawl and `dirs`. The sweep records the controls it sent and each dropped answer by reason in a `guard` observation; the summary's `path_checks` shows them as `controls` and `dropped`, and a note names the reasons.
+
 On Juice Shop a default `azhaq run` sends 148 requests, for the same 70 of 77 known routes.
 
 ## Notifications

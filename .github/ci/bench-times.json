@@ -29,6 +29,7 @@
   "once:deploy": 8,
   "once:docs": 0,
   "once:dropin": 4,
+  "once:exposure": 120,
   "once:lab": 1,
   "once:network": 4,
   "once:openapi": 49,

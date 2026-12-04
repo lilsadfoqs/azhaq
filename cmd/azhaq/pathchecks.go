@@ -25,7 +25,13 @@ type pathCheck struct {
 	Answered int    `json:"already_answered,omitempty"`
 	Skipped  int    `json:"skipped,omitempty"`
 	Reason   string `json:"reason,omitempty"` // why the skipped were, with how many each
-	left     bool   // its sweep is among the work the run left for azhaq resume
+	// Controls is the requests the wildcard guard sent for the service (a
+	// path that cannot exist, its root page); they are in the ledger's
+	// controls lines, not in sent. Dropped is, of the checks sent, the
+	// answers the guard judged to say nothing of their path, by reason.
+	Controls int            `json:"controls,omitempty"`
+	Dropped  map[string]int `json:"dropped,omitempty"`
+	left     bool           // its sweep is among the work the run left for azhaq resume
 }
 
 // pathChecks says, for each web service the run reached, what became of the
@@ -45,6 +51,30 @@ func pathChecks(obs []types.StoredObservation, list []string, failed map[string]
 		order = append(order, origin)
 		return by[origin]
 	}
+	// The guard's records first: a service's drops are known even when its sweep left no record.
+	guarded := map[string]*pathCheck{}
+	for _, o := range obs {
+		if o.Collector != pathscol.Name || o.Kind != pathscol.GuardKind {
+			continue
+		}
+		var p struct {
+			Origin   string         `json:"origin"`
+			Controls int            `json:"controls"`
+			Dropped  map[string]int `json:"dropped"`
+		}
+		if json.Unmarshal(o.Payload, &p) != nil || p.Origin == "" {
+			continue
+		}
+		c := guarded[p.Origin]
+		if c == nil {
+			c = &pathCheck{Service: p.Origin, Dropped: map[string]int{}}
+			guarded[p.Origin] = c
+		}
+		c.Controls += p.Controls
+		for r, n := range p.Dropped {
+			c.Dropped[r] += n
+		}
+	}
 	for _, o := range obs {
 		if o.Collector != pathscol.Name || o.Kind != pathscol.SweepKind {
 			continue
@@ -61,6 +91,12 @@ func pathChecks(obs []types.StoredObservation, list []string, failed map[string]
 			continue
 		}
 		c := add(p.Origin)
+		if g := guarded[p.Origin]; g != nil {
+			c.Controls = g.Controls
+			if len(g.Dropped) > 0 {
+				c.Dropped = g.Dropped
+			}
+		}
 		sent := p.Sent
 		c.Listed, c.Sent, c.Answered = p.Planned, &sent, p.Answered
 		var why []string
@@ -93,6 +129,9 @@ func pathChecks(obs []types.StoredObservation, list []string, failed map[string]
 		}
 		origin := u.Scheme + "://" + u.Host
 		c := add(origin)
+		if g := guarded[origin]; g != nil {
+			c.Controls, c.Dropped = g.Controls, g.Dropped
+		}
 		locs, descs := pathscol.Sweep(origin+"/", list)
 		c.Listed = len(locs) + len(descs)
 		c.Reason = "its sweep left no record: it did not run, or the run ended before it finished (see stopped and failed)"
@@ -126,6 +165,13 @@ func sortedStringKeys(m map[string]int) []string {
 func pathCheckNotes(cs []pathCheck) []string {
 	var out []string
 	for _, c := range cs {
+		if n := droppedTotal(c.Dropped); n > 0 {
+			var why []string
+			for _, r := range sortedStringKeys(c.Dropped) {
+				why = append(why, fmt.Sprintf("%s (%d)", r, c.Dropped[r]))
+			}
+			out = append(out, fmt.Sprintf("path checks on %s: %d answers dropped, they say nothing of their path: %s", c.Service, n, strings.Join(why, "; ")))
+		}
 		switch {
 		case c.Sent == nil:
 			out = append(out, fmt.Sprintf("path checks on %s: %d listed; %s", c.Service, c.Listed, c.Reason))
@@ -134,6 +180,14 @@ func pathCheckNotes(cs []pathCheck) []string {
 		}
 	}
 	return out
+}
+
+func droppedTotal(m map[string]int) int {
+	n := 0
+	for _, v := range m {
+		n += v
+	}
+	return n
 }
 
 // unrecorded says the sweep was listed and left no record, and did not fail

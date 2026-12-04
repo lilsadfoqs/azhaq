@@ -30,6 +30,9 @@ func printReport() {
 		fmt.Fprintf(w, "OpenAPI export, VAmPI / crAPI paths\t%d/12, %d/40\n", d.OpenAPIVampi, d.OpenAPICrapi)
 		fmt.Fprintf(w, "targets, HTML report\t%d, %d bytes\n", d.Targets, d.HTMLBytes)
 	}
+	if x := rec.Exposure; x != nil {
+		printExposure(w, x)
+	}
 	if s := rec.Scale; s != nil {
 		fmt.Fprintf(w, "\nscale (juice-shop, %d URLs in one run)\tURLs as one run\tdetail\n", s.URLs)
 		fmt.Fprintf(w, "-max-requests %d, resumed\t%v\t%d processes, at most %d requests received from one, %d in all (one run %d)\n", s.Budget, s.BudgetSame, s.Processes, s.MostReceived, s.AllReceived, s.OneReceived)

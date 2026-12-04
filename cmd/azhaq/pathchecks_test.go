@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lilsadfoqs/azhaq/internal/collectors/pathscol"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 )
 
@@ -116,5 +117,67 @@ func TestPathChecksNameTheLimitThatRefusedThem(t *testing.T) {
 	c := rep.PathChecks[0]
 	if *c.Sent != 10 || c.Skipped == 0 || !strings.Contains(c.Reason, "-host-guesses reached for this host") {
 		t.Errorf("a host cut at 10 guesses: %+v", c)
+	}
+}
+
+// A host that answers every path the same way is sweep-guarded: no path of
+// it is a hit, each dropped answer is counted under its reason, and the
+// guard's own requests are in the summary, the ledger and the plan.
+func TestWildcardHostsPathChecksAreDroppedWithTheirReasonAndCounted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/" {
+			fmt.Fprint(w, "<html><title>home</title>welcome")
+			return
+		}
+		fmt.Fprintf(w, "<html><title>Not Found</title><p>%s is not here</p>", r.URL.Path)
+	}))
+	t.Cleanup(srv.Close)
+	t.Chdir(t.TempDir())
+	var notCounted string
+	for _, st := range planJSON(t, "-url", srv.URL+"/", "-sources", "none").Estimate.Stages {
+		if st.Stage == "web" {
+			notCounted = st.NotCounted
+		}
+	}
+	if !strings.Contains(notCounted, "up to 2 control requests to each web service") {
+		t.Errorf("the plan does not state the guard's controls: %q", notCounted)
+	}
+	_, rep, code := runContract(t, "run", "-url", srv.URL+"/", "-sources", "none", "-db", "w.db")
+	if code != exitOK {
+		t.Fatalf("exit %d: failed %+v notes %q", code, rep.Failed, rep.Notes)
+	}
+	if len(rep.PathChecks) != 1 || rep.PathChecks[0].Sent == nil {
+		t.Fatalf("path_checks: %+v", rep.PathChecks)
+	}
+	c := rep.PathChecks[0]
+	dropped := 0
+	for _, n := range c.Dropped {
+		dropped += n
+	}
+	if dropped == 0 || c.Controls == 0 {
+		t.Fatalf("a wildcard host: %d dropped, %d controls: %+v", dropped, c.Controls, c)
+	}
+	named := false
+	for _, n := range rep.Notes {
+		named = named || strings.Contains(n, "answers dropped") && strings.Contains(n, "path checks on "+srv.URL)
+	}
+	if !named {
+		t.Errorf("no note names the dropped answers: %q", rep.Notes)
+	}
+	controls := 0
+	if err := ledger.Read("w.db.ledger.jsonl", func(e ledger.Entry) error {
+		if e.Purpose == ledger.PurposeControls {
+			controls++
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if controls < c.Controls || rep.RequestsBy["controls"] < c.Controls {
+		t.Errorf("the guard sent %d controls, the ledger holds %d, the summary %d", c.Controls, controls, rep.RequestsBy["controls"])
+	}
+	if c.Controls > pathscol.MaxControls {
+		t.Errorf("the guard sent %d controls, the plan says at most %d", c.Controls, pathscol.MaxControls)
 	}
 }

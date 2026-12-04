@@ -24,7 +24,7 @@ var cmpSections = []string{"apps", "dirs", "fuzz", "shots", "params", "domains",
 
 // onceSections run once, after the comparisons, in this order. claims is
 // one unit a case (claimCaseIDs); regress and checklist run only when -only (or -checklist) names them.
-var onceSections = []string{"dropin", "scope", "secrets", "tenants", "scale", "claims", "regress", "network", "lab", "openapi", "docs", "deploy", "checklist"}
+var onceSections = []string{"dropin", "scope", "secrets", "tenants", "scale", "claims", "regress", "network", "lab", "openapi", "exposure", "docs", "deploy", "checklist"}
 
 var profileOrder = []string{profDefault, profPolite}
 
