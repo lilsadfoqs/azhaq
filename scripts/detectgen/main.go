@@ -81,7 +81,8 @@ func run(src, out, tag, commit string) error {
 
 type result struct {
 	data             detect.Data
-	templates        int // templates with at least one compiled unit
+	templates        int      // templates with at least one compiled unit
+	weak             []string // templates left out as too weak to name a product
 	extractorsDroped int
 }
 
@@ -146,6 +147,9 @@ func compileTree(src string) (*result, error) {
 			res.extractorsDroped += dropped
 			if reason != "" {
 				res.data.Skipped[reason]++
+				if reason == detect.WeakReason {
+					res.weak = append(res.weak, t.ID)
+				}
 				continue
 			}
 			res.data.Units = append(res.data.Units, *u)
@@ -258,6 +262,9 @@ func compileBlock(t *template, b map[string]any) (u *detect.Unit, dropped int, r
 	}
 	unit.Product = detect.Product(title)
 	unit.Multi = !unit.And && len(names) >= detect.MatcherNamed
+	if _, weak := detect.Weak(unit); weak {
+		return nil, 0, detect.WeakReason
+	}
 	return unit, dropped, ""
 }
 
@@ -509,6 +516,14 @@ func sourceDoc(res *result, tag, commit string) string {
 	})
 	for _, r := range rs {
 		fmt.Fprintf(&b, "- %s: %d\n", r.k, r.n)
+	}
+	if len(res.weak) > 0 {
+		b.WriteString("\n## Left out as too weak to name a product\n\n")
+		b.WriteString("Each rests on one short body literal that names no product, on a path that names none,\n")
+		b.WriteString("and its source has no other condition. A host that answers every path with one page would match it.\n\n")
+		for _, id := range res.weak {
+			fmt.Fprintf(&b, "- %s\n", id)
+		}
 	}
 	b.WriteString("\n## Semantics kept and relaxed\n\n")
 	b.WriteString("- The caller supplies the response, so `redirects`, `host-redirects` and `max-redirects` are ignored;\n")

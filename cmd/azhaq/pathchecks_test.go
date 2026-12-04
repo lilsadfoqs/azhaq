@@ -10,6 +10,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/collectors/pathscol"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
+	"github.com/lilsadfoqs/azhaq/store"
 )
 
 // The plan lists the built-in path checks for each web service; the run's
@@ -179,5 +180,52 @@ func TestWildcardHostsPathChecksAreDroppedWithTheirReasonAndCounted(t *testing.T
 	}
 	if c.Controls > pathscol.MaxControls {
 		t.Errorf("the guard sent %d controls, the plan says at most %d", c.Controls, pathscol.MaxControls)
+	}
+}
+
+// A web service that answers every path with one JSON body is named no
+// product by the product checks: each detection the guard drops is counted
+// under its own reason in path_checks, and no product row is stored.
+func TestWildcardHostsProductChecksNameNothingAndAreCounted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"version":{"number":"1.1.1"},"tagline":"You Know, for Search"}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Chdir(t.TempDir())
+	_, rep, code := runContract(t, "run", "-url", srv.URL+"/", "-sources", "none", "-depth", "0", "-no-favicon", "-db", "w.db")
+	if code != exitOK {
+		t.Fatalf("exit %d: failed %+v notes %q", code, rep.Failed, rep.Notes)
+	}
+	if len(rep.PathChecks) != 1 {
+		t.Fatalf("path_checks: %+v", rep.PathChecks)
+	}
+	c := rep.PathChecks[0]
+	if c.Dropped[pathscol.ProductDrop(pathscol.DropReference)] == 0 {
+		t.Errorf("no product detection counted under its reason: %+v", c.Dropped)
+	}
+	if c.Controls > pathscol.MaxControls {
+		t.Errorf("the guard sent %d controls, at most %d", c.Controls, pathscol.MaxControls)
+	}
+	named := false
+	for _, n := range rep.Notes {
+		named = named || strings.Contains(n, "no product named: "+pathscol.DropReference)
+	}
+	if !named {
+		t.Errorf("no note names the dropped detections: %q", rep.Notes)
+	}
+	st, err := store.Open("w.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	obs, err := st.Observations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range obs {
+		if o.Collector == pathscol.Name && o.Kind == pathscol.DetectedKind {
+			t.Errorf("a product row stored for a host that answers every path alike: %s", o.Payload)
+		}
 	}
 }

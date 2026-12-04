@@ -306,25 +306,38 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		} else {
 			tally(cached, err)
 		}
+		wanted := err == nil && (interesting(res.Status) || isGraphQLLoc(path) && refusesGET(res.Status))
 		if err == nil && root && c.ProductChecks {
 			if rows := detect.Rows(detect.Match(answer("/"+path, res))); len(rows) > 0 {
-				httprow.MarkViaProxy(rows, answer("/"+path, res).Header, func(h http.Header) []map[string]string {
-					a := answer("/"+path, res)
-					a.Header = h
-					return detect.Rows(detect.Match(a))
-				})
-				payload, _ := json.Marshal(map[string]any{"url": raw, "path": "/" + path, "status": res.Status, "detected": rows})
-				mu.Lock()
-				if emit(types.Observation{Collector: Name, Source: raw, Kind: DetectedKind, Payload: payload, Confidence: 0.9, ObservedAt: time.Now().UTC()}) == nil {
-					meta.EmitCount++
+				// A host that answers every path the same way names no product by it: the guard's
+				// reference, shared with the path checks, judges the answer before it is a name.
+				if why := g.drop(ctx, client, res); why != "" {
+					if only[path] || !wanted { // a path check's own drop counts the rest
+						mu.Lock()
+						dropped[ProductDrop(why)]++
+						mu.Unlock()
+					}
+					rows = nil
 				}
-				mu.Unlock()
+				if len(rows) > 0 {
+					httprow.MarkViaProxy(rows, answer("/"+path, res).Header, func(h http.Header) []map[string]string {
+						a := answer("/"+path, res)
+						a.Header = h
+						return detect.Rows(detect.Match(a))
+					})
+					payload, _ := json.Marshal(map[string]any{"url": raw, "path": "/" + path, "status": res.Status, "detected": rows})
+					mu.Lock()
+					if emit(types.Observation{Collector: Name, Source: raw, Kind: DetectedKind, Payload: payload, Confidence: 0.9, ObservedAt: time.Now().UTC()}) == nil {
+						meta.EmitCount++
+					}
+					mu.Unlock()
+				}
 			}
 		}
 		if only[path] {
 			return false // asked to name a product, not a page of the map
 		}
-		if err != nil || !(interesting(res.Status) || isGraphQLLoc(path) && refusesGET(res.Status)) {
+		if !wanted {
 			return false
 		}
 		if why := g.drop(ctx, client, res); why != "" {
