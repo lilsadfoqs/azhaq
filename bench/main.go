@@ -94,7 +94,7 @@ func main() {
 	apps := flag.Bool("apps", true, "run the app benchmark (docker apps and ginandjuice.shop)")
 	domains := flag.Bool("domains", true, "run the passive domain benchmark")
 	brute := flag.Bool("brute", true, "run the DNS brute-force, wildcard and permutation benchmark (the DNS lab)")
-	ports := flag.Bool("ports", true, "compare the port scan with naabu on scanme.nmap.org and this machine")
+	ports := flag.Bool("ports", true, "compare the port scan with naabu on this machine (127.0.0.1 and 127.0.0.0/28)")
 	probe := flag.Bool("probe", true, "compare probing with httpx: the local apps, a fleet of local servers and three low-rate public test sites")
 	network := flag.Bool("network", true, "compare ASN prefixes with RADb and reverse DNS with dnsx -ptr (needs the domain benchmark's DNS)")
 	crapi := flag.Bool("crapi", false, "also run OWASP crAPI (seven containers, about 2 GB of images)")

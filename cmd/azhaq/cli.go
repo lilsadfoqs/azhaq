@@ -158,7 +158,7 @@ func init() {
 			usage:   "-host HOST[,HOST…] | -l FILE | stdin | TARGET…  [-p LIST | -tp 100|1000|full | -pf FILE] [-ep LIST] [-udp | -pu LIST] [-rate N] [-T0..5] [-connect-timeout MS] [-retries N] [-c N] [-sn | -wn] [-ec] [-csv | -json] [-oX F] [-oG F] [-oA BASE]",
 			output:  "host:port per open port (host:port/udp for UDP); -json: {\"host\",\"ip\",\"port\",\"protocol\",\"tls\",\"cdn\",\"cdn-name\",\"timestamp\" (UTC),\"service\",\"product\",\"version\",\"version_range\",\"version_range_basis\",\"extrainfo\",\"title\",\"banner\",\"tls_version\",\"cipher\",\"state\" (UDP)}; -csv: the same fields as columns; -oX nmap XML, -oG greppable, -oA all three. Targets: a name, an address, host:port (that port only, unless -p is given), a URL, a CIDR range (IPv4 or IPv6 down to /104), AS64500 (the prefixes RIPEstat lists), several to a flag separated by commas. -timeout is how long the whole run may take; the wait for one connect is -connect-timeout",
 			examples: []string{
-				"azhaq ports -host scanme.nmap.org -p top-1000 -json",
+				"azhaq ports -host 192.0.2.10 -p top-1000 -json",
 				"azhaq ports 10.0.0.0/16 -p 22,80,443 -rate 2000 -wn",
 				"azhaq ports -host 127.0.0.1 -p none -pu 1-1024 -json",
 				"azhaq ports -l hosts.txt -tp 1000 -ep 25,3306 -T2 -oA scan",

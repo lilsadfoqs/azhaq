@@ -12,7 +12,7 @@ azhaq ports -host HOST[,HOST…] | -l FILE | stdin | TARGET…  [-p LIST | -tp 1
 
 ```
 # the 1,000 likeliest ports of one host, as JSON
-azhaq ports -host scanme.nmap.org -p top-1000 -json
+azhaq ports -host 192.0.2.10 -p top-1000 -json
 
 # three ports of a /16, 2,000 connects a second, only the addresses that are up
 azhaq ports 10.0.0.0/16 -p 22,80,443 -rate 2000 -wn
@@ -96,7 +96,7 @@ The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.
 | `-proxy HOST:PORT failed: …` | A proxy that cannot be reached: a failure, exit 3. |
 | `-wn` or `-sn` | How many hosts were called down. |
 | `open ports whose protocol was not probed, …` | The open ports that `-unnamed` stopped asking. |
-| `ports that neither accepted nor refused a connect, asked twice: scanme.nmap.org (45.33.32.156) port 80; …` | Ports where an open port may hide. |
+| `ports that neither accepted nor refused a connect, asked twice: app.example.com (192.0.2.10) port 80; …` | Ports where an open port may hide. |
 | UDP lines | What `open\|filtered` means, and the closed ports: see [UDP](#udp-ports-and-their-states). |
 | `next`: `next pass, not run: N services found with a read-only check; -verify sends …` | A run that named a service with a [check](run.md#read-only-verification) and was not given `-verify` says so: the same `ports` line with `-verify`, what each check sends (no credential) and what it costs, one connect a service (measured: a run with `-verify` sends one request more for each service it checks). No line when no service found has a check. It is a line: nothing is run, and the command asks the ports again. |
 | `next`: `next pass, not run: N ports of the usual set (…) were not asked on A addresses: C connects` | A scan of a list that leaves out ports of the usual set (the top 100 and the usual ports of the services azhaq names and checks: `-p top-1000` leaves out Redis 6379, MongoDB 27017 and 38 more) names them before the full range: the same `ports` line with `-p PORTS`, the ports left out alone, in place of the list asked, so the command sends what C says. N counts the ports of the usual set the scan did not ask and an `-ep` list does not hold out, and C is N times the addresses the scan asked. Nothing is suggested when the scan asked the whole usual set, nor after the default scan, whose first pass holds it. It is a line: nothing is run. |

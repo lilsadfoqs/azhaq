@@ -553,7 +553,7 @@ Behaviour, fields and edge cases: [`azhaq ports`](commands/ports.md).
 <!-- azhaq: ports -->
 
 ```
-azhaq ports -host scanme.nmap.org -p top-1000 -json
+azhaq ports -host 192.0.2.10 -p top-1000 -json
 azhaq ports 10.0.0.0/16 -p 22,80,443 -wn -rate 2000
 azhaq ports -l hosts.txt -tp 1000 -ep 25,3306 -T2 -oA scan
 ```

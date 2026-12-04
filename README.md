@@ -361,7 +361,6 @@ Latest run (2026-11-17, v0.28.0, commit 5a4aba99; profile: both; 224 of 229 chec
 | Paths, 4750 words, Juice Shop and VAmPI | ffuf `-ac` | default | 22 hits, 2 false positives, 29 s, 75 MB | 22 hits, 2 false positives, 29 s, 23 MB |
 | Fuzzing, 4750 words, Juice Shop and VAmPI, 4 runs | ffuf | default | 42 hits (38 confirmed), 51 s, 59 MB; JSON report equal on 2 of 2 | 44 hits (38 confirmed), 50 s, 25 MB |
 | Parameters, 8 planted, 7 pages | arjun | default | 8 right, 0 wrong, 1.4 s, 58 MB | 8 right, 0 wrong, 7.3 s, 43 MB |
-| Open ports, scanme.nmap.org top-1000 | `naabu -scan-type c` | default | 3 confirmed in 1.9 s, 72 MB | 3 confirmed in 5.6 s, 68 MB |
 | Open ports, 127.0.0.1 1-65535 | `naabu -scan-type c` | default | 3 confirmed in 2.1 s, 69 MB | 3 confirmed in 133 s, 106 MB |
 | Open ports, 127.0.0.0/28 (the bench's own listeners) | `naabu -scan-type c` | default | 4 confirmed in 0.0 s, 51 MB | 4 confirmed in 2.4 s, 57 MB |
 | Services named right on 15 lab ports | nmap `-sV` | default | 15, 14 with a product, 2.9 s, 70 MB | 12, 11 with a product, 145 s, 89 MB |
@@ -378,7 +377,6 @@ Latest run (2026-11-17, v0.28.0, commit 5a4aba99; profile: both; 224 of 229 chec
 | Paths, 257 words, Juice Shop and VAmPI | ffuf `-ac` | polite | 12 hits, 0 false positives, 104 s, 59 MB | 13 hits, 0 false positives, 103 s, 19 MB |
 | Fuzzing, 257 words, Juice Shop and VAmPI, 2 runs | ffuf | polite | 12 hits (12 confirmed), 105 s, 51 MB | 13 hits (12 confirmed), 103 s, 19 MB |
 | Parameters, 8 planted, 3 pages | arjun | polite | 8 right, 0 wrong, 48 s, 51 MB | 8 right, 0 wrong, 43 s, 36 MB |
-| Open ports, scanme.nmap.org top-1000 | `naabu -scan-type c` | polite | 3 confirmed in 11 s, 70 MB | 3 confirmed in 62 s, 60 MB |
 | Open ports, 127.0.0.1 top-1000 | `naabu -scan-type c` | polite | 1 confirmed in 10 s, 66 MB | 1 confirmed in 31 s, 60 MB |
 | Open ports, 127.0.0.0/28 (the bench's own listeners) | `naabu -scan-type c` | polite | 4 confirmed in 0.9 s, 51 MB | 4 confirmed in 4.4 s, 56 MB |
 | Services named right on 15 lab ports | nmap `-sV` | polite | 15, 14 with a product, 3.0 s, 71 MB | 13, 12 with a product, 142 s, 89 MB |
