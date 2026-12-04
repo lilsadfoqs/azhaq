@@ -249,7 +249,11 @@ func planSends(b engine.Budgets, send sendLimits) (gets, others []string) {
 	}
 	if send.verify {
 		for _, c := range verify.Checks() {
-			*out = append(*out, fmt.Sprintf("one verification read to each %s service confirmed (-verify %s): sends %s and no credential; precondition: %s", c.Service, c.ID, c.Request, c.Precondition))
+			sends := c.Request
+			if c.Then != "" {
+				sends += ", then " + c.Then + " on the same connection only if the first was answered"
+			}
+			*out = append(*out, fmt.Sprintf("one verification read to each %s service confirmed (-verify %s): sends %s and no credential; precondition: %s", c.Service, c.ID, sends, c.Precondition))
 		}
 		for _, u := range verify.UnauthReads() {
 			gets = append(gets, fmt.Sprintf("for a confirmed %s service, one GET of %s with no credential (-verify %s): a result only when the answer shows the product's own content; no sign-in, no wrong credential and no other request; source: %s", u.Product, u.Path, u.ID, u.Source))

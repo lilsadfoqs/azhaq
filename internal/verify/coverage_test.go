@@ -36,7 +36,9 @@ func TestEveryIdentifiedServiceHasACheckOrAReason(t *testing.T) {
 		}
 	}
 	for _, c := range Checks() {
-		if !slices.Contains(identified, c.Service) {
+		// A service the scan sends no request to is named by its greeting or
+		// by the usual port of its protocol.
+		if !slices.Contains(identified, c.Service) && !(c.Own && len(portscan.PortsNamed(c.Service)) > 0) {
 			t.Errorf("%s: %s is not a service the scan names", c.ID, c.Service)
 		}
 	}
@@ -56,7 +58,7 @@ func TestChecksAreFixedAndCarryNoCredential(t *testing.T) {
 			t.Errorf("%s prints no request or precondition", c.ID)
 		}
 		req, parse := c.prepare(advisory.Service{Host: "h.example", Port: 1})
-		if len(req) == 0 || parse == nil {
+		if (len(req) == 0 && !c.Wait) || req == nil || parse == nil {
 			t.Errorf("%s builds no request", c.ID)
 		}
 		low := strings.ToLower(string(req))
@@ -72,7 +74,11 @@ func TestChecksAreFixedAndCarryNoCredential(t *testing.T) {
 // and never proved, for every check.
 func TestEveryCheckLabelsAForeignAnswerConditional(t *testing.T) {
 	for _, c := range Checks() {
-		f := listen(t, func([]byte) []byte { return []byte("HTTP/1.1 400 Bad Request\r\n\r\n") })
+		foreignAnswer := []byte("HTTP/1.1 400 Bad Request\r\n\r\n")
+		f := listen(t, func([]byte) []byte { return foreignAnswer })
+		if c.Wait { // a service that speaks first says it on connect
+			f = listenAfter(t, foreignAnswer, func([]byte) []byte { return nil })
+		}
 		svc := advisory.Service{Service: c.Service, Host: "127.0.0.1", IP: "127.0.0.1", Port: f.port}
 		r, err := c.Execute(context.Background(), svc, dial)
 		if err != nil {
@@ -89,8 +95,8 @@ func TestEveryCheckLabelsAForeignAnswerConditional(t *testing.T) {
 // identification sends it to a port that waits.
 func TestProbeChecksSendWhatTheScanSends(t *testing.T) {
 	for _, c := range Checks() {
-		if c.ID == "redis-info" || c.ID == "mongodb-isMaster" || c.ID == "memcached-version" {
-			continue
+		if c.ID == "redis-info" || c.ID == "mongodb-isMaster" || c.ID == "memcached-version" || c.Own {
+			continue // the first three are tested in full elsewhere; an Own check's request is not the scan's
 		}
 		f := listen(t, func([]byte) []byte { return nil })
 		svc := advisory.Service{Service: c.Service, Host: "127.0.0.1", IP: "127.0.0.1", Port: f.port}
@@ -108,6 +114,12 @@ func TestProbeChecksSendWhatTheScanSends(t *testing.T) {
 		if c.Service == "dns" || c.Service == "smb" { // a random id or nonce
 			if len(sent[0]) != len(pr.Request) {
 				t.Errorf("%s: sent %d bytes, want %d", c.ID, len(sent[0]), len(pr.Request))
+			}
+			continue
+		}
+		if c.Service == "kafka" { // the scan's request on a connection of its own, then Metadata after the answer (reads_tcp_test.go)
+			if len(sent) < 1 || string(sent[0]) != string(pr.Request) {
+				t.Errorf("%s: sent %q, the scan sends %q", c.ID, sent[0], pr.Request)
 			}
 			continue
 		}
@@ -215,6 +227,9 @@ func TestDefaultPortsHoldThePortsOfEveryCheckedService(t *testing.T) {
 	def := portscan.DefaultPorts()
 	for _, c := range Checks() {
 		ports := portscan.ProtocolPorts(c.Service)
+		if len(ports) == 0 {
+			ports = portscan.PortsNamed(c.Service)
+		}
 		if len(ports) == 0 {
 			t.Errorf("%s: the scan has no usual port for %s", c.ID, c.Service)
 		}
