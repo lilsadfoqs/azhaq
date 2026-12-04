@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -195,6 +196,10 @@ func TestStoppedScanResumes(t *testing.T) {
 			ports = append(ports, p)
 		}
 	}
+	// Someone else's listener in the range, as on a busy machine.
+	if l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(ports[5]))); err == nil {
+		defer l.Close()
+	}
 	seed := types.Seed{Type: types.TypeIPAddress, Keys: map[string]string{"ip": "127.0.0.1"}}
 	var asked []int
 	scan := func(c *Collector, budget int) []types.StoredObservation {
@@ -230,8 +235,14 @@ func TestStoppedScanResumes(t *testing.T) {
 		Open    []int `json:"open"`
 		Partial bool  `json:"partial"`
 	}
-	if len(second) != 1 || json.Unmarshal(second[0].Payload, &row) != nil || row.Partial || len(row.Open) != 2 {
-		t.Errorf("second: %s", second[0].Payload)
+	if len(second) != 1 || json.Unmarshal(second[0].Payload, &row) != nil || row.Partial {
+		t.Fatalf("second: %d rows", len(second))
+	}
+	// Another process may listen in the range too: only ours must be there.
+	for _, p := range open {
+		if !slices.Contains(row.Open, p) {
+			t.Errorf("second: %s lacks %d", second[0].Payload, p)
+		}
 	}
 	if _, ok := Priors(append(first, second...))["127.0.0.1"]; ok {
 		t.Error("a whole scan after the stopped one still reads as stopped")
