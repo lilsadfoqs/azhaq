@@ -24,6 +24,7 @@ azhaq plan -scope bugcrowd -program tesla -dirs words.txt
 
 `plan` reads the seeds and flags as `run` does, and stops before anything is sent. It prints:
 
+0. The scope: what `-allow`, `-deny` and `-deny-path` let the run touch (see [The scope](#the-scope)).
 1. The collectors that would run on each seed.
 2. The seeds left out of scope.
 3. The active techniques you asked for.
@@ -42,6 +43,7 @@ Plain text prints the same parts, one block each. `-json` prints one object.
 | Field | Meaning |
 | --- | --- |
 | `targets` | Each seed, with the collectors that would run on it. |
+| `scope` | What the run may touch: `allow` and `deny`, each rule as given with its `kind`, the `ports` it covers, the `addresses` of a range and `opens` in words; `deny_path`, the `-deny-path` expressions; `targets_are_scope`, `true` when there is no `-allow`. See [The scope](#the-scope). |
 | `skipped` | The seeds left out: out of scope, or a URL a `-deny-path` rule matches (`reason` is `-deny-path RULE`), which a run never requests. A skipped seed is not in `targets` or in the requests estimate. |
 | `collectors` | What each collector does, and to whom. |
 | `active` | The active techniques asked for. |
@@ -74,6 +76,20 @@ Plain text prints the same parts, one block each. `-json` prints one object.
 The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.md#the-summary) and [exit codes](../OUTPUT.md#exit-codes).
 
 ## Details
+
+### The scope
+
+`scope` lists every `-allow` and `-deny` rule (a program's `-scope` rules included) as given, and says what it covers. Printing it sends nothing.
+
+- `kind` is `domain` (`example.com`, `*.example.com`: the domain and every name under it), `host` (`=api.example.com`: that host only, none of the names under it), `address` (`192.0.2.7`, `127.0.0.1:3001`), `range` (`10.0.0.0/24`) or `invalid` (a range that does not parse: it matches nothing).
+- A bare `-allow HOST` covers every name under it, on every port. `-allow HOST:PORT` covers that host and every name under it on that port only, and `-allow =HOST:PORT` that one host on that port only. `ports` says `every port` or `port N only`.
+- A range has `addresses`, how many it holds: 256 for a /24. A range is on every port.
+- A `-deny` rule keeps its host out on every port, whatever port it names; `ports` says `every port` and `opens` says so when a port was written.
+- `deny_path` holds the `-deny-path` expressions, which keep a URL out by its path and query.
+- With no `-allow`, `targets_are_scope` is `true`, `allow` is empty and the text says `no -allow: the targets given are the scope`.
+- The text lists at most 30 rules of each kind and says how many more there are; `-json` lists them all.
+
+`run` prints the same lines on stderr before it sends anything, each as `scope: …` (not with `-quiet` or `-json`).
 
 ### Source queries
 

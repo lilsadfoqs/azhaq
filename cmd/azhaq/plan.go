@@ -68,6 +68,7 @@ func cmdPlan(args []string) error {
 // runPlan is what a run would do, as plan prints it.
 type runPlan struct {
 	Targets    []planTarget      `json:"targets"`
+	Scope      *planScope        `json:"scope,omitempty"` // what -allow, -deny and -deny-path let the run touch
 	Skipped    []engine.Skip     `json:"skipped,omitempty"`
 	Collectors map[string]string `json:"collectors"` // name → what it does to whom
 	Active     []string          `json:"active"`
@@ -621,10 +622,13 @@ func printPlanText(w io.Writer, p runPlan) {
 		if p.StateChanging[0].Status == stateHeld {
 			why = "and held back, not sent: " + neterr.SendFlag + " sends them"
 		}
-		fmt.Printf("requests that may change state (%d; named by their own path, %s)\n", len(p.StateChanging), why)
+		fmt.Fprintf(w, "requests that may change state (%d; named by their own path, %s)\n", len(p.StateChanging), why)
 		for _, e := range p.StateChanging {
-			fmt.Printf("  %s\n", e.line())
+			fmt.Fprintf(w, "  %s\n", e.line())
 		}
+	}
+	if p.Scope != nil {
+		p.Scope.printText(w)
 	}
 	names := make([]string, 0, len(p.Collectors))
 	for n := range p.Collectors {

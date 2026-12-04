@@ -676,6 +676,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if len(allow) == 0 && portsEff == "" && *portsUDP == "" {
 		targetPorts = targetPortsOf(seeds)
 	}
+	fence := fenceOf(allow, deny, denyPath)
 	if active && len(allow) == 0 {
 		noRule := len(deny) == 0 && *scopeSpec == ""
 		allow = seedScope(seeds) // the targets given are the scope, as in the drop-ins
@@ -1354,6 +1355,9 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			}
 		}
 	}
+	if !out.plan && !*quiet && !*jsonOut && !out.embedded && rep.Command == "run" {
+		fence.announce()
+	}
 	for _, n := range resolverDenyNotes(resolvers, rules, out.axfr) {
 		rep.Notes = append(rep.Notes, n)
 		if !out.plan && !*quiet && !*jsonOut && !out.embedded {
@@ -1379,6 +1383,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			send.max, send.by = *daily, "-daily-requests; what today's runs spent is not counted"
 		}
 		plan := buildPlan(cat, seeds, budgets, paths, paceLimits(limitsOf(budgets, *maxRequests, *rateFlag, *timeout, *daily), *rateFlag, *portRate, *portMinRate, *hostRate), send, rep)
+		plan.Scope = fence
 		rep.Results, rep.what = len(plan.Targets), "targets"
 		if out.planInto != nil {
 			*out.planInto = plan
