@@ -237,7 +237,7 @@ func TestPayloadsInPathsAreExpanded(t *testing.T) {
 	block := func(extra string) map[string]any {
 		var b map[string]any
 		doc := "path: [\"{{BaseURL}}\", \"{{BaseURL}}/{{p}}/\"]\npayloads: {p: [db, sql]}\n" + extra +
-			"matchers: [{type: word, words: [abcdef]}]\n"
+			"matchers: [{type: word, words: [abcdefabcdefabcdef]}]\n" // 16 bytes or more: not a weak check
 		if err := yaml.Unmarshal([]byte(doc), &b); err != nil {
 			t.Fatal(err)
 		}
@@ -255,6 +255,52 @@ func TestPayloadsInPathsAreExpanded(t *testing.T) {
 	} {
 		if _, _, reason := compileBlock(&template{ID: "t"}, b); reason != "payloads" {
 			t.Errorf("%s: reason %q, want payloads", name, reason)
+		}
+	}
+}
+
+// A check that rests on one short literal naming no product, on a path
+// naming none, is left out with its reason recorded; the same literal on a
+// path that names the product stays.
+func TestWeakChecksAreLeftOut(t *testing.T) {
+	src := t.TempDir()
+	dir := filepath.Join(src, "http", "technologies")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(src, "http", "exposed-panels"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tpl := func(id, name, path string) string {
+		return "id: " + id + "\ninfo:\n  name: " + name + "\nhttp:\n  - path: [\"{{BaseURL}}" + path + "\"]\n    matchers-condition: and\n" +
+			"    matchers:\n      - type: dsl\n        condition: and\n        dsl:\n          - 'status_code == 200'\n          - 'contains(body, \"{\\\"version\\\":\")'\n"
+	}
+	for id, doc := range map[string]string{
+		"generic-detect": tpl("generic-detect", "Acme Widget - Detect", "/api/info.json"),
+		"named-detect":   tpl("named-detect", "Acme Widget - Detect", "/acme/version.json"),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, id+".yaml"), []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(src, "LICENSE.md"), []byte("MIT"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if err := run(src, out, "v1", "abc"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := compileTree(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.data.Units) != 1 || res.data.Units[0].ID != "named-detect" || res.data.Skipped[detect.WeakReason] != 1 {
+		t.Fatalf("units %v, skipped %v", res.data.Units, res.data.Skipped)
+	}
+	doc, _ := os.ReadFile(filepath.Join(out, "SOURCE.md"))
+	for _, want := range []string{detect.WeakReason + ": 1", "Left out as too weak", "- generic-detect"} {
+		if !strings.Contains(string(doc), want) {
+			t.Errorf("SOURCE.md lacks %q:\n%s", want, doc)
 		}
 	}
 }
