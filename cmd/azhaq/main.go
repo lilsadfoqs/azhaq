@@ -1473,6 +1473,20 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			live.note(o)
 		}
 	}
+	// -verify reads each listener the moment a row names its service, while the
+	// sweep goes on; verifyStage sends what is left after the stages.
+	var early *earlyVerify
+	if verifyFl.on && !out.plan && earlyVerifyOn {
+		ctx, early = startEarlyVerify(ctx, st, "azhaq "+rep.Command+" -verify")
+		defer early.abandon()
+		prev := eng.Observe
+		eng.Observe = func(e types.Entity, o types.Observation) {
+			if prev != nil {
+				prev(e, o)
+			}
+			early.note(o)
+		}
+	}
 	if mode := progMode; mode != "" {
 		cfg := progressCfg{JSON: mode == "json", Cap: egress.MaxRequests(), CapBy: "-max-requests", Timeout: bound, TimeoutBy: boundBy}
 		if *daily > 0 && egress.MaxRequests() != *maxRequests {
@@ -1493,6 +1507,9 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			tasks, _ := st.TasksOf(portcol.Name)
 			snap.Ports, snap.AddrDone, snap.AddrLeft = portProgress(tasks, int(portcol.Settled()-settled0))
 			snap.PermAsked, snap.PermTotal = permuteProgress(st)
+			if early != nil {
+				snap.FirstProved, snap.FirstProvedAt = early.run.FirstProved()
+			}
 			return snap
 		})
 	}

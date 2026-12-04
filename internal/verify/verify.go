@@ -791,16 +791,10 @@ func readsOf(svcs []advisory.Service, addrs map[string]string, pick func(advisor
 			continue
 		}
 		host := firstNonEmpty(svc.Host, svc.IP)
-		req, _ := c.prepare(svc)
-		key := c.ID + "|" + listenerOf(svc, addrs) + "|" + productname.Canon(svc.Product)
-		if req == nil || svc.TLS {
-			key += "|" + strings.ToLower(host) // the name is part of what is asked
-		} else {
-			key += "|" + hex.EncodeToString(req)
-		}
+		key, _ := ReadKey(svc, addrs)
 		joined := false
 		for _, i := range at[key] {
-			if v := out[i].Svc.Version; v == "" || svc.Version == "" || advisory.Refines(v, svc.Version) || advisory.Refines(svc.Version, v) {
+			if v := out[i].Svc.Version; VersionsAgree(v, svc.Version) {
 				if svc.Version != "" && (v == "" || advisory.Refines(svc.Version, v)) {
 					out[i].Svc.Version = svc.Version
 				}
@@ -834,6 +828,31 @@ func readsOf(svcs []advisory.Service, addrs map[string]string, pick func(advisor
 		}
 	}
 	return out
+}
+
+// ReadKey is what makes two services one read in Reads: the check, the
+// listener, the product, and the request, or the name when the name is part of
+// what is asked. ok is false for a service with no check. Versions that agree
+// (VersionsAgree) under one key are one read.
+func ReadKey(svc advisory.Service, addrs map[string]string) (key string, ok bool) {
+	c, ok := ForService(svc)
+	if !ok {
+		return "", false
+	}
+	req, _ := c.prepare(svc)
+	key = c.ID + "|" + listenerOf(svc, addrs) + "|" + productname.Canon(svc.Product)
+	if req == nil || svc.TLS {
+		key += "|" + strings.ToLower(firstNonEmpty(svc.Host, svc.IP)) // the name is part of what is asked
+	} else {
+		key += "|" + hex.EncodeToString(req)
+	}
+	return key, true
+}
+
+// VersionsAgree says two versions seen of one listener are one release named
+// more or less exactly (or one is not stated).
+func VersionsAgree(a, b string) bool {
+	return a == "" || b == "" || advisory.Refines(a, b) || advisory.Refines(b, a)
 }
 
 func containsFold(ss []string, s string) bool {
