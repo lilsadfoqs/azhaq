@@ -690,7 +690,8 @@ func estimateCost(seeds []types.Seed, planned [][]string, runs func(string) bool
 			}
 			seen[u] = true
 		}
-		note := "the documentation paths under each API prefix the pages name"
+		// The wildcard guard asks only once an answer could be a hit, so its controls are no part of the floor.
+		note := "the documentation paths under each API prefix the pages name; up to " + nOf(pathscol.MaxControls, "control request", "control requests") + " to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets"
 		if descs > 0 {
 			note += "; the " + nOf(descs, "guess", "guesses") + " of an API description, which stop at the first found"
 		}

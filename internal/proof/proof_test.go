@@ -121,3 +121,25 @@ func TestExcerptsAreBoundedAndCommandsQuoted(t *testing.T) {
 		t.Errorf("openssl %s", c)
 	}
 }
+
+func TestEchoPageIsALoginOrNotFoundPageThatNamesThePath(t *testing.T) {
+	for _, c := range []struct {
+		name, path, title string
+		login             bool
+		body              string
+		want              string
+	}{
+		{"not found naming the path", "/conf/a.json", "Page Not Found", false, `<p>/conf/a.json was not found</p>`, EchoError},
+		{"escaped path", "/a?x=1&y=2", "404", false, `<p>/a?x=1&amp;y=2</p>`, EchoError},
+		{"login naming the path", "/conf/a.json", "Sign in", true, `<form action="/s?next=/conf/a.json">`, EchoLogin},
+		{"login by its field", "/conf/a.json", "Acme", true, `next=/conf/a.json`, EchoLogin},
+		{"not found that does not name it", "/conf/a.json", "Not Found", false, `<p>nothing</p>`, ""},
+		{"the path is itself a login", "/admin/login", "Sign in", true, `action="/admin/login"`, ""},
+		{"a plain page that names it", "/conf/a.json", "Config", false, `see /conf/a.json`, ""},
+		{"root", "/", "Not Found", false, `/`, ""},
+	} {
+		if got := EchoPage(c.path, c.title, c.login, []byte(c.body)); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}

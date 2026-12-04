@@ -241,6 +241,7 @@ type baseline struct {
 	fp    fingerprint
 	url   string // the path that cannot exist, as asked
 	ctype string
+	auth  string // WWW-Authenticate: a gated host's challenge, which two paths of it share
 }
 
 func (b *baseline) control() *Control {
@@ -364,6 +365,55 @@ func CatchAllControl(ctx context.Context, c *http.Client, res Result) (bool, *Co
 		ctl = nil
 	}
 	return shell, ctl
+}
+
+// Reference asks origin for a path that cannot exist, once per run, and
+// returns what it answered: the origin's reference answer, the one every
+// guess is compared with before it counts. asked says this call sent the
+// request; a reference the run already holds (the directory check of a
+// page) is returned with no request. Nil when the origin did not answer.
+func Reference(ctx context.Context, c *http.Client, origin string) (ctl *Control, asked bool) {
+	probeMu.Lock()
+	_, held := baselines[origin+"/"]
+	probeMu.Unlock()
+	b := baselineFor(ctx, c, origin, "/")
+	if b == nil || !b.ok {
+		return nil, !held
+	}
+	return b.control(), !held
+}
+
+// MatchesReference says res is the origin's reference answer, once the path
+// asked is taken out of both: the same status and either the same redirect
+// or the same page, by shape where a token or a time differs. A 404 is never
+// one. A refusal (401, 403) is one only when the reference is the same
+// refusal with the same challenge and shape: a host that gates every path did
+// not tell this one apart. Unlike CatchAll, which never takes a refusal for
+// the catch-all page, this is for the path sweep's guard alone.
+func MatchesReference(ctx context.Context, c *http.Client, res Result) (bool, *Control) {
+	switch res.Status {
+	case 0, http.StatusNotFound, http.StatusGone:
+		return false, nil
+	}
+	u, err := url.Parse(res.RequestURL)
+	if err != nil || u.Host == "" || u.EscapedPath() == "" || u.EscapedPath() == "/" {
+		return false, nil
+	}
+	origin := u.Scheme + "://" + u.Host
+	b := baselineFor(ctx, c, origin, "/")
+	if b == nil || !b.ok || !b.fp.matches(fingerprintOf(res, origin, requestTarget(u))) {
+		return false, nil
+	}
+	if res.Status == http.StatusUnauthorized || res.Status == http.StatusForbidden {
+		var auth string
+		if res.Header != nil {
+			auth = res.Header.Get("WWW-Authenticate")
+		}
+		if b.fp.status != res.Status || b.auth != auth {
+			return false, nil
+		}
+	}
+	return true, b.control()
 }
 
 // catchAllVerdict says whether res is the catch-all page, and whether that
@@ -501,6 +551,7 @@ func baselineFor(ctx context.Context, c *http.Client, origin, dir string) *basel
 		b.url = target
 		if res.Header != nil {
 			b.ctype = strings.TrimSpace(strings.SplitN(res.Header.Get("Content-Type"), ";", 2)[0])
+			b.auth = res.Header.Get("WWW-Authenticate")
 		}
 		b.ok = true
 	})
@@ -544,6 +595,17 @@ func SamePage(a, b Result) bool {
 		return false
 	}
 	return ownPage(a).matches(ownPage(b))
+}
+
+// SameAsRoot says an answer is the page of the site root, as SamePage reads
+// it, but a short page counts only when it is the same bytes: two pages of
+// a few words are alike by shape whatever they hold.
+func SameAsRoot(root, res Result) bool {
+	if root.Status == 0 || res.Status == 0 || root.Status != res.Status {
+		return false
+	}
+	a, b := ownPage(root), ownPage(res)
+	return a.hash == b.hash || a.matches(b) && a.words >= 20
 }
 
 func ownPage(res Result) fingerprint {

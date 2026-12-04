@@ -35,6 +35,9 @@ const Name = "azhaq-paths"
 // SweepKind is the observation that says what became of the checks of an origin's sweep.
 const SweepKind = "sweep"
 
+// GuardKind is the observation that says what the wildcard guard did in a sweep: its controls and the answers it dropped.
+const GuardKind = "guard"
+
 const parallel = 6
 
 // sweepParallel is how many checks of a sweep are in flight: -host-parallel
@@ -268,6 +271,8 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	// sent before, or refused by the run's limits (and why).
 	var sent, answered, products atomic.Int32
 	refused := map[string]int{}
+	dropped := map[string]int{} // answers the guard judged to say nothing of their path, by reason
+	g := &wildcard{origin: origin}
 	tally := func(cached bool, err error) {
 		switch {
 		case err == nil || !stoppedBefore(err):
@@ -319,7 +324,13 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		if only[path] {
 			return false // asked to name a product, not a page of the map
 		}
-		if err != nil || !(interesting(res.Status) || isGraphQLLoc(path) && refusesGET(res.Status)) || fetch.CatchAll(ctx, client, res) {
+		if err != nil || !(interesting(res.Status) || isGraphQLLoc(path) && refusesGET(res.Status)) {
+			return false
+		}
+		if why := g.drop(ctx, client, res); why != "" {
+			mu.Lock()
+			dropped[why]++
+			mu.Unlock()
 			return false
 		}
 		known := isDescLoc(path) && res.Status < 400 && describes(res.Body) || isGraphQLLoc(path)
@@ -487,6 +498,15 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 			meta.EmitCount++
 		}
 	}
+	mu.Lock()
+	if n := g.sent.Load(); len(dropped) > 0 || n > 0 {
+		// What the guard did: the control requests it sent, and each answer it dropped, by reason.
+		payload, _ := json.Marshal(map[string]any{"origin": origin, "controls": n, "dropped": dropped})
+		if err := emit(types.Observation{Collector: Name, Source: raw, Kind: GuardKind, Payload: payload, Confidence: 1, ObservedAt: time.Now().UTC()}); err == nil {
+			meta.EmitCount++
+		}
+	}
+	mu.Unlock()
 	if root {
 		// What became of each check of the origin's sweep: the summary's path_checks.
 		done := map[string]any{"origin": origin, "planned": planned, "sent": sent.Load(), "answered": answered.Load(), "described": skipped.Load()}

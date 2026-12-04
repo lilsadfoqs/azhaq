@@ -35,21 +35,22 @@ type record struct {
 	Profile string `json:"profile,omitempty"` // default, polite or both
 	// The default profile's comparison rows are the top level, as before.
 	profileSet
-	Polite  *profileSet  `json:"polite,omitempty"`
-	Dropin  *dropinRow   `json:"dropin,omitempty"`
-	Scope   *scopeRow    `json:"scope,omitempty"`
-	Network *networkRow  `json:"network,omitempty"`
-	Secrets *secretsRow  `json:"secrets,omitempty"`
-	Tenants *tenantsRow  `json:"tenants,omitempty"`
-	Scale   *scaleRow    `json:"scale,omitempty"`
-	Claims  *claimsRow   `json:"claims,omitempty"`
-	Regress *regressRow  `json:"regress,omitempty"`
-	Lab     *labRow      `json:"lab,omitempty"`
-	Docs    *docsRow     `json:"docs,omitempty"`
-	OpenAPI *openAPIRow  `json:"openapi,omitempty"`
-	Checks  []check      `json:"checks"`
-	Runs    []runMeasure `json:"runs"`
-	Units   []unitSpan   `json:"units,omitempty"` // what each unit wrote, in order (units.go)
+	Polite   *profileSet  `json:"polite,omitempty"`
+	Dropin   *dropinRow   `json:"dropin,omitempty"`
+	Scope    *scopeRow    `json:"scope,omitempty"`
+	Network  *networkRow  `json:"network,omitempty"`
+	Secrets  *secretsRow  `json:"secrets,omitempty"`
+	Tenants  *tenantsRow  `json:"tenants,omitempty"`
+	Scale    *scaleRow    `json:"scale,omitempty"`
+	Claims   *claimsRow   `json:"claims,omitempty"`
+	Regress  *regressRow  `json:"regress,omitempty"`
+	Lab      *labRow      `json:"lab,omitempty"`
+	Docs     *docsRow     `json:"docs,omitempty"`
+	OpenAPI  *openAPIRow  `json:"openapi,omitempty"`
+	Exposure *exposureRow `json:"exposure,omitempty"`
+	Checks   []check      `json:"checks"`
+	Runs     []runMeasure `json:"runs"`
+	Units    []unitSpan   `json:"units,omitempty"` // what each unit wrote, in order (units.go)
 }
 
 // check is one pass/fail condition the run must meet.
@@ -73,8 +74,8 @@ type runMeasure struct {
 
 // sections are what -only picks from; dockerParts need the docker apps.
 var (
-	sections    = []string{"apps", "dropin", "dirs", "fuzz", "scope", "secrets", "tenants", "scale", "claims", "regress", "deploy", "checklist", "shots", "params", "domains", "urls", "brute", "dns", "lab", "ports", "services", "network", "probe", "notify", "openapi", "docs"}
-	dockerParts = []string{"dropin", "dirs", "fuzz", "scope", "scale", "shots", "params", "openapi", "probe"}
+	sections    = []string{"apps", "dropin", "dirs", "fuzz", "scope", "secrets", "tenants", "scale", "claims", "regress", "deploy", "checklist", "shots", "params", "domains", "urls", "brute", "dns", "lab", "ports", "services", "network", "probe", "notify", "openapi", "exposure", "docs"}
+	dockerParts = []string{"dropin", "dirs", "fuzz", "scope", "scale", "shots", "params", "openapi", "exposure", "probe"}
 	// perProfile sections compare azhaq with a reference tool and run once
 	// for each profile; the others run once.
 	perProfile = map[string]bool{"apps": true, "dirs": true, "fuzz": true, "shots": true, "params": true, "domains": true, "urls": true,
@@ -166,7 +167,7 @@ func main() {
 	gate := map[string]bool{"apps": *apps, "dropin": *apps, "dirs": *apps, "fuzz": *apps, "scope": *apps, "secrets": *apps, "tenants": *apps,
 		"scale": *apps, "claims": *apps, "shots": *apps, "params": *apps, "domains": *domains, "urls": *domains, "brute": *brute,
 		"dns": true, "lab": true, "ports": *ports, "services": *ports, "network": *domains && *network, "probe": *probe,
-		"notify": true, "openapi": *apps, "docs": true, "deploy": true}
+		"notify": true, "openapi": *apps, "exposure": *apps, "docs": true, "deploy": true}
 	// -units narrows what the flags select: a unit runs when both agree.
 	var only1 map[string]bool
 	if *unitList != "" {
@@ -340,6 +341,7 @@ func main() {
 		"network":   func() { rec.Network = benchNetwork() },
 		"lab":       func() { rec.Lab = benchLab() },
 		"openapi":   func() { rec.OpenAPI = benchOpenAPI() },
+		"exposure":  func() { rec.Exposure = benchExposure() },
 		"docs":      func() { rec.Docs = benchDocs() },
 		"deploy":    benchDeploy,
 		"checklist": benchChecklist,

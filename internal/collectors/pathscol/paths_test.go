@@ -37,7 +37,7 @@ func TestFindsInterestingPaths(t *testing.T) {
 		Type: types.TypeURL,
 		Keys: map[string]string{"url": srv.URL + "/"},
 	}, func(o types.Observation) error {
-		if o.Kind == SweepKind {
+		if o.Kind == SweepKind || o.Kind == GuardKind {
 			return nil
 		}
 		var p struct {
@@ -71,7 +71,7 @@ func TestProbeUnderPrefix(t *testing.T) {
 		Type: types.TypeURL,
 		Keys: map[string]string{"url": srv.URL + "/app/sub"},
 	}, func(o types.Observation) error {
-		if o.Kind == SweepKind {
+		if o.Kind == SweepKind || o.Kind == GuardKind {
 			return nil
 		}
 		var p struct {

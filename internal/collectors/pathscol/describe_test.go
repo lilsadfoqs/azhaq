@@ -29,8 +29,10 @@ func labServer(t *testing.T, specPath string) (*httptest.Server, func() []string
 		case specPath != "" && r.URL.Path == specPath:
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(specJSON))
-		case r.URL.Path == "/login" || r.URL.Path == "/":
+		case r.URL.Path == "/login":
 			_, _ = w.Write([]byte("page"))
+		case r.URL.Path == "/":
+			_, _ = w.Write([]byte("home"))
 		default:
 			http.NotFound(w, r)
 		}
