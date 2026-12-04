@@ -100,7 +100,7 @@ azhaq (__VERSION__) is at ./bin/azhaq, __AZHAQ_ORIGIN__; call it by that path. I
   The apps are ready: VAmPI's database is created and DVWA's is set up, and each answers a login. You cannot restart them or reach their containers.
 - **Local DNS lab.** A resolver at 127.0.0.1:5354 serves the zone azqlab.lan: real names, a wildcard subzone and dangling CNAMEs. It forwards every other name to a public resolver. Use it for wildcard and takeover tests, with `-resolvers` or each tool's equivalent.
 - **Public applications published for tool testing,** at low rate only: ginandjuice.shop, *.vulnweb.com (for example testphp.vulnweb.com), demo.testfire.net.
-- **Port discovery:** only scanme.nmap.org and 127.0.0.1.
+- **Port discovery:** only 127.0.0.1.
 - **Privileged steps:** you have no sudo. nmap is installed already, to use as a reference tool. The usual single recon tools are also installed in ./bin, at pinned versions (./bin/orvel-stack.tsv lists them). `./bin/orvel run` chains them as experienced users do, for a timed run of the usual way on the same target. You may use them, reinstall them or ignore them, and install anything else you rely on.
 - **The public programs hackerone.com and tesla.com,** which publish an invitation for exactly this kind of review:
   - passive lookups (subdomain sources, certificates, archives);
