@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unicode"
 
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/internal/productname"
@@ -848,7 +849,7 @@ const maxExtracted = 16
 // extract runs the unit's extractors and returns the first value that names a
 // version (a copyright range such as 2005-2024 does not), else the first
 // non-empty value, and whether it is the value of a header that holds a
-// product token.
+// product token. A regex capture of only punctuation (a lone dot) is no value.
 func (u *cunit) extract(c *ctx) (string, bool) {
 	var first string
 	var firstToken, have bool
@@ -879,7 +880,7 @@ func (u *cunit) extract(c *ctx) (string, bool) {
 					continue
 				}
 				for _, sm := range re.FindAllStringSubmatch(text, maxExtracted) {
-					if x.spec.Group < len(sm) && pick(sm[x.spec.Group], false) {
+					if x.spec.Group < len(sm) && !punctOnly(sm[x.spec.Group]) && pick(sm[x.spec.Group], false) {
 						return sm[x.spec.Group], false
 					}
 				}
@@ -887,6 +888,12 @@ func (u *cunit) extract(c *ctx) (string, bool) {
 		}
 	}
 	return first, firstToken
+}
+
+// punctOnly reports a capture with no letter and no digit: a pattern such as
+// [\d.|\d]+ can match a lone dot, which names neither a version nor a word.
+func punctOnly(v string) bool {
+	return !strings.ContainsFunc(v, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) })
 }
 
 func (x *cextractor) compile() {

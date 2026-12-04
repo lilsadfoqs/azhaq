@@ -143,16 +143,16 @@ func compileTree(src string) (*result, error) {
 		if err != nil {
 			return nil, err
 		}
-		compileFile(res, raw, nil, nil)
+		compileFile(res, raw, rawGet, nil)
 	}
 	sort.SliceStable(res.data.Units, func(i, j int) bool { return res.data.Units[i].ID < res.data.Units[j].ID })
 	return res, nil
 }
 
 // compileFile adds the units of one template file to res. prep, when set,
-// may rewrite a request block before it is compiled; keep, when set, may
-// refuse a compiled unit (it returns the reason) or fill its pack fields.
-func compileFile(res *result, raw []byte, prep func(b map[string]any), keep func(t *template, u *detect.Unit) string) {
+// may rewrite a request block before it is compiled, or refuse it with a reason;
+// keep, when set, may refuse a compiled unit (it returns the reason) or fill its pack fields.
+func compileFile(res *result, raw []byte, prep func(t *template, b map[string]any) string, keep func(t *template, u *detect.Unit) string) {
 	var t template
 	if err := yaml.Unmarshal(raw, &t); err != nil {
 		res.data.Skipped["yaml does not parse"]++
@@ -166,7 +166,10 @@ func compileFile(res *result, raw []byte, prep func(b map[string]any), keep func
 	kept := 0
 	for _, b := range blocks {
 		if prep != nil {
-			prep(b)
+			if reason := prep(&t, b); reason != "" {
+				res.data.Skipped[reason]++
+				continue
+			}
 		}
 		u, dropped, reason := compileBlock(&t, b)
 		res.extractorsDroped += dropped
@@ -558,6 +561,9 @@ func sourceDoc(res *result, tag, commit string) string {
 	b.WriteString("- Extractors of other types than regex and kval, or on an unknown part, are dropped; the match stays.\n")
 	b.WriteString("- A template with one payload variable, its values written in the template and used only in the paths,\n")
 	b.WriteString("  is its own list of paths. Payloads from a file, several variables, or a variable in a matcher are skipped.\n")
+	b.WriteString("- A raw block of plain GET requests (a path under the base URL, no body, only Host and User-Agent, Accept,\n")
+	b.WriteString("  Accept-Language or Connection headers) is its own list of paths. Another method, a body, any other header,\n")
+	b.WriteString("  another host or a variable in the path is skipped.\n")
 	b.WriteString("- An extractor gives every match, as nuclei does; the version is the first value shaped like one (`6.1.1`, not `2005-2024`).\n\n")
 	b.WriteString("## Regenerate\n\n")
 	b.WriteString("Unpack a nuclei-templates release, then run from the repository root:\n\n")
