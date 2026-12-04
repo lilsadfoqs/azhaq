@@ -7,6 +7,7 @@
 package takeover
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
@@ -50,9 +51,10 @@ func (f Finding) Settled() Finding {
 	return f
 }
 
-// ListRead is when the public takeover list's entries for the dangling
-// services were read; the list changes as providers change.
-const ListRead = "2026-10-28"
+// ListRead is when the public takeover list's entries (and the takeover
+// templates of nuclei-templates for the providers the list lacks) were read;
+// the list changes as providers change.
+const ListRead = "2026-12-04"
 
 // service is a hosting service whose names can be claimed by anyone.
 type service struct {
@@ -64,6 +66,20 @@ type service struct {
 	// they say something even with no CNAME known; a page that other sites
 	// can show counts only beside a CNAME to the service.
 	alone bool
+	// entry is where the row comes from: the public list's entry, or for a
+	// provider the list lacks, the nuclei takeover template it was read from.
+	entry string
+}
+
+// words is a page regexp for the documented texts (any one of them); an
+// apostrophe matches its curly and HTML-entity forms.
+func words(texts ...string) *lazyre.Regexp {
+	apos := strings.NewReplacer("'", `(?:'|’|&rsquo;|&#39;|&#x27;|&#8217;)`, "’", `(?:'|’|&rsquo;|&#39;|&#x27;|&#8217;)`)
+	parts := make([]string, len(texts))
+	for i, t := range texts {
+		parts[i] = apos.Replace(regexp.QuoteMeta(t))
+	}
+	return lazyre.New(strings.Join(parts, "|"))
 }
 
 // services are the ones the public takeover lists call claimable. Azure's
@@ -71,21 +87,58 @@ type service struct {
 // a deleted database answers NXDOMAIN while its owner still holds it, or
 // serves nobody's pages.
 var services = []service{
-	{"AWS S3", nil, false, lazyre.New(`<Code>NoSuchBucket</Code>`), true},
-	{"GitHub Pages", []string{".github.io"}, false, lazyre.New(`There isn't a GitHub Pages site here\.`), true},
-	{"Heroku", []string{".herokuapp.com", ".herokudns.com", ".herokussl.com"}, false, lazyre.New(`herokucdn\.com/error-pages/no-such-app\.html`), true},
+	{"AWS S3", nil, false, lazyre.New(`<Code>NoSuchBucket</Code>`), true, "AWS/S3"},
+	{"GitHub Pages", []string{".github.io"}, false, lazyre.New(`There isn't a GitHub Pages site here\.`), true, "Github"},
+	{"Heroku", []string{".herokuapp.com", ".herokudns.com", ".herokussl.com"}, false, lazyre.New(`herokucdn\.com/error-pages/no-such-app\.html`), true, "Heroku"},
 	{"Azure", []string{".azurewebsites.net", ".cloudapp.net", ".cloudapp.azure.com", ".blob.core.windows.net",
-		".azure-api.net", ".azurehdinsight.net", ".azureedge.net", ".azurecontainer.io"}, true, nil, false},
-	{"AWS Elastic Beanstalk", []string{".elasticbeanstalk.com"}, true, nil, false},
-	{"Bitbucket", []string{".bitbucket.io"}, false, lazyre.New(`Repository not found`), false},
-	{"Ghost", []string{".ghost.io"}, false, lazyre.New(`Failed to resolve DNS path for this host`), true},
-	{"Pantheon", []string{".pantheonsite.io"}, false, lazyre.New(`The gods are wise, but do not know of the site which you seek\.`), true},
-	{"Surge.sh", []string{".surge.sh"}, false, lazyre.New(`project not found`), false},
-	{"WordPress.com", []string{".wordpress.com"}, false, lazyre.New(`Do you want to register <em>[^<]*\.wordpress\.com</em>`), true},
-	{"Help Scout", []string{".helpscoutdocs.com"}, false, lazyre.New(`No settings were found for this company:`), true},
-	{"ReadMe", []string{".readme.io"}, false, lazyre.New(`Project doesnt exist\.\.\. yet!`), true},
-	{"Ngrok", []string{".ngrok.io", ".ngrok.app"}, false, lazyre.New(`ERR_NGROK_3200`), true},
-	{"Fly.io", []string{".fly.dev"}, true, nil, false},
+		".azure-api.net", ".azurehdinsight.net", ".azureedge.net", ".azurecontainer.io"}, true, nil, false, "Microsoft Azure"},
+	{"AWS Elastic Beanstalk", []string{".elasticbeanstalk.com"}, true, nil, false, "AWS/Elastic Beanstalk"},
+	{"Bitbucket", []string{".bitbucket.io"}, false, lazyre.New(`Repository not found`), false, "Bitbucket"},
+	{"Ghost", []string{".ghost.io"}, false, lazyre.New(`Failed to resolve DNS path for this host`), true, "Ghost"},
+	{"Pantheon", []string{".pantheonsite.io"}, false, lazyre.New(`The gods are wise, but do not know of the site which you seek\.`), true, "Pantheon"},
+	{"Surge.sh", []string{".surge.sh"}, false, lazyre.New(`project not found`), false, "Surge.sh"},
+	{"WordPress.com", []string{".wordpress.com"}, false, lazyre.New(`Do you want to register <em>[^<]*\.wordpress\.com</em>`), true, "Wordpress"},
+	{"Help Scout", []string{".helpscoutdocs.com"}, false, lazyre.New(`No settings were found for this company:`), true, "Help Scout"},
+	{"ReadMe", []string{".readme.io"}, false, lazyre.New(`Project doesnt exist\.\.\. yet!`), true, "Readme.io"},
+	{"Ngrok", []string{".ngrok.io", ".ngrok.app"}, false, lazyre.New(`ERR_NGROK_3200`), true, "Ngrok"},
+	{"Fly.io", []string{".fly.dev"}, true, nil, false, "Fly.io"},
+
+	// More providers, from the list and the nuclei takeover templates. A
+	// suffix is a CNAME target the list or nuclei's DNS templates name for
+	// the provider (a bare domain covers itself and the names under it); a
+	// provider with none has no CNAME to check, and so a page only a
+	// provider shows (alone) is its one signal.
+	{"Agile CRM", []string{"agilecrm.com"}, false, words("Sorry, this page is no longer available."), false, "Agile CRM"},
+	{"Airee.ru", []string{"airee.ru"}, false, words("Ошибка 402. Сервис Айри.рф не оплачен"), true, "Airee.ru"},
+	{"Anima", []string{"animaapp.io"}, false, words("The page you were looking for does not exist.",
+		"If this is your website and you've just created it, try refreshing in a minute"), false, "Anima"},
+	{"AnnounceKit", []string{"cname.announcekit.app"}, false, words("Error 404 - AnnounceKit"), true, "nuclei-templates: announcekit-takeover.yaml (not on the list)"},
+	{"Gemfury", []string{"furyns.com"}, false, words("404: This page could not be found."), false, "Gemfury"},
+	{"GitBook", []string{"gitbook.io", "gitbook.com"}, false, words("If you need specifics, here's the error"), false, "nuclei-templates: gitbook-takeover.yaml (not on the list)"},
+	{"HatenaBlog", []string{"hatenablog.com"}, false, words("404 Blog is not found"), false, "HatenaBlog"},
+	{"Help Juice", []string{"helpjuice.com"}, false, words("We could not find what you're looking for."), false, "Help Juice"},
+	{"Helprace", []string{"helprace.com"}, false, words("Alias not configured!", "Admin of this Helprace account needs to set up domain alias"), false,
+		"Helprace (page text: nuclei-templates helprace-takeover.yaml; the list's is a status code)"},
+	{"JetBrains YouTrack", []string{"youtrack.cloud"}, false, words("is not a registered InCloud YouTrack"), true, "JetBrains"},
+	{"LaunchRock", []string{"launchrock.com"}, false, words("It looks like you may have taken a wrong turn somewhere"), false,
+		"LaunchRock (page text: nuclei-templates launchrock-takeover.yaml; the list's is a status code)"},
+	{"Strikingly", []string{"s.strikinglydns.com"}, false, words("But if you're looking to build your own website"), false,
+		"Strikingly (page text: nuclei-templates strikingly-takeover.yaml)"},
+	{"SurveySparrow", []string{"surveysparrow.com"}, false, words("Account not found."), false, "SurveySparrow"},
+	{"Uberflip", []string{"read.uberflip.com"}, false, words("The URL you've accessed does not provide a hub."), true, "Uberflip"},
+	{"UptimeRobot", []string{"stats.uptimerobot.com"}, false, lazyre.New(`^\s*page not found\s*$`), false, "Uptimerobot"},
+	{"Worksites", []string{"worksites.net"}, false, words("Hello! Sorry, but the website you're looking for doesn't exist."), false, "Worksites"},
+	{"Wix", []string{"wixdns.net"}, false, words("ConnectYourDomain Error | Wix.com", "Looks Like This Domain Isn't Connected To A Website Yet!"), false, "Wix (edge case)"},
+	{"Aha!", nil, false, words("There is no portal here ... sending you back to Aha!"), true, "nuclei-templates: aha-takeover.yaml (not on the list)"},
+	{"Canny", nil, false, words("There is no such company. Did you enter the right URL?"), true, "Canny"},
+	{"Cargo", nil, false, words("If you're moving your domain away from Cargo"), true, "nuclei-templates: cargo-takeover.yaml (not on the list)"},
+	{"Framer", nil, false, words("Site Not Found | Framer"), true, "nuclei-templates: framer-takeover.yaml (not on the list)"},
+	{"GetResponse", nil, false, words("With GetResponse Landing Pages, lead generation has never been easier"), true, "Getresponse"},
+	{"Read the Docs", nil, false, words("unknown to Read the Docs"), true, "Readthedocs (page text: nuclei-templates readthedocs-takeover.yaml)"},
+	{"Short.io", nil, false, words("This domain is not configured on Short.io"), true, "Short.io (page text: nuclei-templates short-io.yaml)"},
+	{"SmartJobBoard", nil, false, words("This job board website is either expired or its domain name is invalid."), true, "SmartJobBoard"},
+	{"Softr", nil, false, words("The application you were looking for was built on Softr"), true, "nuclei-templates: softr-takeover.yaml (not on the list)"},
+	{"Wishpond", nil, false, words("Oops! There isn't a Wishpond Campaign published to this page."), true, "nuclei-templates: wishpond-takeover.yaml (not on the list)"},
 }
 
 // listEntry is the public list's entry behind each suffix of a dangling
@@ -116,12 +169,19 @@ func (s service) on(target string) bool {
 		return strings.HasSuffix(t, ".amazonaws.com") && (strings.Contains(t, ".s3.") || strings.Contains(t, ".s3-"))
 	}
 	for _, suf := range s.suffixes {
-		if strings.HasSuffix(t, suf) {
+		if strings.HasPrefix(suf, ".") {
+			if strings.HasSuffix(t, suf) {
+				return true
+			}
+		} else if t == suf || strings.HasSuffix(t, "."+suf) {
 			return true
 		}
 	}
 	return false
 }
+
+// hasTargets says the table knows CNAME targets of the service.
+func (s service) hasTargets() bool { return s.name == "AWS S3" || len(s.suffixes) > 0 }
 
 // Dangling is what a name's DNS answer measured of a CNAME that points at a
 // name that does not exist: the chain, the code of its end, and the resolver
@@ -179,7 +239,9 @@ func ByCNAME(host string, chain []string, targetGone, registered bool) (Finding,
 // ByPage judges a name by its front page: a service's own page for a name
 // nobody claimed. Beside a CNAME to that service it is strong; with no
 // CNAME known, only a page no other site shows counts, as "page" (the
-// DNS answer then says more); beside a CNAME elsewhere it says nothing.
+// DNS answer then says more); beside a CNAME elsewhere it says nothing,
+// unless the table knows no CNAME of the service: then the page alone
+// stands, as a candidate.
 func ByPage(chain []string, body []byte) (Finding, bool) {
 	if len(body) == 0 {
 		return Finding{}, false
@@ -198,8 +260,9 @@ func ByPage(chain []string, body []byte) (Finding, bool) {
 			return Finding{Service: s.name, Target: target, Strength: "strong", Status: Verified, Evidence: "CNAME to " + target + "; " + evidence + " (verified: the service's own documented answer)"}, true
 		case target == "" && s.alone:
 			return Finding{Service: s.name, Strength: "page", Status: Candidate, Evidence: evidence + " (candidate: no CNAME known, so the name is not shown to be on the service; check where it points)"}, true
+		case target != "" && s.alone && !s.hasTargets():
+			return Finding{Service: s.name, Target: target, Strength: "page", Status: Candidate, Evidence: evidence + " (candidate: CNAME to " + target + ", and no CNAME of this service is known, so the name is not shown to be on it; check where it points)"}, true
 		}
-		return Finding{}, false
 	}
 	return Finding{}, false
 }

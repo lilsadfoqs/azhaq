@@ -295,9 +295,12 @@ Only the services whose pages are listed below under `strong` have such an answe
 | --- | --- |
 | `strong` | The CNAME points at a hosting service whose own page says nobody claimed the name (`verified`), or at a name whose ICANN domain has no DNS answer (`candidate`: no registry was asked). |
 | `dangling` | The CNAME points at a web name on Azure, Elastic Beanstalk or Fly.io that does not resolve. It rests on that one DNS answer: see [What a dangling row rests on](#what-a-dangling-row-rests-on). |
-| `page` | One of those services' own pages, with no CNAME known (`candidate`: the name is not shown to be on that service). Where DNS shows the name points elsewhere, nothing is said. |
+| `page` | One of those services' own pages, with no CNAME known (`candidate`: the name is not shown to be on that service). Where DNS shows the name points elsewhere, nothing is said, unless the table knows no CNAME of the service: then the page stays a `candidate`. |
 
 - The hosting pages that make a name `strong`: GitHub Pages' "There isn't a GitHub Pages site here.", S3's `NoSuchBucket`, Heroku's no-such-app page, Pantheon, Ghost, WordPress.com, Help Scout, ReadMe, ngrok, Bitbucket and Surge.
+- Twenty-seven more providers have a page of their own that makes a name `strong` beside a CNAME to them, from the list's entries and the takeover templates of nuclei-templates for the providers the list lacks. With CNAME targets named by those sources: Agile CRM, Airee.ru, Anima, AnnounceKit, Gemfury, GitBook, HatenaBlog, Help Juice, Helprace, JetBrains YouTrack, LaunchRock, Strikingly, SurveySparrow, Uberflip, UptimeRobot, Worksites and Wix. Without one (the sources name no CNAME target): Aha!, Canny, Cargo, Framer, GetResponse, Read the Docs, Short.io, SmartJobBoard, Softr and Wishpond. Their page names the provider or is the list's own, so it is a `candidate` with no CNAME known, and with a CNAME that is not known to be theirs (the row says so); `verified` needs a CNAME target the table knows.
+- A page other sites can show (for example "Account not found." or "404 Blog is not found") counts only beside a CNAME to its provider: with no CNAME, or a CNAME elsewhere, nothing is said.
+- Left out: a provider the list marks "Not vulnerable" (HubSpot, Kinsta, UserVoice, Zendesk), and a provider whose sources name no CNAME target and whose page alone does not tell it from other sites.
 - A cloud's shared suffix such as `elb.amazonaws.com` is no registry and never counts as an unregistered domain.
 - The Azure services for `dangling`: App Service, Cloud Services, CDN, API Management, Container Instances, HDInsight, Blob Storage and a virtual machine's public IP name.
 - azhaq reads DNS answers (`subs -live`, `dns`, `run`) and front pages (`probe`, `run`). Even a plain `subs -live` flags a candidate.
@@ -309,7 +312,7 @@ Only the services whose pages are listed below under `strong` have such an answe
 
 A `dangling` row is a `candidate`. Its `evidence` states what was observed: the CNAME, its target, the NXDOMAIN answer and the service it matched. Its only evidence is that the CNAME target answered NXDOMAIN, and NXDOMAIN does not show the name is free: a disabled Traffic Manager profile or a deleted database answers it while its owner still holds the name. The row, the `-json` row and `hunt` say so (`unverified who can claim TARGET: NXDOMAIN does not show the name is free`): the unverified part is who can claim the name, while that the CNAME dangles is the separate `dangling-dns` finding, and `hunt` ranks it after every row a server answered and every `strong` row. The check sends nothing to the provider.
 
-Each service rests on its entry in the public takeover list (can-i-take-over-xyz), which azhaq's table copies. The entries were read on 2026-10-28, the `list` field of the row names the entry and that date, and the list changes as providers change: open the entry and read its status before relying on the row.
+Each service rests on its entry in the public takeover list (can-i-take-over-xyz), which azhaq's table copies. The entries were read on 2026-12-04, the `list` field of the row names the entry and that date, and the list changes as providers change: open the entry and read its status before relying on the row.
 
 | Suffix | List entry |
 | --- | --- |
