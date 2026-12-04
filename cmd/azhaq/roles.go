@@ -273,6 +273,7 @@ func cmdRoles(args []string) error {
 	if err := parse(fs, args); err != nil {
 		return runOptionHint(err)
 	}
+	fetch.Reset() // as run does: nothing of an earlier command in this process holds the sign-ins
 	*asJSON = *asJSON || *jsonl
 	runArgs := fs.Args()
 	if len(runArgs) > 0 && runArgs[0] == "--" {
