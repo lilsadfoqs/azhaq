@@ -20,8 +20,8 @@ func appsBy(svcs []Service) map[string]Service {
 // gets a service of its own for the application its page names, from the
 // page title (the port scan's title rules), a generator meta, X-Powered-By or
 // the technologies, with a version only where one was stated and the source
-// of the name. Libraries, a CDN, analytics, a plain web server and pages below
-// the root are not applications of a name.
+// of the name. Libraries, a CDN, analytics, a plain web server and a catch-all's
+// echo of a page below the root are not applications of a name.
 func TestPageAppsOneServicePerNameAndProduct(t *testing.T) {
 	obs := []types.StoredObservation{
 		obsOf("azhaq-http", "http", map[string]any{"url": "http://app.test:8080/", "ip": "10.0.0.5", "title": "Grafana", "server": "nginx/1.18.0"}),
@@ -29,7 +29,7 @@ func TestPageAppsOneServicePerNameAndProduct(t *testing.T) {
 		obsOf("azhaq-http", "http", map[string]any{"url": "http://api.test:8080/", "ip": "10.0.0.5", "headers": map[string]string{"x-powered-by": "Express"}}),
 		obsOf("azhaq-http", "http", map[string]any{"url": "http://blog.test:8080/", "ip": "10.0.0.5",
 			"tech": []string{"Drupal", "jQuery:3.6.0", "Bootstrap:5.0.0", "Google Analytics", "Nginx:1.18.0", "Cloudflare"}}),
-		obsOf("azhaq-http", "http", map[string]any{"url": "http://app.test:8080/panel", "ip": "10.0.0.5", "title": "Prometheus Time Series"}), // not the root
+		obsOf("azhaq-http", "http", map[string]any{"url": "http://app.test:8080/panel", "ip": "10.0.0.5", "status": 200, "title": "Prometheus Time Series", "catchall": true}), // an echo, not a page of its own
 	}
 	got := appsBy(Services(obs))
 	for target, want := range map[string]struct{ version, source string }{

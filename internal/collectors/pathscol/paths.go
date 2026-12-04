@@ -418,6 +418,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 			row[types.ExposedByKey] = raw
 		}
 		payload, _ := json.Marshal(row)
+		named := c.namedBy(reqURL, own)
 		mu.Lock()
 		defer mu.Unlock()
 		if err := emit(types.Observation{
@@ -431,6 +432,13 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 			return false
 		}
 		meta.EmitCount++
+		if named != nil {
+			// The page the guard kept, read by the rules a page of azhaq-http gets: no request.
+			np, _ := json.Marshal(named)
+			if emit(types.Observation{Collector: Name, Source: raw, Kind: DetectedKind, Payload: np, Confidence: 0.9, ObservedAt: time.Now().UTC()}) == nil {
+				meta.EmitCount++
+			}
+		}
 		if res.Status == 200 && (strings.HasSuffix(path, "sitemap.xml") || path == "sitemap_index.xml") {
 			for _, loc := range sitemapLocs(res.Body, c.Known) {
 				c.hintURL(raw, loc, &meta, emit)
