@@ -274,6 +274,11 @@ func headProduct(h httpHead) (product, version string) {
 	return serverProduct(h.powered)
 }
 
+// BodyProduct is the product and version a GET / body names, as the port scan
+// reads it: the web collector reads a root answer the same way, so a listener
+// is named alike whichever stage asked.
+func BodyProduct(body []byte) (product, version string) { return bodyProduct(body) }
+
 var jenkinsVersion = lazyre.New(`(?m)^Jenkins-Version: ?(\d[\w.\-]*)\s*$`)
 
 // bodyProduct reads the product a GET / body names: Ollama says so in

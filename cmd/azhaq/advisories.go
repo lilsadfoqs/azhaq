@@ -143,8 +143,9 @@ func advisoryStage(ctx context.Context, st *store.Store, obs []types.StoredObser
 	if err != nil {
 		failures = append(failures, engine.Failure{Collector: "azhaq-advisories", Error: "the built-in advisory index: " + err.Error(), Count: 1})
 	}
+	unread := unreadNote(advisory.Unread(obs, services))
 	if fl.source == "" && ix == nil && len(failures) == 0 && len(services) == 0 {
-		return nil, nil, ""
+		return nil, nil, unread
 	}
 	// One lead a service: the advisories of a product and version are one
 	// line, with the count by label and the list in the lead's fields.
@@ -294,7 +295,29 @@ func advisoryStage(ctx context.Context, st *store.Store, obs []types.StoredObser
 	for _, n := range deferNote {
 		note += "; " + n
 	}
+	if unread != "" {
+		note += "; " + strings.TrimPrefix(unread, "advisories: ")
+	}
 	return leads, failures, note
+}
+
+// unreadNote says which listeners a stage named by product alone: no version
+// was read, so no advisory could be matched, which is not the same as none.
+func unreadNote(unread []advisory.Service) string {
+	if len(unread) == 0 {
+		return ""
+	}
+	var names []string
+	for _, s := range unread {
+		names = append(names, s.Product+" on "+s.Target())
+	}
+	shown := names[:min(len(names), 5)]
+	more := ""
+	if len(names) > len(shown) {
+		more = fmt.Sprintf(" and %d more", len(names)-len(shown))
+	}
+	return fmt.Sprintf("advisories: no version was read for %d listeners named by product alone (%s%s): no advisory could be matched to them, which does not say they have none",
+		len(names), strings.Join(shown, ", "), more)
 }
 
 // isDenied says err is a -deny-path rule of the user's keeping a

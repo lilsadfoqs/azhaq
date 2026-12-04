@@ -34,6 +34,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/limit"
 	"github.com/lilsadfoqs/azhaq/internal/neterr"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
+	"github.com/lilsadfoqs/azhaq/internal/portscan"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/takeover"
 	"github.com/lilsadfoqs/azhaq/internal/webextract"
@@ -925,6 +926,17 @@ func describe(reqURL, final string, res fetch.Result, title string, noTech, ever
 			}
 		}
 	}
+	if !noTech && res.Status == http.StatusOK && (isRoot(reqURL) || isRoot(final)) && len(own) <= rootNameBody {
+		// An API root that names itself and its version in its body (an
+		// Elasticsearch node's JSON): a technology the page states, read as the
+		// port scan reads it.
+		if p, v := portscan.BodyProduct(own); p != "" && v != "" {
+			name := p + ":" + v
+			if tech, _ := out["tech"].([]string); !slices.Contains(tech, name) {
+				out["tech"] = append(tech, name)
+			}
+		}
+	}
 	if !noTech {
 		if rows := detectedAt(reqURL, final, res, last); len(rows) > 0 {
 			httprow.MarkViaProxy(rows, last, func(h http.Header) []map[string]string { return detectedAt(reqURL, final, res, h) })
@@ -1183,6 +1195,10 @@ func JSONIDs(body []byte) map[string][]string {
 // maxTechBody caps the body handed to the fingerprints: their patterns
 // sit in the head of a page, and a multi-MB bundle costs seconds.
 const maxTechBody = 1 << 20
+
+// rootNameBody caps a root body read for the product it names: such a root is
+// a few hundred bytes of JSON or text, and a page is not read for it.
+const rootNameBody = 4096
 
 // page: fingerprints describe documents. Scripts, JSON and images are
 // parts of a site already fingerprinted through its pages.
