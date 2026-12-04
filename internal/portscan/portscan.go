@@ -159,6 +159,8 @@ type Open struct {
 	Usual string `json:"-"`
 
 	again bool // a server-first port that said nothing: asked once more after the pass
+
+	rpc *rpcListing // what an rpcbind port listed, to name the ports it lists
 }
 
 // Script is what one nmap script printed for a port: kept as it was, as
@@ -401,6 +403,7 @@ func (s *Scanner) ScanEachFn(ctx context.Context, host, ip string, ports []int, 
 	if err == nil {
 		err = s.secondLook(ctx, host, ip, r.Open)
 	}
+	nameFromRPCBind(r.Open)
 	sort.Slice(r.Open, func(i, j int) bool { return r.Open[i].Port < r.Open[j].Port })
 	sort.Ints(r.Silent)
 	s.mu.Lock()

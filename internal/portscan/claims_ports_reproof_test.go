@@ -14,8 +14,8 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 )
 
-// The usual set is the top 100 and 112 ports more, the usual ports of the
-// services azhaq names, and the top 100 alone leaves those 112 out: so
+// The usual set is the top 100 and 114 ports more, the usual ports of the
+// services azhaq names, and the top 100 alone leaves those 114 out: so
 // -p top-100 does not ask Redis's, MongoDB's, memcached's or Kafka's port.
 func TestTheTopHundredAloneLeavesOutThePortsOfTheServicesAzhaqNames(t *testing.T) {
 	top, err := Ports("top-100")
@@ -23,8 +23,8 @@ func TestTheTopHundredAloneLeavesOutThePortsOfTheServicesAzhaqNames(t *testing.T
 		t.Fatal(err)
 	}
 	def := UsualPorts()
-	if len(top) != 100 || len(def) != 212 {
-		t.Fatalf("top-100 has %d ports and the usual set %d, want 100 and 212", len(top), len(def))
+	if len(top) != 100 || len(def) != 214 {
+		t.Fatalf("top-100 has %d ports and the usual set %d, want 100 and 214", len(top), len(def))
 	}
 	more := 0
 	for _, p := range def {
@@ -32,8 +32,8 @@ func TestTheTopHundredAloneLeavesOutThePortsOfTheServicesAzhaqNames(t *testing.T
 			more++
 		}
 	}
-	if more != 112 {
-		t.Errorf("the usual set has %d ports the top 100 lacks, want 112", more)
+	if more != 114 {
+		t.Errorf("the usual set has %d ports the top 100 lacks, want 114", more)
 	}
 	for _, p := range []int{6379, 27017, 11211, 9092} {
 		if slices.Contains(top, p) || !slices.Contains(def, p) {
