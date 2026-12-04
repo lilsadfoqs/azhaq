@@ -40,6 +40,10 @@ type progressSnap struct {
 	// Hunt is the command that lists the rows stored so far, once the first
 	// listener row is stored; "" before.
 	Hunt string
+	// FirstProved is the first finding -verify proved and FirstProvedAt how
+	// long after the run began; "" before there is one.
+	FirstProved   string
+	FirstProvedAt time.Duration
 }
 
 // progressCfg says how a command reports progress and what ends it.
@@ -134,26 +138,31 @@ func (c progressCfg) line(prev, cur progressSnap) string {
 	if cur.Hunt != "" {
 		fmt.Fprintf(&b, "; %s for the rows so far", cur.Hunt)
 	}
+	if cur.FirstProved != "" {
+		fmt.Fprintf(&b, "; first proved: %s, %s after the run began", cur.FirstProved, cur.FirstProvedAt.Round(time.Second))
+	}
 	b.WriteString(stillWaiting())
 	return b.String()
 }
 
 // progressObject is a progress line for -json.
 type progressObject struct {
-	Type       string   `json:"type"`
-	Seconds    int      `json:"seconds"`
-	Requests   int64    `json:"requests"`
-	PerSecond  float64  `json:"requests_per_second"`
-	TasksDone  int      `json:"tasks_done"`
-	TasksLeft  *int     `json:"tasks_left,omitempty"`
-	AddrDone   *int     `json:"addresses_done,omitempty"` // port scans: addresses finished
-	AddrLeft   *int     `json:"addresses_left,omitempty"` // and those of the tasks known not yet finished
-	EndsBy     string   `json:"ends_by,omitempty"`
-	EndsInSecs *int     `json:"ends_in_seconds,omitempty"`
-	PermAsked  *int     `json:"permutation_names_asked,omitempty"` // -permute: variation names asked
-	PermTotal  *int     `json:"permutation_names,omitempty"`       // and all those the names varied so far make
-	Hunt       string   `json:"hunt,omitempty"`                    // the command that lists the rows stored so far, once a listener is named
-	WaitingFor []string `json:"waiting_for,omitempty"`             // subdomain sources not answered yet
+	Type           string   `json:"type"`
+	Seconds        int      `json:"seconds"`
+	Requests       int64    `json:"requests"`
+	PerSecond      float64  `json:"requests_per_second"`
+	TasksDone      int      `json:"tasks_done"`
+	TasksLeft      *int     `json:"tasks_left,omitempty"`
+	AddrDone       *int     `json:"addresses_done,omitempty"` // port scans: addresses finished
+	AddrLeft       *int     `json:"addresses_left,omitempty"` // and those of the tasks known not yet finished
+	EndsBy         string   `json:"ends_by,omitempty"`
+	EndsInSecs     *int     `json:"ends_in_seconds,omitempty"`
+	PermAsked      *int     `json:"permutation_names_asked,omitempty"` // -permute: variation names asked
+	PermTotal      *int     `json:"permutation_names,omitempty"`       // and all those the names varied so far make
+	Hunt           string   `json:"hunt,omitempty"`                    // the command that lists the rows stored so far, once a listener is named
+	FirstProved    string   `json:"first_proved,omitempty"`            // -verify: the first finding proved
+	FirstProvedSec *int     `json:"first_proved_seconds,omitempty"`    // and the seconds after the run began it took
+	WaitingFor     []string `json:"waiting_for,omitempty"`             // subdomain sources not answered yet
 }
 
 // object is the same line for -json.
@@ -177,6 +186,10 @@ func (c progressCfg) object(prev, cur progressSnap) progressObject {
 		o.EndsBy, o.EndsInSecs = by, &secs
 	}
 	o.Hunt = cur.Hunt
+	if cur.FirstProved != "" {
+		secs := int(cur.FirstProvedAt.Seconds())
+		o.FirstProved, o.FirstProvedSec = cur.FirstProved, &secs
+	}
 	for _, w := range subcol.Waiting() {
 		o.WaitingFor = append(o.WaitingFor, w.Source)
 	}

@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"flag"
 	"fmt"
-	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -14,7 +12,6 @@ import (
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
-	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/store"
@@ -46,33 +43,13 @@ func (v *verifyFlags) register(fs *flag.FlagSet) {
 // A read that gets no answer is a failure (exit 3), as a confirmation
 // read that fails is.
 func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObservation, leads []advisory.Lead, command string) (results []verify.Result, failures []engine.Failure, note string) {
-	cctx := ledger.WithCollector(ctx, "azhaq-verify")
-	dialer := egress.NewPortDialer(5*time.Second, nil, "", "")
-	failed, refused, stopped, denied := 0, 0, 0, 0
-	var declined []verify.Result
-	// A result is stored as its read answers, so a run that streams names it
-	// then and not when every check is done.
-	now := time.Now().UTC()
-	keep := func(r verify.Result) {
-		results = append(results, r)
-		raw, _ := json.Marshal(r)
-		if r.Host == "" {
-			return
-		}
-		ent, err := st.UpsertEntity(types.TypeHostname, r.Host, now)
-		if err != nil {
-			return
-		}
-		src := r.Kind
-		if r.AdvisoryID != "" {
-			src = r.AdvisoryID
-		}
-		if _, err := st.AddObservation(ent.ID, types.Observation{
-			Collector: "azhaq-verify", Source: src, Kind: "verify",
-			Payload: raw, Confidence: 0.9, ObservedAt: now,
-		}); err == nil {
-			liveWake(ctx)
-		}
+	// What the early worker already read while the stages ran is in run: the
+	// stage sends the rest.
+	run := newVerifyRun(ctx, st, command)
+	if ev := earlyVerifyOf(ctx); ev != nil {
+		ev.drain()
+		run = ev.run
+		run.command = command
 	}
 	var asked []advisory.Service
 	for _, svc := range advisory.ServicesAnyVersion(obs) {
@@ -84,62 +61,20 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 			host = svc.IP
 		}
 		if err := egress.Current().CheckAddr(host, strconv.Itoa(svc.Port)); err != nil {
-			refused++
+			run.count(&run.refused)
 			continue
 		}
 		asked = append(asked, svc)
 	}
+	addrs := advisory.NameAddrs(obs)
 	// One read of each listener, whatever names reached it: it lists them.
-	for _, rd := range verify.Reads(asked, advisory.NameAddrs(obs)) {
-		check, svc := rd.Check, rd.Svc
-		if err := egress.Take(); err != nil {
-			stopped++
+	for _, rd := range verify.Reads(asked, addrs) {
+		if run.covered(rd.Svc, addrs) {
 			continue
 		}
-		if err := egress.Pace(ctx); err != nil {
-			egress.Refund()
-			stopped++
-			continue
-		}
-		dial := func(ctx context.Context, host, ip string, port int) (net.Conn, error) {
-			addrHost := ip
-			if addrHost == "" {
-				addrHost = host
-			}
-			addr := net.JoinHostPort(addrHost, strconv.Itoa(port))
-			if svc.TLS { // a service the scan found inside TLS is read inside it
-				return dialer.TLS(ctx, host, addr, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10}, 10*time.Second)
-			}
-			return dialer.TCPDirect(ctx, host, addr)
-		}
-		r, err := check.Execute(cctx, svc, dial)
-		if err != nil {
-			failed++
-			continue
-		}
-		r.Command = command
-		if len(rd.Names) > 1 {
-			r.Names = rd.Names
-		}
-		if r.Declined { // refused, nothing identified: counted apart, not a result row
-			declined = append(declined, r)
-			continue
-		}
-		keep(r)
+		run.tcp(ctx, rd)
 	}
-	var plain plainTally
-	plainReads(cctx, obs, command, keep, &plain, func(err error) {
-		switch {
-		case isDenied(err):
-			denied++
-		case isScopeRefusal(err):
-			refused++
-		case isStop(err):
-			stopped++
-		default:
-			failed++
-		}
-	})
+	plainReads(run.cctx, obs, command, run.keep, run.webErr, run.webDone, &run.plain)
 	for _, lead := range leads {
 		// The request is only carried when a confirmation read was
 		// actually sent (a confidence was recorded); a lead that was
@@ -150,9 +85,12 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 		}
 		if r, ok := verify.AdvisoryResult(lead, request); ok {
 			r.Command = command
-			keep(r)
+			run.keep(r)
 		}
 	}
+	results, declined := run.snapshot()
+	failed, refused, stopped, denied := run.counts()
+	now := time.Now().UTC()
 	for _, r := range declined {
 		if raw, err := json.Marshal(r); err == nil && r.Host != "" {
 			if ent, err := st.UpsertEntity(types.TypeHostname, r.Host, now); err == nil {
@@ -181,8 +119,8 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 	}
 	note = fmt.Sprintf("verify: %d results (%d proved, %d version-read, %d version-only, %d conditional) from the enumerated read-only checks; each result is a stored verify row and a line of the output, carries the exact request sent and an excerpt of the answer, and proved names that read only, never exploitability",
 		len(results), proved, versionRead, versionOnly, conditional)
-	if plain.answered > 0 {
-		note += fmt.Sprintf("; plain reads: %d answered, %d proved, %d not open (401 or 403)", plain.answered, plain.proved, plain.notOpen)
+	if p := run.plain; p.answered > 0 {
+		note += fmt.Sprintf("; plain reads: %d answered, %d proved, %d not open (401 or 403)", p.answered, p.proved, p.notOpen)
 	}
 	if n := len(declined); n > 0 {
 		note += fmt.Sprintf("; %d declined: the service refused the read and nothing was identified, so they are no result rows", n)
@@ -199,59 +137,89 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 	return results, failures, note
 }
 
-// plainTally counts the plain reads that were answered, how many showed the
-// product's content and how many were refused with a 401 or a 403.
-type plainTally struct{ answered, proved, notOpen int }
-
 // plainReads is the catalog's one GET of each web product a run confirmed
 // (internal/verify's reads_http.go), sent with no credential through egress:
 // the scope, -deny-path, the budget, the pace, the kill file and the ledger.
 // A read whose answer shows the product's own content is a proved
 // unauthenticated-read, given to keep; one that is refused, or shows something
 // else, is no result. onErr is told of each read that was not answered, for the
-// caller to sort by cause.
-func plainReads(ctx context.Context, obs []types.StoredObservation, command string, keep func(verify.Result), tally *plainTally, onErr func(error)) {
-	client := egress.TargetClient(egress.TargetOptions{Timeout: 15 * time.Second})
-	doer := verify.HTTPDoer{Client: client, Spend: func(ctx context.Context) error { return egress.Spend(ctx) }}
-	done := map[string]bool{} // origin + read already asked this run: a product's aliases ask it once
+// caller to sort by cause. done holds the origin and read already asked:
+// what the early worker asked is in it, and a product's aliases ask it once.
+func plainReads(ctx context.Context, obs []types.StoredObservation, command string, keep func(verify.Result), onErr func(error), done map[string]bool, tally *plainTally) {
+	doer := newPlainDoer()
 	for _, svc := range loginWebServices(obs) {
-		reads := verify.ReadsForProduct(svc.Product)
-		if len(reads) == 0 || svc.Origin == "" {
+		plainRead(ctx, doer, svc, command, keep, onErr, done, tally)
+	}
+}
+
+// plainTally counts the plain reads that were answered, how many showed the
+// product's content and how many were refused with a 401 or a 403.
+type plainTally struct{ answered, proved, notOpen int }
+
+func newPlainDoer() verify.HTTPDoer {
+	client := egress.TargetClient(egress.TargetOptions{Timeout: 15 * time.Second})
+	return verify.HTTPDoer{Client: client, Spend: func(ctx context.Context) error { return egress.Spend(ctx) }}
+}
+
+// plainWebKey is what makes two web services one queued item: the origin and
+// the product.
+func plainWebKey(svc advisory.Service) string {
+	return svc.Origin + "\x00" + loginsKey(svc.Product)
+}
+
+// plainReadKey is one plain read of one origin.
+func plainReadKey(origin, id string) string { return origin + "\x00" + id }
+
+// plainAsked says every catalog read of the service's product was asked of its
+// origin already.
+func plainAsked(done map[string]bool, svc advisory.Service) bool {
+	for _, u := range verify.ReadsForProduct(svc.Product) {
+		if !done[plainReadKey(svc.Origin, u.ID)] {
+			return false
+		}
+	}
+	return true
+}
+
+// plainRead makes the catalog's reads of one web service that were not asked
+// of its origin yet (done), and counts their answers in tally.
+func plainRead(ctx context.Context, doer verify.HTTPDoer, svc advisory.Service, command string, keep func(verify.Result), onErr func(error), done map[string]bool, tally *plainTally) {
+	reads := verify.ReadsForProduct(svc.Product)
+	if len(reads) == 0 || svc.Origin == "" {
+		return
+	}
+	for _, u := range reads {
+		key := plainReadKey(svc.Origin, u.ID)
+		if done[key] {
 			continue
 		}
-		for _, u := range reads {
-			key := svc.Origin + "\x00" + u.ID
-			if done[key] {
-				continue
-			}
-			done[key] = true
-			status, ok, request, evidence, err := u.Probe(ctx, doer, svc.Origin)
-			if err != nil {
-				onErr(err)
-				continue
-			}
-			tally.answered++
-			if !ok {
-				if status == http.StatusUnauthorized || status == http.StatusForbidden {
-					tally.notOpen++
-				}
-				continue
-			}
-			tally.proved++
-			r := verify.Result{
-				Kind: verify.KindUnauthenticatedRead, Label: verify.Proved,
-				Host: svcHost(svc), Port: svc.Port, Target: svc.Target(),
-				Service: svc.Service, Product: svc.Product, Version: svc.Version,
-				URL: svc.Origin + u.Path, Request: request, Evidence: evidence,
-				Command: command,
-				Proof: &proof.Proof{
-					ObservedAt: time.Now().UTC().Format(time.RFC3339), Method: http.MethodGet, Target: svc.Origin + u.Path,
-					Excerpt: evidence, ExcerptPart: "response", How: "azhaq-verify", Reproduce: proof.Curl(http.MethodGet, svc.Origin+u.Path),
-				},
-			}
-			r.Severity = verify.SeverityOf(r)
-			keep(r)
+		done[key] = true
+		status, ok, request, evidence, err := u.Probe(ctx, doer, svc.Origin)
+		if err != nil {
+			onErr(err)
+			continue
 		}
+		tally.answered++
+		if !ok {
+			if status == http.StatusUnauthorized || status == http.StatusForbidden {
+				tally.notOpen++
+			}
+			continue
+		}
+		tally.proved++
+		r := verify.Result{
+			Kind: verify.KindUnauthenticatedRead, Label: verify.Proved,
+			Host: svcHost(svc), Port: svc.Port, Target: svc.Target(),
+			Service: svc.Service, Product: svc.Product, Version: svc.Version,
+			URL: svc.Origin + u.Path, Request: request, Evidence: evidence,
+			Command: command,
+			Proof: &proof.Proof{
+				ObservedAt: time.Now().UTC().Format(time.RFC3339), Method: http.MethodGet, Target: svc.Origin + u.Path,
+				Excerpt: evidence, ExcerptPart: "response", How: "azhaq-verify", Reproduce: proof.Curl(http.MethodGet, svc.Origin+u.Path),
+			},
+		}
+		r.Severity = verify.SeverityOf(r)
+		keep(r)
 	}
 }
 
