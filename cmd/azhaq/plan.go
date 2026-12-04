@@ -271,6 +271,11 @@ func planSends(b engine.Budgets, send sendLimits) (gets, others []string) {
 			*out = append(*out, fmt.Sprintf("for a confirmed %s service, one sign-in attempt with its published default credential pair, after two control requests of the same request, one with no credential and one with a random wrong one (-verify-logins %s): 3 requests, or 1 when a page open to all answers the first, each in the ledger; a pair is accepted only when the controls are refused or answer measurably differently; stops at the first success, and for that host at a lockout sign, a 429 or a captcha on the sign-in page; source: %s", lg.Product, lg.ID, lg.Source))
 		}
 	}
+	if send.verifyLogins {
+		for _, l := range verify.TCPLogins() {
+			*out = append(*out, fmt.Sprintf("for each %s service confirmed, one connect and one login attempt (-verify-logins %s): sends %s, after the server's greeting; an accepted login is closed at once and no query is sent, a refusal is counted and not a finding; an authentication switch is answered with an empty response and nothing else; 1 request, in the ledger; precondition: %s; source: %s", l.Service, l.ID, l.Request, l.Precondition, l.Source))
+		}
+	}
 	if send.shots != "" {
 		*out = append(*out, fmt.Sprintf("Chrome loads the front page of each web service and saves a screenshot in %s (-screenshots, azhaq-shots): it also requests the page's scripts, styles and images as the page names them, so a page costs more than one GET: the estimate's shots stage counts one page load for each web service and leaves those requests out", send.shots))
 	}
