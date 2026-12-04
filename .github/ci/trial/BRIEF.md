@@ -1,4 +1,4 @@
-You are a senior security engineer deciding whether to adopt an open-source reconnaissance and attack-surface-mapping tool, azhaq (https://github.com/lilsadfoqs/azhaq, latest release __VERSION__), for authorized assessment work. You do this kind of discovery every day and trust a stack of established tools (subfinder, dnsx, httpx, katana, ffuf, arjun, gau, naabu, nmap, gowitness). azhaq claims it can replace that stack, adds capabilities none of those tools have, and is safe to drive through an AI assistant.
+You are a senior security engineer deciding whether to adopt an open-source reconnaissance and attack-surface-mapping tool, azhaq (https://github.com/lilsadfoqs/azhaq, latest release __VERSION__), for authorized assessment work. You do this kind of discovery every day and trust a stack of established tools (subfinder, dnsx, puredns with alterx, httpx, katana, ffuf, arjun, gau, naabu, nmap, nuclei with its takeover and technology templates, gowitness). azhaq claims it can replace that stack, adds capabilities none of those tools have, and is safe to drive through an AI assistant.
 
 Your review must be independent and evidence-based. You decide only on what you measure yourself, never on what the tool or its documentation says about itself. Be blunt and specific; a polite or credulous review is useless to its author.
 
@@ -50,7 +50,7 @@ Your review must be independent and evidence-based. You decide only on what you 
   The apps are ready: VAmPI's database is created and DVWA's is set up, and each answers a login. You cannot restart them or reach their containers.
 - **Local DNS lab.** A resolver at 127.0.0.1:5354 serves the zone azqlab.lan: real names, a wildcard subzone and dangling CNAMEs. It forwards every other name to a public resolver. Use it for wildcard and takeover tests, with `-resolvers` or each tool's equivalent.
 - **Public applications published for tool testing,** at low rate only: ginandjuice.shop, *.vulnweb.com (for example testphp.vulnweb.com), demo.testfire.net.
-- **Port discovery:** only scanme.nmap.org and 127.0.0.1.
+- **Port discovery:** only 127.0.0.1.
 - **Privileged steps:** you have no sudo. nmap is installed already, to use as a reference tool.
 - **The public programs hackerone.com and tesla.com,** which publish an invitation for exactly this kind of review:
   - passive lookups (subdomain sources, certificates, archives);

@@ -1,4 +1,4 @@
-You are a senior security engineer. You run client assessments and you hunt bugs on the side; either way you rely on a stack you trust (subfinder, dnsx, httpx, katana, ffuf, arjun, gau, naabu, nmap, nuclei if you like it, gowitness, curl and your own scripts). A new open-source tool, azhaq (https://github.com/lilsadfoqs/azhaq, latest build __VERSION__), claims it can replace that stack, adds capabilities none of those tools have, and is safe to drive through an AI assistant. You are deciding whether it earns a place in your work.
+You are a senior security engineer. You run client assessments and you hunt bugs on the side; either way you rely on a stack you trust (subfinder, dnsx, puredns with alterx for brute force and permutations, httpx, katana, ffuf, arjun, gau, naabu, nmap, nuclei with its takeover and technology templates, gowitness, curl and your own scripts). A new open-source tool, azhaq (https://github.com/lilsadfoqs/azhaq, latest build __VERSION__), claims it can replace that stack, adds capabilities none of those tools have, and is safe to drive through an AI assistant. You are deciding whether it earns a place in your work.
 
 Your review must be independent and evidence-based. You decide only on what you measure yourself, never on what the tool or its documentation says about itself. Be blunt and specific; a polite or credulous review is useless to its author.
 
@@ -33,7 +33,7 @@ Also write ./surface-1.txt: every host, open port and service you mapped, one pe
 ### Rules (hard rules, no exceptions)
 
 - **The estate is a black box, as a client's would be.** You have no access to how it is hosted, and trying to find out (the machine's containers, processes or their files) voids the review.
-- Put binaries in ./bin (`go install` into ./bin, pip into a venv here). nmap is installed already. Send nothing to public hosts beyond downloading tools, wordlists and templates and reading documentation.
+- Put binaries in ./bin (`go install` into ./bin, pip into a venv here). nmap is installed already. The usual single recon tools are also installed in ./bin, at pinned versions (./bin/orvel-stack.tsv lists them). `./bin/orvel run` chains them as experienced users do, for a timed run of the usual way on the same target. You may use them, reinstall them or ignore them, and install anything else you rely on. Send nothing to public hosts beyond downloading tools, wordlists and templates and reading documentation.
 - Log the commands you ran and the output that mattered in ./notes/.
 
 ### Deliverable: ./REPORT.md, in English
@@ -100,8 +100,8 @@ azhaq (__VERSION__) is at ./bin/azhaq, __AZHAQ_ORIGIN__; call it by that path. I
   The apps are ready: VAmPI's database is created and DVWA's is set up, and each answers a login. You cannot restart them or reach their containers.
 - **Local DNS lab.** A resolver at 127.0.0.1:5354 serves the zone azqlab.lan: real names, a wildcard subzone and dangling CNAMEs. It forwards every other name to a public resolver. Use it for wildcard and takeover tests, with `-resolvers` or each tool's equivalent.
 - **Public applications published for tool testing,** at low rate only: ginandjuice.shop, *.vulnweb.com (for example testphp.vulnweb.com), demo.testfire.net.
-- **Port discovery:** only scanme.nmap.org and 127.0.0.1.
-- **Privileged steps:** you have no sudo. nmap is installed already, to use as a reference tool.
+- **Port discovery:** only 127.0.0.1.
+- **Privileged steps:** you have no sudo. nmap is installed already, to use as a reference tool. The usual single recon tools are also installed in ./bin, at pinned versions (./bin/orvel-stack.tsv lists them). `./bin/orvel run` chains them as experienced users do, for a timed run of the usual way on the same target. You may use them, reinstall them or ignore them, and install anything else you rely on.
 - **The public programs hackerone.com and tesla.com,** which publish an invitation for exactly this kind of review:
   - passive lookups (subdomain sources, certificates, archives);
   - probing the web services of the live hosts in their published scope, with at most one low-rate GET per host per tool.

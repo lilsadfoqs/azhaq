@@ -24,6 +24,11 @@ in its scores.json records, or forced with --control. Its title says
 "Control scorecard" and it has no gate verdict: the per-item medians are what
 is read, against 9 in the areas where the control is the usual tools.
 
+A review run with a reviewer persona other than the default (`persona=allinone`
+in the tag's message, .github/ci/trial/README.md) says which one: the
+scorecard has a line "Reviewer persona: ..." from the `persona` field of the
+samples' scores.json records (older records have none, and no line).
+
 Rows GATE.md did not ask for, or a REPORT.md with no parseable table, are
 listed for a person to judge instead of guessed at.
 """
@@ -212,17 +217,36 @@ def find_pairs(d):
     return pairs or [(os.path.join(d, "a"), os.path.join(d, "b"), "")]
 
 
-def is_control_dir(pairs):
-    """True when a sample's scores.json (fetch.sh decrypts it beside REPORT.md) says kind control-a or control-b."""
+def sample_records(pairs):
+    """The scores.json record of every part of every sample that has one (fetch.sh decrypts it beside REPORT.md)."""
+    out = []
     for a_dir, b_dir, _ in pairs:
         for d in (a_dir, b_dir):
             try:
                 with open(os.path.join(d, "scores.json"), encoding="utf-8") as f:
-                    if str(json.load(f).get("kind", "")).startswith("control"):
-                        return True
-            except (OSError, ValueError, AttributeError):
+                    rec = json.load(f)
+            except (OSError, ValueError):
                 continue
-    return False
+            if isinstance(rec, dict):
+                out.append(rec)
+    return out
+
+
+def is_control_dir(pairs):
+    """True when a sample's scores.json says kind control-a or control-b."""
+    return any(str(rec.get("kind", "")).startswith("control") for rec in sample_records(pairs))
+
+
+def persona_line(pairs):
+    """"Reviewer persona: X" from the records' persona field, or "" when no record has one (older records)."""
+    found = sorted({str(rec["persona"]) for rec in sample_records(pairs) if rec.get("persona")})
+    if not found:
+        return ""
+    line = "Reviewer persona: %s" % ", ".join(found)
+    if found != ["stack"]:
+        line += (" (the brief's stack sentence is the only change: this reviewer relies on an all-in-one tool "
+                 "and compares with it, so its scores are not the default persona's)" if "allinone" in found else "")
+    return line
 
 
 def missing_samples(d, pairs, expected=0):
@@ -329,7 +353,9 @@ def main(argv=None):
             if ungraded:
                 head += ["", "Sample %s: %s" % (", ".join(ungraded), NO_BASELINE)]
             head.append("")
+    persona = persona_line(pairs)
     out = ("# %s scorecard\n\n%s\n\n" % ("Control" if control else "Gate", verdict)
+           + (persona + "\n\n" if persona else "")
            + ("\n".join(head) + "\n" if head else "") + "\n".join(sections))
     if a.out:
         with open(a.out, "w", encoding="utf-8") as f:

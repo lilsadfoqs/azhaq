@@ -29,6 +29,29 @@ python3 .github/ci/range/merge_gate.py /tmp/t21 --samples 4  # per-item medians,
 python3 .github/ci/range/grade.py /tmp/t11/key.json /tmp/t11
 ```
 
+## The reviewer's persona
+
+By default the reviewer relies on a stack of single tools (`GATE.md`'s opening
+line names them). `persona=allinone` in the tag's message, for `gate` and
+`baseline` only (any other kind refuses it; the control's candidate, orvel, is a
+front end over the single tools, so its reviewer keeps them), makes the reviewer one who relies
+on an all-in-one tool instead: the parenthesis in that opening line becomes "(BBOT
+with its subdomain-enum, spider and web presets, nuclei, curl and your own scripts;
+you reach for single tools such as ffuf or nmap only when BBOT falls short)".
+`range/render_brief.py` does it (`--persona allinone`); no other word of the brief
+changes, and the items, anchors and coverage rules are the same. It is a different
+comparison basis, so read its scores beside the default persona's, not as the same
+series.
+
+```
+.github/ci/run.sh trial 22 gate samples=4 persona=allinone
+.github/ci/run.sh trial b-allinone baseline samples=4 persona=allinone
+```
+
+The records show it: each `scores.json` has `"persona": "allinone"` (`"stack"`
+by default), `merge_gate.py` prints a "Reviewer persona" line from the records,
+and `scores.py history` marks a review with another persona (`[allinone]`).
+
 `research`, `hunter` and `switch` draw a secret estate (a keyed hash of the
 tag) unless `seed=` fixes it, so the public catalog and the public tag name do
 not give the estate away. `gate` and `baseline` instead draw from the fixed
@@ -100,9 +123,12 @@ ruler can give 9 at all when the candidate is the reviewer's own stack. It
 is the gate's review (the same persona, brief, anchors, coverage rules,
 estates, labs, isolation, timeouts and publish paths), but the candidate is
 `orvel` (`.github/ci/control/`): a thin front end that runs the reviewer's own
-stack (subfinder, dnsx, httpx, katana, ffuf, arjun, gau, naabu, nmap, nuclei,
-gowitness) 1:1, with the arguments and exit codes passed through, and a default
-`orvel run` pipeline. Its README (shipped as `./bin/orvel-README.md`) says that
+stack (subfinder, dnsx, alterx, httpx, katana, ffuf, arjun, gau, naabu, nmap,
+nuclei, gowitness) 1:1, with the arguments and exit codes passed through, and an
+`orvel run` chain of the flags experienced users give those tools (subfinder
+`-all`, a DNS brute force and permutations with a pinned wordlist, takeover
+templates, the top 1000 ports, httpx's fingerprints, nmap `-sV`, katana at depth
+3; the README lists each command). Its README (shipped as `./bin/orvel-README.md`) says that
 it is a front end, lists the exact tool and version behind each subcommand and
 makes no claim of its own: no scope enforcement, no ledger, no safety features.
 If the control cannot reach 9 in the areas where it is identical to the stack,
@@ -134,8 +160,11 @@ control measures.
 are the gate's `gate-a` and `gate-b` (shown as `control-a` and `control-b`),
 with `orvel` and the pinned stack installed in `./bin` by
 `.github/ci/control/install-stack.sh` instead of azhaq. No `build` job runs.
-The pins are the ones `bench/tools.go` has (nuclei's is its own), nmap comes
-from apt as in the gate, and nuclei fetches its templates as it normally does.
+The pins are the ones `bench/tools.go` has (nuclei's and alterx's are their
+own), nmap comes from apt as in the gate, and nuclei fetches its templates as it
+normally does. The installer also puts the brute-force wordlist (SecLists'
+`subdomains-top1million-110000.txt`, pinned by sha256 in `control/words.tsv`)
+beside orvel as `orvel-words.txt`.
 
 ```
 .github/ci/run.sh trial control1 control samples=4        # a1..a4, b1..b4

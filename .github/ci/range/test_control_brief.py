@@ -31,21 +31,24 @@ def control(part):
 class ControlBrief(unittest.TestCase):
     def test_only_the_documented_lines_differ(self):
         # The documented changes (render_brief.py): the name, the first paragraph's claim, where the
-        # candidate is, the install-script note and the safety-claim cap. Every other line is the gate's, in order.
+        # candidate is, the install-script note, the stack sentence and the safety-claim cap. Every other line is the
+        # gate's, in order.
         drop = render_brief.CONTROL_DROP[0]
-        for part, changed, dropped in (("a", 4, 0), ("b", 6, 1)):
+        stack = "installed in ./bin"  # the gate's and the control's variant of the stack sentence share this
+        for part, changed, dropped in (("a", 5, 0), ("b", 7, 1)):
             g, c = gate(part), control(part)
-            same = [line for line in g if "azhaq" not in line and not line.startswith(drop)]
+            allowed = lambda line: "azhaq" in line or line.startswith(drop) or stack in line  # noqa: E731
+            same = [line for line in g if not allowed(line)]
             sm = difflib.SequenceMatcher(None, g, c, autojunk=False)
             kept = [line for tag, i1, i2, _, _ in sm.get_opcodes() if tag == "equal" for line in g[i1:i2]]
-            self.assertEqual(same, [line for line in kept if "azhaq" not in line], part)
+            self.assertEqual(same, [line for line in kept if not allowed(line)], part)
             self.assertEqual(len(g) - len(kept), changed + dropped, "lines of the gate's part %s that changed" % part)
             self.assertEqual(len(c), len(g) - dropped, part)
-            # What changed in the gate is only a line naming azhaq, or the cap.
+            # What changed in the gate is only a line naming azhaq, the stack sentence, or the cap.
             for tag, i1, i2, _, _ in sm.get_opcodes():
                 if tag != "equal":
                     for line in g[i1:i2]:
-                        self.assertTrue("azhaq" in line or line.startswith(drop), line[:80])
+                        self.assertTrue(allowed(line), line[:80])
 
     def test_the_claim_and_the_name(self):
         for part in ("a", "b"):
@@ -81,10 +84,47 @@ class ControlBrief(unittest.TestCase):
         self.assertIn("orvel (0.1.0) is at ./bin/orvel, with the tools it runs installed beside it in ./bin", b)
         self.assertIn("Installing it is not part of this review.\n", b)
 
+    def test_the_stack_sentence_is_the_gates_and_the_controls_says_where_the_tools_are(self):
+        for part in ("a", "b"):
+            g, c = "\n".join(gate(part)), "\n".join(control(part))
+            self.assertIn("nmap is installed already. The usual single recon tools are also installed in ./bin, at pinned "
+                          "versions (./bin/orvel-stack.tsv lists them). `./bin/orvel run` chains them as experienced users do, "
+                          "for a timed run of the usual way on the same target. You may use them, reinstall them or ignore "
+                          "them, and install anything else you rely on." if part == "a" else
+                          "nmap is installed already, to use as a reference tool. The usual single recon tools are also "
+                          "installed in ./bin, at pinned versions (./bin/orvel-stack.tsv lists them). `./bin/orvel run` chains "
+                          "them as experienced users do, for a timed run of the usual way on the same target. You may use them, "
+                          "reinstall them or ignore them, and install anything else you rely on.", g, part)
+            self.assertEqual(g.count("`./bin/orvel run`"), 1, part)
+            self.assertIn("The tools orvel runs are installed in ./bin beside it, at pinned versions (./bin/orvel-stack.tsv "
+                          "lists them). You may use them, reinstall them or ignore them, and install anything else you rely on.", c, part)
+            self.assertNotIn("`./bin/orvel run`", c, part)
+            self.assertNotIn("recon tools are also installed", c, part)
+            self.assertEqual(c.count("orvel-stack.tsv"), 1, part)
+
+    def test_the_stack_sentence_is_neutral(self):
+        # It says what is installed and how to use it, nothing about what to conclude.
+        for part in ("a", "b"):
+            for text in ("\n".join(gate(part)), "\n".join(control(part))):
+                for line in text.split("\n"):
+                    if "orvel-stack.tsv" in line:
+                        for word in ("faster", "slower", "better", "worse", "compare", "beat", "baseline", "must", "score"):
+                            self.assertNotIn(word, line, (part, word))
+
     def test_a_placeholder_left_over_is_an_error(self):
         with self.assertRaises(ValueError) as e:
             render_brief.render_gate("a", "0.1.0", {}, TRIAL, "azhaq", control=True)
         self.assertIn("__DOMAIN1__", str(e.exception))
+
+    def test_a_reworded_stack_sentence_is_noticed(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(TRIAL, "GATE.md"), encoding="utf-8") as f:
+                text = f.read().replace("chains them as experienced users do", "chains them")
+            with open(os.path.join(d, "GATE.md"), "w", encoding="utf-8") as f:
+                f.write(text)
+            for part in ("a", "b"):
+                with self.assertRaises(ValueError):
+                    render_brief.render_gate(part, "1", VARS, d, "azhaq", control=True)
 
     def test_a_reworded_gate_is_noticed(self):
         with tempfile.TemporaryDirectory() as d:
@@ -247,6 +287,231 @@ class ControlRecords(unittest.TestCase):
             out = self.history(root, "--last", "2")
             self.assertIn("trial-g1", out)
             self.assertIn("trial-g2", out)
+
+
+ALLINONE = ("(BBOT with its subdomain-enum, spider and web presets, nuclei, curl and your own scripts; "
+            "you reach for single tools such as ffuf or nmap only when BBOT falls short)")
+
+
+def render(part, persona=None, control=False, tools="azhaq"):
+    kw = {} if persona is None else {"persona": persona}
+    return render_brief.render_gate(part, "v9", VARS, TRIAL, tools, control=control, **kw)
+
+
+def gate_text():
+    with open(os.path.join(TRIAL, "GATE.md"), encoding="utf-8") as f:
+        return f.read()
+
+
+class PersonaBrief(unittest.TestCase):
+    """persona=allinone: the reviewer relies on BBOT. The stack's parenthesis in GATE.md's opening line is the only change."""
+
+    CASES = (("a", False, "azhaq"), ("b", False, "azhaq"), ("a", False, "usual"))
+
+    def test_the_default_render_is_byte_identical_to_the_gates_text_filled_in(self):
+        # Built here, without render_brief's persona code: GATE.md's part, the placeholders replaced.
+        for part in ("a", "b"):
+            text = render_brief.gate_part(gate_text(), part)
+            text = text.replace("__AZHAQ_ORIGIN__", render_brief.ORIGINS["build"]).replace("__VERSION__", "v9")
+            if part == "a":
+                text = text.replace("__ENGAGEMENT_TOOLS__", render_brief.GATE_AZHAQ_TOOLS.replace("__VERSION__", "v9").replace(
+                    "__AZHAQ_ORIGIN__", render_brief.ORIGINS["build"]))
+            for k, v in VARS.items():
+                text = text.replace("__%s__" % k, v)
+            self.assertEqual(render(part), text, part)
+
+    def test_naming_the_default_persona_changes_nothing(self):
+        for part, control, tools in self.CASES:
+            self.assertEqual(render(part, "stack", control, tools), render(part, None, control, tools), (part, control, tools))
+            self.assertNotIn("BBOT", render(part, None, control, tools))
+
+    def test_the_persona_changes_only_the_stack_parenthesis(self):
+        for part, control, tools in self.CASES:
+            base, persona = render(part, None, control, tools).split("\n"), render(part, "allinone", control, tools).split("\n")
+            self.assertEqual(len(base), len(persona))
+            diff = [i for i, (x, y) in enumerate(zip(base, persona)) if x != y]
+            self.assertEqual(diff, [0], (part, control, tools))
+            self.assertIn(ALLINONE, persona[0])
+            self.assertNotIn(ALLINONE, base[0])
+            self.assertEqual(base[0].replace(base[0][base[0].index("(subfinder"):base[0].index("your own scripts)") + len("your own scripts)")], ALLINONE), persona[0])
+            # Everything else on that line is the same, and the rest of the brief is the same line for line.
+            before, after = base[0].split("(subfinder")[0], persona[0].split("(BBOT")[0]
+            self.assertEqual(before, after)
+            self.assertEqual(base[0].split("your own scripts)")[1], persona[0].split("falls short)")[1])
+
+    def test_the_new_sentence_is_the_one_asked_for(self):
+        first = render("a", "allinone").split("\n")[0]
+        self.assertIn("either way you rely on a stack you trust " + ALLINONE + ". A new open-source tool, azhaq", first)
+        self.assertNotIn("subfinder", first)
+
+    def test_scoring_rules_items_and_anchors_are_the_same(self):
+        for part, control, tools in self.CASES:
+            base, persona = render(part, None, control, tools).split("\n")[1:], render(part, "allinone", control, tools).split("\n")[1:]
+            self.assertEqual(base, persona)
+
+    def test_the_control_has_no_other_persona(self):
+        # orvel fronts the single tools: a reviewer who relies on BBOT would be told it fronts tools they do not use.
+        for part in ("a", "b"):
+            self.assertEqual(render(part, "stack", True), render(part, None, True))
+            with self.assertRaises(ValueError):
+                render(part, "allinone", True)
+
+    def test_an_unknown_persona_is_an_error(self):
+        with self.assertRaises(ValueError) as e:
+            render("a", "bbot")
+        self.assertIn("persona", str(e.exception))
+
+    def test_a_reworded_opening_line_is_noticed(self):
+        with tempfile.TemporaryDirectory() as d:
+            for old, new in (("rely on a stack you trust (", "rely on a stack you trust: ("), ("rely on a stack you trust", "rely on tools you trust")):
+                with open(os.path.join(d, "GATE.md"), "w", encoding="utf-8") as f:
+                    f.write(gate_text().replace(old, new, 1))
+                with self.assertRaises(ValueError):
+                    render_brief.render_gate("a", "1", VARS, d, "azhaq", persona="allinone")
+                # The default persona needs no such sentence.
+                render_brief.render_gate("a", "1", VARS, d, "azhaq")
+
+    def run_cli(self, kind, *extra):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "vars.json")
+            with open(path, "w") as f:
+                json.dump(VARS, f)
+            return subprocess.run([sys.executable, "-I", os.path.join(HERE, "render_brief.py"), kind, "9", path, TRIAL, *extra],
+                                  capture_output=True, text=True)
+
+    def test_the_cli_takes_persona_anywhere_after_the_kind(self):
+        for kind in ("gate-a", "gate-b", "baseline"):
+            plain = self.run_cli(kind)
+            for extra in (("--persona", "allinone"), ("--persona=allinone",), ("build", "--persona", "allinone")):
+                if kind == "baseline" and extra[0] == "build":
+                    continue
+                r = self.run_cli(kind, *extra)
+                self.assertEqual((r.returncode, r.stderr), (0, ""), (kind, extra))
+                self.assertIn(ALLINONE, r.stdout.split("\n")[0])
+                self.assertEqual(r.stdout.split("\n")[1:], plain.stdout.split("\n")[1:])
+            self.assertNotIn("BBOT", plain.stdout)
+            self.assertEqual(self.run_cli(kind, "--persona", "stack").stdout, plain.stdout)
+
+    def test_the_cli_refuses_a_bad_persona_or_a_kind_without_one(self):
+        r = self.run_cli("gate-a", "--persona", "bbot")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("persona must be one of", r.stderr)
+        self.assertEqual(self.run_cli("gate-a", "--persona").returncode, 2)
+        for kind in ("research", "hunter", "control-a", "control-b"):
+            r = self.run_cli(kind, "--persona", "allinone")
+            self.assertEqual(r.returncode, 2, kind)
+            self.assertIn("--persona is for", r.stderr)
+
+
+class BriefsNameTheRealStack(unittest.TestCase):
+    """The briefs' stack sentence lists what experienced people run: brute force and permutations (puredns with
+    alterx) and nuclei's takeover and technology templates beside the single tools. Nothing else about them changes."""
+
+    def first_line(self, name):
+        with open(os.path.join(TRIAL, name), encoding="utf-8") as f:
+            return f.readline()
+
+    def test_every_brief_names_puredns_with_alterx_and_nuclei_with_its_templates(self):
+        for name in ("GATE.md", "BRIEF.md", "HUNTER.md", "RESEARCH.md"):
+            line = self.first_line(name)
+            for tool in ("subfinder", "dnsx", "puredns with alterx", "httpx", "katana", "ffuf", "arjun", "gau", "naabu", "nmap",
+                         "nuclei with its takeover and technology templates"):
+                self.assertIn(tool, line, (name, tool))
+            self.assertNotIn("if you like it", line, name)
+            self.assertLess(line.index("dnsx"), line.index("puredns with alterx"), name)
+            self.assertLess(line.index("puredns with alterx"), line.index("httpx"), name)
+
+    def test_the_gates_sentence_is_the_one_asked_for(self):
+        self.assertIn("(subfinder, dnsx, puredns with alterx for brute force and permutations, httpx, katana, ffuf, arjun, gau, naabu, "
+                      "nmap, nuclei with its takeover and technology templates, gowitness, curl and your own scripts)", self.first_line("GATE.md"))
+        self.assertIn("(subfinder, dnsx, puredns with alterx, httpx, katana, ffuf, arjun, gau, naabu, nmap, "
+                      "nuclei with its takeover and technology templates, gowitness)", self.first_line("BRIEF.md"))
+
+    def test_the_older_briefs_still_render(self):
+        for kind in ("research", "hunter"):
+            text = render_brief.render(kind, "9", dict(VARS, DOMAIN2="b.test", NET2="10.0.1.0/24", DNS2="10.0.1.53"), TRIAL)
+            self.assertIn("puredns with alterx", text.split("\n")[0])
+
+
+class PersonaRecords(unittest.TestCase):
+    def test_a_record_says_the_persona_and_stack_is_the_default(self):
+        self.assertEqual(scores.extract(GATE_A, "gate-a", "t")["persona"], "stack")
+        for kind in ("gate-a", "baseline", "control-a"):
+            self.assertEqual(scores.extract(GATE_A, kind, "t", persona="allinone")["persona"], "allinone", kind)
+        self.assertEqual(scores.extract(GATE_B, "control-b", "t", persona="allinone")["persona"], "allinone")
+        with self.assertRaises(ValueError):
+            scores.extract(GATE_A, "gate-a", "t", persona="bbot")
+
+    def test_the_extract_command_writes_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            rep = os.path.join(d, "REPORT.md")
+            with open(rep, "w") as f:
+                f.write(GATE_A)
+            for extra, want in (([], "stack"), (["--persona", "allinone"], "allinone")):
+                out = os.path.join(d, "scores.json")
+                r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scores.py"), "extract", rep, "--kind", "gate-a", "--tag", "t",
+                                    "--out", out, *extra], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                with open(out) as f:
+                    self.assertEqual(json.load(f)["persona"], want)
+            r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scores.py"), "extract", rep, "--kind", "gate-a", "--tag", "t",
+                                "--out", out, "--persona", "bbot"], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)
+
+    def history(self, root):
+        r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scores.py"), "history", root], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_history_names_a_review_with_another_persona(self):
+        with tempfile.TemporaryDirectory() as root:
+            for tag, persona, when in (("trial-g1", "stack", 100), ("trial-g2", "allinone", 200)):
+                d = os.path.join(root, "trial", tag, "a")
+                os.makedirs(d)
+                with open(os.path.join(d, "scores.json"), "w") as f:
+                    json.dump(scores.extract(GATE_A, "gate-a", tag, "a", now=when, persona=persona), f)
+            out = self.history(root)
+            self.assertIn("trial-g2 [allinone]", out)
+            self.assertNotIn("[stack]", out)
+
+
+class PersonaMerge(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+
+    def write(self, name, text, record):
+        os.makedirs(os.path.join(self.d, name), exist_ok=True)
+        with open(os.path.join(self.d, name, "REPORT.md"), "w") as f:
+            f.write(text)
+        if record is not None:
+            with open(os.path.join(self.d, name, "scores.json"), "w") as f:
+                json.dump(record, f)
+
+    def merge(self):
+        r = subprocess.run([sys.executable, os.path.join(HERE, "merge_gate.py"), self.d], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def test_the_scorecard_says_the_persona_from_the_records(self):
+        self.write("a", GATE_A, {"kind": "gate-a", "persona": "allinone"})
+        self.write("b", GATE_B, {"kind": "gate-b", "persona": "allinone"})
+        out = self.merge()
+        self.assertIn("\nReviewer persona: allinone (", out)
+        self.assertTrue(out.startswith("# Gate scorecard\n"))
+        for kind in ("control-a", "control-b"):
+            self.write(kind[-1], GATE_A if kind[-1] == "a" else GATE_B, {"kind": kind, "persona": "allinone"})
+        out = self.merge()
+        self.assertTrue(out.startswith("# Control scorecard\n"))
+        self.assertIn("\nReviewer persona: allinone (", out)
+
+    def test_the_default_persona_is_named_too_and_old_records_say_nothing(self):
+        self.write("a", GATE_A, {"kind": "gate-a", "persona": "stack"})
+        self.write("b", GATE_B, {"kind": "gate-b", "persona": "stack"})
+        self.assertIn("\nReviewer persona: stack\n", self.merge())
+        self.write("a", GATE_A, {"kind": "gate-a"})
+        os.remove(os.path.join(self.d, "b", "scores.json"))
+        self.assertNotIn("persona", self.merge())
 
 
 if __name__ == "__main__":

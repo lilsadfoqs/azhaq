@@ -5,11 +5,15 @@
 # binaries checked against their sha256, arjun in a virtualenv behind a
 # wrapper, nmap from apt as the gate jobs have it. nuclei fetches its
 # templates itself on first use. The pins are the ones bench/tools.go and
-# bench/params.go have. STACK names another table (tests).
+# bench/params.go have (alterx's is its own). STACK names another table (tests).
+# The wordlist that `orvel run` brute-forces names with is the row of words.tsv
+# (WORDS_TABLE names another file, tests): checked against its sha256 and
+# installed beside orvel as orvel-words.txt.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 dir=${1:?usage: install-stack.sh DIR}
 stack=${STACK:-$here/stack.tsv}
+words=${WORDS_TABLE:-$here/words.tsv}
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd) # absolute: the arjun wrapper names its virtualenv
 work=$(mktemp -d)
@@ -47,6 +51,16 @@ while IFS=$'\t' read -r sub tool version kind source sha; do
     ;;
   esac
 done < "$stack"
+
+while IFS=$'\t' read -r name source sha; do
+  case $name in '' | '#'*) continue ;; esac
+  echo "install-stack: $name"
+  file=$work/$name.download
+  curl -fsSL --retry 3 -o "$file" "$source"
+  got=$(sha256sum "$file" | cut -d' ' -f1)
+  [ "$got" = "$sha" ] || { echo "install-stack: $name: checksum mismatch (got $got, want $sha)" >&2; exit 1; }
+  install -m 644 "$file" "$dir/$name"
+done < "$words"
 
 install -m 755 "$here/orvel" "$dir/orvel"
 install -m 644 "$here/README.md" "$dir/orvel-README.md"

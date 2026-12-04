@@ -16,6 +16,7 @@ authorized to test.
 | --- | --- | --- |
 | `subs` | subfinder | 2.17.0 |
 | `resolve` | dnsx | 1.3.1 |
+| `perms` | alterx | 0.1.0 |
 | `probe` | httpx | 1.12.0 |
 | `crawl` | katana | 1.8.0 |
 | `fuzz` | ffuf | 2.3.0 |
@@ -37,27 +38,50 @@ orvel version | orvel help
 
 ## `orvel run [-r RESOLVERS] TARGET...`
 
-A simple default pipeline, nothing more than the commands below. TARGET is a
-domain, an address or a range. The output goes to the folder `orvel-run-DATE`
-(or the folder in `ORVEL_OUT`), each tool's output as JSON lines, and the
-script prints where. `-r` (an address, or a file of addresses) is passed to
-subfinder and dnsx as their `-r`.
+The chain experienced users run over these tools, with the flags they give
+each, and nothing more than the commands below. TARGET is a domain, an address
+or a range. The output goes to the folder `orvel-run-DATE` (or the folder in
+`ORVEL_OUT`), each tool's output in its own file (JSON lines, nmap's XML in
+`nmap/`), and the script prints where. `-r` (an address, or a file of
+addresses) goes to every tool below that resolves names, as its `-r`; nuclei's
+`-r` takes only a file, so an address is first written to `resolvers.txt` in
+the folder.
 
-1. `subfinder -dL domains.txt [-r RESOLVERS] -duc -silent -oJ -o subfinder.jsonl` (domains only)
-2. `dnsx -l hosts.txt [-r RESOLVERS] -duc -silent -json -a -resp -o dnsx.jsonl` (the domains and
-   the names subfinder found)
-3. `naabu -list resolved.txt -top-ports 100 -duc -silent -json -o naabu.jsonl`
+1. `subfinder -dL domains.txt [-r RESOLVERS] -all -duc -silent -oJ -o subfinder.jsonl` (domains only)
+2. `dnsx -d domains.txt -w WORDLIST [-r RESOLVERS] -auto-wildcard -a -resp -duc -silent -json -o brute.jsonl`
+   (DNS brute force; only with a wordlist, below)
+3. `alterx -l hosts.txt -enrich -silent -o alterx.txt` (permutations of the names so far; only with a wordlist)
+4. `dnsx -l alterx.txt [-r RESOLVERS] -auto-wildcard -a -resp -duc -silent -json -o permutations.jsonl`
+   (the permutations that resolve; only with a wordlist)
+5. `dnsx -l hosts.txt [-r RESOLVERS] -a -cname -resp -duc -silent -json -o dnsx.jsonl` (the domains and
+   every name found above)
+6. `nuclei -l names.txt [-r RESOLVERS] -tags takeover -ni -duc -silent -jsonl -o nuclei-takeover.jsonl`
+   (the names dnsx resolved)
+7. `naabu -list resolved.txt [-r RESOLVERS] -top-ports 1000 -duc -silent -json -o naabu.jsonl`
    (the names dnsx resolved, and any address or range given)
-4. `httpx -l hostports.txt -duc -silent -json -o httpx.jsonl` (`host:port` from naabu)
-5. `katana -list urls.txt -duc -silent -jsonl -o katana.jsonl` (the URLs httpx found)
+8. `httpx -l hostports.txt [-r RESOLVERS] -title -tech-detect -status-code -web-server -follow-host-redirects -duc -silent -json -o httpx.jsonl`
+   (`host:port` from naabu)
+9. `nmap -sV -Pn -n --open -p PORTS -oX nmap/nmap-ADDRESS.xml ADDRESS` (once for each address naabu found
+   open ports on, PORTS being its open ports; the address naabu reports for a name)
+10. `katana -list urls.txt [-r RESOLVERS] -d 3 -jc -kf all -fs rdn -duc -silent -jsonl -o katana.jsonl`
+    (the URLs httpx found)
+
+The wordlist for steps 2 to 4 is the file in `ORVEL_WORDS`, else
+`orvel-words.txt` beside `orvel` (the installer puts SecLists'
+`subdomains-top1million-110000.txt` there, pinned by its sha256). With neither,
+those three steps are skipped, and the script says so on stderr. They are skipped too
+when the targets hold no domain.
 
 A tool that exits non-zero stops the run, with its exit code. A stage that
-finds nothing stops it with exit 0 and says so on stderr.
+finds nothing stops it with exit 0 and says so on stderr. ffuf, arjun, gowitness and nuclei's
+full template scan are not part of `run`: they are subcommands (`fuzz`, `params`,
+`shots`, `vulns`).
 
 ## Installing
 
 `install-stack.sh DIR` (in the repository's `.github/ci/control/`) puts orvel,
 this README as `orvel-README.md` and the pinned tools above in DIR: release
 binaries checked against their sha256, arjun in a virtualenv behind a wrapper,
-nmap from apt. The pins are the ones the repository's `bench` uses for the same
-tools; nuclei's is its own.
+nmap from apt, and the wordlist `orvel run` uses as `orvel-words.txt` (`words.tsv`,
+checked against its sha256). The pins are the ones the repository's `bench` uses for
+the same tools; nuclei's and alterx's are their own.

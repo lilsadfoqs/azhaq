@@ -1,0 +1,4 @@
+# The wordlist orvel run brute-forces names with, one row, tab separated: file name, source, sha256.
+# Read by install-stack.sh (fetched, checked against its sha256, installed beside orvel under that name).
+# SecLists (MIT) at a fixed commit: Discovery/DNS/subdomains-top1million-110000.txt, 110,000 labels.
+orvel-words.txt	https://raw.githubusercontent.com/danielmiessler/SecLists/61060549893d61b428d2184bb719abf23b4b3f13/Discovery/DNS/subdomains-top1million-110000.txt	7b8359732bdee838ecdb9ef2cd3bb9a792347dab0457fd9b33a9b152d8dc238d

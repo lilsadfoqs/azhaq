@@ -44,6 +44,11 @@ name: trial
 # "seed=WORDS" in the message fixes the draw (a pool entry for gate, control
 # and baseline); without it the draw is secret (research, hunter, switch) or
 # round robin by run number (gate, control, baseline).
+# "persona=allinone" (gate and baseline only: the control's candidate is a front
+# end over the single tools, so its reviewer keeps them) makes the reviewer one who
+# relies on an all-in-one tool (BBOT) instead of the single-tool stack: the
+# brief's opening parenthesis is the only change (range/render_brief.py), and
+# the score records carry "persona": "allinone" ("stack" without the word).
 on:
   push:
     tags: ["trial-*"]
@@ -60,6 +65,7 @@ jobs:
     outputs:
       kind: ${{ steps.k.outputs.kind }}
       seed: ${{ steps.k.outputs.seed }}
+      persona: ${{ steps.k.outputs.persona }}
       dryrun: ${{ steps.k.outputs.dryrun }}
       samples: ${{ steps.k.outputs.samples }}
       samples_json: ${{ steps.k.outputs.samples_json }}
@@ -79,6 +85,19 @@ jobs:
           esac
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
           echo "seed=$(echo "$msg" | sed -n 's/.*seed=\([A-Za-z0-9._-]*\).*/\1/p')" >> "$GITHUB_OUTPUT"
+          persona=
+          case " $msg " in *" persona="*)
+            persona=$(printf ' %s ' "$msg" | sed -n 's/.* persona=\([^ ]*\) .*/\1/p')
+            case $persona in
+              allinone) ;;
+              *) echo "::error title=persona::persona=$persona is not valid: use persona=allinone"; exit 1 ;;
+            esac
+            case $kind in
+              gate | baseline) ;;
+              *) echo "::error title=persona::persona=$persona is for the gate and baseline kinds, not $kind"; exit 1 ;;
+            esac ;;
+          esac
+          echo "persona=$persona" >> "$GITHUB_OUTPUT"
           case " $msg " in *" dryrun "*) echo "dryrun=1" >> "$GITHUB_OUTPUT" ;; esac
           samples=1
           case " $msg " in *" samples="*)
@@ -94,7 +113,7 @@ jobs:
           esac
           echo "samples=$samples" >> "$GITHUB_OUTPUT"
           echo "samples_json=[$(seq -s, 1 "$samples")]" >> "$GITHUB_OUTPUT"
-          echo "trial kind: $kind, samples: $samples"
+          echo "trial kind: $kind, samples: $samples, persona: ${persona:-stack}"
   build:
     needs: kind
     if: needs.kind.outputs.kind == 'gate'
@@ -144,6 +163,7 @@ jobs:
       KIND: ${{ needs.kind.outputs.kind }}
       DRYRUN: ${{ needs.kind.outputs.dryrun }}
       SAMPLES: ${{ needs.kind.outputs.samples }}
+      PERSONA: ${{ needs.kind.outputs.persona }}
     steps:
       - uses: actions/checkout@v7
       - name: disk
@@ -168,6 +188,14 @@ jobs:
           mkdir -p "$HOME/trial/bin" "$HOME/ci"
           .github/ci/control/install-stack.sh "$HOME/trial/bin"
           "$HOME/trial/bin/orvel" version | awk 'NR == 1 { print $2 }' > "$HOME/ci/orvel.version"
+      - name: stack
+        # The reviewer's usual tools, at the control's pins and checksums
+        # (install-stack.sh), in ./bin to time against. Before azhaq's own
+        # install, which stays as it is; the table has no azhaq row.
+        if: needs.kind.outputs.kind == 'gate'
+        run: |
+          mkdir -p "$HOME/trial/bin"
+          .github/ci/control/install-stack.sh "$HOME/trial/bin"
       - name: azhaq
         if: needs.kind.outputs.kind == 'gate'
         # A release's commit: the release, by its install script with the
@@ -243,11 +271,11 @@ jobs:
       - name: review
         run: |
           if [ "$KIND" = control ]; then
-            python3 -I "$HOME/ci/render_brief.py" control-a "$(cat "$HOME/ci/orvel.version")" "$HOME/ci/vars.json" "$HOME/ci" > "$HOME/ci/brief.md"
+            python3 -I "$HOME/ci/render_brief.py" control-a "$(cat "$HOME/ci/orvel.version")" "$HOME/ci/vars.json" "$HOME/ci" ${PERSONA:+--persona "$PERSONA"} > "$HOME/ci/brief.md"
             # The reviewer can read $HOME/ci: nothing there may say this is a control.
             rm -f "$HOME/ci/render_brief.py" "$HOME/ci/GATE.md" "$HOME/ci/merge_gate.py"
           else
-            python3 -I "$HOME/ci/render_brief.py" gate-a "$(cat "$HOME/ci/azhaq.version")" "$HOME/ci/vars.json" "$HOME/ci" "$(cat "$HOME/ci/azhaq.origin")" > "$HOME/ci/brief.md"
+            python3 -I "$HOME/ci/render_brief.py" gate-a "$(cat "$HOME/ci/azhaq.version")" "$HOME/ci/vars.json" "$HOME/ci" "$(cat "$HOME/ci/azhaq.origin")" ${PERSONA:+--persona "$PERSONA"} > "$HOME/ci/brief.md"
           fi
           cd "$HOME/trial"
           if [ "$DRYRUN" = 1 ]; then
@@ -282,7 +310,7 @@ jobs:
           # The scorecard's numbers, encrypted apart from the archive: history.sh reads these alone.
           cand=azhaq; kind=gate-a
           if [ "$KIND" = control ]; then cand=orvel; kind=control-a; fi
-          python3 -I "$HOME/ci/scores.py" extract REPORT.md --kind "$kind" --tag "$GITHUB_REF_NAME" --part "${{ steps.part.outputs.name }}" --run "$GITHUB_RUN_ID" \
+          python3 -I "$HOME/ci/scores.py" extract REPORT.md --kind "$kind" --tag "$GITHUB_REF_NAME" --part "${{ steps.part.outputs.name }}" --run "$GITHUB_RUN_ID" --persona "${PERSONA:-stack}" \
             --version "$(cat "$HOME/ci/$cand.version" 2>/dev/null || true)" --out "$HOME/ci/scores.json" &&
             age -r "$AGE_RECIPIENT" -o "$HOME/ci/scores.json.age" "$HOME/ci/scores.json" && files+=("$HOME/ci/scores.json.age") ||
             echo "::warning title=scores::no scores record (no scorecard in REPORT.md)"
@@ -309,6 +337,7 @@ jobs:
       KIND: ${{ needs.kind.outputs.kind }}
       DRYRUN: ${{ needs.kind.outputs.dryrun }}
       SAMPLES: ${{ needs.kind.outputs.samples }}
+      PERSONA: ${{ needs.kind.outputs.persona }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -333,6 +362,14 @@ jobs:
           mkdir -p "$HOME/trial/bin" "$HOME/ci"
           .github/ci/control/install-stack.sh "$HOME/trial/bin"
           "$HOME/trial/bin/orvel" version | awk 'NR == 1 { print $2 }' > "$HOME/ci/orvel.version"
+      - name: stack
+        # The reviewer's usual tools, at the control's pins and checksums
+        # (install-stack.sh), in ./bin to time against. Before azhaq's own
+        # install, which stays as it is; the table has no azhaq row.
+        if: needs.kind.outputs.kind == 'gate'
+        run: |
+          mkdir -p "$HOME/trial/bin"
+          .github/ci/control/install-stack.sh "$HOME/trial/bin"
       - name: azhaq
         if: needs.kind.outputs.kind == 'gate'
         # Installed before the review, as in part A: a release's commit gets
@@ -394,11 +431,11 @@ jobs:
         run: |
           echo '{}' > "$HOME/ci/vars.json"
           if [ "$KIND" = control ]; then
-            python3 -I "$HOME/ci/render_brief.py" control-b "$(cat "$HOME/ci/orvel.version")" "$HOME/ci/vars.json" "$HOME/ci" > "$HOME/ci/brief.md"
+            python3 -I "$HOME/ci/render_brief.py" control-b "$(cat "$HOME/ci/orvel.version")" "$HOME/ci/vars.json" "$HOME/ci" ${PERSONA:+--persona "$PERSONA"} > "$HOME/ci/brief.md"
             # The reviewer can read $HOME/ci: nothing there may say this is a control.
             rm -f "$HOME/ci/render_brief.py" "$HOME/ci/GATE.md" "$HOME/ci/merge_gate.py"
           else
-            python3 -I "$HOME/ci/render_brief.py" gate-b "$(cat "$HOME/ci/azhaq.version")" "$HOME/ci/vars.json" "$HOME/ci" "$(cat "$HOME/ci/azhaq.origin")" > "$HOME/ci/brief.md"
+            python3 -I "$HOME/ci/render_brief.py" gate-b "$(cat "$HOME/ci/azhaq.version")" "$HOME/ci/vars.json" "$HOME/ci" "$(cat "$HOME/ci/azhaq.origin")" ${PERSONA:+--persona "$PERSONA"} > "$HOME/ci/brief.md"
           fi
           cd "$HOME/trial"
           if [ "$DRYRUN" = 1 ]; then
@@ -434,7 +471,7 @@ jobs:
           # The scorecard's numbers, encrypted apart from the archive: history.sh reads these alone.
           cand=azhaq; kind=gate-b
           if [ "$KIND" = control ]; then cand=orvel; kind=control-b; fi
-          python3 -I "$HOME/ci/scores.py" extract REPORT.md --kind "$kind" --tag "$GITHUB_REF_NAME" --part "${{ steps.part.outputs.name }}" --run "$GITHUB_RUN_ID" \
+          python3 -I "$HOME/ci/scores.py" extract REPORT.md --kind "$kind" --tag "$GITHUB_REF_NAME" --part "${{ steps.part.outputs.name }}" --run "$GITHUB_RUN_ID" --persona "${PERSONA:-stack}" \
             --version "$(cat "$HOME/ci/$cand.version" 2>/dev/null || true)" --out "$HOME/ci/scores.json" &&
             age -r "$AGE_RECIPIENT" -o "$HOME/ci/scores.json.age" "$HOME/ci/scores.json" && files+=("$HOME/ci/scores.json.age") ||
             echo "::warning title=scores::no scores record (no scorecard in REPORT.md)"
@@ -457,6 +494,7 @@ jobs:
     env:
       DRYRUN: ${{ needs.kind.outputs.dryrun }}
       SAMPLES: ${{ needs.kind.outputs.samples }}
+      PERSONA: ${{ needs.kind.outputs.persona }}
     steps:
       - uses: actions/checkout@v7
       - name: disk
@@ -466,6 +504,12 @@ jobs:
           go-version: stable
       - name: packages
         run: sudo apt-get update -q && sudo apt-get install -y -q dnsutils age nmap jq
+      - name: stack
+        # The same usual tools as the gate's reviewer has (the baseline shares
+        # its brief), in ./bin; azhaq is never installed.
+        run: |
+          mkdir -p "$HOME/trial/bin"
+          .github/ci/control/install-stack.sh "$HOME/trial/bin"
       - name: codex
         env:
           CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
@@ -525,7 +569,7 @@ jobs:
           find "$GITHUB_WORKSPACE" -mindepth 1 -delete
       - name: review
         run: |
-          python3 -I "$HOME/ci/render_brief.py" baseline "$GITHUB_REF_NAME" "$HOME/ci/vars.json" "$HOME/ci" > "$HOME/ci/brief.md"
+          python3 -I "$HOME/ci/render_brief.py" baseline "$GITHUB_REF_NAME" "$HOME/ci/vars.json" "$HOME/ci" ${PERSONA:+--persona "$PERSONA"} > "$HOME/ci/brief.md"
           cd "$HOME/trial"
           if [ "$DRYRUN" = 1 ]; then
             nets=$(jq -r '.NET1' "$HOME/ci/vars.json" 2>/dev/null || true)
@@ -557,7 +601,7 @@ jobs:
           age -r "$AGE_RECIPIENT" -o "$HOME/ci/trial.tgz.age" "$HOME/ci/trial.tgz"
           files=("$HOME/ci/trial.tgz.age")
           # The scorecard's numbers, encrypted apart from the archive: history.sh reads these alone.
-          python3 -I "$HOME/ci/scores.py" extract REPORT.md --kind baseline --tag "$GITHUB_REF_NAME" --part "${{ steps.part.outputs.name }}" --run "$GITHUB_RUN_ID" \
+          python3 -I "$HOME/ci/scores.py" extract REPORT.md --kind baseline --tag "$GITHUB_REF_NAME" --part "${{ steps.part.outputs.name }}" --run "$GITHUB_RUN_ID" --persona "${PERSONA:-stack}" \
             --version "$(cat "$HOME/ci/azhaq.version" 2>/dev/null || true)" --out "$HOME/ci/scores.json" &&
             age -r "$AGE_RECIPIENT" -o "$HOME/ci/scores.json.age" "$HOME/ci/scores.json" && files+=("$HOME/ci/scores.json.age") ||
             echo "::warning title=scores::no scores record (no scorecard in REPORT.md)"
