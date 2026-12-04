@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -17,7 +16,6 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/httprow"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/productname"
-	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
@@ -30,13 +28,13 @@ type verifyLoginsFlags struct {
 }
 
 func (v *verifyLoginsFlags) register(fs *flag.FlagSet) {
-	fs.BoolVar(&v.on, "verify-logins", false, "with the services this run confirmed: for a product internal/verify's logins catalog names, one sign-in attempt per published default credential pair (each sourced to a vendor doc or an advisory), sent after two controls on the same request, one with no credential and one with a random wrong one, and accepted only when the controls are refused or answered measurably differently (a page that answers the same without a credential proves nothing); stopping at the first success and, for that host, at a lockout sign, a 429 or a captcha on the sign-in page; and, for a product whose own docs say a resource needs a sign-in, one GET of it with no credential compared with the same GET carrying a deliberately wrong credential, a finding only when the unauthenticated GET shows the protected content; `azhaq plan` lists every check the catalog has before anything is sent. Off by default. The sign-in attempts are the writes this flag asks for and no others; a password is never printed, only \"the published default\"; no session is kept after a check, and a logout is sent where the product has one. Every request goes through the scope, run's -deny-path, -max-requests, the pace and the kill file, and is a ledger line of the collector azhaq-verify-logins")
+	fs.BoolVar(&v.on, "verify-logins", false, "with the services this run confirmed: for a product internal/verify's logins catalog names, one sign-in attempt per published default credential pair (each sourced to a vendor doc or an advisory), sent after two controls on the same request, one with no credential and one with a random wrong one, and accepted only when the controls are refused or answered measurably differently (a page that answers the same without a credential proves nothing); stopping at the first success and, for that host, at a lockout sign, a 429 or a captcha on the sign-in page; `azhaq plan` lists every check the catalog has before anything is sent. Off by default. The sign-in attempts are the writes this flag asks for and no others; a password is never printed, only \"the published default\"; no session is kept after a check, and a logout is sent where the product has one. Every request goes through the scope, run's -deny-path, -max-requests, the pace and the kill file, and is a ledger line of the collector azhaq-verify-logins")
 }
 
 // loginsStage is the whole of -verify-logins after a run: for each web
 // service the run confirmed, the catalog's sign-in attempts for its
 // product (stopping at the first success, a lockout, a 429 or a
-// captcha) and its unauthenticated-read checks. Every request goes
+// captcha). Every request goes
 // through egress (scope, -deny-path, the budget, the pace, the kill
 // file, the ledger), with the collector azhaq-verify-logins. A success
 // is stored as one azhaq-verify observation, exactly as -verify's own
@@ -49,7 +47,6 @@ func loginsStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 
 	var loginsPlanned, loginsSucceeded, captchaSkipped, lockoutStopped int
 	var notProved []string // a path that answers the same without a credential: the pair was not proved
-	var readsPlanned, readsFound int
 	var refused, denied, stopped, failed int
 
 	note1 := func(err error) {
@@ -74,7 +71,7 @@ func loginsStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 			named[k] = true
 			namedList = append(namedList, svc.Product)
 		}
-		inCatalog := len(verify.LoginsForProduct(svc.Product)) > 0 || len(verify.ReadsForProduct(svc.Product)) > 0
+		inCatalog := len(verify.LoginsForProduct(svc.Product)) > 0
 		if inCatalog && svc.Origin == "" {
 			unasked = append(unasked, fmt.Sprintf("%s on %s (named by %s) has no web origin: its sign-in is a web request, so none was made", svc.Product, svc.Target(), nonEmpty(svc.Source, "its banner")))
 			continue
@@ -113,32 +110,6 @@ func loginsStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 				results = append(results, r)
 			}
 		}
-
-		for _, u := range verify.ReadsForProduct(svc.Product) {
-			readsPlanned++
-			ok, request, evidence, err := u.Check(cctx, doer, svc.Origin)
-			if err != nil {
-				note1(err)
-				continue
-			}
-			if !ok {
-				continue
-			}
-			readsFound++
-			r := verify.Result{
-				Kind: verify.KindUnauthenticatedBypass, Label: verify.Proved,
-				Host: svcHost(svc), Port: svc.Port, Target: svc.Target(),
-				Service: svc.Service, Product: svc.Product, Version: svc.Version,
-				URL: svc.Origin + u.Path, Request: request, Evidence: evidence,
-				Command: command,
-				Proof: &proof.Proof{
-					ObservedAt: time.Now().UTC().Format(time.RFC3339), Method: http.MethodGet, Target: svc.Origin + u.Path,
-					Excerpt: evidence, ExcerptPart: "response", How: "azhaq-verify-logins", Reproduce: proof.Curl(http.MethodGet, svc.Origin+u.Path),
-				},
-			}
-			r.Severity = verify.SeverityOf(r)
-			results = append(results, r)
-		}
 	}
 
 	leads := hostLeads(obs, loginWebServices(obs), done)
@@ -160,11 +131,11 @@ func loginsStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 	}
 	liveWake(ctx)
 	if failed > 0 {
-		failures = append(failures, engine.Failure{Collector: "azhaq-verify-logins", Error: "a sign-in attempt or an unauthenticated read got no answer", Count: failed, Retryable: true})
+		failures = append(failures, engine.Failure{Collector: "azhaq-verify-logins", Error: "a sign-in attempt got no answer", Count: failed, Retryable: true})
 	}
-	note = fmt.Sprintf("verify-logins: %d product(s) asked for a published default login (%d succeeded, %d stopped for a captcha, %d stopped for a lockout sign or a 429), %d unauthenticated-read check(s) asked (%d found the protected content with no credential)",
-		loginsPlanned, loginsSucceeded, captchaSkipped, lockoutStopped, readsPlanned, readsFound)
-	if loginsPlanned+readsPlanned == 0 {
+	note = fmt.Sprintf("verify-logins: %d product(s) asked for a published default login (%d succeeded, %d stopped for a captcha, %d stopped for a lockout sign or a 429)",
+		loginsPlanned, loginsSucceeded, captchaSkipped, lockoutStopped)
+	if loginsPlanned == 0 {
 		// A zero says why: nothing named is in the catalog, or what is was not asked.
 		switch {
 		case len(namedList) == 0:
@@ -204,7 +175,7 @@ func hostLeads(obs []types.StoredObservation, web []advisory.Service, done map[s
 		at      string
 	}
 	byHost := map[string]map[string]conf{} // host or ip -> product key -> where it was confirmed
-	catalogued := func(p string) bool { return len(verify.LoginsForProduct(p)) > 0 || len(verify.ReadsForProduct(p)) > 0 }
+	catalogued := func(p string) bool { return len(verify.LoginsForProduct(p)) > 0 }
 	for _, svc := range advisory.ServicesAnyVersion(obs) {
 		if svc.Origin != "" || svc.Product == "" || !catalogued(svc.Product) {
 			continue

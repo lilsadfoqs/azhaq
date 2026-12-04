@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/lilsadfoqs/azhaq/engine"
+	"github.com/lilsadfoqs/azhaq/internal/verify"
 )
 
 func planJSON(t *testing.T, args ...string) runPlan {
@@ -271,4 +274,41 @@ func TestPlanSkipsASeedADenyPathRuleKeepsOut(t *testing.T) {
 		t.Fatalf("azhaq_plan answered %v: %s", err, text)
 	}
 	check(got.Plan[0])
+}
+
+// The plain reads of web products are listed under -verify, each with its path
+// and source, and not under -verify-logins, which lists sign-in attempts only.
+func TestPlanListsThePlainReadsUnderVerify(t *testing.T) {
+	has := func(lines []string, id string) bool {
+		for _, l := range lines {
+			if strings.Contains(l, "(-verify "+id+")") {
+				return true
+			}
+		}
+		return false
+	}
+	gets, others := planSends(engine.Budgets{}, sendLimits{verify: true})
+	all := append(append([]string(nil), gets...), others...)
+	for _, u := range verify.UnauthReads() {
+		if !has(all, u.ID) {
+			t.Errorf("-verify does not list %s", u.ID)
+		}
+	}
+	if !has(gets, "opentsdb-api-config") || !has(gets, "opentsdb-api-stats") {
+		t.Errorf("OpenTSDB's two GETs are not listed: %q", gets)
+	}
+	for _, l := range gets {
+		if !strings.Contains(l, "with no credential") || strings.Contains(l, "carrying") || strings.Contains(l, "compared") {
+			t.Errorf("a plain read is not described as sent with no credential: %s", l)
+		}
+	}
+	gets, others = planSends(engine.Budgets{}, sendLimits{verifyLogins: true})
+	for _, l := range append(gets, others...) {
+		if strings.Contains(l, "GET of ") && strings.Contains(l, "(-verify-logins") {
+			t.Errorf("-verify-logins lists a read: %s", l)
+		}
+		if strings.Contains(l, "opentsdb") {
+			t.Errorf("-verify-logins lists an OpenTSDB entry: %s", l)
+		}
+	}
 }

@@ -170,7 +170,7 @@ type sendLimits struct {
 	portDiscover portcol.Discovery
 	axfr         bool     // -axfr: plan the zone transfers of dns -axfr too
 	verify       bool     // -verify: the enumerated read-only verification checks
-	verifyLogins bool     // -verify-logins: published default logins and unauthenticated reads
+	verifyLogins bool     // -verify-logins: published default logins
 	resolvers    []string // the resolvers named (-resolvers)
 	dnsRate      float64  // -dns-rate: queries a second to each resolver; 0: no pace
 	paramsN      int      // names of -params
@@ -251,14 +251,14 @@ func planSends(b engine.Budgets, send sendLimits) (gets, others []string) {
 		for _, c := range verify.Checks() {
 			*out = append(*out, fmt.Sprintf("one verification read to each %s service confirmed (-verify %s): sends %s and no credential; precondition: %s", c.Service, c.ID, c.Request, c.Precondition))
 		}
+		for _, u := range verify.UnauthReads() {
+			gets = append(gets, fmt.Sprintf("for a confirmed %s service, one GET of %s with no credential (-verify %s): a result only when the answer shows the product's own content; no sign-in, no wrong credential and no other request; source: %s", u.Product, u.Path, u.ID, u.Source))
+		}
 		*out = append(*out, "with -advisories, each advisory lead is labelled version-read, version-only or conditional from its confirmation read (-verify): the one GET the advisory names, or of /, held to -deny-path like any GET; a data-store read is a TCP connect with no path, held to the scope, the budget, the kill file and the ledger")
 	}
 	if send.verifyLogins {
 		for _, lg := range verify.DefaultLogins() {
 			*out = append(*out, fmt.Sprintf("for a confirmed %s service, one sign-in attempt with its published default credential pair, after two control requests of the same request, one with no credential and one with a random wrong one (-verify-logins %s): 3 requests, or 1 when a page open to all answers the first, each in the ledger; a pair is accepted only when the controls are refused or answer measurably differently; stops at the first success, and for that host at a lockout sign, a 429 or a captcha on the sign-in page; source: %s", lg.Product, lg.ID, lg.Source))
-		}
-		for _, u := range verify.UnauthReads() {
-			*out = append(*out, fmt.Sprintf("for a confirmed %s service, one GET of %s with no credential, compared with the same GET carrying a deliberately wrong credential (-verify-logins %s): a finding only when the unauthenticated GET shows the protected content; source: %s", u.Product, u.Path, u.ID, u.Source))
 		}
 	}
 	if send.shots != "" {

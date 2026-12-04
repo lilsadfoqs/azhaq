@@ -186,6 +186,21 @@ func TestVerifyPassNamesEachCheckedKind(t *testing.T) {
 	}
 }
 
+// The -verify pass counts the plain GETs of a web product the catalog lists
+// as requests, beside the connects of the data-store checks, and names where
+// they go.
+func TestVerifyPassCountsThePlainReadsOfWebProducts(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{"host": "tsdb.example.test", "ip": "192.0.2.10", "services": []map[string]any{
+		{"port": 4242, "service": "http", "product": "OpenTSDB", "version": "2.4.1"},
+		{"port": 6379, "service": "redis"},
+	}})
+	obs := []types.StoredObservation{{Observation: types.Observation{Collector: "azhaq-ports", Kind: "ports", Payload: raw}}}
+	why, cost := verifyPass(obs)
+	if cost.Requests != 2 || cost.Connects != 1 || !strings.Contains(why, "2 GETs of a page or API call its docs say anyone may read, to OpenTSDB") || !strings.Contains(why, "2 services found") {
+		t.Errorf("%q %v: want one connect and two GETs", why, cost)
+	}
+}
+
 // ports names -verify when it found a service with a check and was not given
 // it, with the connects it adds: the reads are what the run sent more with
 // -verify, one connect for each service.

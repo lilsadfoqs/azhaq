@@ -719,7 +719,7 @@ func estimateCost(seeds []types.Seed, planned [][]string, runs func(string) bool
 	}
 	if env.verifyLogins {
 		// The products are named by the run, so only its shape is known here.
-		e.add("azhaq-verify-logins", amount{}, "-verify-logins asks each catalog product a run names: 3 requests per sign-in pair (no credential, a wrong one, the pair) and 2 per unauthenticated read")
+		e.add("azhaq-verify-logins", amount{}, "-verify-logins asks each catalog product a run names: 3 requests per sign-in pair (no credential, a wrong one, the pair)")
 	}
 	if shotsRun {
 		// A floor of one page load for each web service: the page's own

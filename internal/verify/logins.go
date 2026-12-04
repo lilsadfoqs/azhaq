@@ -4,11 +4,9 @@ package verify
 // catalog (logins_catalog.go) names, one sign-in attempt per published
 // default credential pair, each measured against two controls sent first on
 // the same request (no credential, and a random wrong one), stopping at the
-// first success or at a lockout sign, a 429 or a captcha; and, for a product whose own docs say a
-// resource needs a sign-in, one GET of it with no credential compared
-// with the same GET carrying a deliberately wrong credential. Unlike the
-// checks of verify.go, these are not read-only: a sign-in attempt is a
-// write the flag alone authorizes, for these requests only.
+// first success or at a lockout sign, a 429 or a captcha. Unlike the checks
+// of verify.go, these are not read-only: a sign-in attempt is a write the
+// flag alone authorizes, for these requests only.
 //
 // No password is ever returned by anything here: Attempt's own Request
 // and Excerpt name it only as "the published default", and the answer's
@@ -30,20 +28,19 @@ import (
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
-	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/internal/portscan"
 	"github.com/lilsadfoqs/azhaq/internal/productname"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 )
 
-// Kinds of result -verify-logins adds, named by its two checks.
+// Kinds of result -verify-logins adds.
 const (
 	// KindDefaultLogin: a sign-in attempt with a published default
 	// credential pair was accepted.
 	KindDefaultLogin = "default-login"
-	// KindUnauthenticatedBypass: a resource the product's own docs say
-	// needs a sign-in answered a request with no credential the way it
-	// answers a signed-in one.
+	// KindUnauthenticatedBypass is the kind of the reads -verify-logins made
+	// before they moved to -verify (as KindUnauthenticatedRead): no check
+	// makes it now, and it stays so a workspace that holds one still reads.
 	KindUnauthenticatedBypass = "unauthenticated-bypass"
 )
 
@@ -94,23 +91,6 @@ type DefaultLogin struct {
 	// no session is kept whether or not it succeeds. Its request is
 	// counted, paced and ledgered like any other (d).
 	Logout func(ctx context.Context, d HTTPDoer, origin, cookie string, body []byte)
-}
-
-// UnauthRead is one resource a product's own docs say needs a sign-in,
-// checked once with no credential and once with a deliberately wrong one.
-type UnauthRead struct {
-	ID, Product, Path, Source string
-	Ports                     []int // the product's documented default ports: default asks them
-
-	// Shown says a response (status, body) shows the product's protected
-	// content: a signal that would not appear on its sign-in page or a
-	// bare refusal.
-	Shown func(status int, body []byte) bool
-
-	// Window, when set, gives the part of a body the evidence keeps (the
-	// matched key and a short window around it) instead of its start: a
-	// configuration read holds secrets beside what it shows.
-	Window func(body []byte) string
 }
 
 // HTTPDoer is what a login or read check needs to send one request: an
@@ -431,63 +411,6 @@ func AttemptLogins(ctx context.Context, d HTTPDoer, origin string, pairs []Defau
 	return noted, notedOut, tried, nil
 }
 
-// wrongCredential is sent instead of a real one for the unauthenticated-
-// read comparison: deliberately wrong, never a guess at a real pair.
-const wrongCredUser, wrongCredPass = "azhaq-verify", "a-deliberately-wrong-credential"
-
-// Check makes u's two reads of origin: one with no credential, one with
-// wrongCredential. finding is true only when the unauthenticated answer
-// shows u's protected content (Shown); the wrong-credential answer is
-// sent and kept as evidence regardless, so the finding carries the
-// contrast that proves the resource is usually gated.
-func (u UnauthRead) Check(ctx context.Context, d HTTPDoer, origin string) (finding bool, request, evidence string, err error) {
-	reqA, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+u.Path, nil)
-	if err != nil {
-		return false, "", "", err
-	}
-	respA, bodyA, err := d.do(ctx, reqA)
-	if err != nil {
-		return false, "", "", err
-	}
-	reqB, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+u.Path, nil)
-	if err != nil {
-		return false, "", "", err
-	}
-	reqB.SetBasicAuth(wrongCredUser, wrongCredPass)
-	respB, bodyB, err := d.do(ctx, reqB)
-	if err != nil {
-		return false, "", "", err
-	}
-	request = "GET " + u.Path + " with no credential, then GET " + u.Path + " with a deliberately wrong credential"
-	evidence = fmt.Sprintf("unauthenticated: %d %s; with a wrong credential: %d %s",
-		respA.StatusCode, u.shown(bodyA), respB.StatusCode, u.shown(bodyB))
-	finding = u.Shown(respA.StatusCode, bodyA)
-	return finding, request, evidence, nil
-}
-
-// shown is the evidence of a body: Window's part of it when it has one, else
-// the start of it, with the value of every secret key masked before anything
-// is cut, so no cut can leave the front of a value behind.
-func (u UnauthRead) shown(body []byte) string {
-	s := redactSecrets(string(body))
-	if u.Window != nil {
-		if w := u.Window([]byte(s)); w != "" {
-			s = w
-		}
-	}
-	return excerpt([]byte(s))
-}
-
-// secretPair is a JSON member whose key names a secret and its value, or the
-// start of a value cut off with the body.
-var secretPair = lazyre.New(`(?i)("[^"]*(?:pass|secret|token|key|credential)[^"]*"\s*:\s*)("(?:[^"\\]|\\.)*"|"(?:[^"\\]|\\.)*$|[^,}\]\s]+)`)
-
-// redactSecrets masks the value of every JSON member whose key contains pass,
-// secret, token, key or credential.
-func redactSecrets(s string) string {
-	return secretPair.ReplaceAllString(s, `${1}"[redacted]"`)
-}
-
 // captchaMarkers and lockoutMarkers are generic, not product-specific:
 // a sign-in page or an answer that carries one of these says so itself.
 var captchaMarkers = []string{"captcha", "recaptcha", "hcaptcha"}
@@ -570,16 +493,10 @@ func init() {
 	for _, lg := range defaultLogins {
 		portscan.RegisterServicePorts(lg.Product, lg.Ports...)
 	}
-	for _, u := range unauthReads {
-		portscan.RegisterServicePorts(u.Product, u.Ports...)
-	}
 }
 
 // DefaultLogins is the whole catalog, in the order its checks run.
 func DefaultLogins() []DefaultLogin { return append([]DefaultLogin(nil), defaultLogins...) }
-
-// UnauthReads is the whole catalog, in the order its checks run.
-func UnauthReads() []UnauthRead { return append([]UnauthRead(nil), unauthReads...) }
 
 // LoginsForProduct is the catalog's pairs for product, in catalog order.
 func LoginsForProduct(product string) []DefaultLogin {
@@ -590,21 +507,6 @@ func LoginsForProduct(product string) []DefaultLogin {
 	for _, lg := range defaultLogins {
 		if productname.Same(lg.Product, product) {
 			out = append(out, lg)
-		}
-	}
-	return out
-}
-
-// ReadsForProduct is the catalog's unauthenticated-read checks for
-// product, in catalog order.
-func ReadsForProduct(product string) []UnauthRead {
-	if productname.Key(product) == "" {
-		return nil
-	}
-	var out []UnauthRead
-	for _, u := range unauthReads {
-		if productname.Same(u.Product, product) {
-			out = append(out, u)
 		}
 	}
 	return out

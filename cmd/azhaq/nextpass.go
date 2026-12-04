@@ -144,10 +144,37 @@ func (l *portsLeftOut) line(flag, spec string) string {
 	return fmt.Sprintf("%s %s leaves out %s that %s default asks (%s); none is added unasked", flag, spec, plural(l.Count, "service port"), flag, l.list)
 }
 
+// plainReadsOf counts what verifyStage's plain GETs would ask of obs: the web
+// services whose product the catalog lists (each origin and product once), and
+// the reads of them, one GET each.
+func plainReadsOf(obs []types.StoredObservation) (services, reads int, products []string) {
+	done := map[string]bool{}
+	named := map[string]bool{}
+	for _, svc := range loginWebServices(obs) {
+		rs := verify.ReadsForProduct(svc.Product)
+		if len(rs) == 0 || svc.Origin == "" {
+			continue
+		}
+		key := svc.Origin + "\x00" + loginsKey(svc.Product)
+		if done[key] {
+			continue
+		}
+		done[key] = true
+		services++
+		reads += len(rs)
+		if k := loginsKey(svc.Product); !named[k] {
+			named[k] = true
+			products = append(products, svc.Product)
+		}
+	}
+	return services, reads, products
+}
+
 // verifyPass says, after a run that named services and did not give -verify,
 // which of them a read-only check reads, what each check sends (and no
 // credential), and what the reads cost: one connect a service, each read being
-// one connection with one request on it. "" when no service found has a check.
+// one connection with one request on it, and one GET for each plain read of a
+// web product the catalog lists. "" when no service found has a check.
 func verifyPass(obs []types.StoredObservation) (why string, cost amount) {
 	n := 0
 	var sends []string
@@ -160,12 +187,16 @@ func verifyPass(obs []types.StoredObservation) (why string, cost amount) {
 			sends = append(sends, c.Request+" to "+c.Service)
 		}
 	}
-	if n == 0 {
+	webs, reads, products := plainReadsOf(obs)
+	if n == 0 && reads == 0 {
 		return "", amount{}
 	}
-	cost = amount{Connects: int64(n)}
-	return fmt.Sprintf("%s found with a read-only check; -verify sends %s, no credential, one connect a service: %s more",
-		plural(n, "service"), strings.Join(sends, "; "), moreOf(cost)), cost
+	cost = amount{Connects: int64(n), Requests: int64(reads)}
+	if reads > 0 {
+		sends = append(sends, plural(reads, "GET")+" of a page or API call its docs say anyone may read, to "+clipList(products, 4))
+	}
+	return fmt.Sprintf("%s found with a read-only check; -verify sends %s, no credential, one connect or GET a service: %s more",
+		plural(n+webs, "service"), strings.Join(sends, "; "), moreOf(cost)), cost
 }
 
 // verifyPassCommand is the ports command line with -verify.
@@ -262,17 +293,16 @@ func writesPassCommand(args []string) string {
 // catalog (internal/verify's logins catalog, the one -verify-logins reads)
 // names, and did not give -verify-logins, what that flag would send: for each
 // product on each web service, one sign-in attempt per published default pair
-// (the catalog holds one for each product it lists) and each unauthenticated
-// read the catalog lists for it, two GETs. It counts what loginsStage would ask
-// of the same observations. "" when no product named is in the catalog.
+// (the catalog holds one for each product it lists). It counts what loginsStage
+// would ask of the same observations. "" when no product named is in the catalog.
 func loginsPass(obs []types.StoredObservation) (why string, services int) {
 	done := map[string]bool{}
 	named := map[string]bool{}
 	var products []string
-	attempts, reads := 0, 0
+	attempts := 0
 	for _, svc := range loginWebServices(obs) {
-		pairs, rs := verify.LoginsForProduct(svc.Product), verify.ReadsForProduct(svc.Product)
-		if (len(pairs) == 0 && len(rs) == 0) || svc.Origin == "" {
+		pairs := verify.LoginsForProduct(svc.Product)
+		if len(pairs) == 0 || svc.Origin == "" {
 			continue
 		}
 		key := svc.Origin + "\x00" + loginsKey(svc.Product)
@@ -282,7 +312,6 @@ func loginsPass(obs []types.StoredObservation) (why string, services int) {
 		done[key] = true
 		services++
 		attempts += len(pairs)
-		reads += len(rs)
 		if k := loginsKey(svc.Product); !named[k] {
 			named[k] = true
 			products = append(products, svc.Product)
@@ -291,15 +320,9 @@ func loginsPass(obs []types.StoredObservation) (why string, services int) {
 	if services == 0 {
 		return "", 0
 	}
-	sends := []string{}
-	if attempts > 0 {
-		sends = append(sends, plural(attempts, "sign-in attempt")+", one for each product on each service, with its published default credential pair after two control requests (no credential, a wrong one: up to "+plural(attempts*3, "request")+" in all), stopping at the first success, a lockout sign or a captcha")
-	}
-	if reads > 0 {
-		sends = append(sends, plural(reads, "unauthenticated read")+" (a GET with no credential and a GET with a deliberately wrong one, each)")
-	}
+	sends := plural(attempts, "sign-in attempt") + ", one for each product on each service, with its published default credential pair after two control requests (no credential, a wrong one: up to " + plural(attempts*3, "request") + " in all), stopping at the first success, a lockout sign or a captcha"
 	return fmt.Sprintf("%s found with a product in the default-login catalog (%s); -verify-logins sends %s; each sign-in attempt is a write the flag asks for, and every request is a line of the ledger",
-		plural(services, "service"), clipList(products, 4), strings.Join(sends, " and ")), services
+		plural(services, "service"), clipList(products, 4), sends), services
 }
 
 // loginsPassCommand is the run command line with -verify-logins.
