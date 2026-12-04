@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/detect"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
+	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/statechange"
@@ -84,14 +84,14 @@ const (
 var (
 	// A value given to a name that says it is a secret, on a line of an
 	// environment, ini, yaml, json or properties file.
-	secretLine = regexp.MustCompile(`(?im)^([ \t]*(?:export[ \t]+)?\$?["']?[\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn|signature|cert)[\w.\-]*["']?[ \t]*[:=][ \t]*)(["']?)[^\r\n]*?(["']?,?)$`)
-	pemBlock   = regexp.MustCompile(`(?s)(-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----).*?(-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)`)
-	urlSecret  = regexp.MustCompile(`([a-z][a-z0-9+.\-]*://[^\s:/@]+:)[^\s@/]+(@)`)
-	hashLine   = regexp.MustCompile(`(?m)^([^:\s]+:)(?:\$(?:apr1|1|2[aby]|5|6)\$|\{SHA\})\S+`)
-	jsonSecret = regexp.MustCompile(`(?i)("[\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn|signature|cert)[\w.\-]*"\s*:\s*)("(?:[^"\\]|\\.)*"|[^\s,}\]]+)`)
-	phpPair    = regexp.MustCompile(`(?i)(['"][\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn|signature|cert)[\w.\-]*['"]\s*(?:,|=>)\s*)(['"])(?:[^'"\\]|\\.)*['"]`)
-	xmlSecret  = regexp.MustCompile(`(?i)(<[\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn)[\w.\-]*>)[^<]*(</)`)
-	sqlValues  = regexp.MustCompile(`(?i)(\bVALUES\s*)\(.*`)
+	secretLine = lazyre.New(`(?im)^([ \t]*(?:export[ \t]+)?\$?["']?[\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn|signature|cert)[\w.\-]*["']?[ \t]*[:=][ \t]*)(["']?)[^\r\n]*?(["']?,?)$`)
+	pemBlock   = lazyre.New(`(?s)(-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----).*?(-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)`)
+	urlSecret  = lazyre.New(`([a-z][a-z0-9+.\-]*://[^\s:/@]+:)[^\s@/]+(@)`)
+	hashLine   = lazyre.New(`(?m)^([^:\s]+:)(?:\$(?:apr1|1|2[aby]|5|6)\$|\{SHA\})\S+`)
+	jsonSecret = lazyre.New(`(?i)("[\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn|signature|cert)[\w.\-]*"\s*:\s*)("(?:[^"\\]|\\.)*"|[^\s,}\]]+)`)
+	phpPair    = lazyre.New(`(?i)(['"][\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn|signature|cert)[\w.\-]*['"]\s*(?:,|=>)\s*)(['"])(?:[^'"\\]|\\.)*['"]`)
+	xmlSecret  = lazyre.New(`(?i)(<[\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn)[\w.\-]*>)[^<]*(</)`)
+	sqlValues  = lazyre.New(`(?i)(\bVALUES\s*)\(.*`)
 )
 
 // maskedExcerpt is the start of a body as evidence, with what a reader
