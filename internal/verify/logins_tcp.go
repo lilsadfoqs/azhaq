@@ -1,17 +1,22 @@
 package verify
 
 // The default logins of -verify-logins that are not a web request: a
-// published account a database accepts without a name or a password. Like the
-// catalog's pairs these are writes only in the sense that a sign-in is
-// attempted: one attempt, closed at once on success, with no query sent.
+// published account a service accepts without a password (a database's empty
+// user, FTP's anonymous). Like the catalog's pairs these are writes only in
+// the sense that a sign-in is attempted: one attempt, closed at once on
+// success, with no query, listing or data connection.
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"net"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,8 +32,13 @@ type TCPLogin struct {
 	Source       string // the vendor page that states the account
 	Request      string // as printed in plan and in the result
 	Precondition string
+	Limits       string // what is never sent after the attempt, as plan prints it
+	Severity     string // the rank of an accepted login, when not the default-login's
 
-	attempt func(conn net.Conn, svc advisory.Service) (TCPLoginOutcome, error)
+	// eligible says whether a listener the scan named Service is one the login
+	// may be sent to; nil asks nothing more.
+	eligible func(svc advisory.Service) bool
+	attempt  func(conn net.Conn, svc advisory.Service) (TCPLoginOutcome, error)
 }
 
 // TCPLoginOutcome is what one attempt showed.
@@ -43,7 +53,7 @@ type TCPLoginOutcome struct {
 }
 
 // tcpLogins lists every login, in the order they run.
-var tcpLogins = []TCPLogin{mysqlEmptyUser}
+var tcpLogins = []TCPLogin{mysqlEmptyUser, ftpAnonymous}
 
 // TCPLogins lists the default logins that are not web requests.
 func TCPLogins() []TCPLogin { return append([]TCPLogin(nil), tcpLogins...) }
@@ -60,17 +70,34 @@ type TCPLoginRead struct {
 // guessed from its port ("mysql?") or found inside TLS is not one.
 func TCPLoginReads(svcs []advisory.Service, addrs map[string]string) []TCPLoginRead {
 	var out []TCPLoginRead
-	seen := map[string]bool{}
-	for _, rd := range Reads(svcs, addrs) {
-		if rd.Svc.TLS || strings.HasSuffix(rd.Svc.Service, "?") {
-			continue
+	for _, l := range tcpLogins {
+		// A login has no check of its own: a stand-in with a request that is
+		// the same for every name makes readsOf merge a listener's names.
+		stub := Check{ID: l.ID, Service: l.Service, prepare: func(advisory.Service) ([]byte, func([]byte, *Result)) {
+			return []byte{}, nil
+		}}
+		pick := func(svc advisory.Service) (Check, bool) {
+			name := strings.ToLower(strings.TrimSuffix(firstNonEmpty(svc.Service, svc.Product), "?"))
+			if svc.Proto == "udp" || svc.TLS || strings.HasSuffix(svc.Service, "?") || name != l.Service {
+				return Check{}, false
+			}
+			return stub, l.eligible == nil || l.eligible(svc)
 		}
-		for _, l := range tcpLogins {
-			key := l.ID + "|" + listenerOf(rd.Svc, addrs)
-			if l.Service != rd.Check.Service || seen[key] {
+		// The attempt does not depend on the product or version a name's scan
+		// row gave, so a listener is one attempt however its names differ.
+		at := map[string]int{}
+		for _, rd := range readsOf(svcs, addrs, pick) {
+			key := listenerOf(rd.Svc, addrs)
+			if i, ok := at[key]; ok {
+				for _, n := range rd.Names {
+					if !containsFold(out[i].Names, n) {
+						out[i].Names = append(out[i].Names, n)
+					}
+				}
+				sort.Strings(out[i].Names)
 				continue
 			}
-			seen[key] = true
+			at[key] = len(out)
 			out = append(out, TCPLoginRead{Login: l, Svc: rd.Svc, Names: rd.Names})
 		}
 	}
@@ -123,6 +150,7 @@ var mysqlEmptyUser = TCPLogin{
 	Source:       "https://dev.mysql.com/doc/refman/8.4/en/connection-access.html",
 	Request:      "a MySQL handshake response with an empty user name and no password, sent after the greeting (no database, no TLS, no query)",
 	Precondition: "the service sends its greeting and the greeting offers protocol 41 with a secure connection",
+	Limits:       "an accepted login is closed at once and no query is sent; an authentication switch is answered with an empty response and nothing else",
 	attempt:      mysqlEmptyUserAttempt,
 }
 
@@ -269,4 +297,155 @@ func mysqlError(p []byte) (code int, msg string) {
 		}
 	}
 	return code, sb.String()
+}
+
+// ---- FTP: the anonymous account ----
+
+// ftpAnonymousPass is the password sent for the anonymous account. It is the
+// tool's name, not an address: the field is read as an address by some servers
+// and logged by most, and a made-up address would be a false statement in the
+// target's log.
+const ftpAnonymousPass = "azhaq"
+
+// ftpAnonymous sends the account every FTP server may publish: USER
+// anonymous and a fixed PASS. An accepted login gets one PWD and a QUIT; no
+// listing, no data connection (so no PASV or PORT), no directory change.
+var ftpAnonymous = TCPLogin{
+	ID: "ftp-anonymous", Service: "ftp", Product: "FTP servers",
+	Source:       "https://www.rfc-editor.org/rfc/rfc1635",
+	Request:      "USER anonymous, then PASS " + ftpAnonymousPass + " when the server asks for one, then PWD and QUIT once it is accepted, sent after the 220 greeting (no listing, no data connection, no directory change)",
+	Precondition: "the scan named the service ftp from its 220 greeting (not a port guess, not inside TLS) and the greeting is a 220 reply",
+	Limits:       "an accepted login gets one PWD and a QUIT and nothing else: no listing, no PASV or PORT, no data connection, no directory change",
+	// Anonymous FTP is often a public archive by design; nuclei's
+	// ftp-anonymous-login template ranks it medium too.
+	Severity: "medium",
+	eligible: func(svc advisory.Service) bool { return strings.HasPrefix(svc.Banner, "220") },
+	attempt:  ftpAnonymousAttempt,
+}
+
+func ftpAnonymousAttempt(conn net.Conn, svc advisory.Service) (TCPLoginOutcome, error) {
+	br := bufio.NewReaderSize(conn, 4096)
+	greet, err := readFTPReply(br)
+	if err != nil {
+		return TCPLoginOutcome{}, fmt.Errorf("no greeting: %w", err)
+	}
+	switch {
+	case greet.code >= 400 && greet.code < 600: // e.g. 421: the server turns the client away
+		return TCPLoginOutcome{Refused: true, Code: greet.code, Evidence: "the server refused the connection before a login was sent: " + greet.shown()}, nil
+	case greet.code != 220:
+		return TCPLoginOutcome{Evidence: "not an FTP 220 greeting (" + greet.shown() + "): nothing was sent"}, nil
+	}
+
+	var sent bytes.Buffer
+	var seen []string // the replies, as the proof's excerpt
+	ask := func(cmd string) (ftpReply, error) {
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+		sent.WriteString(cmd + "\r\n")
+		if _, err := io.WriteString(conn, cmd+"\r\n"); err != nil {
+			return ftpReply{}, err
+		}
+		r, err := readFTPReply(br)
+		if err == nil {
+			seen = append(seen, r.raw)
+		}
+		return r, err
+	}
+	out := TCPLoginOutcome{Tried: true}
+	refused := func(said string, r ftpReply) (TCPLoginOutcome, error) {
+		out.Refused, out.Code, out.Evidence = true, r.code, said
+		return out, nil
+	}
+
+	user, err := ask("USER anonymous")
+	out.request = sent.Bytes()
+	if err != nil {
+		return out, fmt.Errorf("no answer to USER: %w", err)
+	}
+	said := "USER anonymous: " + user.shown()
+	switch user.code {
+	case 230: // accepted with no password
+		said += "; PASS: not sent, the server asked for none"
+	case 331:
+		pass, err := ask("PASS " + ftpAnonymousPass)
+		out.request = sent.Bytes()
+		if err != nil {
+			return out, fmt.Errorf("no answer to PASS: %w", err)
+		}
+		said += "; PASS " + ftpAnonymousPass + ": " + pass.shown()
+		if pass.code != 230 {
+			return refused(said, pass)
+		}
+	default:
+		return refused(said, user)
+	}
+
+	// The login is accepted whatever PWD answers: it is the third answer shown.
+	pwd, err := ask("PWD")
+	out.request = sent.Bytes()
+	if err != nil {
+		said += "; PWD: no answer"
+	} else {
+		said += "; PWD: " + pwd.shown()
+	}
+	_, _ = io.WriteString(conn, "QUIT\r\n") // closes the session, runs nothing
+	sent.WriteString("QUIT\r\n")
+	out.request = sent.Bytes()
+	out.Success = true
+	out.Evidence = said
+	out.Proof = &proof.Proof{
+		ObservedAt: time.Now().UTC().Format(time.RFC3339), RequestBytes: proof.EscapeBytes(out.request),
+		Excerpt: proof.Printable([]byte(strings.Join(seen, "")), proof.MaxExcerpt), ExcerptPart: "response",
+		ExcerptOffset: proof.Offset(0), How: "azhaq-verify-logins",
+	}
+	return out, nil
+}
+
+// ftpReply is one reply (RFC 959): its code, its text lines and the bytes
+// as they came.
+type ftpReply struct {
+	code int
+	text string // the last line, without the code
+	raw  string
+}
+
+// shown is the reply as evidence: the code and the server's text, cut.
+func (r ftpReply) shown() string {
+	t := proof.Printable([]byte(r.text), 120)
+	return strings.TrimSpace(strconv.Itoa(r.code) + " " + t)
+}
+
+// readFTPReply reads one reply, a multi-line one up to its closing line. A
+// reply that is not an FTP reply, or a connection closed inside one, is an
+// error.
+func readFTPReply(br *bufio.Reader) (ftpReply, error) {
+	var r ftpReply
+	var raw strings.Builder
+	var lead string
+	for i := 0; i < 40; i++ {
+		line, err := br.ReadSlice('\n')
+		if err != nil {
+			return r, err
+		}
+		raw.Write(line)
+		l := strings.TrimRight(string(line), "\r\n")
+		if i == 0 {
+			code, cerr := strconv.Atoi(l[:min(3, len(l))])
+			if cerr != nil || len(l) < 3 || (len(l) > 3 && l[3] != ' ' && l[3] != '-') {
+				return r, fmt.Errorf("not an FTP reply")
+			}
+			r.code, lead = code, l[:3]
+			if len(l) == 3 || l[3] == ' ' {
+				r.text, r.raw = strings.TrimSpace(l[3:]), raw.String()
+				return r, nil
+			}
+			continue
+		}
+		// Inside a multi-line reply the text lines carry any words; the reply
+		// ends at the line that opens with the code and a space.
+		if strings.HasPrefix(l, lead+" ") || l == lead {
+			r.text, r.raw = strings.TrimSpace(l[3:]), raw.String()
+			return r, nil
+		}
+	}
+	return r, fmt.Errorf("a reply of more than 40 lines")
 }
