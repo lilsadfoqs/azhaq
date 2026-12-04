@@ -32,7 +32,9 @@ func (archive) Run(_ context.Context, _ types.Seed, emit func(types.Observation)
 func TestArchiveAndPaths(t *testing.T) {
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/", "/login":
+		case "/":
+			_, _ = w.Write([]byte(`<title>home</title>`))
+		case "/login":
 			_, _ = w.Write([]byte(`<title>ok</title>`))
 		default:
 			http.NotFound(w, r)
