@@ -146,6 +146,35 @@ func TestIndexMatchesProductAndVersionPairs(t *testing.T) {
 	}
 }
 
+// A pre-release is a build before its release, so a record that lists a
+// release, or opens or closes a range on it, does not take the build for it.
+func TestPreReleaseIsNotTheReleaseTheRecordNames(t *testing.T) {
+	ix := pinnedIndex(t)
+	for _, p := range []pair{
+		{"Apache httpd", "2.4.49", "CVE-2021-41773", "affected"}, // listed: the release
+		{"Apache httpd", "2.4.49-dev", "CVE-2021-41773", "not affected"},
+		{"Apache httpd", "2.4.49-rc1", "CVE-2021-41773", "not affected"},
+		{"Apache httpd", "2.4.17", "CVE-2019-0211", "affected"}, // the range opens on it, included
+		{"Apache httpd", "2.4.17-beta2", "CVE-2019-0211", "not affected"},
+		{"Apache httpd", "2.4.38-rc1", "CVE-2019-0211", "affected"}, // before the last version of the range
+		{"Apache httpd", "2.4.39-dev", "CVE-2019-0211", "not affected"},
+	} {
+		leads, err := advisory.MatchIndex([]advisory.Service{{Host: "h", Port: 80, Product: p.product, Version: p.version}}, ix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := "none"
+		for _, l := range leads {
+			if l.AdvisoryID == p.id {
+				got = l.Label
+			}
+		}
+		if got != p.label && !(p.label == "not affected" && got == "none") {
+			t.Errorf("%s %s / %s: %q, want %q", p.product, p.version, p.id, got, p.label)
+		}
+	}
+}
+
 // Each lead carries what a reader needs: the advisory, its flags and score,
 // the range as the record states it, and, for a conditional one, why.
 func TestIndexLeadsCarryTheirEvidence(t *testing.T) {
