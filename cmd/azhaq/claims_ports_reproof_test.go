@@ -14,7 +14,7 @@ import (
 )
 
 // A -verify read is two ledger lines of the collector azhaq-verify: the tcp
-// line of its connection and, after it, a probe line of the read.
+// line of its connection and, after it, a probe line for each request of the read (two for Redis).
 func TestVerifyReadIsATCPLineAndAProbeLineOfAzhaqVerify(t *testing.T) {
 	egress.Reset()
 	t.Cleanup(egress.Reset)
@@ -57,8 +57,9 @@ func TestVerifyReadIsATCPLineAndAProbeLineOfAzhaqVerify(t *testing.T) {
 		}
 		return nil
 	})
-	if strings.Join(seq, ",") != "tcp,probe" || probeAt <= tcpAt {
-		t.Errorf("the lines of azhaq-verify are %v (tcp at %d, probe at %d), want the tcp line and then one probe line", seq, tcpAt, probeAt)
+	// Redis is asked INFO server and then INFO keyspace on the one connection: a probe line each.
+	if strings.Join(seq, ",") != "tcp,probe,probe" || probeAt <= tcpAt {
+		t.Errorf("the lines of azhaq-verify are %v (tcp at %d, probe at %d), want the tcp line and then one probe line for each request", seq, tcpAt, probeAt)
 	}
 }
 
@@ -120,7 +121,7 @@ func TestVerifyReadsGoThroughScopeKillFileBudgetAndPace(t *testing.T) {
 }
 
 // -p top-100 asks the top 100 alone, -p default,12346 adds a port to the
-// first pass of the default scan (1075 ports), and the plan counts what is asked.
+// first pass of the default scan (1079 ports), and the plan counts what is asked.
 func TestPortsTopHundredAsksTheTopHundredAndDefaultPlusAPortAsksOneMore(t *testing.T) {
 	count := func(spec string) float64 {
 		t.Helper()
@@ -129,10 +130,10 @@ func TestPortsTopHundredAsksTheTopHundredAndDefaultPlusAPortAsksOneMore(t *testi
 	if got := count("top-100"); got != 4*100 {
 		t.Errorf("-p top-100: the plan counts %v connects, want 400", got)
 	}
-	if got := count("default"); got != 4*1075 {
-		t.Errorf("-p default: the plan counts %v connects, want 4300 (1075 ports on each of 4 addresses)", got)
+	if got := count("default"); got != 4*1079 {
+		t.Errorf("-p default: the plan counts %v connects, want 4316 (1079 ports on each of 4 addresses)", got)
 	}
-	if got := count("default,12346"); got != 4*1076 {
+	if got := count("default,12346"); got != 4*1080 {
 		t.Errorf("-p default,12346: the plan counts %v connects, want 4304", got)
 	}
 }

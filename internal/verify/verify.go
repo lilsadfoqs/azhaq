@@ -143,8 +143,26 @@ type Check struct {
 	// protocol.
 	Kind string `json:"kind"`
 
+	// Then, when set, is the second request of the check, printed as it is
+	// sent: it goes on the same connection and only when the first answer was
+	// proved, so a service that asked for a credential gets no second one.
+	Then string `json:"then,omitempty"`
+
+	// Wait says the service speaks first: its greeting is read before the
+	// request, and a check with no request reads the greeting alone.
+	Wait bool `json:"wait,omitempty"`
+
+	// Own says the request is the check's own: the scan sends none to this
+	// service, which it names from its greeting or by the port's number.
+	Own bool `json:"own,omitempty"`
+
 	// prepare is the request for svc and the reader of its answer.
 	prepare func(svc advisory.Service) (req []byte, parse func(resp []byte, r *Result))
+
+	// then is the second request and the reader of its answer; the reader
+	// says whether the answer was one it could read, and when it was not the
+	// result stays what the first answer made it.
+	then func() (req []byte, read func(resp []byte, r *Result) bool)
 }
 
 // Checks lists every verification, in the order they run.
@@ -161,8 +179,10 @@ func fixed(req func() []byte, parse func(resp []byte, svc advisory.Service, r *R
 var checks = []Check{
 	{
 		ID: "redis-info", Service: "redis", Kind: KindUnauthenticatedRead, Request: "INFO server",
-		Precondition: "the service answers INFO server, a read of what it already exposes, with no credential sent",
+		Then:         "INFO keyspace",
+		Precondition: "the service answers INFO server, a read of what it already exposes, with no credential sent; INFO keyspace, which gives the databases and their entry counts and never a key or a value, is asked only after it did",
 		prepare:      fixed(func() []byte { return []byte("INFO server\r\n") }, parseRedis),
+		then:         func() ([]byte, func([]byte, *Result) bool) { return []byte("INFO keyspace\r\n"), readRedisKeyspace },
 	},
 	{
 		ID: "mongodb-isMaster", Service: "mongodb", Kind: KindUnauthenticatedRead, Request: "isMaster (OP_MSG, $db admin)",
@@ -176,7 +196,7 @@ var checks = []Check{
 	},
 	probeCheck("zookeeper-srvr", "zookeeper", KindUnauthenticatedRead, "srvr (the four-letter command)", "its own state command srvr", nil),
 	probeCheck("postgresql-startup", "postgresql", KindUnauthenticatedHandshake, "a StartupMessage of protocol version 1.0 with no user", "a startup message of a protocol version that does not exist, whose error names the versions it speaks", nil),
-	probeCheck("kafka-apiversions", "kafka", KindUnauthenticatedHandshake, "ApiVersions v0", "ApiVersions, the first request of every client", nil),
+	kafkaTopics(probeCheck("kafka-apiversions", "kafka", KindUnauthenticatedHandshake, "ApiVersions v0", "ApiVersions, the first request of every client", nil)),
 	probeCheck("mssql-prelogin", "mssql", KindUnauthenticatedHandshake, "a TDS PRELOGIN", "a TDS prelogin, the first packet of every client, whose answer holds the version", nil),
 	probeCheck("cassandra-options", "cassandra", KindUnauthenticatedHandshake, "an OPTIONS frame (CQL native protocol v4)", "OPTIONS, which lists what the server supports", nil),
 	probeCheck("oracle-tns-ping", "oracle-tns", KindUnauthenticatedHandshake, "a TNS Connect with (COMMAND=ping)", "the listener ping tnsping sends, whose answer holds the version", nil),
@@ -200,6 +220,7 @@ var checks = []Check{
 	probeCheck("amqp-header", "amqp", KindUnauthenticatedHandshake, "the protocol header AMQP 0-9-1", "the protocol header, which a broker answers with its Connection.Start", nil),
 	probeCheck("stomp-connect", "stomp", KindUnauthenticatedHandshake, "a CONNECT frame without credentials", "a CONNECT, which the broker accepts or refuses", refusedSTOMP),
 	probeCheck("xmpp-stream", "xmpp", KindUnauthenticatedHandshake, "the opening of a stream", "the opening of a stream, which a server answers with its own", nil),
+	smtpEHLO, mysqlGreeting, beanstalkdStats, adbConnect, checkmkAgent, smartInstallHello, clamavVersion, gangliaXML,
 }
 
 // probeCheck is a check whose request and reader are the identification's
@@ -320,11 +341,9 @@ func ForService(svc advisory.Service) (Check, bool) {
 var NoCheck = map[string]string{
 	"ssh":         "states its software and version in its first line, which the scan reads: there is no further no-credential read",
 	"ftp":         "states its software in its greeting, which the scan reads; SYST and FEAT are asked only by -detect all, where the greeting names no product",
-	"smtp":        "states its software in its greeting, which the scan reads; its commands after it (EHLO, HELP) add a capability list, not a version",
 	"ftp-or-smtp": "only a 220 greeting that names neither: there is nothing to read that the greeting did not say",
 	"pop3":        "states its software in its greeting, which the scan reads",
 	"imap":        "states its software in its greeting, which the scan reads",
-	"mysql":       "states its server version in its first packet, which the scan reads; any request after it is a login",
 	"telnet":      "opens with its option negotiation, which the scan reads; the next thing it wants is a login",
 	"vnc":         "states its protocol version in its first line, which the scan reads; the next message is a security handshake",
 	"irc":         "opens with its notice, which the scan reads; its version is read after a registration with a nick",
@@ -377,9 +396,78 @@ func (c Check) Execute(ctx context.Context, svc advisory.Service, dial DialFunc)
 	if l, ok := conn.(interface{ Label(proto string) }); ok {
 		l.Label(c.Service) // the ledger's probe line names the protocol
 	}
-	if _, err := conn.Write(req); err != nil {
-		return r, err
+	var greeting []byte
+	if c.Wait {
+		if greeting = readAnswer(conn); len(greeting) == 0 {
+			return r, fmt.Errorf("no greeting from %s", r.Target)
+		}
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	}
+	if len(req) > 0 {
+		if _, err := conn.Write(req); err != nil {
+			return r, err
+		}
+	}
+	answer := greeting
+	if len(req) > 0 || !c.Wait {
+		answer = append(answer, readAnswer(conn)...)
+	}
+	if len(answer) == 0 {
+		return r, fmt.Errorf("no answer from %s", r.Target)
+	}
+	r.Evidence = excerpt(answer)
+	if r.Evidence == "" { // only whitespace: its first bytes
+		r.Evidence = "(binary) " + hex.EncodeToString(answer[:min(len(answer), 24)])
+	}
+	r.Proof = &proof.Proof{
+		ObservedAt: time.Now().UTC().Format(time.RFC3339), Method: c.Request, Target: r.Target,
+		RequestBytes: proof.EscapeBytes(req), Excerpt: proof.Printable(answer, proof.MaxExcerpt),
+		ExcerptPart: "response", ExcerptOffset: proof.Offset(0), How: "azhaq-verify", Reproduce: proof.NC(host, svc.Port, req),
+	}
+	if svc.TLS {
+		r.Proof.Reproduce = proof.OpenSSL(host, svc.Port, req)
+	}
+	parse(answer, &r)
+	if r.Label == Proved && c.then != nil {
+		c.second(conn, host, svc, req, &r)
+	}
+	if r.Label == VersionOnly && r.Version == "" {
+		// A refusal that names no version identifies nothing.
+		r.Label, r.Declined = "", true
+		return r, nil
+	}
+	r.Severity = severityOf(r)
+	return r, nil
+}
+
+// second sends the check's second request on the connection of the first,
+// whose answer was proved, and reads what it answers. The result names the
+// second request only when its answer was read: Request is what the evidence
+// comes from.
+func (c Check) second(conn net.Conn, host string, svc advisory.Service, first []byte, r *Result) {
+	req, read := c.then()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := conn.Write(req); err != nil {
+		return
+	}
+	resp := readAnswer(conn)
+	if len(resp) == 0 || !read(resp, r) {
+		return
+	}
+	r.Request = c.Request + ", then " + c.Then
+	if r.Proof != nil {
+		both := append(append([]byte(nil), first...), req...)
+		r.Proof.Method, r.Proof.RequestBytes = r.Request, proof.EscapeBytes(both)
+		r.Proof.Reproduce = proof.NC(host, svc.Port, both)
+		if svc.TLS {
+			r.Proof.Reproduce = proof.OpenSSL(host, svc.Port, both)
+		}
+	}
+}
+
+// readAnswer reads one answer: until the first pause after bytes, the end of
+// the connection or 64 KiB.
+func readAnswer(conn net.Conn) []byte {
 	var buf bytes.Buffer
 	tmp := make([]byte, 4096)
 	for buf.Len() < 64<<10 {
@@ -391,29 +479,7 @@ func (c Check) Execute(ctx context.Context, svc advisory.Service, dial DialFunc)
 		// One answer is enough: stop at the first pause after bytes.
 		_ = conn.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
 	}
-	if buf.Len() == 0 {
-		return r, fmt.Errorf("no answer from %s", r.Target)
-	}
-	r.Evidence = excerpt(buf.Bytes())
-	if r.Evidence == "" { // only whitespace: its first bytes
-		r.Evidence = "(binary) " + hex.EncodeToString(buf.Bytes()[:min(buf.Len(), 24)])
-	}
-	r.Proof = &proof.Proof{
-		ObservedAt: time.Now().UTC().Format(time.RFC3339), Method: c.Request, Target: r.Target,
-		RequestBytes: proof.EscapeBytes(req), Excerpt: proof.Printable(buf.Bytes(), proof.MaxExcerpt),
-		ExcerptPart: "response", ExcerptOffset: proof.Offset(0), How: "azhaq-verify", Reproduce: proof.NC(host, svc.Port, req),
-	}
-	if svc.TLS {
-		r.Proof.Reproduce = proof.OpenSSL(host, svc.Port, req)
-	}
-	parse(buf.Bytes(), &r)
-	if r.Label == VersionOnly && r.Version == "" {
-		// A refusal that names no version identifies nothing.
-		r.Label, r.Declined = "", true
-		return r, nil
-	}
-	r.Severity = severityOf(r)
-	return r, nil
+	return buf.Bytes()
 }
 
 func parseRedis(resp []byte, svc advisory.Service, r *Result) {

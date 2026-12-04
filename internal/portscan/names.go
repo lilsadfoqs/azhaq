@@ -1,6 +1,10 @@
 package portscan
 
-import "github.com/lilsadfoqs/azhaq/internal/lazyre"
+import (
+	"slices"
+
+	"github.com/lilsadfoqs/azhaq/internal/lazyre"
+)
 
 // banners name the service from the first line a port sent: the text each
 // protocol's specification gives a greeting.
@@ -53,6 +57,22 @@ var wellKnown = map[int]string{
 	6379: "redis", 27017: "mongodb", 9200: "elasticsearch", 3389: "rdp", 445: "smb", 139: "netbios-ssn",
 	5900: "vnc", 1433: "mssql", 1521: "oracle", 11211: "memcached", 2375: "docker", 6443: "kubernetes",
 	21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 110: "pop3", 143: "imap",
+	// The services -verify reads from a request of its own (internal/verify):
+	// the scan sends none, so the port's number is what names them.
+	3310: "clamav", 4786: "smart-install", 5555: "adb", 6556: "checkmk", 8649: "ganglia", 8651: "ganglia", 11300: "beanstalkd",
+}
+
+// PortsNamed lists the ports whose usual service is name, which a silent port
+// is named by (with a question mark): wellKnown's reverse.
+func PortsNamed(name string) []int {
+	var out []int
+	for p, n := range wellKnown {
+		if n == name {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func guess(port int, banner string) string {

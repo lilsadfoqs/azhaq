@@ -285,8 +285,8 @@ func TestUnauthReadIsOneGETWithNoCredential(t *testing.T) {
 // Every read of the catalog is a plain GET of a path with no sign-in in it:
 // nothing in an entry can send a body, a credential or another method.
 func TestEveryUnauthReadIsAPlainGET(t *testing.T) {
-	if n := len(UnauthReads()); n != 15 {
-		t.Fatalf("%d reads, want the 15 plain reads of the catalog", n)
+	if n := len(UnauthReads()); n != 16 {
+		t.Fatalf("%d reads, want the 16 plain reads of the catalog", n)
 	}
 	for _, u := range UnauthReads() {
 		var methods []string
@@ -313,5 +313,46 @@ func TestSeverityOfAnOldBypassRowStaysHigh(t *testing.T) {
 	}
 	if got := SeverityOf(Result{Kind: KindUnauthenticatedRead, Label: Proved}); got != "info" {
 		t.Errorf("a plain read ranks %q, want info", got)
+	}
+}
+
+// Docker's daemon API answers GET /version with its version and API version
+// on its unencrypted port; a TLS-only daemon, a refusal and another server do
+// not show it.
+func TestDockerEngineVersionIsReadWithOneGET(t *testing.T) {
+	reads := ReadsForProduct("Docker Engine")
+	if len(reads) != 1 || reads[0].Path != "/version" || len(reads[0].Ports) != 1 || reads[0].Ports[0] != 2375 {
+		t.Fatalf("catalog for Docker Engine: %+v", reads)
+	}
+	const sample = `{"Platform":{"Name":"Docker Engine - Community"},"Components":[{"Name":"Engine","Version":"24.0.7"}],` +
+		`"Version":"24.0.7","ApiVersion":"1.43","MinAPIVersion":"1.12","GitCommit":"afdd53b","GoVersion":"go1.20.10","Os":"linux","Arch":"amd64","KernelVersion":"6.1.0"}`
+	var methods []string
+	origin, h := newFixture(t, func(n int, w http.ResponseWriter, r *http.Request) {
+		methods = append(methods, r.Method+" "+r.URL.Path)
+		fmt.Fprint(w, sample)
+	})
+	found, req, ev, err := reads[0].Check(context.Background(), testDoer(), origin)
+	if err != nil || !found || req != "GET /version with no credential" || !strings.Contains(ev, `"ApiVersion":"1.43"`) && !strings.Contains(ev, "Docker Engine") {
+		t.Fatalf("found %v err %v request %q evidence %q", found, err, req, ev)
+	}
+	if h.count() != 1 || len(methods) != 1 || methods[0] != "GET /version" {
+		t.Errorf("sent %v, want one GET /version", methods)
+	}
+	for name, c := range map[string]struct {
+		status int
+		body   string
+	}{
+		"a refusal":      {403, `{"message":"access denied"}`},
+		"unauthorized":   {401, sample},
+		"another server": {200, `{"version":"1.2.3"}`},
+		"a sign-in page": {200, "<html>Sign in</html>"},
+	} {
+		origin, _ := newFixture(t, func(n int, w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(c.status)
+			fmt.Fprint(w, c.body)
+		})
+		if found, _, _, err := reads[0].Check(context.Background(), testDoer(), origin); err != nil || found {
+			t.Errorf("%s: found %v err %v", name, found, err)
+		}
 	}
 }

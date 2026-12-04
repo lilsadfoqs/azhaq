@@ -33,6 +33,14 @@ func (f *fixture) requests() [][]byte {
 
 func listen(t *testing.T, fn func(req []byte) []byte) *fixture {
 	t.Helper()
+	return listenAfter(t, nil, fn)
+}
+
+// listenAfter is listen for a service that speaks first: it sends greeting on
+// connect. It answers each request fn answers, on the same connection, and
+// ends it at the first request fn does not answer or when the client closes.
+func listenAfter(t *testing.T, greeting []byte, fn func(req []byte) []byte) *fixture {
+	t.Helper()
 	f := &fixture{}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -49,13 +57,23 @@ func listen(t *testing.T, fn func(req []byte) []byte) *fixture {
 			go func(c net.Conn) {
 				defer c.Close()
 				_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+				if greeting != nil {
+					_, _ = c.Write(greeting)
+				}
 				buf := make([]byte, 4096)
-				n, _ := c.Read(buf)
-				req := append([]byte(nil), buf[:n]...)
-				f.mu.Lock()
-				f.sent = append(f.sent, req)
-				f.mu.Unlock()
-				if resp := fn(req); resp != nil {
+				for i := 0; ; i++ {
+					n, _ := c.Read(buf)
+					if i > 0 && n == 0 {
+						return
+					}
+					req := append([]byte(nil), buf[:n]...)
+					f.mu.Lock()
+					f.sent = append(f.sent, req)
+					f.mu.Unlock()
+					resp := fn(req)
+					if resp == nil {
+						return
+					}
 					_, _ = c.Write(resp)
 				}
 			}(c)
@@ -92,8 +110,9 @@ func TestRedisUnauthenticatedIsProved(t *testing.T) {
 	if r.Label != Proved {
 		t.Fatalf("label %q, want proved: %+v", r.Label, r)
 	}
-	if r.Request != "INFO server" || len(f.sent) != 1 || string(f.sent[0]) != "INFO server\r\n" {
-		t.Fatalf("request %q sent %q, want exactly INFO server", r.Request, f.sent)
+	// This stand-in answers INFO keyspace with the INFO server section, which is no keyspace: the result names INFO server only.
+	if r.Request != "INFO server" || len(f.sent) != 2 || string(f.sent[0]) != "INFO server\r\n" || string(f.sent[1]) != "INFO keyspace\r\n" {
+		t.Fatalf("request %q sent %q, want INFO server and then INFO keyspace", r.Request, f.sent)
 	}
 	if r.Version != "7.2.0" || !strings.Contains(r.Evidence, "redis_version:7.2.0") {
 		t.Fatalf("version/evidence: %+v", r)

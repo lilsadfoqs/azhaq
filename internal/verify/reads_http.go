@@ -200,6 +200,15 @@ var unauthReads = []UnauthRead{
 		Shown:  bodyMarker("\"health\""),
 	},
 	{
+		ID: "docker-engine-version", Product: "Docker Engine", Path: "/version",
+		// Ports: 2375, the unencrypted port of the Source page (2376 takes only a client certificate)
+		Ports:  []int{2375},
+		Source: "https://docs.docker.com/engine/daemon/remote-access/",
+		Shown: func(status int, body []byte) bool {
+			return status == 200 && bodyHasAny(body, []string{"\"apiversion\""}) && bodyHasAny(body, []string{"\"gitcommit\""})
+		},
+	},
+	{
 		ID: "opentsdb-api-config", Product: "OpenTSDB", Path: "/api/config",
 		// Ports: the Source pages' example requests: http://localhost:4242
 		Ports:  []int{4242},
