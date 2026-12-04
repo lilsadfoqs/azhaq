@@ -10,11 +10,10 @@ import (
 	"time"
 )
 
-// portsRow compares the connect scan with naabu -scan-type c: on
-// scanme.nmap.org (which exists to be scanned), on this machine against the
-// listening sockets `ss` shows, and on 127.0.0.0/28 against listeners the
-// bench opens. Both tools get the same ports and, in the polite profile,
-// the same rate.
+// portsRow compares the connect scan with naabu -scan-type c: on this
+// machine against the listening sockets `ss` shows, and on 127.0.0.0/28
+// against listeners the bench opens. No other host is scanned. Both tools
+// get the same ports and, in the polite profile, the same rate.
 type portsRow struct {
 	Profile      string     `json:"profile,omitempty"`
 	Hosts        []string   `json:"hosts"`
@@ -72,7 +71,7 @@ func listensOn(snap map[string]bool, port string) bool {
 }
 
 func benchPorts() *portsRow {
-	row := &portsRow{Profile: prof, Hosts: []string{"scanme.nmap.org", "127.0.0.1", "127.0.0.0/28"}}
+	row := &portsRow{Profile: prof, Hosts: []string{"127.0.0.1", "127.0.0.0/28"}}
 	if !polite() { // the polite profile paces both tools to a crawl: its CPU says nothing
 		row.CPU = benchPortsCPU()
 	}
@@ -94,65 +93,37 @@ func benchPorts() *portsRow {
 		row.AzhaqOpen += l.Azhaq
 		row.NaabuOpen += l.Naabu
 	}
-	both := func(target, ports string, public bool) (az, nb map[string]bool, azS, nbS float64) {
+	both := func(target, ports string) (az, nb map[string]bool, azS, nbS float64) {
 		aa := append([]string{"ports", "-host", target, "-p", ports, "-silent"}, rate...)
 		na := append(append([]string{"-host", target}, naabuPorts(ports)...), "-scan-type", "c", "-Pn", "-silent")
 		na = append(na, nrate...)
 		azCmd, nbCmd = cmdLine(azhaq, aa...), cmdLine("naabu", na...)
-		var out []byte
-		var m runMeasure
-		if public { // one run: a host that exists to be scanned, not hammered
-			out, m = run(target, 10*time.Minute, work, azhaq, aa...)
-		} else {
-			out, m = timed(target, 10*time.Minute, work, azhaq, aa...)
-		}
+		out, m := timed(target, 10*time.Minute, work, azhaq, aa...)
 		azFailed += azFail(m)
 		az, azS, azMem = portSet(out), m.Seconds, m.RSSMB
-		if public {
-			out, m = run(target, 10*time.Minute, work, naabu, na...)
-		} else {
-			out, m = timed(target, 10*time.Minute, work, naabu, na...)
-		}
+		out, m = timed(target, 10*time.Minute, work, naabu, na...)
 		nb, nbS, nbMem = portSet(out), m.Seconds, m.RSSMB
 		return
 	}
 
-	// scanme.nmap.org, top 1000, once.
-	az, nb, azS, nbS := both("scanme.nmap.org", "top-1000", true)
-	// naabu's own spelling of the same list.
-	l := portsLeg{Target: "scanme.nmap.org", Ports: "top-1000", Azhaq: len(az), Naabu: len(nb), AzhaqSecs: azS, NaabuSecs: nbS, memPair: memPair{azMem, nbMem}}
+	// 127.0.0.1: the listening sockets ss shows, before and after the scan.
+	ports := pick("1-65535", "top-1000")
+	before := listening()
+	az, nb, azS, nbS := both("127.0.0.1", ports)
+	after := listening()
+	l := portsLeg{Target: "127.0.0.1", Ports: ports, Azhaq: len(az), Naabu: len(nb), AzhaqSecs: azS, NaabuSecs: nbS, memPair: memPair{azMem, nbMem}}
 	for k := range az {
-		if dialOK(k) {
+		if _, p, ok := strings.Cut(k, ":"); ok && (listensOn(before, p) || listensOn(after, p)) {
 			l.AzhaqOK++
 		}
 	}
 	for k := range nb {
-		if dialOK(k) {
+		if _, p, ok := strings.Cut(k, ":"); ok && (listensOn(before, p) || listensOn(after, p)) {
 			l.NaabuOK++
 		}
 	}
 	add(l)
 	row.AzhaqOnly, row.NaabuOnly = diffKeys(az, nb)
-	barOne("ports scanme.nmap.org top-1000", l.AzhaqOK, l.NaabuOK, l.AzhaqSecs, l.NaabuSecs, "an independent TCP connect",
-		azCmd+" vs "+nbCmd, fmt.Sprintf("%s; azhaq only %v, naabu only %v", share(overlap(az, nb), len(nb)), row.AzhaqOnly, row.NaabuOnly)+"; "+ratios(l.AzhaqSecs, l.NaabuSecs, l.memPair)+azFailed)
-
-	// 127.0.0.1: the listening sockets ss shows, before and after the scan.
-	ports := pick("1-65535", "top-1000")
-	before := listening()
-	az, nb, azS, nbS = both("127.0.0.1", ports, false)
-	after := listening()
-	l = portsLeg{Target: "127.0.0.1", Ports: ports, Azhaq: len(az), Naabu: len(nb), AzhaqSecs: azS, NaabuSecs: nbS, memPair: memPair{azMem, nbMem}}
-	for k := range az {
-		if _, p, ok := strings.Cut(k, ":"); ok && (listensOn(before, p) || listensOn(after, p)) {
-			l.AzhaqOK++
-		}
-	}
-	for k := range nb {
-		if _, p, ok := strings.Cut(k, ":"); ok && (listensOn(before, p) || listensOn(after, p)) {
-			l.NaabuOK++
-		}
-	}
-	add(l)
 	missed := func(set map[string]bool) []string {
 		var m []string
 		for a := range before {
@@ -170,7 +141,7 @@ func benchPorts() *portsRow {
 	// 127.0.0.0/28 against listeners of the bench's own.
 	truth, plist, stop := cidrListeners()
 	defer stop()
-	az, nb, azS, nbS = both("127.0.0.0/28", plist, false)
+	az, nb, azS, nbS = both("127.0.0.0/28", plist)
 	l = portsLeg{Target: "127.0.0.0/28", Ports: plist, Azhaq: len(az), Naabu: len(nb), AzhaqSecs: azS, NaabuSecs: nbS, memPair: memPair{azMem, nbMem}}
 	for k := range az {
 		if truth[k] {

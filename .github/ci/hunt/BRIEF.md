@@ -43,7 +43,7 @@ Do not read azhaq's Go source and do not review diffs: judge only by behaviour, 
   | ldap | 10389 |
 - **Local DNS lab:** resolver 127.0.0.1:5354, zone azqlab.lan: real names, a wildcard subzone (*.wild.azqlab.lan), dangling CNAMEs, MX, TXT, NS, SRV, CAA, SOA and AAAA records, a reverse zone for 127.0.0.0/24 and a zone transfer. It forwards other names to 1.1.1.1.
 - **Public test sites, at low rate:** ginandjuice.shop, testphp.vulnweb.com, demo.testfire.net. Low-rate wordlists are allowed there.
-- **Ports:** only 127.0.0.1 and scanme.nmap.org. Scan scanme at most twice, top-1000 at most.
+- **Ports:** only 127.0.0.1 (the lab's own listeners). Port-scan no other host.
 - **Passive lookups** (subs, urls) on hackerone.com, tesla.com and vulnweb.com: at most two runs per tool per domain. `subs -live` resolves names; that is allowed.
 - **Never** crawl, run wordlists against or port-scan any other public host.
 - Nothing outward-facing: no GitHub, no posting.
