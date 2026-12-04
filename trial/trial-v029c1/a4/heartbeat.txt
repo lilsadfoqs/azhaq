@@ -1,0 +1,9 @@
+time 2026-12-04T08:10:27Z
+review_minutes not started
+codex_alive no
+stream_lines 0
+last_line_age_seconds -
+commands_completed 0
+load 7.20 3.02 1.13
+disk_free_gb 78
+phases.log:
