@@ -50,3 +50,7 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The published linux/amd64 archive, downloaded and cosign-checked by
+      # install.sh like a user's install, then a first map from a clean profile.
+      - name: first map from the published archive
+        run: bash .github/ci/install-first-map.sh -v "$GITHUB_REF_NAME"
