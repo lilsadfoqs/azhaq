@@ -255,49 +255,58 @@ var mysqlGreeting = Check{
 // version, and the plugin name when the server sends one (capability flag
 // CLIENT_PLUGIN_AUTH). The challenge bytes are skipped, never kept.
 func mysqlHandshake(b []byte) (version, plugin string, ok bool) {
+	version, plugin, _, ok = mysqlGreetingFields(b)
+	return
+}
+
+// mysqlGreetingFields is mysqlHandshake and the capability flags the server
+// offers (zero when the packet is cut before them).
+func mysqlGreetingFields(b []byte) (version, plugin string, caps uint32, ok bool) {
 	if len(b) < 8 || b[3] != 0 || b[4] != 10 {
-		return "", "", false
+		return "", "", 0, false
 	}
 	if n := int(b[0]) | int(b[1])<<8 | int(b[2])<<16; n < 2 || n > len(b)-4 {
-		return "", "", false
+		return "", "", 0, false
 	}
 	p := b[5:]
 	end := bytes.IndexByte(p, 0)
 	if end < 1 || end > 80 {
-		return "", "", false
+		return "", "", 0, false
 	}
 	for _, c := range p[:end] {
 		if c < 0x20 || c >= 0x7f {
-			return "", "", false
+			return "", "", 0, false
 		}
 	}
 	version = string(p[:end])
 	p = p[end+1:]
 	// thread id 4, challenge part 1 8, filler 1, capability flags (low half) 2
 	if len(p) < 4+8+1+2 {
-		return version, "", true
+		return version, "", 0, true
 	}
 	p = p[4+8+1:]
+	caps = uint32(binary.LittleEndian.Uint16(p))
 	p = p[2:]
 	// charset 1, status 2, capability flags (high half) 2, challenge length 1, 10 reserved
 	if len(p) < 1+2+2+1+10 {
-		return version, "", true
+		return version, "", caps, true
 	}
+	caps |= uint32(binary.LittleEndian.Uint16(p[3:])) << 16
 	// CLIENT_PLUGIN_AUTH is bit 19 of the flags: bit 3 of the high half.
-	if binary.LittleEndian.Uint16(p[3:])&(1<<3) == 0 {
-		return version, "", true
+	if caps&mysqlPluginAuth == 0 {
+		return version, "", caps, true
 	}
 	n := int(p[5])
 	p = p[1+2+2+1+10:]
 	skip := max(13, n-8)
 	if len(p) < skip {
-		return version, "", true
+		return version, "", caps, true
 	}
 	p = p[skip:]
 	if i := bytes.IndexByte(p, 0); i > 0 && i <= 64 {
 		for _, c := range p[:i] {
 			if c < 0x20 || c >= 0x7f {
-				return version, "", true
+				return version, "", caps, true
 			}
 		}
 		plugin = string(p[:i])
@@ -305,8 +314,17 @@ func mysqlHandshake(b []byte) (version, plugin string, ok bool) {
 		// The plugin name's NUL may be cut off with the packet.
 		plugin = strings.TrimRight(string(p), "\x00")
 	}
-	return version, plugin, true
+	return version, plugin, caps, true
 }
+
+// MySQL capability flags (connection phase) the empty-user login uses.
+const (
+	mysqlProtocol41      = 1 << 9
+	mysqlSecureConn      = 1 << 15
+	mysqlPluginAuth      = 1 << 19
+	mysqlLongPassword    = 1 << 0
+	mysqlDefaultCapFlags = mysqlLongPassword | mysqlProtocol41 | mysqlSecureConn | mysqlPluginAuth
+)
 
 // ---- Beanstalkd: stats ----
 

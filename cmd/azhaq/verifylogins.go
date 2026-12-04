@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,7 +30,7 @@ type verifyLoginsFlags struct {
 }
 
 func (v *verifyLoginsFlags) register(fs *flag.FlagSet) {
-	fs.BoolVar(&v.on, "verify-logins", false, "with the services this run confirmed: for a product internal/verify's logins catalog names, one sign-in attempt per published default credential pair (each sourced to a vendor doc or an advisory), sent after two controls on the same request, one with no credential and one with a random wrong one, and accepted only when the controls are refused or answered measurably differently (a page that answers the same without a credential proves nothing); stopping at the first success and, for that host, at a lockout sign, a 429 or a captcha on the sign-in page; `azhaq plan` lists every check the catalog has before anything is sent. Off by default. The sign-in attempts are the writes this flag asks for and no others; a password is never printed, only \"the published default\"; no session is kept after a check, and a logout is sent where the product has one. Every request goes through the scope, run's -deny-path, -max-requests, the pace and the kill file, and is a ledger line of the collector azhaq-verify-logins")
+	fs.BoolVar(&v.on, "verify-logins", false, "with the services this run confirmed: for a product internal/verify's logins catalog names, one sign-in attempt per published default credential pair (each sourced to a vendor doc or an advisory), sent after two controls on the same request, one with no credential and one with a random wrong one, and accepted only when the controls are refused or answered measurably differently (a page that answers the same without a credential proves nothing); stopping at the first success and, for that host, at a lockout sign, a 429 or a captcha on the sign-in page; for a confirmed MySQL or MariaDB, one handshake response with an empty user name and no password, sent after the greeting and closed at once when accepted, with no query (a refusal is counted as \"tried, refused\"); `azhaq plan` lists every check the catalog has before anything is sent. Off by default. The sign-in attempts are the writes this flag asks for and no others; a password is never printed, only \"the published default\"; no session is kept after a check, and a logout is sent where the product has one. Every request goes through the scope, run's -deny-path, -max-requests, the pace and the kill file, and is a ledger line of the collector azhaq-verify-logins")
 }
 
 // loginsStage is the whole of -verify-logins after a run: for each web
@@ -112,6 +114,8 @@ func loginsStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 		}
 	}
 
+	tcp := tcpLoginsStage(cctx, obs, command, func(r verify.Result) { results = append(results, r) }, note1)
+
 	leads := hostLeads(obs, loginWebServices(obs), done)
 
 	now := time.Now().UTC()
@@ -135,7 +139,10 @@ func loginsStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 	}
 	note = fmt.Sprintf("verify-logins: %d product(s) asked for a published default login (%d succeeded, %d stopped for a captcha, %d stopped for a lockout sign or a 429)",
 		loginsPlanned, loginsSucceeded, captchaSkipped, lockoutStopped)
-	if loginsPlanned == 0 {
+	if tcp.asked > 0 {
+		note += "; " + tcp.note()
+	}
+	if loginsPlanned == 0 && tcp.asked == 0 {
 		// A zero says why: nothing named is in the catalog, or what is was not asked.
 		switch {
 		case len(namedList) == 0:
@@ -163,6 +170,111 @@ func loginsStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 		note += fmt.Sprintf("; %d requests were not sent: the run's limit stopped them", stopped)
 	}
 	return results, failures, note
+}
+
+// tcpLoginCounts is what the logins sent over a service's own protocol did.
+type tcpLoginCounts struct {
+	asked, accepted int
+	refused         int // a login was sent and the server did not accept it
+	refusedEarly    int // the server refused the connection before a login could be sent
+	notTried        int // the greeting could not carry a login: nothing was sent
+	noAnswer        int
+	codes           map[int]bool // the error codes the refusals gave
+}
+
+func (c tcpLoginCounts) note() string {
+	s := fmt.Sprintf("%s asked for a published default login over the service's own protocol (%d accepted, %d tried, refused, %d got no answer",
+		plural(c.asked, "service"), c.accepted, c.refused, c.noAnswer)
+	if c.refusedEarly > 0 {
+		s += fmt.Sprintf(", %d refused the connection before a login was sent", c.refusedEarly)
+	}
+	if len(c.codes) > 0 {
+		var cs []string
+		for code := range c.codes {
+			cs = append(cs, strconv.Itoa(code))
+		}
+		slices.Sort(cs)
+		s += "; refusals gave error " + strings.Join(cs, ", ")
+	}
+	if c.notTried > 0 {
+		s += fmt.Sprintf(", %d not tried: the greeting could not carry a login", c.notTried)
+	}
+	return s + ")"
+}
+
+// tcpLoginsStage makes the logins of internal/verify's TCP list (the MySQL
+// empty-user login) on each confirmed listener: one connect each, through the
+// scope, the budget, the pace and the ledger, as the web pairs are. An
+// accepted login is given to keep; a refusal is only counted. onErr is told of
+// each attempt that was not made or not answered.
+func tcpLoginsStage(ctx context.Context, obs []types.StoredObservation, command string, keep func(verify.Result), onErr func(error)) (c tcpLoginCounts) {
+	dialer := egress.NewPortDialer(5*time.Second, nil, "", "")
+	for _, rd := range verify.TCPLoginReads(advisory.ServicesAnyVersion(obs), advisory.NameAddrs(obs)) {
+		svc, lg := rd.Svc, rd.Login
+		if err := egress.Current().CheckAddr(svcHost(svc), strconv.Itoa(svc.Port)); err != nil {
+			onErr(err)
+			continue
+		}
+		if err := egress.Take(); err != nil {
+			onErr(err)
+			continue
+		}
+		if err := egress.Pace(ctx); err != nil {
+			egress.Refund()
+			onErr(err)
+			continue
+		}
+		dial := func(ctx context.Context, host, ip string, port int) (net.Conn, error) {
+			addrHost := ip
+			if addrHost == "" {
+				addrHost = host
+			}
+			return dialer.TCPDirect(ctx, host, net.JoinHostPort(addrHost, strconv.Itoa(port)))
+		}
+		c.asked++
+		out, err := lg.Attempt(ctx, svc, dial)
+		switch {
+		case err != nil:
+			if isDenied(err) || isScopeRefusal(err) || isStop(err) {
+				c.asked--
+			} else {
+				c.noAnswer++
+			}
+			onErr(err)
+		case out.Success:
+			c.accepted++
+			r := verify.Result{
+				Kind: verify.KindDefaultLogin, Label: verify.Proved,
+				Host: svcHost(svc), Port: svc.Port, Target: svc.Target(),
+				Service: strings.TrimSuffix(svc.Service, "?"), Product: svc.Product, Version: svc.Version,
+				Request: lg.Request, Evidence: out.Evidence, Command: command, Proof: out.Proof, Names: rdNames(rd),
+			}
+			r.Severity = verify.SeverityOf(r)
+			keep(r)
+		case out.Refused:
+			if out.Tried {
+				c.refused++
+			} else {
+				c.refusedEarly++
+			}
+			if out.Code != 0 {
+				if c.codes == nil {
+					c.codes = map[int]bool{}
+				}
+				c.codes[out.Code] = true
+			}
+		default:
+			c.notTried++
+		}
+	}
+	return c
+}
+
+func rdNames(rd verify.TCPLoginRead) []string {
+	if len(rd.Names) > 1 {
+		return rd.Names
+	}
+	return nil
 }
 
 // hostLeads are the hosts that confirmed exactly one product the catalog lists,
