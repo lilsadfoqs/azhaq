@@ -15,7 +15,7 @@ func TestDefaultSizeWithTheCatalogs(t *testing.T) {
 	if got, want := len(portscan.DefaultPorts()), 1079; got != want {
 		t.Errorf("the first pass has %d ports, want %d", got, want)
 	}
-	if got, want := len(portscan.UsualPorts()), 212; got != want {
+	if got, want := len(portscan.UsualPorts()), 214; got != want {
 		t.Errorf("the usual set has %d ports, want %d", got, want)
 	}
 }

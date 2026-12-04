@@ -60,6 +60,10 @@ func ProbeFor(name, host string, port int) (Probe, bool) {
 // banner patterns (names.go) and the greeting signatures name them.
 var identifiedByGreeting = []string{"ssh", "ftp", "smtp", "pop3", "imap", "mysql", "icy", "ftp-or-smtp", "login", "shell"}
 
+// identifiedByRPCBind are the names a port gets from the dump of an rpcbind on
+// the same address, with no request of its own.
+var identifiedByRPCBind = []string{"mountd"}
+
 // identifiedByWeb are the names a port gets from an HTTP answer or a TLS
 // handshake, and from a close with no word.
 var identifiedByWeb = []string{"http", "https", "tls", "tcpwrapped"}
@@ -74,6 +78,7 @@ func IdentifiedServices() []string {
 		out = append(out, p.name)
 	}
 	out = append(out, identifiedByGreeting...)
+	out = append(out, identifiedByRPCBind...)
 	out = append(out, identifiedByWeb...)
 	slices.Sort(out)
 	return slices.Compact(out)
