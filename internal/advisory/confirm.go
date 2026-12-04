@@ -88,9 +88,10 @@ func services(obs []types.StoredObservation, needVersion bool) []Service {
 		case "azhaq-http", "azhaq-paths":
 			var row httprow.Row
 			from := ""
-			if page, found, ok := detectedRow(o); ok {
+			if page, r, ok := detectedRow(o); ok {
 				u, _ := url.Parse(page)
-				row.URL, row.Detected, from = u.Scheme+"://"+u.Host+"/", found, page
+				row, from = r, page
+				row.URL = u.Scheme + "://" + u.Host + "/"
 			} else if o.Collector != "azhaq-http" {
 				continue
 			} else if r, err := httprow.ParseRow(o.Payload); err != nil {

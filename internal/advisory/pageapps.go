@@ -37,25 +37,30 @@ func detectedSource(d httprow.Detected) string {
 	return SourceDetectOne
 }
 
-// detectedRow reads a row the paths sweep wrote for an answer that matched
-// detection templates: the page it was asked of, the path, and the products.
-func detectedRow(o types.StoredObservation) (page string, found []httprow.Detected, ok bool) {
+// detectedRow reads a row the paths sweep wrote for an answer that named a
+// product: the page it was asked of, and what named it (the detection
+// templates it matched, and the title, generator, realm, headers and
+// technologies of a path check's answer).
+func detectedRow(o types.StoredObservation) (page string, row httprow.Row, ok bool) {
 	if o.Collector != "azhaq-paths" || o.Kind != "detected" {
-		return "", nil, false
+		return "", httprow.Row{}, false
 	}
-	var row struct {
-		URL      string             `json:"url"`
-		Path     string             `json:"path"`
-		Detected []httprow.Detected `json:"detected"`
+	var p struct {
+		Path string `json:"path"`
 	}
-	if json.Unmarshal(o.Payload, &row) != nil || row.URL == "" {
-		return "", nil, false
+	if json.Unmarshal(o.Payload, &p) != nil || json.Unmarshal(o.Payload, &row) != nil || row.URL == "" {
+		return "", httprow.Row{}, false
 	}
 	u, err := url.Parse(row.URL)
 	if err != nil {
-		return "", nil, false
+		return "", httprow.Row{}, false
 	}
-	return u.Scheme + "://" + u.Host + row.Path, row.Detected, true
+	return u.Scheme + "://" + u.Host + p.Path, row, true
+}
+
+// isRootURL says a row is the front page of its name: no path, no query.
+func isRootURL(u *url.URL) bool {
+	return (u.Path == "" || u.Path == "/") && u.RawQuery == ""
 }
 
 // pageApps are the applications the root page of each name:port names about
@@ -84,108 +89,125 @@ func pageAppsAndIcons(obs []types.StoredObservation) ([]pageApp, []iconCand) {
 	var out []pageApp
 	var icons []iconCand
 	at := map[string]int{}
-	for _, o := range obs {
-		var row httprow.Row
-		from := ""
-		if page, found, ok := detectedRow(o); ok {
-			// A path the sweep asked to name the product: the origin's root stands for it.
-			u, _ := url.Parse(page)
-			row.URL, row.Detected, from = u.Scheme+"://"+u.Host+"/", found, page
-		} else if o.Collector != "azhaq-http" {
-			continue
-		} else if r, err := httprow.ParseRow(o.Payload); err != nil {
-			continue
-		} else {
-			row = r
-		}
-		u, err := url.Parse(row.URL)
-		if err != nil || u.Hostname() == "" || (u.Path != "" && u.Path != "/") || u.RawQuery != "" {
-			continue // the root page of a name only
-		}
-		port := 80
-		if p, err := strconv.Atoi(u.Port()); err == nil {
-			port = p
-		} else if u.Scheme == "https" {
-			port = 443
-		}
-		var cands []pageApp
-		add := func(product, version, source, said string, viaProxy bool) {
-			if viaProxy {
-				// Named by a header alone through a -proxy that could not be
-				// asked for its own answer: the name stays, the version is not taken.
-				version, said = "", said+" (read through -proxy, which could not be asked for its own answer)"
-			}
-			product = strings.TrimSpace(product)
-			if product == "" {
-				return
-			}
-			class := classify(product, source)
-			if class == skip {
-				return
-			}
-			at := row.URL
-			if from != "" {
-				at = from
-			}
-			if source == SourceDetectOne {
-				source = SourceDetect
-			}
-			cands = append(cands, pageApp{Service: Service{Host: u.Hostname(), Port: port, Proto: "tcp", Service: u.Scheme, Product: product, Version: version,
-				Origin: u.Scheme + "://" + u.Host, Banner: said, Source: source, ObservedAt: o.ObservedAt, From: at}, Plain: class == plain})
-		}
-		if p, v := portscan.TitleProduct(row.Title); p != "" {
-			add(p, v, SourceTitle, "<title>"+row.Title+"</title>", false)
-		}
-		if p, v := portscan.GeneratorProduct(row.Generator); p != "" {
-			add(p, v, SourceGenerator, `<meta name="generator" content="`+row.Generator+`">`, false)
-		}
-		if pw := row.Headers["x-powered-by"]; pw != "" {
-			if p, v := portscan.HeaderProduct(pw); p != "" {
-				add(p, v, SourcePowered, "X-Powered-By: "+pw, slices.Contains(row.ViaProxy, "X-Powered-By"))
-			}
-		}
-		if row.Server != "" {
-			if p, v := portscan.HeaderProduct(row.Server); p != "" {
-				add(p, v, SourceServer, "Server: "+row.Server, slices.Contains(row.ViaProxy, "Server"))
-			}
-		}
-		if row.Realm != "" {
-			if p := portscan.RealmProduct(row.Realm); p != "" {
-				add(p, "", SourceRealm, `WWW-Authenticate realm="`+row.Realm+`"`, false)
-			}
-		}
-		for _, t := range row.Tech {
-			name, version, _ := strings.Cut(t, ":")
-			if version != "" && (version[0] < '0' || version[0] > '9') {
-				version = ""
-			}
-			add(name, version, SourceTech, "technology: "+t, slices.Contains(row.ViaProxy, "tech:"+t))
-		}
-		ic := iconCand{Host: u.Hostname(), Port: port, Origin: u.Scheme + "://" + u.Host, From: row.URL, Hash: row.Favicon, IconURL: row.FaviconURL, ObservedAt: o.ObservedAt}
-		for _, d := range row.Detected {
-			if d.IconOnly() {
-				if p := strings.TrimSpace(d.Product); p != "" {
-					ic.Products = append(ic.Products, iconProduct{Product: p, Ask: d.Ask})
+	// The root page of each name first, then the other answers stored for it: a
+	// product both name is one entry, the root's.
+	for pass := range 2 {
+		for _, o := range obs {
+			var row httprow.Row
+			from := ""
+			root := true
+			if page, r, ok := detectedRow(o); ok {
+				// A page the sweep asked: the origin's root stands for it.
+				u, _ := url.Parse(page)
+				row, from, root = r, page, false
+				row.URL = u.Scheme + "://" + u.Host + "/"
+			} else if o.Collector != "azhaq-http" {
+				continue
+			} else if r, err := httprow.ParseRow(o.Payload); err != nil {
+				continue
+			} else {
+				row = r
+				if u, err := url.Parse(row.URL); err == nil && !isRootURL(u) {
+					// Another page of the name: read like the root, unless its answer says
+					// nothing of its own path (a catch-all's echo) or it asked with a query.
+					if u.RawQuery != "" || row.Catchall || row.PrefixCatchall != nil || row.Status == 0 {
+						continue
+					}
+					root = false
 				}
+			}
+			if root != (pass == 0) {
 				continue
 			}
-			if foreignVersion(row.Server, d.Product, d.Version) {
-				d.Version = ""
+			u, err := url.Parse(row.URL)
+			if err != nil || u.Hostname() == "" || root && !isRootURL(u) {
+				continue
 			}
-			add(d.Product, d.Version, detectedSource(d), d.Said(), d.ViaProxy != "")
-		}
-		if len(ic.Products) > 0 {
-			icons = append(icons, ic)
-		}
-		for _, c := range cands {
-			k := strings.ToLower(c.Host) + "|" + strconv.Itoa(c.Port) + "|" + identity(c.Product)
-			i, ok := at[k]
-			switch {
-			case !ok:
-				at[k] = len(out)
-				out = append(out, c)
-			case moreSpecific(c.Version, out[i].Version):
-				out[i] = c // one row: the version a source stated beats none
+			port := 80
+			if p, err := strconv.Atoi(u.Port()); err == nil {
+				port = p
+			} else if u.Scheme == "https" {
+				port = 443
+			}
+			var cands []pageApp
+			add := func(product, version, source, said string, viaProxy bool) {
+				if viaProxy {
+					// Named by a header alone through a -proxy that could not be
+					// asked for its own answer: the name stays, the version is not taken.
+					version, said = "", said+" (read through -proxy, which could not be asked for its own answer)"
+				}
+				product = strings.TrimSpace(product)
+				if product == "" {
+					return
+				}
+				class := classify(product, source)
+				if class == skip {
+					return
+				}
+				at := row.URL
+				if from != "" {
+					at = from
+				}
+				if source == SourceDetectOne {
+					source = SourceDetect
+				}
+				cands = append(cands, pageApp{Service: Service{Host: u.Hostname(), Port: port, Proto: "tcp", Service: u.Scheme, Product: product, Version: version,
+					Origin: u.Scheme + "://" + u.Host, Banner: said, Source: source, ObservedAt: o.ObservedAt, From: at}, Plain: class == plain})
+			}
+			if p, v := portscan.TitleProduct(row.Title); p != "" {
+				add(p, v, SourceTitle, "<title>"+row.Title+"</title>", false)
+			}
+			if p, v := portscan.GeneratorProduct(row.Generator); p != "" {
+				add(p, v, SourceGenerator, `<meta name="generator" content="`+row.Generator+`">`, false)
+			}
+			if pw := row.Headers["x-powered-by"]; pw != "" {
+				if p, v := portscan.HeaderProduct(pw); p != "" {
+					add(p, v, SourcePowered, "X-Powered-By: "+pw, slices.Contains(row.ViaProxy, "X-Powered-By"))
+				}
+			}
+			if row.Server != "" {
+				if p, v := portscan.HeaderProduct(row.Server); p != "" {
+					add(p, v, SourceServer, "Server: "+row.Server, slices.Contains(row.ViaProxy, "Server"))
+				}
+			}
+			if row.Realm != "" {
+				if p := portscan.RealmProduct(row.Realm); p != "" {
+					add(p, "", SourceRealm, `WWW-Authenticate realm="`+row.Realm+`"`, false)
+				}
+			}
+			for _, t := range row.Tech {
+				name, version, _ := strings.Cut(t, ":")
+				if version != "" && (version[0] < '0' || version[0] > '9') {
+					version = ""
+				}
+				add(name, version, SourceTech, "technology: "+t, slices.Contains(row.ViaProxy, "tech:"+t))
+			}
+			ic := iconCand{Host: u.Hostname(), Port: port, Origin: u.Scheme + "://" + u.Host, From: row.URL, Hash: row.Favicon, IconURL: row.FaviconURL, ObservedAt: o.ObservedAt}
+			for _, d := range row.Detected {
+				if d.IconOnly() {
+					if p := strings.TrimSpace(d.Product); p != "" {
+						ic.Products = append(ic.Products, iconProduct{Product: p, Ask: d.Ask})
+					}
+					continue
+				}
+				if foreignVersion(row.Server, d.Product, d.Version) {
+					d.Version = ""
+				}
+				add(d.Product, d.Version, detectedSource(d), d.Said(), d.ViaProxy != "")
+			}
+			if len(ic.Products) > 0 && (root || from != "") {
+				icons = append(icons, ic) // an icon is the front page's: another page's hash is no lead
+			}
+			for _, c := range cands {
+				k := strings.ToLower(c.Host) + "|" + strconv.Itoa(c.Port) + "|" + identity(c.Product)
+				i, ok := at[k]
+				switch {
+				case !ok:
+					at[k] = len(out)
+					out = append(out, c)
+				case moreSpecific(c.Version, out[i].Version):
+					out[i] = c // one row: the version a source stated beats none
+				}
 			}
 		}
 	}

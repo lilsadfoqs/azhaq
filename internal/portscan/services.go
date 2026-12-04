@@ -519,6 +519,7 @@ var titleProducts = []struct {
 	{lazyre.New(`(?i)^portainer$`), "Portainer", nil},
 	{lazyre.New(`(?i)^phpmyadmin$`), "phpMyAdmin", nil},
 	{lazyre.New(`(?i)^welcome to nginx!?$`), "nginx", nil},
+	{lazyre.New(`(?i)^owncloud$`), "ownCloud", nil}, // its sign-in page's whole title
 }
 
 // realmProducts name a console by the realm it puts on its own Basic or

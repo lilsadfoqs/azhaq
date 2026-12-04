@@ -1192,6 +1192,55 @@ func JSONIDs(body []byte) map[string][]string {
 	return out
 }
 
+// NameFields are the fields of an answer that name a product (title,
+// generator, realm, technologies, X- headers), for a collector that keeps
+// an answer of its own, such as a path check: what a page of azhaq-http gets
+// from the same rules, read from the bytes already received.
+func NameFields(res fetch.Result) map[string]any {
+	last := res.FinalHeader
+	if last == nil {
+		last = res.Header
+	}
+	out := map[string]any{}
+	if !page(last) {
+		return out // scripts, JSON and images are parts of pages already read
+	}
+	body := res.Body[:min(len(res.Body), maxTechBody)]
+	if m := titleRE.FindSubmatch(body); len(m) == 2 {
+		if t := strings.Join(strings.Fields(html.UnescapeString(string(m[1]))), " "); utf8.ValidString(t) && t != "" {
+			out["title"] = t
+		}
+	}
+	if gen := webextract.Generator(body); gen != "" {
+		out["generator"] = gen
+	}
+	if realm := authRealm(res.Header); realm != "" {
+		out["realm"] = realm
+	}
+	if xs := extraHeaders(res.Header); len(xs) > 0 {
+		out["headers"] = xs
+	}
+	var via []string
+	if tech := fingerprint.Tech(last, body); len(tech) > 0 {
+		out["tech"] = tech
+		if egress.ProxyUnasked() {
+			bare := fingerprint.Tech(egress.WithoutIdentity(last), body)
+			for _, t := range tech {
+				if !slices.Contains(bare, t) {
+					via = append(via, "tech:"+t)
+				}
+			}
+		}
+	}
+	if egress.ProxyUnasked() && last.Get("X-Powered-By") != "" {
+		via = append(via, "X-Powered-By")
+	}
+	if len(via) > 0 {
+		out["via_proxy"] = via
+	}
+	return out
+}
+
 // maxTechBody caps the body handed to the fingerprints: their patterns
 // sit in the head of a page, and a multi-MB bundle costs seconds.
 const maxTechBody = 1 << 20
