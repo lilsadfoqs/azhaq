@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -283,5 +284,128 @@ func TestVerifyUnauthReadWithoutAWindowNeverPrintsASecret(t *testing.T) {
 	}
 	if strings.Contains(all, "hunter2") {
 		t.Errorf("a secret value is printed: %s", all)
+	}
+}
+
+// A Nexus under -verify alone, end to end: one GET of the repository list,
+// no credential, a stored finding that names the count and the formats, one
+// request of the budget and one ledger line. A 401 and a sign-in page answered
+// with a 200 are no result.
+func TestVerifyNexusRepositoryListIsFoundOrNoResult(t *testing.T) {
+	const list = `[{"name":"maven-central","format":"maven2","type":"proxy","url":"http://127.0.0.1:8081/repository/maven-central"},` +
+		`{"name":"npm-hosted","format":"npm","type":"hosted","url":"http://127.0.0.1:8081/repository/npm-hosted"}]`
+	for name, c := range map[string]struct {
+		serve func(w http.ResponseWriter)
+		want  bool
+		note  string
+	}{
+		"the list":      {func(w http.ResponseWriter) { w.Write([]byte(list)) }, true, "plain reads: 1 answered, 1 proved, 0 not open (401 or 403)"},
+		"a 401":         {func(w http.ResponseWriter) { w.WriteHeader(401); w.Write([]byte(`{"error":"Unauthorized"}`)) }, false, "plain reads: 1 answered, 0 proved, 1 not open (401 or 403)"},
+		"a sign-in 200": {func(w http.ResponseWriter) { w.Write([]byte(`<html><title>Sign in</title>Sign in to Nexus</html>`)) }, false, "plain reads: 1 answered, 0 proved, 0 not open (401 or 403)"},
+	} {
+		egress.Reset()
+		fx := newLoginFixture(t, "Nexus/3.21.1-01 (OSS)", func(n int, w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/service/rest/v1/repositories" {
+				c.serve(w)
+				return
+			}
+			w.Write([]byte("<html>front page</html>"))
+		})
+		db := filepath.Join(t.TempDir(), "w.db")
+		out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify")) })
+		if err != nil {
+			t.Fatalf("%s: run: %v\n%s", name, err, errOut)
+		}
+		asked := 0
+		for _, r := range fx.requests() {
+			if strings.Contains(r, "/service/rest/") || strings.Contains(r, "/repository/") {
+				asked++
+				if !strings.HasPrefix(r, "GET /service/rest/v1/repositories ") || !strings.HasSuffix(r, " auth=") {
+					t.Errorf("%s: unexpected request %s", name, r)
+				}
+			}
+		}
+		if asked != 1 {
+			t.Errorf("%s: %d requests of the list or a repository, want one", name, asked)
+		}
+		if !strings.Contains(out+errOut, c.note) {
+			t.Errorf("%s: the summary does not say %q", name, c.note)
+		}
+		var read map[string]any
+		for _, r := range verifyRowsOf(t, out) {
+			if r["kind"] == "unauthenticated-read" {
+				read = r
+			}
+		}
+		if !c.want {
+			if read != nil {
+				t.Errorf("%s: reported %v", name, read)
+			}
+			egress.Reset()
+			continue
+		}
+		if read == nil || read["label"] != "proved" || read["severity"] != "info" || !strings.Contains(fmt.Sprint(read["evidence"]), "2 repositories: maven2 1, npm 1") {
+			t.Errorf("%s: row %v", name, read)
+		}
+		if strings.Contains(out+errOut, "/repository/maven-central") {
+			t.Errorf("%s: a repository url is printed", name)
+		}
+		n := 0
+		if err := ledger.Read(db+".ledger.jsonl", func(e ledger.Entry) error {
+			if e.Collector == "azhaq-verify" && e.Kind == "http" {
+				n++
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 {
+			t.Errorf("%s: %d azhaq-verify ledger lines, want one", name, n)
+		}
+		egress.Reset()
+	}
+}
+
+// A Nexus the scan names twice (the panel template's "Nexus" and the
+// nexus-detect template's own title) is asked the repository list once.
+func TestVerifyNexusNamedTwiceIsReadOnce(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	fx := newLoginFixture(t, "", func(n int, w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/service/rest/swagger.json":
+			w.Write([]byte(`{"swagger":"2.0","info":{"title":"Nexus Repository Manager","version":"3.21.1-01"}}`))
+		case "/service/rest/v1/repositories":
+			w.Write([]byte(`[{"name":"raw-hosted","format":"raw","type":"hosted"}]`))
+		default:
+			w.Write([]byte(`<html><head><title>Sonatype Nexus Repository</title></head><body><script src="static/nexus-coreui-bundle.js?_v=3.21.1-01"></script></body></html>`))
+		}
+	})
+	db := filepath.Join(t.TempDir(), "w.db")
+	args := []string{"-url", fx.URL + "/", "-db", db, "-json", "-depth", "0", "-no-favicon", "-no-takeover", "-verify"}
+	if _, errOut, err := captureBoth(t, func() error { return cmdRun(args) }); err != nil {
+		t.Fatalf("run: %v\n%s", err, errOut)
+	}
+	st, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	stored, _ := st.Observations()
+	names := map[string]bool{}
+	for _, s := range loginWebServices(stored) {
+		names[s.Product] = true
+	}
+	if len(names) < 2 {
+		t.Fatalf("the scan named the Nexus %v: the test needs two names", names)
+	}
+	asked := 0
+	for _, r := range fx.requests() {
+		if strings.HasPrefix(r, "GET /service/rest/v1/repositories ") {
+			asked++
+		}
+	}
+	if asked != 1 {
+		t.Errorf("%d reads of the list, want one", asked)
 	}
 }

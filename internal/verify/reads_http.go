@@ -9,8 +9,11 @@ package verify
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
+	"strings"
 
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/internal/portscan"
@@ -23,31 +26,45 @@ type UnauthRead struct {
 	ID, Product, Path, Source string
 	Ports                     []int // the product's documented default ports: default asks them
 
+	// Aliases are the other names the scan or a page gives the same product
+	// (a header token, a page title, a template's name).
+	Aliases []string
+
 	// Shown says a response (status, body) shows the product's own content:
 	// a signal that would not appear on its sign-in page or a bare refusal.
 	Shown func(status int, body []byte) bool
 
-	// Window, when set, gives the part of a body the evidence keeps (the
-	// matched key and a short window around it) instead of its start: a
-	// configuration read holds secrets beside what it shows.
+	// Window, when set, gives what the evidence keeps of a body (the matched
+	// key and a short window around it, or a summary of it) instead of its
+	// start: a configuration read holds secrets beside what it shows.
 	Window func(body []byte) string
 }
 
 // Check makes u's one GET of origin, with no credential. finding is true only
 // when the answer shows u's content (Shown).
 func (u UnauthRead) Check(ctx context.Context, d HTTPDoer, origin string) (finding bool, request, evidence string, err error) {
+	_, finding, request, evidence, err = u.Probe(ctx, d, origin)
+	return finding, request, evidence, err
+}
+
+// Probe is Check that also says the status the answer had, so a caller can
+// count the reads a service refused.
+func (u UnauthRead) Probe(ctx context.Context, d HTTPDoer, origin string) (status int, finding bool, request, evidence string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+u.Path, nil)
 	if err != nil {
-		return false, "", "", err
+		return 0, false, "", "", err
 	}
 	resp, body, err := d.do(ctx, req)
 	if err != nil {
-		return false, "", "", err
+		return 0, false, "", "", err
 	}
 	request = "GET " + u.Path + " with no credential"
 	evidence = fmt.Sprintf("unauthenticated: %d %s", resp.StatusCode, u.shown(body))
-	return u.Shown(resp.StatusCode, body), request, evidence, nil
+	return resp.StatusCode, u.Shown(resp.StatusCode, body), request, evidence, nil
 }
+
+// Names are the product name of u and its aliases.
+func (u UnauthRead) Names() []string { return append([]string{u.Product}, u.Aliases...) }
 
 // shown is the evidence of a body: Window's part of it when it has one, else
 // the start of it, with the value of every secret key masked before anything
@@ -75,7 +92,9 @@ func redactSecrets(s string) string {
 // init gives the scan the ports of every read, so -p default asks them.
 func init() {
 	for _, u := range unauthReads {
-		portscan.RegisterServicePorts(u.Product, u.Ports...)
+		for _, n := range u.Names() {
+			portscan.RegisterServicePorts(n, u.Ports...)
+		}
 	}
 }
 
@@ -89,8 +108,11 @@ func ReadsForProduct(product string) []UnauthRead {
 	}
 	var out []UnauthRead
 	for _, u := range unauthReads {
-		if productname.Same(u.Product, product) {
-			out = append(out, u)
+		for _, n := range u.Names() {
+			if productname.Same(n, product) {
+				out = append(out, u)
+				break
+			}
 		}
 	}
 	return out
@@ -106,6 +128,65 @@ var (
 	openTSDBPort = lazyre.New(`"tsd\.network\.port"\s*:\s*"[^"]*"`)
 	openTSDBStat = lazyre.New(`"metric"\s*:\s*"tsd\.connectionmgr\.[^"]*"`)
 )
+
+// nexusRepo is the part of a Nexus repository list entry the read keeps: the
+// url member is never read.
+type nexusRepo struct {
+	Name   string `json:"name"`
+	Format string `json:"format"`
+	Type   string `json:"type"`
+}
+
+// nexusRepos reads a 200 body as Nexus's repository list: a non-empty JSON
+// array whose every member has a name, a format and a type.
+func nexusRepos(status int, body []byte) ([]nexusRepo, bool) {
+	if status != 200 {
+		return nil, false
+	}
+	var repos []nexusRepo
+	if json.Unmarshal(body, &repos) != nil || len(repos) == 0 {
+		return nil, false
+	}
+	for _, r := range repos {
+		if r.Name == "" || r.Format == "" || r.Type == "" {
+			return nil, false
+		}
+	}
+	return repos, true
+}
+
+// nexusSummary is the count of repositories, how many of each format and then
+// their names, in the order the evidence is cut from the end.
+func nexusSummary(body []byte) string {
+	repos, ok := nexusRepos(200, body)
+	if !ok {
+		return ""
+	}
+	count := map[string]int{}
+	var formats, names []string
+	for _, r := range repos {
+		if count[r.Format] == 0 {
+			formats = append(formats, r.Format)
+		}
+		count[r.Format]++
+		names = append(names, r.Name)
+	}
+	sort.SliceStable(formats, func(i, j int) bool {
+		if count[formats[i]] != count[formats[j]] {
+			return count[formats[i]] > count[formats[j]]
+		}
+		return formats[i] < formats[j]
+	})
+	var parts []string
+	for _, f := range formats {
+		parts = append(parts, fmt.Sprintf("%s %d", f, count[f]))
+	}
+	noun := "repositories"
+	if len(repos) == 1 {
+		noun = "repository"
+	}
+	return fmt.Sprintf("%d %s: %s; names: %s", len(repos), noun, strings.Join(parts, ", "), strings.Join(names, ", "))
+}
 
 var unauthReads = []UnauthRead{
 	{
@@ -226,5 +307,20 @@ var unauthReads = []UnauthRead{
 			return status == 200 && bodyHasAny(body, []string{"\"tsd.connectionmgr."})
 		},
 		Window: func(body []byte) string { return openTSDBStat.FindString(string(body)) },
+	},
+	{
+		ID: "nexus-repositories", Product: "Nexus", Path: "/service/rest/v1/repositories",
+		// Aliases: "Nexus" is the Server token and the nexus-panel template; the others are the
+		// product's own names (a page title, the favicon template's matcher name, cpemap) and
+		// the title of the nexus-detect template as the scan names it today.
+		Aliases: []string{"Nexus Repository Manager", "Nexus Repository", "Sonatype Nexus Repository", "Sonatype Nexus Repository Manager", "Nexus Repository Manager (NRM) Instance Detection Template"},
+		// Ports: application-port 8081 at https://help.sonatype.com/en/configuring-the-runtime-environment.html
+		Ports:  []int{8081},
+		Source: "https://help.sonatype.com/en/repositories-api.html",
+		Shown: func(status int, body []byte) bool {
+			_, ok := nexusRepos(status, body)
+			return ok
+		},
+		Window: nexusSummary,
 	},
 }

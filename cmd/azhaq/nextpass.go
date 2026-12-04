@@ -145,7 +145,7 @@ func (l *portsLeftOut) line(flag, spec string) string {
 }
 
 // plainReadsOf counts what verifyStage's plain GETs would ask of obs: the web
-// services whose product the catalog lists (each origin and product once), and
+// services whose product the catalog lists (each origin and read once), and
 // the reads of them, one GET each.
 func plainReadsOf(obs []types.StoredObservation) (services, reads int, products []string) {
 	done := map[string]bool{}
@@ -155,13 +155,18 @@ func plainReadsOf(obs []types.StoredObservation) (services, reads int, products 
 		if len(rs) == 0 || svc.Origin == "" {
 			continue
 		}
-		key := svc.Origin + "\x00" + loginsKey(svc.Product)
-		if done[key] {
+		fresh := 0
+		for _, u := range rs {
+			if key := svc.Origin + "\x00" + u.ID; !done[key] {
+				done[key] = true
+				fresh++
+			}
+		}
+		if fresh == 0 {
 			continue
 		}
-		done[key] = true
 		services++
-		reads += len(rs)
+		reads += fresh
 		if k := loginsKey(svc.Product); !named[k] {
 			named[k] = true
 			products = append(products, svc.Product)
