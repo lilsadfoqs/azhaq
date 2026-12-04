@@ -47,6 +47,8 @@ type findingRecord struct {
 	URL      string `json:"url,omitempty"`
 	Product  string `json:"product,omitempty"`
 	Version  string `json:"version,omitempty"`
+	// Template is the id of the published template an exposed file was read by.
+	Template string `json:"template,omitempty"`
 	// Source says what named the product of an identification a name's root
 	// page gave: page title, generator, header X-Powered-By, header Server or
 	// technology. A title is no version: the version is only what one stated.
@@ -222,11 +224,23 @@ func buildFindings(g *graphView) findingSet {
 	answered := map[string]bool{} // the URLs a path check judged
 	answers := proof.AnswersOf(g.obs)
 	verdicts := proof.Judge(answers)
+	exposures := exposureRecords(g.obs, command)
+	exposedURL := map[string]bool{}
+	for _, rec := range exposures {
+		exposedURL[rec.URL] = true
+		answered[rec.URL] = true
+	}
 	for url, v := range verdicts {
 		answered[url] = true
+		if exposedURL[url] {
+			continue // the exposure pack's record of the same answer is the one listed
+		}
 		if rec, ok := pathRecord(v, command); ok {
 			add(rec)
 		}
+	}
+	for _, rec := range exposures {
+		add(rec)
 	}
 	byURL := make(map[string]proof.Answer, len(answers))
 	for _, a := range answers {

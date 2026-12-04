@@ -104,7 +104,7 @@ func Register(cat *catalog.Catalog, o Options) {
 		cat.MustRegister(&pathscol.Collector{Client: client, Wordlist: pathscol.KnownFiles(o.KnownFiles), Known: true})
 	} else if len(o.Paths) > 0 {
 		list := append(append([]string{}, pathscol.DefaultWordlist...), o.Paths...)
-		cat.MustRegister(&pathscol.Collector{Client: client, Wordlist: list, ProductChecks: !o.NoTech})
+		cat.MustRegister(&pathscol.Collector{Client: client, Wordlist: list, ProductChecks: !o.NoTech, ExposureChecks: true})
 	} else {
 		pc := pathscol.New(client)
 		pc.ProductChecks = !o.NoTech // -no-tech names no product: nothing is asked to

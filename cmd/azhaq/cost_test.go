@@ -157,10 +157,10 @@ func TestPlanEstimatesEachStage(t *testing.T) {
 		stage, field string
 		want         float64
 	}{
-		{"web", "requests", float64(26 + productChecks())}, // the page, the 25 built-in paths that no answer skips and the product checks; the favicon and the 26 guesses of an API description are not certain
-		{"ports", "connects", 602},                         // 601 ports and the one that is named twice is once; the port of the URL's host
-		{"fuzz", "requests", 126},                          // 40 words and 2 extensions, and 6 calibration probes
-		{"names", "dns_queries", 5},                        // one query for each word
+		{"web", "requests", float64(26 + productChecks() + exposureChecks())}, // the page, the 25 built-in paths that no answer skips and the product checks; the favicon and the 26 guesses of an API description are not certain
+		{"ports", "connects", 602},  // 601 ports and the one that is named twice is once; the port of the URL's host
+		{"fuzz", "requests", 126},   // 40 words and 2 extensions, and 6 calibration probes
+		{"names", "dns_queries", 5}, // one query for each word
 	} {
 		st := byStage[c.stage]
 		if st == nil {
@@ -186,11 +186,11 @@ func TestPlanEstimatesEachStage(t *testing.T) {
 	var q map[string]any
 	out, _, _ = cli(t, "plan", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-no-favicon", "-json")
 	_ = json.Unmarshal([]byte(out), &q)
-	if got := stageAmount(q["estimate"].(map[string]any)["stages"].([]any)[0].(map[string]any), "estimate", "requests"); got != float64(26+productChecks()) {
-		t.Errorf("-no-favicon: the web stage is estimated at %v requests, want %d", got, 26+productChecks())
+	if got := stageAmount(q["estimate"].(map[string]any)["stages"].([]any)[0].(map[string]any), "estimate", "requests"); got != float64(26+productChecks()+exposureChecks()) {
+		t.Errorf("-no-favicon: the web stage is estimated at %v requests, want %d", got, 26+productChecks()+exposureChecks())
 	}
 	text, _, _ := cli(t, "plan", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none")
-	if !strings.Contains(text, fmt.Sprintf("estimate: at least %d requests", 26+productChecks())) || !strings.Contains(text, "web ") {
+	if !strings.Contains(text, fmt.Sprintf("estimate: at least %d requests", 26+productChecks()+exposureChecks())) || !strings.Contains(text, "web ") {
 		t.Errorf("the text plan does not print the estimate by stage:\n%s", text)
 	}
 	if hits.Load() != 0 {
@@ -238,10 +238,10 @@ func TestRunSummaryTextHasTheCostByStage(t *testing.T) {
 	defer srv.Close()
 	_, errOut, _ := cli(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-db", filepath.Join(t.TempDir(), "w.db"), "-ledger", "off")
 	m := regexp.MustCompile(`cost: web: sent (\d+) requests \(estimated at least (\d+) requests and what the answers lead to; no ceiling \(-max-requests sets one\)\)`).FindStringSubmatch(errOut)
-	if m == nil || m[2] != strconv.Itoa(26+productChecks()) {
+	if m == nil || m[2] != strconv.Itoa(26+productChecks()+exposureChecks()) {
 		t.Fatalf("the summary does not set the estimate beside what was sent:\n%s", errOut)
 	}
-	if sent, _ := strconv.Atoi(m[1]); sent < 26+productChecks() {
+	if sent, _ := strconv.Atoi(m[1]); sent < 26+productChecks()+exposureChecks() {
 		t.Errorf("sent %d, below the floor %s", sent, m[2])
 	}
 }
@@ -487,3 +487,6 @@ func TestStagesAddUpToWhatTheCountProxyLogged(t *testing.T) {
 // productChecks is how many product checks a root sweep asks besides its
 // path checks (the detection templates' paths).
 func productChecks() int { return len(pathscol.ProductWords()) }
+
+// exposureChecks are the exposure pack's paths, asked on each web service beside the product checks.
+func exposureChecks() int { return len(pathscol.ExposureWords()) }

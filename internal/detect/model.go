@@ -24,6 +24,10 @@ type Unit struct {
 	And        bool        `json:"a,omitempty"` // matchers-condition: and
 	Matchers   []Matcher   `json:"t"`
 	Extractors []Extractor `json:"x,omitempty"`
+	// Severity and Kind are the exposure pack's: the template's own severity,
+	// and what its path names (credentials, vcs, config, backup, dev).
+	Severity string `json:"e,omitempty"`
+	Kind     string `json:"k,omitempty"`
 }
 
 // Matcher is one nuclei matcher.

@@ -133,6 +133,10 @@ func huntRows(g *graphView, path string, roles []hunt.RoleRow, since time.Durati
 			// and a roles verdict.
 			in.Measured = append(in.Measured, hunt.Measured{Kind: r.Kind, Type: "URL", Host: r.URL, Severity: r.Severity, Evidence: r.Evidence,
 				Command: r.Command, Proof: r.Proof, Score: r.rank, Next: r.next})
+		case r.Kind == "exposed-file" && r.Template != "":
+			// A file the exposure pack read: a finding of its own by URL, the template named in its evidence.
+			in.Measured = append(in.Measured, hunt.Measured{Kind: r.Kind, Type: "URL", Host: r.URL, Severity: r.Severity, Evidence: r.Evidence,
+				Command: r.Command, Proof: r.Proof})
 		case r.Kind == certKind:
 			in.Measured = append(in.Measured, hunt.Measured{Kind: r.Kind, Type: "Service", Host: net.JoinHostPort(r.Host, strconv.Itoa(r.Port)), Severity: r.Severity, Evidence: r.Evidence, Command: r.Command, Proof: r.Proof})
 		}

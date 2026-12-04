@@ -48,6 +48,7 @@ Plain text prints the same parts, one block each. `-json` prints one object.
 | `collectors` | What each collector does, and to whom. |
 | `active` | The active techniques asked for. |
 | `builtin_paths` | The built-in path checks on each web service. |
+| `exposure_checks`, `exposure_first` | How many paths of the [exposure pack](run.md#exposure-checks) each web service is asked, and the first five of their order. |
 | `limits` | The options that bound the run. |
 | `state_changing` | The requests among the targets that may change state, each with its URL, the word, and the `-deny-path` rule that would keep it out (`deny_path`). They are targets you gave, so they are sent. Requests already kept out by a rule are not listed. |
 | `ports_left_out` | With `-ports top-100` or `top-1000`: `{count, ports}`, the service ports `-ports default` asks that the set leaves out (the first 8 by port number, each with its service); the text has a `ports left out:` line. Nothing is added to the scan. |
@@ -105,7 +106,7 @@ The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.
 
 - The plan gives a bound, not a count. How many names resolve and answer is known only by asking.
 - At most `max_names` names are looked up.
-- `per_web_service` covers a web service's page, the favicon and the built-in paths. It does not cover what its links, scripts and archived URLs lead to.
+- `per_web_service` covers a web service's page, the favicon, the built-in paths, the product checks and the exposure checks. It does not cover what its links, scripts and archived URLs lead to.
 - `guesses_per_host` says what each technique that guesses names (the built-in paths, `-dirs`, `-params`, `-graphql`) sends to one host, before any answer shortens it, and `host_guesses` is the cap `-host-guesses` sets (0: none).
 - `cap` is set by `cap_by`. With `-daily-requests`, a plan does not take off what the day's runs already spent.
 

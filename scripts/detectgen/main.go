@@ -6,6 +6,12 @@
 // DIR is an unpacked nuclei-templates release. Only http/technologies and
 // http/exposed-panels are read, and only the requests the engine can honour
 // are kept; the rest is counted by reason in SOURCE.md.
+//
+//	go run ./scripts/detectgen -src DIR -pack internal/detect/exposures -tag v10.5.2 -commit SHA
+//
+// -pack compiles the exposure pack instead: the templates of DIR/http/exposures
+// and DIR/http/misconfiguration that PACK/ids.tsv lists, in the order of their
+// severity, then their kind, then their id, into PACK/templates.json.gz.
 package main
 
 import (
@@ -32,12 +38,17 @@ func main() {
 	out := flag.String("out", "internal/detect", "output directory")
 	tag := flag.String("tag", "", "release tag")
 	commit := flag.String("commit", "", "release commit")
+	pack := flag.String("pack", "", "compile the exposure pack in this directory (its ids.tsv) instead of the detection templates")
 	flag.Parse()
 	if *src == "" {
 		fmt.Fprintln(os.Stderr, "detectgen: -src is required")
 		os.Exit(2)
 	}
-	if err := run(*src, *out, *tag, *commit); err != nil {
+	do := run
+	if *pack != "" {
+		do, *out = runPack, *pack
+	}
+	if err := do(*src, *out, *tag, *commit); err != nil {
 		fmt.Fprintln(os.Stderr, "detectgen:", err)
 		os.Exit(1)
 	}
@@ -97,7 +108,8 @@ func total(m map[string]int) int {
 type template struct {
 	ID   string `yaml:"id"`
 	Info struct {
-		Name string `yaml:"name"`
+		Name     string `yaml:"name"`
+		Severity string `yaml:"severity"`
 	} `yaml:"info"`
 	HTTP     []map[string]any `yaml:"http"`
 	Requests []map[string]any `yaml:"requests"`
@@ -131,36 +143,53 @@ func compileTree(src string) (*result, error) {
 		if err != nil {
 			return nil, err
 		}
-		var t template
-		if err := yaml.Unmarshal(raw, &t); err != nil {
-			res.data.Skipped["yaml does not parse"]++
-			continue
-		}
-		blocks := append(t.HTTP, t.Requests...)
-		if len(blocks) == 0 {
-			res.data.Skipped["no http request"]++
-			continue
-		}
-		kept := 0
-		for _, b := range blocks {
-			u, dropped, reason := compileBlock(&t, b)
-			res.extractorsDroped += dropped
-			if reason != "" {
-				res.data.Skipped[reason]++
-				if reason == detect.WeakReason {
-					res.weak = append(res.weak, t.ID)
-				}
-				continue
-			}
-			res.data.Units = append(res.data.Units, *u)
-			kept++
-		}
-		if kept > 0 {
-			res.templates++
-		}
+		compileFile(res, raw, nil, nil)
 	}
 	sort.SliceStable(res.data.Units, func(i, j int) bool { return res.data.Units[i].ID < res.data.Units[j].ID })
 	return res, nil
+}
+
+// compileFile adds the units of one template file to res. prep, when set,
+// may rewrite a request block before it is compiled; keep, when set, may
+// refuse a compiled unit (it returns the reason) or fill its pack fields.
+func compileFile(res *result, raw []byte, prep func(b map[string]any), keep func(t *template, u *detect.Unit) string) {
+	var t template
+	if err := yaml.Unmarshal(raw, &t); err != nil {
+		res.data.Skipped["yaml does not parse"]++
+		return
+	}
+	blocks := append(t.HTTP, t.Requests...)
+	if len(blocks) == 0 {
+		res.data.Skipped["no http request"]++
+		return
+	}
+	kept := 0
+	for _, b := range blocks {
+		if prep != nil {
+			prep(b)
+		}
+		u, dropped, reason := compileBlock(&t, b)
+		res.extractorsDroped += dropped
+		switch {
+		case reason != "":
+		case keep != nil:
+			reason = keep(&t, u)
+		default: // a product check: one short literal that names nothing of it names nothing
+			if _, weak := detect.Weak(u); weak {
+				reason = detect.WeakReason
+				res.weak = append(res.weak, t.ID)
+			}
+		}
+		if reason != "" {
+			res.data.Skipped[reason]++
+			continue
+		}
+		res.data.Units = append(res.data.Units, *u)
+		kept++
+	}
+	if kept > 0 {
+		res.templates++
+	}
 }
 
 var blockKeys = map[string]bool{
@@ -262,9 +291,6 @@ func compileBlock(t *template, b map[string]any) (u *detect.Unit, dropped int, r
 	}
 	unit.Product = detect.Product(title)
 	unit.Multi = !unit.And && len(names) >= detect.MatcherNamed
-	if _, weak := detect.Weak(unit); weak {
-		return nil, 0, detect.WeakReason
-	}
 	return unit, dropped, ""
 }
 
@@ -545,4 +571,14 @@ func orNone(s string) string {
 		return "(not given)"
 	}
 	return s
+}
+
+// yamlID reads a template's id and info alone.
+func yamlID(raw []byte, t *template) {
+	var head struct {
+		ID string `yaml:"id"`
+	}
+	if yaml.Unmarshal(raw, &head) == nil {
+		t.ID = head.ID
+	}
 }
