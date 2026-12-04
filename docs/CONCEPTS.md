@@ -380,6 +380,13 @@ Every TCP service the scan names has a check (the table in [run](commands/run.md
 | `kerberos` | the only request without a credential is an AS-REQ that names an account, which asks the KDC about a principal; it states no version |
 | `finger` | its only request lists a user or the logged-in users, data of the host rather than a version or info of the service |
 | `gopher` | its only request lists the menu it serves, its content rather than a version or info of the service |
+| `weblogic-t3` | states its version in the answer to the T3 hello, which the scan reads; every other T3 message is a request to a server's services |
+| `iiop` | the scan's LocateRequest says only that a GIOP server is there; every other message is a call on an object |
+| `rocketmq` | the scan's runtime-info request states the version where a broker answers it; the other requests list topics, register clients or publish |
+| `dubbo` | its heartbeat names the protocol and nothing more; every other message invokes a service, as the telnet commands on the same port do |
+| `clickhouse` | the first message of its native protocol carries a user name and a password, which is a sign-in; the scan names it from the text its native port answers to an HTTP request |
+| `riak` | the scan's ping and server-info request state the node and the version; every other request reads or writes data |
+| `hadoop-ipc` | the text its port answers to an HTTP request, or its version mismatch, is all it says without a call; every call is an RPC to a service of the cluster |
 | `rsync` | states its protocol version in its greeting, which the scan reads; the next message is the client's module request, which names a module |
 | `bgp` | states its message (an OPEN, or a NOTIFICATION to a peer it is not configured for) on its own, which the scan reads; the only request is an OPEN, which is a peering attempt |
 | `ajp13` | answers the scan's CPing with a CPong, which says the connector is there and nothing more; every other packet is a request to a servlet container |

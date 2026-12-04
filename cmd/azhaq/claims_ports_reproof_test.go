@@ -121,7 +121,7 @@ func TestVerifyReadsGoThroughScopeKillFileBudgetAndPace(t *testing.T) {
 }
 
 // -p top-100 asks the top 100 alone, -p default,12346 adds a port to the
-// first pass of the default scan (1079 ports), and the plan counts what is asked.
+// first pass of the default scan (1093 ports), and the plan counts what is asked.
 func TestPortsTopHundredAsksTheTopHundredAndDefaultPlusAPortAsksOneMore(t *testing.T) {
 	count := func(spec string) float64 {
 		t.Helper()
@@ -130,10 +130,10 @@ func TestPortsTopHundredAsksTheTopHundredAndDefaultPlusAPortAsksOneMore(t *testi
 	if got := count("top-100"); got != 4*100 {
 		t.Errorf("-p top-100: the plan counts %v connects, want 400", got)
 	}
-	if got := count("default"); got != 4*1079 {
-		t.Errorf("-p default: the plan counts %v connects, want 4316 (1079 ports on each of 4 addresses)", got)
+	if got := count("default"); got != 4*1093 {
+		t.Errorf("-p default: the plan counts %v connects, want 4372 (1093 ports on each of 4 addresses)", got)
 	}
-	if got := count("default,12346"); got != 4*1080 {
-		t.Errorf("-p default,12346: the plan counts %v connects, want 4304", got)
+	if got := count("default,12346"); got != 4*1094 {
+		t.Errorf("-p default,12346: the plan counts %v connects, want 4376", got)
 	}
 }
