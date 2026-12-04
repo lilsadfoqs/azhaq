@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
+	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
@@ -27,7 +29,7 @@ type verifyFlags struct {
 }
 
 func (v *verifyFlags) register(fs *flag.FlagSet) {
-	fs.BoolVar(&v.on, "verify", false, "with the services this run confirmed: make each enumerated safe read-only verification (one fixed request a client with no credentials sends, listed by plan: Redis INFO server, MongoDB isMaster, memcached version, ZooKeeper srvr and so on; with -advisories, each advisory lead is labelled from its confirmation read) and label the results proved, version-read, version-only or conditional, each with the exact request sent and an excerpt of the answer; every read goes through the scope, run's -deny-path (for the advisory GET), -max-requests, the pace, the kill file and the ledger; no payload, no credential, no write and no request that tries to trigger an issue")
+	fs.BoolVar(&v.on, "verify", false, "with the services this run confirmed: make each enumerated safe read-only verification (one fixed request a client with no credentials sends, listed by plan: Redis INFO server, MongoDB isMaster, memcached version, ZooKeeper srvr and so on, and for a web product the catalog names, one GET of the page or API call its docs say anyone may read: OpenTSDB /api/config, Elasticsearch /_cluster/health, etcd /health and so on; with -advisories, each advisory lead is labelled from its confirmation read) and label the results proved, version-read, version-only or conditional, each with the exact request sent and an excerpt of the answer; every read goes through the scope, run's -deny-path (for the advisory GET), -max-requests, the pace, the kill file and the ledger; no payload, no credential, no write and no request that tries to trigger an issue")
 }
 
 // verifyStage is the whole of -verify after a run. The data-store
@@ -46,7 +48,7 @@ func (v *verifyFlags) register(fs *flag.FlagSet) {
 func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObservation, leads []advisory.Lead, command string) (results []verify.Result, failures []engine.Failure, note string) {
 	cctx := ledger.WithCollector(ctx, "azhaq-verify")
 	dialer := egress.NewPortDialer(5*time.Second, nil, "", "")
-	failed, refused, stopped := 0, 0, 0
+	failed, refused, stopped, denied := 0, 0, 0, 0
 	var declined []verify.Result
 	// A result is stored as its read answers, so a run that streams names it
 	// then and not when every check is done.
@@ -125,6 +127,18 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 		}
 		keep(r)
 	}
+	plainReads(cctx, obs, command, keep, func(err error) {
+		switch {
+		case isDenied(err):
+			denied++
+		case isScopeRefusal(err):
+			refused++
+		case isStop(err):
+			stopped++
+		default:
+			failed++
+		}
+	})
 	for _, lead := range leads {
 		// The request is only carried when a confirmation read was
 		// actually sent (a confidence was recorded); a lead that was
@@ -172,10 +186,60 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 	if refused > 0 {
 		note += fmt.Sprintf("; %d verification reads were not sent: their targets are outside the scope", refused)
 	}
+	if denied > 0 {
+		note += fmt.Sprintf("; %d verification reads were not sent: a -deny-path rule keeps their paths out", denied)
+	}
 	if stopped > 0 {
 		note += fmt.Sprintf("; %d verification reads were not sent: the run's limit stopped them", stopped)
 	}
 	return results, failures, note
+}
+
+// plainReads is the catalog's one GET of each web product a run confirmed
+// (internal/verify's reads_http.go), sent with no credential through egress:
+// the scope, -deny-path, the budget, the pace, the kill file and the ledger.
+// A read whose answer shows the product's own content is a proved
+// unauthenticated-read, given to keep; one that is refused, or shows something
+// else, is no result. onErr is told of each read that was not answered, for the
+// caller to sort by cause.
+func plainReads(ctx context.Context, obs []types.StoredObservation, command string, keep func(verify.Result), onErr func(error)) {
+	client := egress.TargetClient(egress.TargetOptions{Timeout: 15 * time.Second})
+	doer := verify.HTTPDoer{Client: client, Spend: func(ctx context.Context) error { return egress.Spend(ctx) }}
+	done := map[string]bool{} // origin + product already asked this run
+	for _, svc := range loginWebServices(obs) {
+		reads := verify.ReadsForProduct(svc.Product)
+		if len(reads) == 0 || svc.Origin == "" {
+			continue
+		}
+		key := svc.Origin + "\x00" + loginsKey(svc.Product)
+		if done[key] {
+			continue
+		}
+		done[key] = true
+		for _, u := range reads {
+			ok, request, evidence, err := u.Check(ctx, doer, svc.Origin)
+			if err != nil {
+				onErr(err)
+				continue
+			}
+			if !ok {
+				continue
+			}
+			r := verify.Result{
+				Kind: verify.KindUnauthenticatedRead, Label: verify.Proved,
+				Host: svcHost(svc), Port: svc.Port, Target: svc.Target(),
+				Service: svc.Service, Product: svc.Product, Version: svc.Version,
+				URL: svc.Origin + u.Path, Request: request, Evidence: evidence,
+				Command: command,
+				Proof: &proof.Proof{
+					ObservedAt: time.Now().UTC().Format(time.RFC3339), Method: http.MethodGet, Target: svc.Origin + u.Path,
+					Excerpt: evidence, ExcerptPart: "response", How: "azhaq-verify", Reproduce: proof.Curl(http.MethodGet, svc.Origin+u.Path),
+				},
+			}
+			r.Severity = verify.SeverityOf(r)
+			keep(r)
+		}
+	}
 }
 
 // verifyDeclinedKind is the stored kind of a refused read: no result row.

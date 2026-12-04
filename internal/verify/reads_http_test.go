@@ -139,8 +139,8 @@ func openTSDB(open bool) func(n int, w http.ResponseWriter, r *http.Request) {
 }
 
 // The two read-only GETs of the time-series database find its configuration
-// and statistics when its answer shows their keys, each read sent with no
-// credential and again with a wrong one.
+// and statistics when its answer shows their keys, each read sent once, with
+// no credential.
 func TestOpenTSDBConfigAndStatsAreReadWithNoCredential(t *testing.T) {
 	reads := ReadsForProduct("OpenTSDB")
 	if len(reads) != 2 || reads[0].Path != "/api/config" || reads[1].Path != "/api/stats" {
@@ -162,12 +162,12 @@ func TestOpenTSDBConfigAndStatsAreReadWithNoCredential(t *testing.T) {
 		if err != nil || !found {
 			t.Fatalf("%s: found %v err %v", u.ID, found, err)
 		}
-		if !strings.Contains(ev, want[u.Path]) || !strings.Contains(req, "GET "+u.Path+" with no credential") {
+		if !strings.Contains(ev, want[u.Path]) || req != "GET "+u.Path+" with no credential" {
 			t.Errorf("%s: request %q evidence %q", u.ID, req, ev)
 		}
 	}
-	if h.count() != 4 {
-		t.Errorf("%d requests, want two for each read", h.count())
+	if h.count() != 2 {
+		t.Errorf("%d requests, want one for each read", h.count())
 	}
 	for _, m := range methods {
 		if m != http.MethodGet {
@@ -225,7 +225,7 @@ func TestUnauthReadEvidenceNeverHoldsASecretValue(t *testing.T) {
 		}
 	}
 	u := ReadsForProduct("OpenTSDB")[0]
-	if _, _, ev, _ := u.Check(context.Background(), testDoer(), origin); !strings.Contains(ev, `unauthenticated: 200 "tsd.network.port":"4242"; with a wrong credential: 200 "tsd.network.port":"4242"`) {
+	if _, _, ev, _ := u.Check(context.Background(), testDoer(), origin); !strings.Contains(ev, `unauthenticated: 200 "tsd.network.port":"4242"`) {
 		t.Errorf("evidence is not the matched key and its value: %s", ev)
 	}
 	// An entry with no window keeps the start of the body, masked before the cut.
@@ -238,5 +238,80 @@ func TestUnauthReadEvidenceNeverHoldsASecretValue(t *testing.T) {
 	// A body cut inside a value (the read is bounded) is masked too.
 	if got := redactSecrets(`{"x":1,"api_key":"abc def, ghi`); strings.Contains(got, "abc") || strings.Contains(got, "ghi") {
 		t.Errorf("a cut value stays: %s", got)
+	}
+}
+
+// A read shows its content or it is no finding, and each read is one GET that
+// carries no credential header of any kind.
+func TestUnauthReadIsOneGETWithNoCredential(t *testing.T) {
+	shown := func(status int, body []byte) bool {
+		return status == 200 && strings.Contains(string(body), "CLUSTER-DATA")
+	}
+	for name, c := range map[string]struct {
+		status int
+		body   string
+		want   bool
+	}{
+		"content shown":      {200, "cluster status: CLUSTER-DATA", true},
+		"a sign-in page":     {401, "please sign in", false},
+		"content in a 403":   {403, "CLUSTER-DATA", false},
+		"another page":       {200, "<html>Welcome</html>", false},
+		"a redirect to home": {302, "", false},
+	} {
+		var seen []http.Header
+		origin, h := newFixture(t, func(n int, w http.ResponseWriter, r *http.Request) {
+			seen = append(seen, r.Header.Clone())
+			w.WriteHeader(c.status)
+			fmt.Fprint(w, c.body)
+		})
+		u := UnauthRead{ID: "u1", Product: "x", Path: "/status", Shown: shown}
+		found, req, _, err := u.Check(context.Background(), testDoer(), origin)
+		if err != nil || found != c.want {
+			t.Errorf("%s: found %v err %v, want %v", name, found, err, c.want)
+		}
+		if h.count() != 1 || req != "GET /status with no credential" {
+			t.Errorf("%s: %d requests, request %q: want one GET", name, h.count(), req)
+		}
+		for _, hd := range seen {
+			for _, k := range []string{"Authorization", "Proxy-Authorization", "Cookie"} {
+				if hd.Get(k) != "" {
+					t.Errorf("%s: the read carried %s", name, k)
+				}
+			}
+		}
+	}
+}
+
+// Every read of the catalog is a plain GET of a path with no sign-in in it:
+// nothing in an entry can send a body, a credential or another method.
+func TestEveryUnauthReadIsAPlainGET(t *testing.T) {
+	if n := len(UnauthReads()); n != 15 {
+		t.Fatalf("%d reads, want the 15 plain reads of the catalog", n)
+	}
+	for _, u := range UnauthReads() {
+		var methods []string
+		origin, _ := newFixture(t, func(n int, w http.ResponseWriter, r *http.Request) {
+			methods = append(methods, r.Method)
+			if _, _, ok := r.BasicAuth(); ok || r.ContentLength > 0 {
+				t.Errorf("%s: the read carried a credential or a body", u.ID)
+			}
+		})
+		if _, _, _, err := u.Check(context.Background(), testDoer(), origin); err != nil {
+			t.Fatalf("%s: %v", u.ID, err)
+		}
+		if len(methods) != 1 || methods[0] != http.MethodGet {
+			t.Errorf("%s: sent %v, want one GET", u.ID, methods)
+		}
+	}
+}
+
+// The kind the reads had under -verify-logins stays readable: a row an older
+// run stored with it keeps its ranking, and the reads now stored rank info.
+func TestSeverityOfAnOldBypassRowStaysHigh(t *testing.T) {
+	if got := SeverityOf(Result{Kind: KindUnauthenticatedBypass, Label: Proved}); got != "high" {
+		t.Errorf("an old unauthenticated-bypass row ranks %q, want high", got)
+	}
+	if got := SeverityOf(Result{Kind: KindUnauthenticatedRead, Label: Proved}); got != "info" {
+		t.Errorf("a plain read ranks %q, want info", got)
 	}
 }

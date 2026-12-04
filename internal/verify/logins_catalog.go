@@ -5,13 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-
-	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 )
 
 // The catalog of -verify-logins: every published default credential pair
-// and every unauthenticated-read resource it asks about, each with the
-// one vendor or advisory page that states it. No pair here is guessed
+// it asks about, each with the one vendor or advisory page that states it. No pair here is guessed
 // and no entry stands for a wordlist: a product not in this list gets no
 // check. Products were picked from the ones azhaq already fingerprints
 // (internal/wappalyzer, internal/cpedetect) and identifies at the
@@ -234,128 +231,4 @@ func logoutGET(ctx context.Context, d HTTPDoer, url, cookie string) {
 		req.Header.Set("Cookie", cookie)
 	}
 	_, _, _ = d.do(ctx, req)
-}
-
-func bodyMarker(markers ...string) func(status int, body []byte) bool {
-	return func(status int, body []byte) bool { return bodyHasAny(body, markers) }
-}
-
-// The windows of OpenTSDB's evidence: the one key (or metric) that was matched
-// and its value.
-var (
-	openTSDBPort = lazyre.New(`"tsd\.network\.port"\s*:\s*"[^"]*"`)
-	openTSDBStat = lazyre.New(`"metric"\s*:\s*"tsd\.connectionmgr\.[^"]*"`)
-)
-
-var unauthReads = []UnauthRead{
-	{
-		ID: "spark-master-ui", Product: "Apache Spark", Path: "/",
-		// Ports: https://spark.apache.org/docs/latest/security.html (Configuring ports for network security)
-		Ports:  []int{8080, 7077, 8081, 4040, 18080},
-		Source: "https://spark.apache.org/docs/latest/security.html",
-		Shown:  bodyMarker("spark master at", "spark standalone cluster"),
-	},
-	{
-		ID: "yarn-resourcemanager-cluster-info", Product: "Hadoop YARN", Path: "/ws/v1/cluster/info",
-		// Ports: https://hadoop.apache.org/docs/stable/hadoop-yarn/hadoop-yarn-common/yarn-default.xml (webapp.address, webapp.https.address)
-		Ports:  []int{8088, 8090},
-		Source: "https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-common/HttpAuthentication.html",
-		Shown:  bodyMarker("resourcemanagerversion", "clusterid"),
-	},
-	{
-		ID: "hdfs-webhdfs-liststatus", Product: "Hadoop HDFS", Path: "/webhdfs/v1/?op=LISTSTATUS",
-		// Ports: https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/hdfs-default.xml (9870, 9871); 50070 of Hadoop 2: https://hadoop.apache.org/docs/r2.10.2/hadoop-project-dist/hadoop-hdfs/hdfs-default.xml
-		Ports:  []int{9870, 9871, 50070},
-		Source: "https://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-hdfs/WebHDFS.html",
-		Shown:  bodyMarker("filestatuses"),
-	},
-	{
-		ID: "flink-rest-overview", Product: "Apache Flink", Path: "/overview",
-		// Ports: rest.port of https://nightlies.apache.org/flink/flink-docs-stable/docs/deployment/config/
-		Ports:  []int{8081},
-		Source: "https://flink.apache.org/what-is-flink/security/",
-		Shown:  bodyMarker("flink-version", "taskmanagers"),
-	},
-	{
-		ID: "druid-status", Product: "Apache Druid", Path: "/status",
-		// Ports: 8081: the Source page (Coordinator); 8888: https://druid.apache.org/docs/latest/tutorials/ (web console)
-		Ports:  []int{8081, 8888},
-		Source: "https://druid.apache.org/docs/latest/operations/security-overview/",
-		Shown:  bodyMarker("\"modules\"", "\"version\""),
-	},
-	{
-		ID: "zookeeper-adminserver-stat", Product: "Apache ZooKeeper", Path: "/commands/stat",
-		// Ports: admin.serverPort 8080 and clientPort 2181 on the Source page
-		Ports:  []int{8080, 2181},
-		Source: "https://zookeeper.apache.org/doc/current/zookeeperAdmin.html",
-		Shown:  bodyMarker("zk_version", "zk_server_state"),
-	},
-	{
-		ID: "elasticsearch-cluster-health", Product: "Elasticsearch", Path: "/_cluster/health",
-		// Ports: https://www.elastic.co/guide/en/elasticsearch/reference/current/modules-network.html (http.port 9200-9300)
-		Ports:  []int{9200},
-		Source: "https://www.elastic.co/guide/en/elasticsearch/reference/7.17/security-minimal-setup.html",
-		Shown:  bodyMarker("cluster_name", "\"status\""),
-	},
-	{
-		ID: "influxdb-show-databases", Product: "InfluxDB", Path: "/query?q=SHOW+DATABASES",
-		// Ports: https://docs.influxdata.com/influxdb/v1/administration/config/ (http bind-address :8086)
-		Ports:  []int{8086},
-		Source: "https://docs.influxdata.com/influxdb/v1/administration/authentication_and_authorization/",
-		Shown:  bodyMarker("\"results\""),
-	},
-	{
-		ID: "zeppelin-api-version", Product: "Apache Zeppelin", Path: "/api/version",
-		// Ports: https://zeppelin.apache.org/docs/latest/quickstart/install.html (127.0.0.1:8080)
-		Ports:  []int{8080},
-		Source: "https://zeppelin.apache.org/docs/latest/setup/security/shiro_authentication.html",
-		Shown:  bodyMarker("\"version\""),
-	},
-	{
-		ID: "kubernetes-api-version", Product: "Kubernetes", Path: "/version",
-		// Ports: https://kubernetes.io/docs/reference/networking/ports-and-protocols/
-		Ports:  []int{6443},
-		Source: "https://kubernetes.io/docs/reference/access-authn-authz/authentication/",
-		Shown:  bodyMarker("\"gitversion\""),
-	},
-	{
-		ID: "kubelet-pods", Product: "Kubelet", Path: "/pods",
-		// Ports: https://kubernetes.io/docs/reference/networking/ports-and-protocols/
-		Ports:  []int{10250},
-		Source: "https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/",
-		Shown:  bodyMarker("\"kind\":\"podlist\""),
-	},
-	{
-		ID: "nats-varz", Product: "NATS", Path: "/varz",
-		// Ports: https://docs.nats.io/running-a-nats-service/configuration/monitoring (8222 monitoring, 4222 client)
-		Ports:  []int{4222, 8222},
-		Source: "https://docs.nats.io/running-a-nats-service/configuration/monitoring",
-		Shown:  bodyMarker("\"server_id\""),
-	},
-	{
-		ID: "etcd-health", Product: "etcd", Path: "/health",
-		// Ports: https://etcd.io/docs/v3.5/op-guide/configuration/ (client 2379, peer 2380)
-		Ports:  []int{2379, 2380},
-		Source: "https://etcd.io/docs/v3.5/op-guide/authentication/rbac/",
-		Shown:  bodyMarker("\"health\""),
-	},
-	{
-		ID: "opentsdb-api-config", Product: "OpenTSDB", Path: "/api/config",
-		// Ports: the Source pages' example requests: http://localhost:4242
-		Ports:  []int{4242},
-		Source: "https://opentsdb.net/docs/build/html/api_http/config/index.html",
-		Shown: func(status int, body []byte) bool {
-			return status == 200 && bodyHasAny(body, []string{"\"tsd.network.port\""})
-		},
-		Window: func(body []byte) string { return openTSDBPort.FindString(string(body)) },
-	},
-	{
-		ID: "opentsdb-api-stats", Product: "OpenTSDB", Path: "/api/stats",
-		Ports:  []int{4242},
-		Source: "https://opentsdb.net/docs/build/html/api_http/stats/index.html",
-		Shown: func(status int, body []byte) bool {
-			return status == 200 && bodyHasAny(body, []string{"\"tsd.connectionmgr."})
-		},
-		Window: func(body []byte) string { return openTSDBStat.FindString(string(body)) },
-	},
 }

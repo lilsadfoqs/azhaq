@@ -77,9 +77,10 @@ func TestVerifyLoginsShowDocDefaultIsProvedAndLoggedOut(t *testing.T) {
 	}
 }
 
-// OpenTSDB's two reads, end to end: four GETs (each read with no credential
-// and with a wrong one), two stored findings, each a request of the budget.
-func TestVerifyLoginsOpenTSDBReadsAreFoundAndCounted(t *testing.T) {
+// OpenTSDB's two reads under -verify alone, end to end: one GET of each, sent
+// with no credential, two stored findings, each a request of the budget and a
+// ledger line of azhaq-verify.
+func TestVerifyOpenTSDBReadsAreFoundAndCounted(t *testing.T) {
 	egress.Reset()
 	t.Cleanup(egress.Reset)
 	fx := newLoginFixture(t, "OpenTSDB/2.4.1", func(n int, w http.ResponseWriter, r *http.Request) {
@@ -93,7 +94,7 @@ func TestVerifyLoginsOpenTSDBReadsAreFoundAndCounted(t *testing.T) {
 		}
 	})
 	db := filepath.Join(t.TempDir(), "w.db")
-	_, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify-logins")) })
+	_, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify")) })
 	if err != nil {
 		t.Fatalf("run: %v\n%s", err, errOut)
 	}
@@ -101,10 +102,13 @@ func TestVerifyLoginsOpenTSDBReadsAreFoundAndCounted(t *testing.T) {
 	for _, r := range fx.requests() {
 		if strings.HasPrefix(r, "GET /api/config") || strings.HasPrefix(r, "GET /api/stats") {
 			got[strings.Fields(r)[1]]++
+			if !strings.HasSuffix(r, " auth=") {
+				t.Errorf("a read carried a credential: %s", r)
+			}
 		}
 	}
-	if got["/api/config"] != 2 || got["/api/stats"] != 2 {
-		t.Errorf("requests %v, want two GETs of each", got)
+	if got["/api/config"] != 1 || got["/api/stats"] != 1 {
+		t.Errorf("requests %v, want one GET of each", got)
 	}
 	st, err := store.Open(db)
 	if err != nil {
@@ -114,19 +118,91 @@ func TestVerifyLoginsOpenTSDBReadsAreFoundAndCounted(t *testing.T) {
 	stored, _ := st.Observations()
 	paths := map[string]bool{}
 	for _, r := range verifyResultsOf(stored) {
-		if r.Kind == verify.KindUnauthenticatedBypass && r.Label == verify.Proved {
+		if r.Kind == verify.KindUnauthenticatedRead && r.Label == verify.Proved && r.Severity == "info" {
 			paths[strings.TrimPrefix(r.URL, fx.URL)] = true
 		}
 	}
 	if !paths["/api/config"] || !paths["/api/stats"] {
 		t.Errorf("stored findings %v, want both reads", paths)
 	}
+	n := 0
+	if err := ledger.Read(db+".ledger.jsonl", func(e ledger.Entry) error {
+		if e.Collector == "azhaq-verify" && e.Kind == "http" {
+			n++
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Errorf("%d azhaq-verify http ledger lines, want the two reads", n)
+	}
+}
+
+// Without -verify the reads are not sent, and -verify-logins alone does not
+// send them either: they belong to -verify.
+func TestPlainReadsAreNotSentWithoutVerify(t *testing.T) {
+	for _, extra := range [][]string{nil, {"-verify-logins"}} {
+		egress.Reset()
+		fx := newLoginFixture(t, "OpenTSDB/2.4.1", func(n int, w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"tsd.network.port":"4242"}`))
+		})
+		db := filepath.Join(t.TempDir(), "w.db")
+		if _, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, extra...)) }); err != nil {
+			t.Fatalf("run %v: %v\n%s", extra, err, errOut)
+		}
+		for _, r := range fx.requests() {
+			if strings.HasPrefix(r, "GET /api/config") || strings.HasPrefix(r, "GET /api/stats") {
+				t.Errorf("%v: %s was sent", extra, r)
+			}
+		}
+		egress.Reset()
+	}
+}
+
+// A stand-in that gates the API answers 401 to the reads: they are asked once
+// each, and nothing is reported.
+func TestVerifyGatedOpenTSDBIsNotReported(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	fx := newLoginFixture(t, "OpenTSDB/2.4.1", func(n int, w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.WriteHeader(401)
+			w.Write([]byte(`{"error":{"code":401,"message":"Authentication required"}}`))
+			return
+		}
+		w.Write([]byte("<html>front page</html>"))
+	})
+	db := filepath.Join(t.TempDir(), "w.db")
+	out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify")) })
+	if err != nil {
+		t.Fatalf("run: %v\n%s", err, errOut)
+	}
+	asked := 0
+	for _, r := range fx.requests() {
+		if strings.HasPrefix(r, "GET /api/config") || strings.HasPrefix(r, "GET /api/stats") {
+			asked++
+		}
+	}
+	if asked != 2 {
+		t.Errorf("%d reads asked, want one of each", asked)
+	}
+	for _, r := range verifyRowsOf(t, out) {
+		if r["kind"] == "unauthenticated-read" {
+			t.Errorf("a gated API was reported: %v", r)
+		}
+	}
+	if g, err := readGraph(db); err != nil {
+		t.Fatal(err)
+	} else if strings.Contains(string(mustJSON(buildFindings(g))), "tsd.network.port") {
+		t.Error("a finding names the configuration of a gated API")
+	}
 }
 
 // A configuration read that sits beside a password shows the matched key and
 // nothing of the password: not in the run's output, the stored result, its
 // proof, the findings, `report -findings` or `hunt`.
-func TestVerifyLoginsOpenTSDBConfigNeverPrintsASecret(t *testing.T) {
+func TestVerifyOpenTSDBConfigNeverPrintsASecret(t *testing.T) {
 	egress.Reset()
 	t.Cleanup(egress.Reset)
 	fx := newLoginFixture(t, "OpenTSDB/2.4.1", func(n int, w http.ResponseWriter, r *http.Request) {
@@ -137,7 +213,7 @@ func TestVerifyLoginsOpenTSDBConfigNeverPrintsASecret(t *testing.T) {
 		w.Write([]byte("<html>front page</html>"))
 	})
 	db := filepath.Join(t.TempDir(), "w.db")
-	out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify-logins")) })
+	out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify")) })
 	if err != nil {
 		t.Fatalf("run: %v\n%s", err, errOut)
 	}
@@ -181,7 +257,7 @@ func TestVerifyLoginsOpenTSDBConfigNeverPrintsASecret(t *testing.T) {
 
 // An entry with no window keeps the start of the body, with every secret
 // value masked: the same guarantee for the read of any product.
-func TestVerifyLoginsUnauthReadWithoutAWindowNeverPrintsASecret(t *testing.T) {
+func TestVerifyUnauthReadWithoutAWindowNeverPrintsASecret(t *testing.T) {
 	egress.Reset()
 	t.Cleanup(egress.Reset)
 	fx := newLoginFixture(t, "Zeppelin/0.10.0", func(n int, w http.ResponseWriter, r *http.Request) {
@@ -192,7 +268,7 @@ func TestVerifyLoginsUnauthReadWithoutAWindowNeverPrintsASecret(t *testing.T) {
 		w.Write([]byte("<html>front page</html>"))
 	})
 	db := filepath.Join(t.TempDir(), "w.db")
-	out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify-logins")) })
+	out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify")) })
 	if err != nil {
 		t.Fatalf("run: %v\n%s", err, errOut)
 	}

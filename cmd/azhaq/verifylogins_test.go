@@ -264,10 +264,9 @@ func TestVerifyLoginsCaptchaNeverSendsACredential(t *testing.T) {
 	}
 }
 
-// Unauthenticated reads: a resource that shows the protected content
-// with no credential is a finding; one that shows a login is not —
-// whatever the wrong-credential answer shows.
-func TestVerifyLoginsUnauthenticatedReadShowsContentVsLogin(t *testing.T) {
+// Plain reads under -verify: a resource that shows the product's content
+// with no credential is a finding; one that shows a login is not.
+func TestVerifyUnauthenticatedReadShowsContentVsLogin(t *testing.T) {
 	t.Run("shows the protected content: a finding", func(t *testing.T) {
 		egress.Reset()
 		t.Cleanup(egress.Reset)
@@ -279,21 +278,21 @@ func TestVerifyLoginsUnauthenticatedReadShowsContentVsLogin(t *testing.T) {
 			w.Write([]byte("<html>front page</html>"))
 		})
 		db := filepath.Join(t.TempDir(), "w.db")
-		out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify-logins")) })
+		out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify")) })
 		if err != nil {
 			t.Fatalf("run: %v\n%s", err, errOut)
 		}
 		var found map[string]any
 		for _, r := range verifyRowsOf(t, out) {
-			if r["kind"] == "unauthenticated-bypass" {
+			if r["kind"] == "unauthenticated-read" {
 				found = r
 			}
 		}
 		if found == nil {
-			t.Fatalf("no unauthenticated-bypass row:\n%s", out)
+			t.Fatalf("no unauthenticated-read row:\n%s", out)
 		}
-		if found["label"] != "proved" || found["severity"] != "high" {
-			t.Errorf("row %v, want proved, high", found)
+		if found["label"] != "proved" || found["severity"] != "info" {
+			t.Errorf("row %v, want proved, info", found)
 		}
 		var hits int
 		for _, r := range fx.requests() {
@@ -301,10 +300,15 @@ func TestVerifyLoginsUnauthenticatedReadShowsContentVsLogin(t *testing.T) {
 				hits++
 			}
 		}
-		if hits != 2 {
-			t.Errorf("want 2 reads (no credential, then a wrong one), got %d", hits)
+		if hits != 1 {
+			t.Errorf("want 1 read with no credential, got %d", hits)
 		}
-		if f := loginFindingOf(t, db, "unauthenticated-bypass"); !strings.Contains(f.Proof.Excerpt, "prod-cluster") {
+		for _, r := range fx.requests() {
+			if strings.HasPrefix(r, "GET /_cluster/health") && !strings.HasSuffix(r, " auth=") {
+				t.Errorf("the read carried a credential: %s", r)
+			}
+		}
+		if f := loginFindingOf(t, db, "unauthenticated-read"); !strings.Contains(f.Proof.Excerpt, "prod-cluster") {
 			t.Errorf("proof %+v", f.Proof)
 		}
 	})
@@ -320,13 +324,13 @@ func TestVerifyLoginsUnauthenticatedReadShowsContentVsLogin(t *testing.T) {
 			w.Write([]byte("<html>front page</html>"))
 		})
 		db := filepath.Join(t.TempDir(), "w.db")
-		out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify-logins")) })
+		out, errOut, err := captureBoth(t, func() error { return cmdRun(loginsRunArgs(fx.URL+"/", db, "-verify")) })
 		if err != nil {
 			t.Fatalf("run: %v\n%s", err, errOut)
 		}
 		for _, r := range verifyRowsOf(t, out) {
-			if r["kind"] == "unauthenticated-bypass" {
-				t.Errorf("a gated resource must never be a finding: %v", r)
+			if r["kind"] == "unauthenticated-read" {
+				t.Errorf("a refused read must never be a finding: %v", r)
 			}
 		}
 	})
