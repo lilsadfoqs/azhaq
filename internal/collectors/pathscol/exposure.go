@@ -22,7 +22,8 @@ import (
 )
 
 // ExposureKind is the observation of a file the exposure pack found: a
-// configuration, secret, backup, version-control or development file whose
+// configuration, secret, backup, version-control or development file, a debug
+// or status page, a log, an API description or a directory listing whose
 // answer holds what its template's own words or patterns name.
 const ExposureKind = "exposure"
 
@@ -34,7 +35,8 @@ var (
 // ExposureWords are the paths of the exposure pack (internal/detect/exposures),
 // as the sweep words them, in the order a capped run asks them: the highest
 // severity first, credentials and secrets before version-control files before
-// configuration before backups before development files. Left out: a path the
+// configuration before backups before development files before debug pages,
+// logs, API descriptions and listings. Left out: a path the
 // built-in or product checks ask already (it is asked once), and one whose
 // name or query declares a state change.
 func ExposureWords() []string {
@@ -92,12 +94,18 @@ var (
 	phpPair    = lazyre.New(`(?i)(['"][\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn|signature|cert)[\w.\-]*['"]\s*(?:,|=>)\s*)(['"])(?:[^'"\\]|\\.)*['"]`)
 	xmlSecret  = lazyre.New(`(?i)(<[\w.\-]*(?:pass|secret|token|key|credential|auth|private|salt|dsn)[\w.\-]*>)[^<]*(</)`)
 	sqlValues  = lazyre.New(`(?i)(\bVALUES\s*)\(.*`)
+	// What a log, a status page or a debug page carries in the middle of a line.
+	inlineSecret = lazyre.New(`(?i)(\b[\w.\-]*(?:pass|secret|token|key|credential|auth|pwd|salt|dsn|signature)[\w.\-]*\b[ \t]*[=:][ \t]*)("[^"\n]*"|'[^'\n]*'|[^\s&,;"']+)`)
+	bearer       = lazyre.New(`(?i)\b(bearer|basic)[ \t]+[A-Za-z0-9._~+/=\-]{12,}`)
+	secretCell   = lazyre.New(`(?i)(<t[dh][^>]*>[ \t]*[\w.\-]*(?:pass|secret|token|key|credential|auth|pwd|salt|dsn)[\w.\-]*[ \t]*</t[dh]>[ \t]*<t[dh][^>]*>)[^<]*(</t[dh]>)`)
+	mailbox      = lazyre.New(`[A-Za-z0-9._%+\-]+(@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})`)
 )
 
 // maskedExcerpt is the start of a body as evidence, with what a reader
 // could use taken out: values of names that say secret, credentials in a URL,
-// the body of a private key, password hashes, the values of an INSERT, and any
-// value webextract finds to be a key of a known format (shown as
+// the body of a private key, password hashes, the values of an INSERT, the same
+// names inside a line (a log's query string, a debug page's table cell), bearer
+// tokens, mailboxes, and any value webextract finds to be a key of a known format (shown as
 // webextract.Redact shows it). Names and structure stay: they are what shows
 // the file is the one the template names. A body that is not text is
 // described, not shown.
@@ -119,6 +127,16 @@ func maskedExcerpt(body []byte) string {
 	text = phpPair.ReplaceAllString(text, "${1}${2}"+kept+"${2}")
 	text = xmlSecret.ReplaceAllString(text, "${1}"+kept+"${2}")
 	text = secretLine.ReplaceAllString(text, "${1}${2}"+kept+"${3}")
+	text = secretCell.ReplaceAllString(text, "${1}"+kept+"${2}")
+	text = bearer.ReplaceAllString(text, "${1} "+kept)
+	text = inlineSecret.ReplaceAllStringFunc(text, func(m string) string {
+		sub := inlineSecret.FindStringSubmatch(m)
+		if v := strings.ToLower(strings.TrimLeft(sub[2], `"'`)); strings.HasPrefix(v, "[kept") || v == "bearer" || v == "basic" {
+			return m
+		}
+		return sub[1] + kept
+	})
+	text = mailbox.ReplaceAllString(text, kept+"${1}")
 	return proof.Printable([]byte(text), excerptChars)
 }
 

@@ -39,7 +39,8 @@ func loadExposure() {
 }
 
 // ExposurePaths are the request paths of the exposure pack (templates of
-// configuration, secret, backup, version-control and development files), each
+// configuration, secret, backup, version-control and development files, debug
+// and status pages, logs, API descriptions and directory listings), each
 // once, in the order a capped run should ask them: by the severity of the
 // template that names them first, then its kind (see exposures/SOURCE.md).
 func ExposurePaths() []string {

@@ -43,12 +43,12 @@ func notCompiled(t *testing.T) []string {
 	return out
 }
 
-// The pack is the 222 templates ids.tsv lists: each is compiled, or named in
+// The pack is the 373 templates ids.tsv lists: each is compiled, or named in
 // SOURCE.md with the reason it is not.
 func TestExposurePackIsTheListedTemplates(t *testing.T) {
 	ids, kinds := packIDs(t)
-	if len(ids) != 222 {
-		t.Fatalf("%d ids listed, want 222", len(ids))
+	if len(ids) != 373 {
+		t.Fatalf("%d ids listed, want 373", len(ids))
 	}
 	loadExposure()
 	compiled := map[string]bool{}
@@ -64,8 +64,8 @@ func TestExposurePackIsTheListedTemplates(t *testing.T) {
 			t.Errorf("%s is in the pack and SOURCE.md's list, or in neither: compiled %v", id, compiled[id])
 		}
 	}
-	if len(compiled) != 216 || len(skipped) != 6 {
-		t.Errorf("%d templates compiled and %d not, docs/commands/run.md says 216 and 6", len(compiled), len(skipped))
+	if len(compiled) != 363 || len(skipped) != 10 {
+		t.Errorf("%d templates compiled and %d not, docs/commands/run.md says 363 and 10", len(compiled), len(skipped))
 	}
 	if len(compiled)+len(skipped) != len(ids) {
 		t.Errorf("%d compiled and %d not compiled of %d listed", len(compiled), len(skipped), len(ids))
@@ -104,12 +104,12 @@ func TestExposureUnitsNeedTheirOwnWords(t *testing.T) {
 	}
 }
 
-// A capped run asks the highest severity first, and within a severity credentials, then version control, then the rest.
+// A capped run asks the highest severity first, and within a severity credentials, then version control, then configuration, backups, development files, debug pages, logs, API reads and listings.
 func TestExposureOrder(t *testing.T) {
 	var d Data
 	decodeData(exposureEmbedded, &d)
 	sev := []string{"critical", "high", "medium", "low", "info", "unknown"}
-	kind := []string{"credentials", "vcs", "config", "backup", "dev"}
+	kind := []string{"credentials", "vcs", "config", "backup", "dev", "debug", "logs", "api", "listing"}
 	last := [2]int{}
 	for _, u := range d.Units {
 		cur := [2]int{slices.Index(sev, u.Severity), slices.Index(kind, u.Kind)}

@@ -1,0 +1,4 @@
+aem-debugging-libraries	paths named rebuild, validate and test run the library cache rebuild, not a read
+aem-login-status	paths spelled with repeated slashes and a suffix to get past a request filter
+hikvision-env	paths carry a traversal spelling (..;) to get past authentication
+sitecore-debug-page	path carries a quote to provoke an error
