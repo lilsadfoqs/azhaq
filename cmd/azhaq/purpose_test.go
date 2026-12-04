@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/lilsadfoqs/azhaq/internal/collectors/pathscol"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 )
@@ -167,5 +169,26 @@ func TestCrawlBuiltinPathsHelpNamesTheProductChecks(t *testing.T) {
 		if d := float64(n) - sent; d > sent/20 || -d > sent/20 {
 			t.Errorf("%s says about %d product checks, the crawl sent %v", name, n, sent)
 		}
+	}
+}
+
+// crawl -builtin-paths also sends the exposure checks, under their own
+// purpose, and the help and the page say how many.
+func TestCrawlBuiltinPathsSendsTheExposureChecks(t *testing.T) {
+	var hits atomic.Int64
+	srv := juiceShaped(&hits)
+	defer srv.Close()
+	_, errOut := crawlOut(t, srv, "-json", "-d", "1", "-builtin-paths")
+	by, _ := sumMap(t, errOut)["requests_by_purpose"].(map[string]any)
+	sent, _ := by[ledger.PurposeExposure].(float64)
+	if n := len(pathscol.ExposureWords()); sent != float64(n) {
+		t.Fatalf("-builtin-paths sent %v exposure checks, want %d: %v", sent, n, by)
+	}
+	page, err := os.ReadFile("../../docs/commands/crawl.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), fmt.Sprintf("the %d exposure checks of `run`", len(pathscol.ExposureWords()))) {
+		t.Error("crawl.md does not say how many exposure checks the sweep sends")
 	}
 }

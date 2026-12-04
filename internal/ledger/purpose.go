@@ -17,6 +17,7 @@ const (
 	PurposeDescriptions  = "description checks" // a guess where an API description or a GraphQL endpoint is
 	PurposePathChecks    = "path checks"        // the built-in paths: robots.txt, sitemaps, .git/HEAD, admin pages
 	PurposeProductChecks = "product checks"     // a path a detection template asks, to name the product
+	PurposeExposure      = "exposure checks"    // a path of the exposure pack: a configuration, secret, backup, version-control or development file
 	PurposeSweep         = "wordlist sweep"     // a path of a wordlist
 	PurposeParams        = "parameter probes"
 	PurposeBrowser       = "browser" // a request Chrome sent

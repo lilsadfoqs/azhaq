@@ -141,6 +141,7 @@ type hunter struct {
 	maps      map[string][]engine.MapEntry // source map rows by origin: one row per host (sourceMaps)
 	status    map[string]int               // the first-hop status of each URL row
 	traced    map[string]bool              // URLs a measured finding of their answer already names: the finding row says it
+	exposed   map[string]bool              // URLs the exposure pack read: their row is the measured finding, not a route's
 }
 
 // errText is what a failed answer's body showed: its kind (webextract's
@@ -155,8 +156,11 @@ func Build(in Input) []Row {
 	}
 	h := &hunter{in: in, cands: map[string]*cand{}, apiDoc: apiDescriptions(in.Obs), cut: in.Now.Add(-in.Since), status: map[string]int{}}
 	h.errs, h.reflected = answersOf(in.Obs)
-	h.traced = map[string]bool{}
+	h.traced, h.exposed = map[string]bool{}, map[string]bool{}
 	for _, m := range in.Measured {
+		if m.Type == "URL" && m.Kind == "exposed-file" {
+			h.exposed[m.Host] = true
+		}
 		if m.Type == "URL" && m.Kind != "cross-role-access" { // a verdict says nothing of a 5xx
 			h.traced[m.Host] = true
 		}

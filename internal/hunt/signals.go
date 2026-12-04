@@ -108,6 +108,9 @@ func (h *hunter) url(r engine.MapEntry) {
 		return
 	}
 	h.status[raw] = r.Status
+	if h.exposed[raw] {
+		return // the exposure pack's finding of this URL is its row: not listed twice
+	}
 	verdict, judged := h.verdicts[raw]
 	if r.Role == "sourcemap" {
 		// One row per host for its maps (sourceMaps), not one per bundle.

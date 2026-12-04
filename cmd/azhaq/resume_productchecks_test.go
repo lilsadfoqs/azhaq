@@ -61,7 +61,7 @@ func TestResumedRunWithASweepLargerThanTheBudgetMapsWhatOneRunMaps(t *testing.T)
 		t.Fatalf("one run: exit %d, stopped %q", code, rep.Stopped)
 	}
 	one := got.Load()
-	words := len(pathscol.DefaultWordlist) + len(pathscol.ProductWords())
+	words := len(pathscol.DefaultWordlist) + len(pathscol.ProductWords()) + len(pathscol.ExposureWords())
 	const budget = 100
 	if one < 5*budget || words < 5*budget {
 		t.Fatalf("the sweep is too small to cut: one run sent %d, sweep has %d words", one, words)

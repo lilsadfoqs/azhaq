@@ -38,6 +38,8 @@ type Hit struct {
 	// Icon: the hash of an image is all that matched. A lead to read of the
 	// product itself, not a name the answer states.
 	Icon bool
+	// Severity and Kind are the template's own and the pack's (see MatchExposure).
+	Severity, Kind string
 }
 
 // Stats describes the loaded data.
@@ -75,14 +77,16 @@ func Load() Stats {
 	return s
 }
 
-func decode(d *Data) {
-	zr, err := gzip.NewReader(bytes.NewReader(embedded))
+func decode(d *Data) { decodeData(embedded, d) }
+
+func decodeData(raw []byte, d *Data) {
+	zr, err := gzip.NewReader(bytes.NewReader(raw))
 	if err != nil {
 		return
 	}
 	// The gzip trailer holds the size, so the text is read into one buffer
 	// of that size, not a slice grown by doubling.
-	buf := bytes.NewBuffer(make([]byte, 0, min(gzipSize(embedded), 1<<28)+bytes.MinRead))
+	buf := bytes.NewBuffer(make([]byte, 0, min(gzipSize(raw), 1<<28)+bytes.MinRead))
 	if _, err := buf.ReadFrom(zr); err == nil {
 		_ = json.Unmarshal(buf.Bytes(), d)
 	}
@@ -540,6 +544,7 @@ func (idx *index) match(r Response) []Hit {
 		hits = append(hits, Hit{
 			Product: prod, Version: versionOf(x), Template: u.spec.ID,
 			Matcher: name, Extracted: x, Many: many, Icon: u.icon,
+			Severity: u.spec.Severity, Kind: u.spec.Kind,
 		})
 	}
 

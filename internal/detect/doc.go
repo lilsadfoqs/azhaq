@@ -9,4 +9,9 @@
 // template's own product (internal/productname.Names); else its version is
 // dropped, and the hit with it when the headers were its only evidence.
 // scripts/detectgen builds templates.json.gz.
+//
+// The exposure pack (exposures/, MatchExposure) is a second, smaller set of
+// the same units: templates for configuration, secret, backup, version-control
+// and development files, ordered by severity, whose hits need the template's
+// own words or patterns, never a status alone.
 package detect

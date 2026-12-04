@@ -118,13 +118,17 @@ type Collector struct {
 	// templates ask (ProductWords), only to name the product: their
 	// answers are matched, not mapped.
 	ProductChecks bool
-	probed        sync.Map // scheme://host (or scheme://host/api/v2/) → the URL whose task sweeps it; one sweep each
-	planned       sync.Map // the same, claimed while no workspace is bound: a plan's, or a run's with none
-	baseCount     sync.Map // scheme://host → API bases swept
+	// ExposureChecks makes a root sweep also ask the paths of the exposure
+	// pack (ExposureWords): a file is a hit only when its template's own
+	// words or patterns hold for the answer.
+	ExposureChecks bool
+	probed         sync.Map // scheme://host (or scheme://host/api/v2/) → the URL whose task sweeps it; one sweep each
+	planned        sync.Map // the same, claimed while no workspace is bound: a plan's, or a run's with none
+	baseCount      sync.Map // scheme://host → API bases swept
 }
 
 func New(client *http.Client) *Collector {
-	return &Collector{Client: fetch.Client(client), Wordlist: DefaultWordlist, ProductChecks: true}
+	return &Collector{Client: fetch.Client(client), Wordlist: DefaultWordlist, ProductChecks: true, ExposureChecks: true}
 }
 
 func Register(cat *catalog.Catalog, client *http.Client) {
@@ -234,13 +238,23 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	origin := base.Scheme + "://" + base.Host
 	var list []string
 	var only map[string]bool // the root sweep's words asked only to name a product
-	root := false            // the sweep of the origin's built-in checks, not of an API base
+	var exposure []string    // the root sweep's words of the exposure pack, in the order they are asked
+	exposed := map[string]bool{}
+	root := false // the sweep of the origin's built-in checks, not of an API base
 	switch b := apiBase(base.Path); {
 	case c.owner(origin, raw) == raw:
 		root = true
 		list = c.Wordlist
 		if len(list) == 0 {
 			list = DefaultWordlist
+		}
+		if c.ExposureChecks {
+			for _, w := range ExposureWords() {
+				if !slices.Contains(list, w) {
+					exposure = append(exposure, w)
+					exposed[w] = true
+				}
+			}
 		}
 		if c.ProductChecks {
 			only = map[string]bool{}
@@ -269,8 +283,9 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	var skipped atomic.Int32
 	// What became of each check of the sweep: asked, answered by a request
 	// sent before, or refused by the run's limits (and why).
-	var sent, answered, products atomic.Int32
+	var sent, answered, products, exposureSent atomic.Int32
 	refused := map[string]int{}
+	exposureRefused := map[string]int{}
 	dropped := map[string]int{} // answers the guard judged to say nothing of their path, by reason
 	g := &wildcard{origin: origin}
 	tally := func(cached bool, err error) {
@@ -295,15 +310,35 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		switch {
 		case only[path]:
 			purpose = ledger.PurposeProductChecks
+		case exposed[path]:
+			purpose = ledger.PurposeExposure
 		case isDescLoc(path) || isGraphQLLoc(path):
 			purpose = ledger.PurposeDescriptions
 		}
 		res, cached, err := fetch.Do(ledger.WithPurpose(ctx, purpose), client, target)
-		if only[path] {
+		switch {
+		case exposed[path]:
+			// The pack has its own count: not a path check, and a refusal is named.
+			switch {
+			case err == nil:
+				if !cached {
+					exposureSent.Add(1)
+				}
+			case !stoppedBefore(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+			default:
+				mu.Lock()
+				exposureRefused[refusal(err)]++
+				mu.Unlock()
+			}
+			if err == nil && root {
+				c.exposureHit(ctx, client, g, path, target, raw, res, &mu, dropped, &meta, emit)
+			}
+			return false
+		case only[path]:
 			if err == nil && !cached {
 				products.Add(1) // not a path check: the sweep's record counts them apart
 			}
-		} else {
+		default:
 			tally(cached, err)
 		}
 		wanted := err == nil && (interesting(res.Status) || isGraphQLLoc(path) && refusesGET(res.Status))
@@ -501,6 +536,12 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	}
 	ask(locs)
 	wg.Wait()
+	// The pack before the product checks: a file that holds a secret says
+	// more than a product's name, and a capped run spends its requests on it.
+	if len(exposure) > 0 {
+		ask(exposure)
+		wg.Wait()
+	}
 	if len(only) > 0 {
 		ask(slices.Sorted(maps.Keys(only)))
 		wg.Wait()
@@ -525,6 +566,13 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		done := map[string]any{"origin": origin, "planned": planned, "sent": sent.Load(), "answered": answered.Load(), "described": skipped.Load()}
 		if len(only) > 0 {
 			done["product_checks"] = map[string]any{"listed": len(only), "sent": products.Load()}
+		}
+		if len(exposure) > 0 {
+			pack := map[string]any{"listed": len(exposure), "sent": exposureSent.Load()}
+			if len(exposureRefused) > 0 {
+				pack["refused"] = exposureRefused
+			}
+			done["exposure_checks"] = pack
 		}
 		if len(refused) > 0 {
 			done["refused"] = refused

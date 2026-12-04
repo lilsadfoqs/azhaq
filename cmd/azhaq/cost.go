@@ -297,6 +297,8 @@ type costEnv struct {
 	pathList []string // the built-in path checks and -paths ones; none when azhaq-paths does not run
 	// productWords are the product checks a root sweep asks besides them.
 	productWords []string
+	// exposureWords are the exposure pack's, asked after the path checks.
+	exposureWords []string
 }
 
 // estimator accumulates the estimate: stage → collector → amount.
@@ -595,9 +597,9 @@ func estimateCost(seeds []types.Seed, planned [][]string, runs func(string) bool
 				}
 				sweepSeen[origin] = true
 				locs, guesses := pathscol.Sweep(s.Key(), env.pathList)
-				if len(env.productWords) > 0 {
-					// Every product check is asked, a description's name too: none stops at a first found.
-					more, descNamed := pathscol.Sweep(s.Key(), env.productWords)
+				if extra := append(slices.Clone(env.productWords), env.exposureWords...); len(extra) > 0 {
+					// Every product and exposure check is asked, a description's name too: none stops at a first found.
+					more, descNamed := pathscol.Sweep(s.Key(), extra)
 					locs = append(append(locs, more...), descNamed...)
 				}
 				for _, u := range locs {

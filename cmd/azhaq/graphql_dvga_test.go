@@ -62,14 +62,14 @@ func dvga(t *testing.T) (srv *httptest.Server, graphqlPosts, ideSent *atomic.Int
 	return srv, graphqlPosts, ideSent
 }
 
-// Pointed at the root, the run reads the endpoint's schema within a small
-// budget: a page that refuses introspection the same way twice gets two POSTs
+// Pointed at the root, the run reads the endpoint's schema within a budget
+// that the sweep's 451 checks (51 built-in paths, 400 exposure checks) nearly fill: a page that refuses introspection the same way twice gets two POSTs
 // and no more, is named in the summary, and does not spend the budget the
 // endpoint's schema needs.
 func TestGraphQLRecoveryDoesNotSpendTheBudgetOnARefusingPage(t *testing.T) {
 	srv, graphqlPosts, ideSent := dvga(t)
 	args := []string{"-url", srv.URL + "/", "-allow", "127.0.0.1", "-graphql", "-no-tech", "-no-favicon", "-sources", "none",
-		"-max-requests", "90", "-json", "-quiet", "-db", filepath.Join(t.TempDir(), "w.db")}
+		"-max-requests", "490", "-json", "-quiet", "-db", filepath.Join(t.TempDir(), "w.db")}
 	_, errOut, err := captureBoth(t, func() error { return cmdRun(args) })
 	if err != nil {
 		t.Fatalf("%v\n%s", err, errOut)

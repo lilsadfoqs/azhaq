@@ -75,7 +75,13 @@ type runPlan struct {
 	Paths      []string          `json:"builtin_paths,omitempty"`
 	// ProductChecks is how many paths published detection templates ask
 	// of each web service besides the path checks, to name the product.
-	ProductChecks int               `json:"product_checks,omitempty"`
+	ProductChecks int `json:"product_checks,omitempty"`
+	// ExposureChecks is how many paths of the exposure pack (configuration,
+	// secret, backup, version-control and development files) each web service
+	// is asked besides those.
+	ExposureChecks int `json:"exposure_checks,omitempty"`
+	// ExposureFirst are the first paths of the pack a capped run asks.
+	ExposureFirst []string          `json:"exposure_first,omitempty"`
 	Limits        map[string]string `json:"limits"`
 	Sends         []string          `json:"sends"`
 	Advisories    string            `json:"advisories"` // the advisory index the run matches with: "advisory index DATE (N records)", or off
@@ -473,7 +479,7 @@ func planFor(cat *catalog.Catalog, seeds []types.Seed, b engine.Budgets, paths [
 		col, ok := cat.Get(name)
 		return ok && b.Allows(col, service)
 	}
-	var productWords []string
+	var productWords, exposureWords []string
 	if runs("azhaq-paths") {
 		p.Paths = paths
 		if col, ok := cat.Get(pathscol.Name); ok {
@@ -484,8 +490,16 @@ func planFor(cat *catalog.Catalog, seeds []types.Seed, b engine.Budgets, paths [
 					}
 				}
 			}
+			if pc, ok := col.(*pathscol.Collector); ok && pc.ExposureChecks {
+				for _, w := range pathscol.ExposureWords() {
+					if !slices.Contains(paths, w) {
+						exposureWords = append(exposureWords, w)
+					}
+				}
+			}
 		}
-		p.ProductChecks = len(productWords)
+		p.ProductChecks, p.ExposureChecks = len(productWords), len(exposureWords)
+		p.ExposureFirst = exposureWords[:min(5, len(exposureWords))]
 	}
 	asks := func(name string, s types.Seed) int {
 		if col, ok := cat.Get(name); ok {
@@ -497,7 +511,7 @@ func planFor(cat *catalog.Catalog, seeds []types.Seed, b engine.Budgets, paths [
 	}
 	env := costEnv{sendLimits: send, rules: b.Scope}
 	if runs("azhaq-paths") {
-		env.pathList, env.productWords = p.Paths, productWords
+		env.pathList, env.productWords, env.exposureWords = p.Paths, productWords, exposureWords
 	}
 	p.Estimate = estimateCost(kept, planned, runs, b.Active, env, asks)
 	gets, others := planSends(b, send)
@@ -537,7 +551,7 @@ func planFor(cat *catalog.Catalog, seeds []types.Seed, b engine.Budgets, paths [
 	p.Requests.GuessCap = send.hostGuesses
 	p.Requests.Guesses = planGuesses(p.Paths, send)
 	if runs("azhaq-http") {
-		p.Requests.PerService = 1 + len(p.Paths) + p.ProductChecks
+		p.Requests.PerService = 1 + len(p.Paths) + p.ProductChecks + p.ExposureChecks
 		if !send.noFavicon {
 			p.Requests.PerService++
 		}
@@ -649,6 +663,9 @@ func printPlanText(w io.Writer, p runPlan) {
 	if p.ProductChecks > 0 {
 		fmt.Fprintf(w, "product checks on each web service (%d; -no-paths turns them off): the paths published detection templates ask, to name the product\n", p.ProductChecks)
 	}
+	if p.ExposureChecks > 0 {
+		fmt.Fprintf(w, "exposure checks on each web service (%d; -no-paths turns them off): configuration, secret, backup, version-control and development files published templates name, GET only, once each, in the order of the severity of their template (credentials and secrets first: %s ...); a hit needs the template's own words or patterns in the answer\n", p.ExposureChecks, strings.Join(p.ExposureFirst, " "))
+	}
 	active := "none"
 	if len(p.Active) > 0 {
 		active = strings.Join(p.Active, " ")
@@ -719,11 +736,14 @@ func printRequests(w io.Writer, p runPlan) {
 			names = fmt.Sprintf("how many names resolve and answer (up to %d are looked up, -max-names)", r.MaxNames)
 		}
 		what := fmt.Sprintf("its page, %d built-in paths", len(p.Paths))
-		if r.PerService > 1+len(p.Paths)+p.ProductChecks {
+		if r.PerService > 1+len(p.Paths)+p.ProductChecks+p.ExposureChecks {
 			what = fmt.Sprintf("its page, the favicon, %d built-in paths", len(p.Paths))
 		}
 		if p.ProductChecks > 0 {
 			what += fmt.Sprintf(", %d product checks", p.ProductChecks)
+		}
+		if p.ExposureChecks > 0 {
+			what += fmt.Sprintf(", %d exposure checks", p.ExposureChecks)
 		}
 		fmt.Fprintf(w, "  how many depends on %s: about %d per web service (%s), then what its pages, scripts and archived URLs lead to\n", names, r.PerService, what)
 	}
