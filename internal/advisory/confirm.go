@@ -25,7 +25,8 @@ import (
 // and version are what the service itself stated), and the Server
 // header of a web answer azhaq-http recorded. Nothing is asked of any
 // target to build this list. A service with no version yet is left
-// out: there is nothing to match an advisory against.
+// out: there is nothing to match an advisory against. So is a port the
+// scan recognised as a honeypot.
 func Services(obs []types.StoredObservation) []Service {
 	return services(obs, true)
 }
@@ -72,6 +73,9 @@ func services(obs []types.StoredObservation, needVersion bool) []Service {
 			}
 			host := row.Host
 			for _, s := range row.Services {
+				if s.Honeypot != "" {
+					continue // a decoy's name and version are not a service's
+				}
 				svc := Service{Host: host, IP: row.IP, Port: s.Port, Proto: "tcp", Service: strings.TrimSuffix(s.Service, "?"),
 					Product: s.Product, Version: s.Version, Banner: s.Banner, TLS: s.TLS, ObservedAt: o.ObservedAt}
 				svc.Origin = webOrigin(svc)

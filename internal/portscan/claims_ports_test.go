@@ -127,9 +127,10 @@ func TestEveryRequestOfTheLadderIsHarmless(t *testing.T) {
 	}
 }
 
-// A port that greeted is asked nothing by default, but for the SYST and
-// EHLO that -detect all sends to a greeting that names no product; a port
-// that said nothing is asked.
+// A port that greeted is asked nothing on its own connection, but for the
+// SYST and EHLO that -detect all sends to a greeting that names no product; a
+// port that said nothing is asked. A greeting that named SSH is asked the
+// honeypot guard's request on a connection of its own.
 func TestAGreetingIsNotAnsweredWithARequestExceptSYSTAndEHLO(t *testing.T) {
 	received := func(greeting string, detect Detect) string {
 		var mu sync.Mutex
@@ -158,8 +159,11 @@ func TestAGreetingIsNotAnsweredWithARequestExceptSYSTAndEHLO(t *testing.T) {
 		defer mu.Unlock()
 		return got.String()
 	}
-	if got := received("SSH-2.0-OpenSSH_9.6\r\n", DetectAll); got != "" {
-		t.Errorf("an SSH greeting was answered with %q", got)
+	if got := received("SSH-2.0-OpenSSH_9.6\r\n", DetectAll); got != "SSH-1337-OpenSSH_9.0\r\n" {
+		t.Errorf("an SSH greeting was answered with %q, want the honeypot guard's request alone", got)
+	}
+	if got := received("SSH-2.0-OpenSSH_9.6\r\n", DetectBanner); got != "" {
+		t.Errorf("-detect banner answered an SSH greeting with %q", got)
 	}
 	if got := received("220 hello\r\n", DetectAll); !strings.Contains(got, "EHLO") || !strings.Contains(got, "SYST") {
 		t.Errorf("-detect all sent %q to a bare 220 greeting, want EHLO and SYST", got)

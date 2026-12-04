@@ -1,0 +1,5 @@
+# Postfix refusing a command it does not know.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+connect 323230206d61696c2e6578616d706c652e636f6d2045534d545020506f73746669780d0a
+reply 35303220352e352e32204572726f723a20636f6d6d616e64206e6f74207265636f676e697a65640d0a

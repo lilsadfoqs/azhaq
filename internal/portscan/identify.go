@@ -406,6 +406,7 @@ func (s *Scanner) identify(ctx context.Context, o *Open, conn net.Conn, host, ip
 	ctx = context.WithValue(ctx, probeKey{}, left)
 	id := &ident{s: s, ctx: ctx, o: o, host: host, ip: ip, left: left, tried: map[string]bool{}, rtt: rtt}
 	defer id.getRoot()
+	defer id.honeypot()
 	for _, p := range protocolsOn(o.Port, false) {
 		if id.try(conn, p) {
 			return

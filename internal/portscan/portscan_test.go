@@ -219,9 +219,10 @@ func TestIdentifySilentPorts(t *testing.T) {
 	if o := got[ports[3]]; o.Service != "redis" || o.Banner != "-ERR unknown command 'HEAD'" || o.TLS || o.Web() {
 		t.Errorf("redis %+v", o)
 	}
-	// Four connects, and a TLS probe each for the HTTPS and the TLS port.
-	if n := taken.Load(); n != 6 {
-		t.Errorf("%d connections counted, want 6", n)
+	// Four connects, a TLS probe each for the HTTPS and the TLS port, and the
+	// honeypot guard's request to the Redis.
+	if n := taken.Load(); n != 7 {
+		t.Errorf("%d connections counted, want 7", n)
 	}
 }
 
@@ -322,9 +323,10 @@ func TestSilentGreeterGetsASecondConnection(t *testing.T) {
 	if o := open[0]; o.Service != "ssh" || o.Product != "OpenSSH" || o.Version != "9.6" || o.Banner != "SSH-2.0-OpenSSH_9.6" || o.again {
 		t.Fatalf("second look %+v", o)
 	}
-	// The first connect, the TLS probe of the identify and the second look.
-	if taken.Load() != 3 || conns.Load() != 3 {
-		t.Errorf("%d connects counted, %d made, want 3 and 3", taken.Load(), conns.Load())
+	// The first connect, the TLS probe of the identify, the second look and the
+	// honeypot guard's request.
+	if taken.Load() != 4 || conns.Load() != 4 {
+		t.Errorf("%d connects counted, %d made, want 4 and 4", taken.Load(), conns.Load())
 	}
 }
 
@@ -367,8 +369,9 @@ func TestGreetingInReplyToTheHead(t *testing.T) {
 	if o := open[0]; o.Service != "ssh" || o.Product != "OpenSSH" || o.Version != "9.6" || o.Banner != "SSH-2.0-OpenSSH_9.6" {
 		t.Errorf("greeting in the reply: %+v", o)
 	}
-	if taken.Load() != 1 {
-		t.Errorf("%d connects, want 1: the port was identified", taken.Load())
+	// The scan's own connect and the honeypot guard's request.
+	if taken.Load() != 2 {
+		t.Errorf("%d connects, want 2: the port was identified", taken.Load())
 	}
 }
 

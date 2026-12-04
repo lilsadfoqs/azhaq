@@ -149,6 +149,11 @@ type Open struct {
 	VersionRange string `json:"version_range,omitempty"`
 	VersionBasis string `json:"version_range_basis,omitempty"`
 
+	// Honeypot names the decoy whose signature the answers match. The
+	// identification stays as the decoy stated it, but advisories and
+	// -verify are not run on it.
+	Honeypot string `json:"honeypot,omitempty"`
+
 	// Usual is the registered name of the port, kept when -detect none leaves
 	// Service empty: it only tells a web port from another, and is not output.
 	Usual string `json:"-"`
@@ -886,6 +891,12 @@ func (s *Scanner) probeConn(ctx context.Context, host, ip string, port int, conn
 				ftpSYSTProduct(s.talk(conn, []byte("SYST\r\n"), nil, s.Banner), &o)
 			}
 		}
+		if n > 0 {
+			honeypotFirst(&o, buf[:n])
+			if o.Honeypot == "" && s.Detect == DetectAll {
+				s.honeypotAsk(ctx, &o, host, ip, rtt)
+			}
+		}
 		// Still open after the wait, the service waits to be asked. One
 		// that closed the connection says nothing to anyone (tcpwrapped).
 		if s.Detect == DetectAll && n == 0 && errors.As(err, &ne) && ne.Timeout() && !rawData(port) {
@@ -987,6 +998,20 @@ func (s *Scanner) greetAgain(ctx context.Context, host, ip string, o *Open) {
 	if g := guess(o.Port, o.Banner); g != "" && (o.Service == "" || strings.HasSuffix(o.Service, "?")) {
 		o.Service = g
 	}
+	honeypotFirst(o, buf[:n])
+	if o.Honeypot == "" && s.Detect == DetectAll {
+		s.honeypotAsk(ctx, o, host, ip, 0)
+	}
+}
+
+// honeypotAsk is the decoy check of a port that greeted: no identification
+// ran, so its one connect is its own.
+func (s *Scanner) honeypotAsk(ctx context.Context, o *Open, host, ip string, rtt time.Duration) {
+	if host == "" {
+		host = ip
+	}
+	id := &ident{s: s, ctx: ctx, o: o, host: host, ip: ip, left: &probeBudget{n: 1}, rtt: rtt}
+	id.honeypot()
 }
 
 // speaksFirst: ports whose usual service greets before it is asked.

@@ -1,0 +1,4 @@
+# Dionaea MQTT: the answer to a v5 CONNECT.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+reply 20020000

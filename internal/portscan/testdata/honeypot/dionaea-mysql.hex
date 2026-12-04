@@ -1,0 +1,4 @@
+# Dionaea MySQL: a 5.7.16 greeting with a salt of eight a.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+connect 4a0000000a352e372e3136000b000000616161616161616100fff70802000f801500000000000000000000626262626262626262626262006d7973716c5f6e61746976655f70617373776f726400

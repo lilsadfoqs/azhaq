@@ -1,0 +1,4 @@
+# Redis 7.4 saying it does not know a command.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+reply 2d45525220756e6b6e6f776e20636f6d6d616e642027464f4f272c2077697468206172677320626567696e6e696e6720776974683a200d0a

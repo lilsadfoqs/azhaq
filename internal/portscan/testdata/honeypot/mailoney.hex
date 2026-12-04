@@ -1,0 +1,5 @@
+# Mailoney: the answer to HELP.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+connect 323230206d61696c2e6578616d706c652e636f6d2045534d5450204578696d20342e39342e32205562756e74750d0a
+reply 353032204572726f723a20636f6d6d616e64202248454c5022206e6f7420696d706c656d656e7465640d0a

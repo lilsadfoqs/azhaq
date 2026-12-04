@@ -1,0 +1,4 @@
+# A MySQL 5.7.16 greeting with a random salt.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+connect 5b0000000a352e372e31362d307562756e7475302e31362e30342e31000b00000071394b7a337e644c00fff70802000f801500000000000000000000553e72301d7f586232596d21006d7973716c5f6e61746976655f70617373776f726400

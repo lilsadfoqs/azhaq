@@ -726,7 +726,7 @@ func (k *portsSink) visit(o types.Observation, print bool) {
 			continue
 		}
 		r := portRow{Host: host, IP: ip, Port: svc.Port, Proto: "tcp", State: "open", TLS: svc.TLS, CDN: cdn, At: time.Now(),
-			Fields: storedFields(svc, "service", "product", "version", "version_range", "version_range_basis", "extrainfo", "title", "banner", "tls_version", "cipher", "subject_cn", "subject_an", "certificate")}
+			Fields: storedFields(svc, "service", "product", "version", "version_range", "version_range_basis", "extrainfo", "title", "banner", "tls_version", "cipher", "subject_cn", "subject_an", "certificate", "honeypot")}
 		add(r)
 	}
 	var undecided map[int]bool // ports a stopped scan asked only some requests: the resume prints their final state

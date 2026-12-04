@@ -683,6 +683,13 @@ ports.silent-request-of-own-protocol	docs/commands/ports.md	A port that says not
 ports.plain-asks-tls	docs/commands/ports.md	If the handshake completes the port is `https` with its certificate's facts; if it does not, the port stays `http`.	test:internal/portscan:TestPlainAnswerAskingForTLSIsHTTPS,TestGetBodyAskingForTLS,TestPlainAnswerNotAskingForTLS
 ports.at-most-25	docs/commands/ports.md	That is at most 25 connects after the first.	test:internal/portscan:TestASilentPortCostsAtMostTwentyFiveMoreConnects
 ports.nothing-logs-in	docs/commands/ports.md	Nothing logs in, sends a credential or changes anything.	test:internal/portscan:TestEveryRequestOfTheLadderIsHarmless,TestEveryUDPDatagramIsARead,TestAGreetingIsNotAnsweredWithARequestExceptSYSTAndEHLO
+ports.honeypot-only-on-named-ports	docs/commands/ports.md	The check runs only on a port the scan named from an answer	test:internal/portscan:TestHoneypotGuardRunsOnIdentifiedServicesOnly
+ports.honeypot-detect-all-sends-the-others	docs/commands/ports.md	Only `-detect all` sends the others.	test:internal/portscan:TestHoneypotGuardRunsOnIdentifiedServicesOnly
+ports.honeypot-adb-no-shell-command	docs/commands/ports.md	ADBHoney's second template, an answer to a shell command, is not used: azhaq never sends a command.	test:internal/portscan:TestHoneypotADBAsksNoShellCommand
+ports.honeypot-extra-connect-and-wait	docs/commands/ports.md	Each named SSH, FTP, SMTP, Redis, MQTT and SMB port costs one more connect	test:internal/portscan:TestScanFlagsAnSSHHoneypot,TestHoneypotWaitsDoNotSerialiseTheScan
+ports.honeypot-mysql-from-greeting	docs/commands/ports.md	A MySQL decoy is read from its greeting alone, with no request, and also with `-detect banner`.	test:internal/portscan:TestScanFlagsAMySQLHoneypotFromItsGreeting
+ports.honeypot-request-sends-no-credential	docs/commands/ports.md	The request of no signature logs in, sends a credential or changes anything	test:internal/portscan:TestEveryHoneypotRequestIsHarmless
+ports.honeypot-signatures-wait-for-a-reader	docs/commands/ports.md	no port is checked against them until it does	test:internal/portscan:TestHoneypotSignatures
 ports.raw-printing-intro	docs/commands/ports.md	Raw printing ports (9100–9107) are never asked anything. A CDN	test:internal/portscan:TestRawPrintingPortsAreNeverAsked
 ports.any-failure-exit-3	docs/commands/ports.md	Any failure exits 3 here	test:cmd/azhaq:TestPortsAnyFailureExitsThree
 ports.sweep-scans-the-scope	docs/commands/ports.md	`-sweep` scans every IPv4 address and range `-allow` and `-scope` hold	test:cmd/azhaq:TestPortsSweepCoversTheAllowedRange,TestPortsSweepNeedsARange,TestRunSweepCoversTheAllowedRange

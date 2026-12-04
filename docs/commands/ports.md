@@ -76,6 +76,7 @@ The fields of a `-json` row, which are naabu's plus azhaq's:
 | `tls_version`, `cipher` | What the handshake of a TLS port negotiated: `tls10` to `tls13`, and the suite's name (`TLS_AES_128_GCM_SHA256`, `TLS_RSA_WITH_AES_128_GCM_SHA256`). |
 | `subject_cn`, `subject_an` | The certificate's subject names of a TLS port, as httpx calls them. |
 | `certificate` | The facts of the certificate the handshake showed, on a TLS port, read from the handshake already made, with no request of its own: `subject`, `sans` (DNS names, then addresses), `issuer`, `not_before` and `not_after` (UTC), `self_signed`, `expired` and `name_mismatch` (each there only when it holds), and `asked`, the name `name_mismatch` was judged against. An address asked has no `asked` and no `name_mismatch`: a certificate rarely names one. |
+| `honeypot` | The decoy the port's answers match, when they do: `Cowrie`, `Dionaea FTP` and so on (see [Honeypots](#honeypots)). The row is `likely honeypot: NAME`; `service`, `product`, `version` and `banner` are what the decoy stated. Absent when no signature matched. |
 | `state` | UDP only: `open`, or `open\|filtered`. |
 
 ## Summary and exit codes
@@ -157,6 +158,17 @@ A service that speaks first (`ssh`, `ftp`, `smtp`, `telnet`, `irc`, …) is name
 - A certificate that is expired, self-signed or not for the name asked is a finding in `azhaq report -findings`, of kind `tls-certificate`, label `observed-certificate`, severity low, with `excerpt_part` `certificate` and, in `reproduce`, the `openssl s_client ... | openssl x509 -noout -subject -issuer -dates` line that shows it again. It states what the handshake showed and says nothing of whether the service is safe: many internal services are self-signed. `hunt` lists the same row, keyed by `HOST:PORT`. `run` with `-ports` gives the same facts and findings. Of a service seen twice, the newest scan's certificate stands.
 - Only a handshake that completed gives facts: a port the scan could not complete a handshake on has none, `-detect none` makes no handshake, and an imported nmap scan or a UDP port has none.
 - After six open ports of one address that no request could name, the remaining silent ports of that address are not asked the whole list. `-unnamed N` changes the six, `run -port-unnamed N` does the same in `run`, and `-1` means no limit. A workspace row says how many in `unprobed`, and the summary names them.
+
+### Honeypots
+- A port the scan named is checked against the signatures of 11 honeypots, each an answer a decoy sends and no real server of that service does: Cowrie (SSH), Dionaea (FTP, MQTT, MySQL and SMB), Mailoney (SMTP), a Redis honeypot, CPPPO, Conpot, Snap7 and ADBHoney. They are read from the matchers of the `honeypot` templates of nuclei-templates.
+- A port that matches is reported as `likely honeypot: NAME`: its `-json` row has `honeypot`, and its proof in `show` and the map ends with the words. The plain output of `ports` stays `host:port`. The port keeps the service, product, version and banner it answered with.
+- A port flagged `honeypot` is matched against no advisory and given to no `-verify`, `-verify-logins` or next-pass check: its name and version are the decoy's.
+- The check runs only on a port the scan named from an answer: not on one named by its number alone (a `service` ending in `?`), not on a TLS port, and not with `-detect none`.
+- The check is one request on a connect of its own, out of the port's allowance of connects, for SSH (an identification line of `SSH-1337-OpenSSH_9.0`), FTP (a `PASS` with no argument), SMTP (`HELP`), Redis (`QUIT`), MQTT (a v5 `CONNECT`) and SMB (an SMB1 `NEGOTIATE`). A MySQL decoy is read from its greeting alone, with no request, and also with `-detect banner`. Only `-detect all` sends the others.
+- The request of no signature logs in, sends a credential or changes anything: the FTP one has no `USER` before it and no password in it. That guard relies on the honeypot's answer to a bare `PASS`, which a real server refuses in other words; it sends no user name and no password.
+- Each named SSH, FTP, SMTP, Redis, MQTT and SMB port costs one more connect and, when the port stays silent (a real Redis does to `QUIT`), one wait of at most 500 ms or the connect and banner wait, whichever is shorter. The wait is in the port's own task: other ports are scanned meanwhile, and it holds one of the `-c` connects in flight.
+- GasPot, a tank gauge honeypot, has no signature: its answer may be a real tank gauge's too, and a wrong flag would hide that device's advisories.
+- The signatures of CPPPO, Conpot, Snap7 and ADBHoney are for the services `enip`, `s7comm` and `adb`, which azhaq does not name yet: no port is checked against them until it does. ADBHoney's second template, an answer to a shell command, is not used: azhaq never sends a command.
 
 ### Ports that stay silent
 - A port that neither accepts nor refuses a connect, by a timeout or an ICMP unreachable, is asked once more after the others. That happens when such ports are at most 64 or a tenth of the scan.

@@ -1,0 +1,4 @@
+# Dionaea SMB: an SMB1 NEGOTIATE answer with its fixed server identifier.
+# What the port sends, hand-written for the signature: 'connect' lines are sent on connect,
+# 'reply' lines after each write of the client, in order.
+reply 00000055ff534d4272000000009801c80000000000000000000000000000000000000000110000033200010004410000000001000000000000000000000000000000000000000010006538547e6c420102030405060708090a

@@ -361,3 +361,23 @@ func TestMapCountsAnEndpointOnceWhateverNamesPointToIt(t *testing.T) {
 		t.Errorf("port rows %v, want %v", got, want)
 	}
 }
+
+// A port a honeypot's signature matched keeps its service, product and
+// version, and its proof says so.
+func TestMapSaysALikelyHoneypot(t *testing.T) {
+	ents := []types.Entity{{ID: "a", Type: types.TypeIPAddress, Key: "127.0.0.1"}}
+	obs := []types.StoredObservation{{EntityID: "a", Observation: types.Observation{Collector: "azhaq-ports", Kind: "ports", Payload: json.RawMessage(
+		`{"host":"127.0.0.1","ip":"127.0.0.1","services":[{"port":22,"service":"ssh","product":"OpenSSH","version":"6.0p1","honeypot":"Cowrie"},{"port":2222,"service":"ssh","product":"OpenSSH","version":"9.6p1"}]}`)}}}
+	proofs := map[string]string{}
+	for _, r := range engine.BuildMap(ents, nil, obs, nil, false) {
+		if r.Entity.Type == types.TypePort {
+			proofs[r.Entity.Key] = r.Service + " " + r.Product + " " + r.Version + " | " + r.Proof
+		}
+	}
+	if got := proofs["127.0.0.1:22/tcp"]; got != "ssh OpenSSH 6.0p1 | state=open service=ssh product=OpenSSH version=6.0p1 likely honeypot: Cowrie" {
+		t.Errorf("decoy: %q", got)
+	}
+	if got := proofs["127.0.0.1:2222/tcp"]; strings.Contains(got, "honeypot") {
+		t.Errorf("real: %q", got)
+	}
+}
