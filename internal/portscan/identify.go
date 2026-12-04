@@ -58,8 +58,10 @@ const legacyHandshakeMin = 5 * time.Second
 
 // target is what a request is built for.
 type target struct {
-	host string
-	port int
+	host  string
+	port  int
+	local int    // our own port of the connection the request is sent on, 0 if unknown
+	agent string // the scan's User-Agent, for a request that is HTTP
 }
 
 // A protocol is what a service answers to a harmless request of its own,
@@ -83,6 +85,9 @@ type protocol struct {
 	deepen func(s *Scanner, c net.Conn, o *Open)
 	// passive: read is strict enough to try on any greeting or answer.
 	passive bool
+	// needsLocal: the request names the connection's own ports, so it is
+	// sent only when the local one is known.
+	needsLocal bool
 }
 
 var protocols []*protocol
@@ -329,7 +334,14 @@ func (id *ident) try(conn net.Conn, p *protocol) bool {
 	id.tried[p.name] = true
 	label(conn, p.name)
 	defer id.guard(conn)()
-	reply := s.talk(conn, p.request(target{id.host, id.o.Port}), p.frame, id.patience(500*time.Millisecond))
+	t := target{host: id.host, port: id.o.Port, agent: s.UserAgent}
+	if a, ok := conn.LocalAddr().(*net.TCPAddr); ok {
+		t.local = a.Port
+	}
+	if p.needsLocal && t.local == 0 {
+		return false
+	}
+	reply := s.talk(conn, p.request(t), p.frame, id.patience(500*time.Millisecond))
 	return id.accept(conn, p, reply)
 }
 

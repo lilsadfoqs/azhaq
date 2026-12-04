@@ -25,7 +25,7 @@ type ProbeAnswer struct {
 // has no request, has none.
 func ProbeFor(name, host string, port int) (Probe, bool) {
 	p := protocolNamed(name)
-	if p == nil || p.request == nil {
+	if p == nil || p.request == nil || p.needsLocal {
 		return Probe{}, false
 	}
 	pr := Probe{Request: p.request(target{host: host, port: port})}
@@ -58,7 +58,7 @@ func ProbeFor(name, host string, port int) (Probe, bool) {
 // identifiedByGreeting are the services named from what a port says first,
 // with no request of azhaq's own. They are not in the protocol list: the
 // banner patterns (names.go) and the greeting signatures name them.
-var identifiedByGreeting = []string{"ssh", "ftp", "smtp", "pop3", "imap", "mysql", "icy", "ftp-or-smtp"}
+var identifiedByGreeting = []string{"ssh", "ftp", "smtp", "pop3", "imap", "mysql", "icy", "ftp-or-smtp", "login", "shell"}
 
 // identifiedByWeb are the names a port gets from an HTTP answer or a TLS
 // handshake, and from a close with no word.

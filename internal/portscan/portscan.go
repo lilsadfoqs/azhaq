@@ -1124,6 +1124,9 @@ func (o Open) Web() bool {
 	if name == "" {
 		name = o.Usual
 	}
+	if o.Service == "ipp" {
+		return true // CUPS and printers serve a web page on the same port
+	}
 	switch strings.TrimSuffix(name, "?") {
 	case "", "http", "https", "tls", "elasticsearch", "docker", "kubernetes", "http-proxy":
 		return true // tls: a handshake answered, HTTP inside it may be slow

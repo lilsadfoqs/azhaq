@@ -358,6 +358,9 @@ func (s *Scanner) greeted(o *Open, raw []byte) {
 // passiveRead reads a greeting or an answer with every protocol strict
 // enough to be told from one message.
 func passiveRead(raw []byte, o *Open) bool {
+	if rshRead(raw, o) {
+		return true
+	}
 	for _, p := range protocols {
 		if !p.passive {
 			continue

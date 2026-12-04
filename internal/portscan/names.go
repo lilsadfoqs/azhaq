@@ -56,7 +56,7 @@ var wellKnown = map[int]string{
 	3000: "http", 5000: "http", 9000: "http", 53: "dns", 3306: "mysql", 5432: "postgresql",
 	6379: "redis", 27017: "mongodb", 9200: "elasticsearch", 3389: "rdp", 445: "smb", 139: "netbios-ssn",
 	5900: "vnc", 1433: "mssql", 1521: "oracle", 11211: "memcached", 2375: "docker", 6443: "kubernetes",
-	21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 110: "pop3", 143: "imap",
+	8009: "ajp13", 4369: "epmd", 21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 110: "pop3", 143: "imap",
 	// The services -verify reads from a request of its own (internal/verify):
 	// the scan sends none, so the port's number is what names them.
 	3310: "clamav", 4786: "smart-install", 5555: "adb", 6556: "checkmk", 8649: "ganglia", 8651: "ganglia", 11300: "beanstalkd",
