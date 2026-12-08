@@ -22,7 +22,7 @@ func (c *Collector) quietNote(row map[string]any, asked []int) {
 	if row["services"] != nil || row["udp_services"] != nil {
 		return
 	}
-	if n, _ := row["scanned"].(int); n > 0 {
+	if n, _ := row["scanned"].(int); n > 0 && len(asked) > 0 { // no TCP port asked (-p none): nothing to say of TCP
 		if gap := c.gapOf(asked); len(gap) > 0 {
 			row["note"] = portscan.QuietNote(c.flag(), n, 1, 1, gap)
 		}
