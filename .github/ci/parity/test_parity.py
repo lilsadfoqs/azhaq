@@ -354,6 +354,121 @@ def run(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
 
 
+class Compare(Fixture):
+    """summary.py compare: two builds on the same ranges, and the repeat spread."""
+
+    def base(self):
+        return json.loads(json.dumps(summary.sample(KEY, self.grade, self.leads, 1800)))
+
+    def folder(self, **ranges):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t, True)
+        for name, s in ranges.items():
+            os.makedirs(os.path.join(t, name))
+            with open(os.path.join(t, name, "summary.json"), "w") as f:
+                json.dump(s, f)
+        return t
+
+    def moved(self, s, end=None, leads=None):
+        s = json.loads(json.dumps(s))
+        if end is not None:
+            s["identified"]["end"] = {"count": end, "fraction": round(end / s["key_vulns"], 3)}
+        if leads is not None:
+            s["precision"]["leads"] = leads
+            s["precision"]["value"] = round(s["precision"]["matched"] / leads, 3)
+        return s
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, "-I", os.path.join(HERE, "summary.py"), *args], capture_output=True, text=True)
+
+    def test_two_equal_runs_differ_in_nothing(self):
+        b = self.base()
+        a, c = self.folder(s1=b, s2=b), self.folder(s1=b, s2=b)
+        r = summary.compare(summary.load_ranges(a), summary.load_ranges(c))
+        for rows in list(r["ranges"].values()) + [r["total"]]:
+            for i, v in rows.items():
+                self.assertIn(v["diff"], (0, 0.0, None), i)
+        self.assertEqual((r["a_only"], r["b_only"]), ([], []))
+        sp = summary.spread(summary.load_ranges(a), summary.load_ranges(c))
+        self.assertEqual({v for v in sp["per_range"].values() if v is not None}, {0})
+        self.assertEqual({v for v in sp["total"].values() if v is not None}, {0})
+
+    def test_a_real_difference_is_shown_per_range_and_in_total(self):
+        b = self.base()
+        a = self.folder(s1=b, s2=b)
+        c = self.folder(s1=self.moved(b, end=2), s2=b)
+        r = summary.compare(summary.load_ranges(a), summary.load_ranges(c))
+        self.assertEqual(r["ranges"]["s1"]["identified_end"], {"a": 4, "b": 2, "diff": -2, "repeat_spread": None, "within_repeat_spread": None})
+        self.assertEqual(r["ranges"]["s2"]["identified_end"]["diff"], 0)
+        self.assertEqual(r["total"]["identified_end"]["diff"], -2)
+        self.assertEqual((r["total"]["identified_end_share"]["a"], r["total"]["identified_end_share"]["b"]), (1.0, 0.75))
+        self.assertEqual(r["total"]["identified_end_share"]["diff"], -0.25)
+        self.assertEqual(r["total"]["key_vulns"]["a"], 8)
+
+    def test_a_range_on_one_side_is_listed_not_dropped(self):
+        b = self.base()
+        a = self.folder(s1=b, s2=b, s3=b)
+        c = self.folder(s1=b, s2=b, s4=b)
+        r = summary.compare(summary.load_ranges(a), summary.load_ranges(c))
+        self.assertEqual((r["a_only"], r["b_only"]), (["s3"], ["s4"]))
+        self.assertEqual(sorted(r["ranges"]), ["s1", "s2"])
+        self.assertEqual(r["total"]["key_vulns"]["a"], 8)  # the total is over the paired ranges only
+        text = summary.compare_table(r)
+        self.assertIn("range only in A, not compared: s3", text)
+        self.assertIn("range only in B, not compared: s4", text)
+
+    def test_a_difference_no_larger_than_the_repeat_spread_is_marked(self):
+        b = self.base()
+        a = self.folder(s1=b, s2=b)
+        # the repeat moves leads by 2 on s1 and identified at the end by 1 on s2
+        r1 = self.folder(s1=b, s2=b)
+        r2 = self.folder(s1=self.moved(b, leads=12), s2=self.moved(b, end=3))
+        rep = summary.spread(summary.load_ranges(r1), summary.load_ranges(r2))
+        self.assertEqual((rep["per_range"]["leads"], rep["total"]["leads"]), (2, 2))
+        self.assertEqual((rep["per_range"]["identified_end"], rep["total"]["identified_end"]), (1, 1))
+        # build B: leads +2 on s1 (within), identified at the end -1 on s1 and -1 on s2: total -2 (beyond the total's 1)
+        c = self.folder(s1=self.moved(b, end=3, leads=12), s2=self.moved(b, end=3))
+        r = summary.compare(summary.load_ranges(a), summary.load_ranges(c), rep)
+        s1 = r["ranges"]["s1"]
+        self.assertTrue(s1["leads"]["within_repeat_spread"])
+        self.assertTrue(s1["identified_end"]["within_repeat_spread"])  # |-1| <= 1 per range
+        self.assertEqual(r["total"]["identified_end"]["diff"], -2)
+        self.assertFalse(r["total"]["identified_end"]["within_repeat_spread"])  # |-2| > 1 in total
+        self.assertTrue(r["total"]["leads"]["within_repeat_spread"])
+        text = summary.compare_table(r)
+        self.assertIn("within repeat spread", text)
+        self.assertIn("beyond repeat spread", text)
+        self.assertIn("per-range spread", text)
+        self.assertIn("total spread", text)
+
+    def test_the_spread_leaves_out_a_range_the_repeat_lacks(self):
+        b = self.base()
+        sp = summary.spread(summary.load_ranges(self.folder(s1=b, s2=b)), summary.load_ranges(self.folder(s1=b)))
+        self.assertEqual((sp["paired"], sp["r1_only"], sp["r2_only"]), (["s1"], ["s2"], []))
+
+    def test_the_output_repeats_nothing_of_the_key(self):
+        b = self.base()
+        a = self.folder(s1=b, s2=b)
+        c = self.folder(s1=self.moved(b, end=2), s2=b)
+        for extra in ([], ["--json"]):
+            r = self.run_cli("compare", a, c, "--repeat", a, c, *extra)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(secrets_in(r.stdout), [])
+            self.assertNotIn(a, r.stdout)  # no path of the folders either
+        self.assertIn("repeat spread over 2 paired ranges", self.run_cli("spread", a, c).stdout)
+
+    def test_cli_refuses_what_is_not_a_fetched_folder(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t, True)
+        self.assertEqual(self.run_cli("compare", t, t).returncode, 1)
+        os.makedirs(os.path.join(t, "wiki.acme.test"))
+        with open(os.path.join(t, "wiki.acme.test", "summary.json"), "w") as f:
+            f.write("{}")
+        r = self.run_cli("compare", t, t)
+        self.assertEqual(r.returncode, 1)
+        self.assertNotIn("acme", r.stdout + r.stderr)
+
+
 class Seed(unittest.TestCase):
     SH = os.path.join(HERE, "seed.sh")
 
