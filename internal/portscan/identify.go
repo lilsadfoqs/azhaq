@@ -439,6 +439,9 @@ func (s *Scanner) identify(ctx context.Context, o *Open, conn net.Conn, host, ip
 	go func() {
 		stop := context.AfterFunc(hctx, func() { _ = conn.Close() })
 		h := s.ask(conn, host, o.Port, 80)
+		if len(h) == 0 && hctx.Err() == nil {
+			h = id.hello(conn)
+		}
 		stop()
 		headc <- h
 	}()
@@ -529,6 +532,26 @@ func (s *Scanner) identify(ctx context.Context, o *Open, conn net.Conn, host, ip
 		return
 	}
 	id.ladder()
+}
+
+// hello is what a connection that stayed silent to the HEAD, and is still
+// open, is sent last: one telnet option (3 bytes, no keystroke), on the same
+// connection, so it costs no connect. A daemon that only answers options
+// answers it; the reply is kept only if it is a telnet daemon's. A short
+// wait: 100 ms, or 20 round trips if that is longer.
+func (id *ident) hello(conn net.Conn) []byte {
+	_ = conn.SetReadDeadline(time.Now().Add(time.Millisecond))
+	var b [1]byte
+	if n, err := conn.Read(b[:]); n > 0 {
+		return b[:n] // it spoke after all
+	} else if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+		return nil // it closed
+	}
+	label(conn, "telnet")
+	if r := id.s.talk(conn, telnetHello, nil, id.patience(100*time.Millisecond)); telnetReply(r) {
+		return r
+	}
+	return nil
 }
 
 // getRoot is the last ask of a port that stayed silent to the HEAD, the

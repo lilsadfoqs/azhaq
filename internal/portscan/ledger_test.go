@@ -164,10 +164,17 @@ func TestEveryProbeWrittenIsListed(t *testing.T) {
 					if len(all) == 0 || all[0] == 0x16 { // nothing, or a TLS handshake
 						return
 					}
-					sum := sha256.Sum256(all)
+					// The telnet hello after an unanswered HEAD is a write of its own.
+					writes := [][]byte{all}
+					if bytes.HasPrefix(all, []byte("HEAD ")) && bytes.HasSuffix(all, telnetHello) {
+						writes = [][]byte{all[:len(all)-len(telnetHello)], telnetHello}
+					}
 					mu.Lock()
-					got = append(got, hex.EncodeToString(sum[:])[:16])
-					raws = append(raws, hex.EncodeToString(all))
+					for _, w := range writes {
+						sum := sha256.Sum256(w)
+						got = append(got, hex.EncodeToString(sum[:])[:16])
+						raws = append(raws, hex.EncodeToString(w))
+					}
 					if bytes.HasPrefix(all, []byte("HEAD ")) || bytes.HasPrefix(all, []byte("GET ")) {
 						reqs = append(reqs, strings.Fields(string(all))[0]+" /")
 					}
