@@ -107,12 +107,23 @@ func TestEveryRequestOfTheLadderIsHarmless(t *testing.T) {
 		if len(req) == 0 {
 			t.Errorf("%s: an empty request", p.name)
 		}
+		// Random fields (SMB's client GUID and salt) can spell a word: blank
+		// the bytes that differ between builds of the same request.
+		fixed := bytes.Clone(req)
+		for range 4 {
+			other := p.request(target{host: "h.test", port: 1})
+			for i := range min(len(fixed), len(other)) {
+				if fixed[i] != other[i] {
+					fixed[i] = 0
+				}
+			}
+		}
 		text := string(bytes.Map(func(r rune) rune {
 			if r < 32 && r != '\r' && r != '\n' || r > 126 {
 				return ' '
 			}
 			return r
-		}, req))
+		}, fixed))
 		// finger's query names a user that does not exist, on purpose.
 		if m := deny.FindString(strings.ReplaceAll(text, "azhaq-no-such-user", "")); m != "" {
 			t.Errorf("%s: the request %q has %q in it", p.name, text, m)
