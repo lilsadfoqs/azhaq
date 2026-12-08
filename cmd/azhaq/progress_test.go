@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -333,5 +334,91 @@ func TestPortsProgressAddressesMove(t *testing.T) {
 	}
 	if seen[len(seen)-1] <= seen[0] {
 		t.Errorf("addresses_done never moved: %v", seen)
+	}
+}
+
+// ends_by names the limit that comes first, whichever it is: -max-names while
+// guesses are still let through (at their pace) and once it holds some back,
+// -max-time and -timeout as the flag the run's bound came from.
+func TestProgressEndsByNamesTheFirstLimit(t *testing.T) {
+	cfg := progressCfg{Cap: 100000, CapBy: "-max-requests", Timeout: time.Hour, TimeoutBy: "-max-time"}
+	prev := progressSnap{At: 10 * time.Second, Sent: 100, Left: 5, GuessTaken: 10, GuessCap: 50}
+	cur := progressSnap{At: 20 * time.Second, Sent: 200, Left: 5, GuessTaken: 30, GuessCap: 50}
+	// 100 requests in 10 s: the cap is 10000 s off; 20 names in 10 s: 10 s to the 50th.
+	if by, in, ok := cfg.ends(prev, cur); !ok || by != "-max-names 50" || in != 10*time.Second {
+		t.Errorf("pace: %q in %v, %v", by, in, ok)
+	}
+	if got := cfg.line(prev, cur); !strings.Contains(got, "-max-names 50 ends it in about 10 s") {
+		t.Errorf("line: %s", got)
+	}
+	cur.GuessHeld = 200 // the cap holds guesses back: it already binds
+	if got := cfg.line(prev, cur); !strings.Contains(got, "-max-names 50 is reached") {
+		t.Errorf("reached: %s", got)
+	}
+	// No -max-names: the request cap, as before; -max-time ahead of both once it is nearer.
+	cur.GuessCap, cur.GuessHeld = 0, 0
+	cfg.Timeout = 0
+	if by, _, _ := cfg.ends(prev, cur); by != "-max-requests 100000" {
+		t.Errorf("no names cap: %q", by)
+	}
+	cfg.Timeout = 25 * time.Second
+	if by, in, _ := cfg.ends(prev, cur); by != "-max-time 25s" || in != 5*time.Second {
+		t.Errorf("-max-time: %q in %v", by, in)
+	}
+	// A cap held back but whose guesses are all let through: nothing is cut, nothing said.
+	cur.GuessCap, cur.GuessTaken = 50, 50
+	if by, _, _ := (progressCfg{}).ends(prev, cur); by != "" {
+		t.Errorf("a cap that cut nothing: %q", by)
+	}
+}
+
+// A run with -max-names 50 and a request cap it never nears: the last progress
+// line names -max-names 50, and so does the summary's stop reason. A -max-time
+// run says -max-time the same way in both.
+func TestRunProgressEndsByMatchesTheLimitThatStopsIt(t *testing.T) {
+	defer func(d time.Duration) { stderrProgressEvery = d }(stderrProgressEvery)
+	stderrProgressEvery = 200 * time.Millisecond
+	var ws []string
+	for i := 0; i < 300; i++ {
+		ws = append(ws, fmt.Sprintf("w%03d", i))
+	}
+	lastEnds := func(errOut string) string {
+		var by string
+		for _, l := range lines(errOut) {
+			var o struct {
+				Type   string `json:"type"`
+				EndsBy string `json:"ends_by"`
+			}
+			// A line printed once the bound has passed names nothing: the limit is met.
+			if json.Unmarshal([]byte(l), &o) == nil && o.Type == "progress" && o.EndsBy != "" {
+				by = o.EndsBy
+			}
+		}
+		return by
+	}
+	for _, c := range []struct {
+		name  string
+		extra []string
+		want  string
+	}{
+		{"max-names", []string{"-max-names", "50", "-max-requests", "100000"}, "-max-names 50"},
+		{"max-time", []string{"-max-time", "2s", "-max-requests", "100000"}, "-max-time 2s"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			resolver, _ := slowResolver(t, 50*time.Millisecond, "api.example.org")
+			words := writeList(t, ws...)
+			t.Chdir(t.TempDir())
+			args := append([]string{"run", "-domain", "example.org", "-sources", "none", "-dns-brute", words, "-permute", "-resolvers", resolver,
+				"-dns-rate", "20", "-no-paths", "-depth", "1", "-no-history", "-json", "-db", "e.db"}, c.extra...)
+			_, errOut, code := cli(t, args...)
+			sum := sumMap(t, errOut)
+			stopped, _ := sum["stopped"].(string)
+			if code != exitLimit || !strings.HasPrefix(stopped, c.want+" ") {
+				t.Fatalf("exit %d, stopped %q: want it to name %s", code, stopped, c.want)
+			}
+			if by := lastEnds(errOut); by != c.want {
+				t.Errorf("last progress line that names a limit: ends_by %q, want %q\n%s", by, c.want, errOut)
+			}
+		})
 	}
 }

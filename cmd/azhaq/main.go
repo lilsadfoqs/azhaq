@@ -1507,6 +1507,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			tasks, _ := st.TasksOf(portcol.Name)
 			snap.Ports, snap.AddrDone, snap.AddrLeft = portProgress(tasks, int(portcol.Settled()-settled0))
 			snap.PermAsked, snap.PermTotal = permuteProgress(st)
+			snap.GuessTaken, snap.GuessCap, snap.GuessHeld = guessBudget.Use()
 			if early != nil {
 				snap.FirstProved, snap.FirstProvedAt = early.run.FirstProved()
 			}
