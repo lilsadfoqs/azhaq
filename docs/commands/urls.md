@@ -89,6 +89,13 @@ The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.
 - It is asked again for as long as the archive's `-urls-timeout` and the run's `-timeout` allow.
 - The summary row counts them in `retried` and `waited_seconds`.
 
+### Large domains
+- The Wayback Machine is asked how many pages the answer has (`showNumPages`) and read page by page, each a short request, so no single answer is long enough to be cut.
+- `-urls-timeout` is the time of each Wayback page, not of the whole source: a large domain is read whole, and a page that takes longer than `-urls-timeout` ends the reading and is named. The other archives get `-urls-timeout` for the whole source. `-timeout` still bounds the run.
+- A run that read every page has `sources_complete: true` and exits 0.
+- A page that fails after its retries is left and the next one is read; three in a row end the reading. The archive is then partial, and its `error` says how many pages were read of how many: `4 of 5 pages read; page 2 failed: …`. The run exits 3.
+- Where the archive gives no page count, pages are read until it answers 400 or sends no body.
+
 ### Errors
 - `error` says why the archive failed. It reads like these:
   - `failed after 4 tries, 429 Too Many Requests`

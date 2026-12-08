@@ -29,6 +29,7 @@ type source struct {
 	can    int    // the filters it applies (by*); the others are not applied to its URLs
 	server bool   // it applies them in its own query, so its answer holds only what passed
 	fetch  func(ctx context.Context, g *getter, domain string, key string, add func([]rec)) (pages int, err error)
+	byPage bool // its time (-urls-timeout) is for each page, not for the whole source
 }
 
 // rec is one URL an archive gave, with the time of its capture as the
@@ -74,7 +75,7 @@ func captureTime(s string) string {
 
 func allSources() []source {
 	return []source{
-		{name: "wayback", can: byStatus | byMime | byDate, server: true, fetch: wayback},
+		{name: "wayback", can: byStatus | byMime | byDate, server: true, byPage: true, fetch: wayback},
 		{name: "commoncrawl", can: byStatus | byMime | byDate, server: true, fetch: commonCrawl},
 		{name: "otx", can: byStatus, fetch: otx},
 		{name: "urlscan", can: byStatus | byMime | byDate, fetch: urlscan},
@@ -99,7 +100,9 @@ type getter struct {
 	filters Filters // sent to the archive
 	base    string  // replaces the source's address
 	capped  bool    // the source stopped at its page cap with more to read
-	raw     bool    // only what gau would print: urlscan's page URLs, not its task URLs
+	// pageTimeout is the time of each page; 0: the source's time covers all.
+	pageTimeout time.Duration
+	raw         bool // only what gau would print: urlscan's page URLs, not its task URLs
 	// What the filters did to the rows, for the source's row: the rows left
 	// out by flag, and the rows with no status or type to judge.
 	out              map[string]int
@@ -112,6 +115,14 @@ func (g *getter) at(def string) string {
 		return g.base
 	}
 	return def
+}
+
+// pageCtx is the context of one page's requests.
+func (g *getter) pageCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	if g.pageTimeout > 0 {
+		return context.WithTimeout(ctx, g.pageTimeout)
+	}
+	return ctx, func() {}
 }
 
 // pattern is the CDX url parameter: the host alone, or with its subdomains.
@@ -350,40 +361,139 @@ func limited(err error, pages int) error {
 	return err
 }
 
-// Wayback Machine CDX API, page by page as gau reads it: showNumPages
-// answers [["original"],[null]] when output=json, so the pages are read in
-// order until the server says 400 (past the last page) or sends no body. A
-// page with no rows is skipped, not the end: a filter empties pages the
-// archive still holds more after. A page of a large domain is tens of MB and
-// takes minutes, so it is read row by row (one row a line): what arrived
-// before the time ran out counts.
+// Wayback Machine CDX API, page by page as gau reads it. showNumPages tells
+// how many pages there are, and the pages are read in order, each a short
+// request: a page of a large domain at the server's default size is tens of
+// MB and takes minutes, and no answer should be cut for it. A page with no
+// rows is skipped. A page that fails after its retries is left and the next
+// one tried; three in a row, or one past the time of a page (-urls-timeout),
+// end the reading, and the error says how many pages were read of how many.
+// Where the archive gives no page count the pages are read until it says 400
+// or sends no body. Each page is read row by row, so what arrived before
+// the time ran out counts.
 var waybackBase = "https://web.archive.org/cdx/search/cdx"
 
+// waybackPageSize is the index blocks of a page (up to 3,000 rows each); the
+// archive's default is 50.
+var waybackPageSize = 10
+
 func wayback(ctx context.Context, g *getter, domain, _ string, add func([]rec)) (int, error) {
-	q := url.Values{"url": {g.pattern(domain)}, "output": {"json"}, "collapse": {"urlkey"}, "fl": {"timestamp,original"}, "pageSize": {"100"}}
+	q := url.Values{"url": {g.pattern(domain)}, "output": {"json"}, "collapse": {"urlkey"}, "fl": {"timestamp,original"}, "pageSize": {strconv.Itoa(waybackPageSize)}}
 	g.filters.params(q, cdxWayback)
-	for page := 0; page < g.maxPages; page++ {
+	total, err := waybackPages(ctx, g, q)
+	if err != nil {
+		return 0, limited(err, 0)
+	}
+	last := g.maxPages
+	if total > 0 {
+		last = min(total, g.maxPages)
+	}
+	read, failed, streak := 0, 0, 0
+	var first error
+	firstAt := 0
+	for page := 0; page < last; page++ {
+		if ctx.Err() != nil {
+			return read, waybackFailed(read, total, firstAt, first, ctx.Err())
+		}
 		q.Set("page", strconv.Itoa(page))
-		body, err := g.open(ctx, g.at(waybackBase)+"?"+q.Encode())
-		if err != nil {
-			var st errStatus
-			if page > 0 && errors.As(err, &st) && st.code == http.StatusBadRequest {
-				return page, nil
+		n, err := waybackPage(ctx, g, q, add)
+		if err == nil {
+			read++
+			streak = 0
+			if n == 0 && total == 0 {
+				return read, nil
 			}
-			return page, limited(err, page)
+			continue
 		}
-		cb := &countReader{r: body}
-		_, err = cdxRows(cb, add)
-		body.Close()
-		if err != nil {
-			return page, fmt.Errorf("page %d: %w", page, err)
+		var st errStatus
+		if total == 0 {
+			if page > 0 && errors.As(err, &st) && st.code == http.StatusBadRequest {
+				return read, nil
+			}
+			return read, waybackFailed(read, total, page, nil, err)
 		}
-		if cb.n == 0 {
-			return page, nil
+		if first == nil {
+			first, firstAt = err, page
+		}
+		failed++
+		streak++
+		if streak == 3 || errors.Is(err, errPageTime) || ctx.Err() != nil {
+			break
 		}
 	}
-	g.capped = true
-	return g.maxPages, nil
+	if failed > 0 {
+		return read, waybackFailed(read, total, firstAt, first, nil)
+	}
+	g.capped = total == 0 || total > g.maxPages // no count: the loop ended at the cap
+	return read, nil
+}
+
+// errPageTime marks a page that took more than a page's time.
+var errPageTime = errors.New("took more than -urls-timeout")
+
+// waybackFailed words how far the reading got: pages read of the total
+// (when the archive gave one), and the first page that failed.
+func waybackFailed(read, total, at int, why, run error) error {
+	of := strconv.Itoa(read)
+	if total > 0 {
+		of = fmt.Sprintf("%d of %d", read, total)
+	}
+	switch {
+	case why != nil:
+		return fmt.Errorf("%s pages read; page %d failed: %w", of, at, why)
+	case run != nil:
+		return fmt.Errorf("%s pages read: %w", of, run)
+	}
+	return fmt.Errorf("%s pages read", of)
+}
+
+// waybackPages asks how many pages the query has: 0 when the archive does
+// not say. A refusal (429, 503, a network error) is an error, as for any
+// request; any other answer is only no count.
+func waybackPages(ctx context.Context, g *getter, q url.Values) (int, error) {
+	c := url.Values{}
+	for k, v := range q {
+		if k != "output" && k != "fl" && k != "collapse" {
+			c[k] = v
+		}
+	}
+	c.Set("showNumPages", "true")
+	pctx, cancel := g.pageCtx(ctx)
+	defer cancel()
+	body, err := g.get(pctx, g.at(waybackBase)+"?"+c.Encode())
+	if err != nil {
+		var tried errTried
+		if errors.As(err, &tried) {
+			return 0, err
+		}
+		return 0, nil
+	}
+	n, err := strconv.Atoi(strings.Trim(strings.TrimSpace(string(body)), `[]"`))
+	if err != nil || n < 1 {
+		return 0, nil
+	}
+	return n, nil
+}
+
+// waybackPage reads one page; n is its bytes, 0 for an empty answer.
+func waybackPage(ctx context.Context, g *getter, q url.Values, add func([]rec)) (n int, err error) {
+	pctx, cancel := g.pageCtx(ctx)
+	defer cancel()
+	defer func() {
+		if err != nil && ctx.Err() == nil && pctx.Err() != nil {
+			err = fmt.Errorf("%w (%s)", errPageTime, g.pageTimeout)
+		}
+	}()
+	body, err := g.open(pctx, g.at(waybackBase)+"?"+q.Encode())
+	if err != nil {
+		return 0, err
+	}
+	defer body.Close()
+	cb := &countReader{r: body}
+	if _, err := cdxRows(cb, add); err != nil {
+		return cb.n, err
+	}
+	return cb.n, nil
 }
 
 // countReader counts the bytes read through it.
