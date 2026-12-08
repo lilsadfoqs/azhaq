@@ -36,7 +36,9 @@ const MaxControls = 2
 // wildcard judges the answers of one origin's sweep before any counts as a
 // hit. It asks nothing until an answer could be one, and then two requests
 // at most, whatever the number of paths: a host that answers every path
-// the same way costs the same as one that answers none.
+// the same way costs the same as one that answers none. Under a request
+// cap the sweep asks both first (calibrate), so the checks in flight cannot
+// spend the budget before an answer is judged.
 type wildcard struct {
 	origin string
 	refed  sync.Once
@@ -44,12 +46,16 @@ type wildcard struct {
 	sent   atomic.Int32
 	root   fetch.Result
 	rooted bool // the root page answered with a body, to compare with
+	ref    *fetch.Control
+	rootOK bool // the root page was answered or held: asked for, not refused
 }
 
 // reference asks for the path that cannot exist, once, unless the run holds it.
 func (g *wildcard) reference(ctx context.Context, client *http.Client) {
 	g.refed.Do(func() {
-		if _, asked := fetch.Reference(ledger.WithPurpose(ctx, ledger.PurposeControls), client, g.origin); asked {
+		ctl, asked := fetch.Reference(ledger.WithPurpose(ctx, ledger.PurposeControls), client, g.origin)
+		g.ref = ctl
+		if asked {
 			g.sent.Add(1)
 		}
 	})
@@ -63,6 +69,7 @@ func (g *wildcard) calibrate(ctx context.Context, client *http.Client) {
 		if err == nil && !cached {
 			g.sent.Add(1)
 		}
+		g.rootOK = err == nil
 		g.root, g.rooted = res, err == nil && res.Status >= 200 && res.Status < 300 && len(res.Body) > 0
 	})
 }
@@ -97,4 +104,11 @@ func (g *wildcard) drop(ctx context.Context, client *http.Client, res fetch.Resu
 		return DropEcho
 	}
 	return ""
+}
+
+// settled says the guard judged res with every control it needs: a budget
+// that refused one leaves an answer it cannot tell from a catch-all page, which
+// a stopped run must not keep as a hit. Call it after drop.
+func (g *wildcard) settled(ctx context.Context, client *http.Client, res fetch.Result) bool {
+	return g.ref != nil && g.rootOK && fetch.CatchAllJudged(ctx, client, res)
 }

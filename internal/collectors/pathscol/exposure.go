@@ -167,6 +167,7 @@ func (c *Collector) exposureHit(ctx context.Context, client *http.Client, g *wil
 		mu.Unlock()
 		return
 	}
+	keep := g.settled(ctx, client, res) // kept when a limit stops the task, as a path check's row is
 	reqURL := target
 	if n, err := normalize.URL(target); err == nil {
 		reqURL = n
@@ -184,7 +185,7 @@ func (c *Collector) exposureHit(ctx context.Context, client *http.Client, g *wil
 			"content_type": ct, "body_length": len(own.Body), "excerpt": excerpt, "asked_at": own.At.UTC(),
 		})
 		mu.Lock()
-		if emit(types.Observation{Collector: Name, Source: raw, Kind: ExposureKind, Payload: payload, Confidence: 0.9, ObservedAt: time.Now().UTC()}) == nil {
+		if emit(types.Observation{Collector: Name, Source: raw, Kind: ExposureKind, Payload: payload, Confidence: 0.9, ObservedAt: time.Now().UTC(), Keep: keep}) == nil {
 			meta.EmitCount++
 		}
 		mu.Unlock()

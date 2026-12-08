@@ -52,19 +52,33 @@ func pathChecks(obs []types.StoredObservation, list []string, failed map[string]
 		return by[origin]
 	}
 	// The guard's records first: a service's drops are known even when its sweep left no record.
-	guarded := map[string]*pathCheck{}
+	// Of the guard rows of one task (the URL that owns the sweep) the latest counts: a run a
+	// limit stopped and its resumes each leave one, of the same answers. The tasks of one
+	// service (the root sweep, an API base's) are summed.
+	type guardRow struct {
+		Origin   string         `json:"origin"`
+		Controls int            `json:"controls"`
+		Dropped  map[string]int `json:"dropped"`
+	}
+	latest := map[string]guardRow{}
+	var tasks []string
 	for _, o := range obs {
 		if o.Collector != pathscol.Name || o.Kind != pathscol.GuardKind {
 			continue
 		}
-		var p struct {
-			Origin   string         `json:"origin"`
-			Controls int            `json:"controls"`
-			Dropped  map[string]int `json:"dropped"`
-		}
+		var p guardRow
 		if json.Unmarshal(o.Payload, &p) != nil || p.Origin == "" {
 			continue
 		}
+		key := p.Origin + "\x00" + o.Source
+		if _, ok := latest[key]; !ok {
+			tasks = append(tasks, key)
+		}
+		latest[key] = p
+	}
+	guarded := map[string]*pathCheck{}
+	for _, key := range tasks {
+		p := latest[key]
 		c := guarded[p.Origin]
 		if c == nil {
 			c = &pathCheck{Service: p.Origin, Dropped: map[string]int{}}
