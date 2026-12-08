@@ -429,15 +429,19 @@ func cmdRoles(args []string) error {
 	rep.DB = *dir
 	est := estimateRoles(costIn)
 	rep.estimate = &est
-	rearmKill := func() {}
+	rearmKill, closeLedger := func() {}, func() bool { return false }
 	if path, _ := flagValue(runArgs, "ledger"); path != "off" {
 		// One ledger for the role runs and the requests between them: the
 		// file -ledger names in the run options, else roles.ledger.jsonl.
 		if path == "" {
 			path = filepath.Join(*dir, "roles.ledger.jsonl")
 		}
-		closeLedger, rearm := rolesLedger(*dir, path, rep)
-		defer closeLedger()
+		var rearm func()
+		var err error
+		if closeLedger, rearm, err = rolesLedger(*dir, path, rep); err != nil {
+			return err
+		}
+		defer closeLedger() // for the returns before the summary
 		rearmKill = rearm
 	}
 	// What was sent is what the policy counted, over every part of the run:
@@ -566,7 +570,7 @@ func cmdRoles(args []string) error {
 		if r.cmd != "" {
 			if roles[i].headers, err = cmdHeaders(r); err != nil {
 				counted()
-				return rolesFailed(rep, *asJSON, err)
+				return rolesFailed(rep, *asJSON, err, closeLedger)
 			}
 			r = roles[i]
 		}
@@ -614,7 +618,7 @@ func cmdRoles(args []string) error {
 			browser.OnLogin = nil
 			if err != nil {
 				counted()
-				return rolesFailed(rep, *asJSON, failedWithBudget(rep, fmt.Errorf("role %s: %w", r.name, err)))
+				return rolesFailed(rep, *asJSON, failedWithBudget(rep, fmt.Errorf("role %s: %w", r.name, err)), closeLedger)
 			}
 			roles[i].session = fetch.Extra.Clone()
 			if got, raw, hosts, s, err = endpointAnswers(db); err != nil {
@@ -895,6 +899,11 @@ func cmdRoles(args []string) error {
 		}
 	}
 	counted()
+	// The close ends the kill watch, which forgets a kill file: read it first.
+	killed := egress.Killed()
+	// Before the summary is settled: a ledger that failed while roles was
+	// sending is in it, and its exit is 3.
+	ledgerFailed := closeLedger()
 	rep.Notes = append(rep.Notes, roleCmdNotes()...)
 	if n := egress.ProxyAskNote(); n != "" && !slices.Contains(rep.Notes, n) {
 		rep.Notes = append(rep.Notes, n)
@@ -904,7 +913,7 @@ func cmdRoles(args []string) error {
 	if cmdMax > 0 {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("request budget %d for the whole command (the runs, the sign-ins, the history reads, the replay and the writes together), %d sent%s", cmdMax, rep.Requests, spentBy(rep.Cost)))
 	}
-	if k := egress.Killed(); k != nil && rep.Stopped == "" {
+	if k := killed; k != nil && !ledgerFailed && rep.Stopped == "" {
 		// The replay's refusals are answers it could not get: the matrix is cut short.
 		var kf *neterr.Killed
 		errors.As(k, &kf)
@@ -1040,7 +1049,12 @@ func chromePreflight(path string) error {
 
 // rolesFailed ends roles when a role's run could not be done (a sign-in
 // that failed): under -json, as a summary that says so.
-func rolesFailed(rep *report, asJSON bool, err error) error {
+func rolesFailed(rep *report, asJSON bool, err error, closeLedger func() bool) error {
+	// A ledger that failed while roles was sending is the failure: exit 3,
+	// and in the summary.
+	if closeLedger() {
+		err = exitErr{code: exitPartial, msg: err.Error()}
+	}
 	if !asJSON {
 		return err
 	}

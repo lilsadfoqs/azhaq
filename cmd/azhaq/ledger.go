@@ -34,6 +34,7 @@ type runLedger struct {
 	owned    bool  // the run opened it, so the run closes it
 	from     int64 // lines the file held before this run's
 	stopKill func()
+	halted   bool // close found the ledger failed while the run was sending
 	sealTo   string
 	dnsFrom  int64          // egress.DNSTotal when the ledger was opened, valid when dnsSet
 	dnsSet   bool           // dnsFrom was taken: the DNS queries sent since can be checked against the lines
@@ -171,19 +172,30 @@ func haltOnFail(l *ledger.Ledger, path string) {
 // dir holds the kill file.
 // It returns the func that closes it, and rearm, which watches roles.stop
 // again after a role's run ended its own watch: the replay stops at it too.
-func rolesLedger(dir, path string, rep *report) (closeIt, rearm func()) {
+// A ledger that cannot be opened is an error, as for run: nothing is sent.
+// closeIt says whether the ledger failed while roles was sending.
+func rolesLedger(dir, path string, rep *report) (closeIt func() bool, rearm func(), err error) {
 	kill := filepath.Join(dir, "roles.stop")
 	r := &runLedger{stopKill: egress.SetKill(kill)}
 	rearm = func() { r.stopKill = egress.SetKill(kill) }
 	l, err := ledger.Open(path)
 	if err != nil {
-		rep.Notes = append(rep.Notes, "no ledger: "+err.Error())
-		return func() { r.stopKill() }, rearm
+		// Before the first request; the kill watch started above ends with it.
+		r.stopKill()
+		return nil, nil, exitErr{code: exitPartial, msg: "nothing was sent through this ledger: " + err.Error()}
 	}
+	haltOnFail(l, path) // a line the ledger cannot take stops every later send
 	ledger.Use(l)
 	r.l, r.owned, r.from = l, true, l.Count()
 	r.dnsFrom, r.dnsSet = egress.DNSTotal(), true
-	return func() { r.close(rep) }, rearm
+	closed := false // closed before the summary, and again by the defer on a return that skips it
+	return func() bool {
+		if !closed {
+			closed = true
+			r.close(rep)
+		}
+		return r.halted
+	}, rearm, nil
 }
 
 // killStopped is the run's `stopped` when the kill file ended it.
@@ -210,7 +222,10 @@ func (r *runLedger) close(rep *report) {
 	path := r.l.Path()
 	// Halted before the close: the ledger failed while the run was sending. A
 	// failure found by the seal alone halts nothing that was still to be sent.
-	halt := egress.Halted() != nil
+	// roles' runs each start a kill watch, which forgets a Halt: the ledger
+	// still knows it failed.
+	halt := egress.Halted() != nil || r.l.Failed() != nil
+	r.halted = halt
 	err := r.l.Close()
 	// stopKill comes after the close: until then a Halt still refuses what a
 	// straggler would send.
