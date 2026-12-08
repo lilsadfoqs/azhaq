@@ -44,6 +44,9 @@ type progressSnap struct {
 	// long after the run began; "" before there is one.
 	FirstProved   string
 	FirstProvedAt time.Duration
+	// -max-names when given: the guesses (-dns-brute, -permute) let through so
+	// far, the cap, and the guesses held back past it (cap 0: no cap).
+	GuessTaken, GuessCap, GuessHeld int
 }
 
 // progressCfg says how a command reports progress and what ends it.
@@ -95,18 +98,32 @@ func aboutDuration(d time.Duration) string {
 }
 
 // ends is what stops the command first at the pace of the last interval,
-// and in how long: the request cap or the timeout. ok is false when
-// nothing is known to.
+// and in how long: the request cap, -max-names, or the timeout. ok is false
+// when nothing is known to. in is 0 for -max-names once it holds guesses
+// back: it already binds, and what is left to ask is not timed.
 func (c progressCfg) ends(prev, cur progressSnap) (by string, in time.Duration, ok bool) {
+	pick := func(b string, left time.Duration) {
+		if !ok || left < in {
+			by, in, ok = b, left, true
+		}
+	}
 	if c.Cap > 0 && cur.Sent < c.Cap {
 		if r := rateBetween(prev, cur); r > 0 {
-			by, in, ok = fmt.Sprintf("%s %d", c.CapBy, c.Cap), time.Duration(float64(c.Cap-cur.Sent)/r*float64(time.Second)), true
+			pick(fmt.Sprintf("%s %d", c.CapBy, c.Cap), time.Duration(float64(c.Cap-cur.Sent)/r*float64(time.Second)))
+		}
+	}
+	if cur.GuessCap > 0 {
+		names := fmt.Sprintf("-max-names %d", cur.GuessCap)
+		if cur.GuessHeld > 0 {
+			pick(names, 0)
+		} else if d := (cur.At - prev.At).Seconds(); cur.GuessTaken < cur.GuessCap && d > 0 {
+			if r := float64(cur.GuessTaken-prev.GuessTaken) / d; r > 0 {
+				pick(names, time.Duration(float64(cur.GuessCap-cur.GuessTaken)/r*float64(time.Second)))
+			}
 		}
 	}
 	if c.Timeout > 0 && cur.At < c.Timeout {
-		if left := c.Timeout - cur.At; !ok || left < in {
-			by, in, ok = c.timeoutBy()+" "+c.Timeout.String(), left, true
-		}
+		pick(c.timeoutBy()+" "+c.Timeout.String(), c.Timeout-cur.At)
 	}
 	return by, in, ok
 }
@@ -119,7 +136,11 @@ func (c progressCfg) line(prev, cur progressSnap) string {
 		fmt.Fprintf(&b, ", %s left", plural(cur.Left, "task"))
 	}
 	if by, in, ok := c.ends(prev, cur); ok {
-		fmt.Fprintf(&b, "; %s ends it in about %s", by, aboutDuration(in))
+		if in <= 0 {
+			fmt.Fprintf(&b, "; %s is reached: the guesses past it are not asked", by)
+		} else {
+			fmt.Fprintf(&b, "; %s ends it in about %s", by, aboutDuration(in))
+		}
 	}
 	if cur.Ports {
 		word := "addresses"

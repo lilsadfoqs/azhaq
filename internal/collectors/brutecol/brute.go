@@ -36,6 +36,7 @@ var label = lazyre.New(`^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$`)
 // asks every guess.
 type Budget struct {
 	mu    sync.Mutex
+	limit int
 	left  int
 	asked map[string]bool
 	held  map[string]bool
@@ -105,7 +106,7 @@ func NewBudget(n int) *Budget {
 	if n <= 0 {
 		return nil
 	}
-	return &Budget{left: n, asked: map[string]bool{}, held: map[string]bool{}}
+	return &Budget{limit: n, left: n, asked: map[string]bool{}, held: map[string]bool{}}
 }
 
 // take returns the first names that fit what is left and holds back the
@@ -153,6 +154,22 @@ func (b *Budget) Held() int {
 		}
 	}
 	return n
+}
+
+// Use is how many guesses the budget has let through, its cap, and how many
+// it held back; a nil Budget has no cap (0).
+func (b *Budget) Use() (taken, limit, held int) {
+	if b == nil {
+		return 0, 0, 0
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for x := range b.held {
+		if !b.asked[x] {
+			held++
+		}
+	}
+	return len(b.asked), b.limit, held
 }
 
 // Brute resolves word.domain for every word in Words.
