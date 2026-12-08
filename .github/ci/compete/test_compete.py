@@ -1,0 +1,198 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, here)
+import rows  # noqa: E402
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+
+class Rows(unittest.TestCase):
+    def test_names_by_tool(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x")
+            write(p, '{"host":"A.example.com","source":"crtsh"}\n{"host":"example.com"}\nnot json\n{"host":"other.org"}\n')
+            self.assertEqual(rows.names("subfinder", p, "example.com"), {"a.example.com"})
+            write(p, "*.b.example.com\nc.example.com.\nexample.com\n")
+            self.assertEqual(rows.names("assetfinder", p, "example.com"), {"b.example.com", "c.example.com"})
+            write(p, '{"type":"DNS_NAME","data":"d.example.com"}\n{"type":"URL","data":"http://e.example.com/"}\n'
+                     '{"type":"DNS_NAME_UNRESOLVED","data":"f.example.com"}\n')
+            self.assertEqual(rows.names("bbot", p, "example.com"), {"d.example.com", "f.example.com"})
+            write(p, "found g.example.com via x.example.org and notexample.com\n")
+            self.assertEqual(rows.names("other", p, "example.com"), {"g.example.com"})
+
+    def test_urls_normalized(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "x")
+            write(p, "https://A.example.com:443/p?b=2&a=1#frag\nhttp://a.example.com/p?a=1&b=2\n"
+                     "http://a.example.com:8080/\nhttps://evil.org/?u=http://x.example.com/\n")
+            self.assertEqual(rows.urls("gau", p, "example.com"),
+                             {"a.example.com/p?a=1&b=2", "a.example.com:8080/"})
+
+
+class PassivePool(unittest.TestCase):
+    def test_pool_and_grade(self):
+        with tempfile.TemporaryDirectory() as d:
+            res, out = os.path.join(d, "res"), os.path.join(d, "out")
+            doms = os.path.join(d, "domains.txt")
+            write(doms, "# comment\nexample.com\n")
+            m = {"exit": 0, "timed_out": False, "seconds": 3.0, "peak_mb": 10.0}
+            write(os.path.join(res, "subfinder", "example.com.raw"),
+                  '{"host":"a.example.com"}\n{"host":"dead.example.com"}\n')
+            write(os.path.join(res, "subfinder", "example.com.measure.json"), json.dumps(m))
+            write(os.path.join(res, "azhaq-subs", "example.com.raw"), '{"host":"a.example.com"}\n{"host":"b.example.com"}\n')
+            write(os.path.join(res, "azhaq-subs", "example.com.measure.json"), json.dumps(dict(m, exit=3)))
+            write(os.path.join(res, "gau", "example.com.raw"), "https://a.example.com/x\n")
+            write(os.path.join(res, "azhaq-urls", "example.com.raw"), "https://a.example.com/x\nhttps://a.example.com/y\n")
+            script = os.path.join(here, "passive_pool.py")
+            subprocess.run([sys.executable, "-I", script, "pool", res, doms, out], check=True)
+            with open(os.path.join(out, "pool", "example.com.txt")) as f:
+                self.assertEqual(f.read().split(), ["a.example.com", "b.example.com", "dead.example.com"])
+            write(os.path.join(out, "verified", "example.com.jsonl"),
+                  '{"host":"a.example.com","a":["1.2.3.4"]}\n{"host":"b.example.com","cname":["x.net"]}\n')
+            r = subprocess.run([sys.executable, "-I", script, "grade", out, doms], check=True, capture_output=True, text=True)
+            self.assertIn("azhaq-subs", r.stdout)
+            with open(os.path.join(out, "summary.json")) as f:
+                s = json.load(f)
+            sf, az = s["names"]["subfinder"], s["names"]["azhaq-subs"]
+            self.assertEqual((sf["reported"], sf["confirmed"], sf["recall"], sf["precision"]), (2, 1, 0.5, 0.5))
+            self.assertEqual((az["confirmed"], az["recall"], az["unique_confirmed"], az["failed_runs"]), (2, 1.0, 1, 1))
+            self.assertEqual(s["urls"]["azhaq-urls"]["pool_share"], 1.0)
+            self.assertEqual(s["urls"]["gau"]["unique"], 0)
+
+
+KEY = {"estates": [{"index": 1, "domain": "acme.test", "ns": [{"host": "ns1.acme.test", "address": "127.9.9.2"}], "wildcard": None,
+                    "hosts": [
+                        {"kind": "service", "host": "ci.acme.test", "address": "127.9.9.10", "vhost": False, "dns_visible": True, "env": "e1",
+                         "product": "Jenkins", "version": "2.441", "cve": ["CVE-2024-23897"], "category": "ci", "vulnerable": True,
+                         "summary": "", "ports": [{"port": 8080, "protocol": "http", "transport": "tcp", "primary": True}]},
+                        {"kind": "service", "host": "db.acme.test", "address": "127.9.9.11", "vhost": False, "dns_visible": True, "env": "e2",
+                         "product": "Redis", "version": "5.0.7", "cve": [], "category": "db", "vulnerable": True,
+                         "summary": "", "ports": [{"port": 6379, "protocol": "redis", "transport": "tcp", "primary": True}]},
+                        {"kind": "service", "host": "wiki.acme.test", "address": "127.9.9.1", "vhost": True, "dns_visible": False, "env": "e3",
+                         "product": "Confluence", "version": "7.13", "cve": [], "category": "web", "vulnerable": True,
+                         "summary": "", "ports": [{"port": 80, "protocol": "http", "primary": True, "via": "reverse proxy"}]},
+                        {"kind": "infra", "host": "www.acme.test", "address": "127.9.9.1", "product": "nginx", "version": "", "cve": [],
+                         "category": "infra", "vulnerable": False, "summary": "", "aliases": ["acme.test"],
+                         "ports": [{"port": 80, "protocol": "http", "primary": True}]}]}]}
+
+NMAP = """<?xml version="1.0"?><nmaprun><host endtime="1764600060"><address addr="127.9.9.11" addrtype="ipv4"/>
+<ports><port protocol="tcp" portid="6379"><state state="open"/><service name="redis" product="Redis key-value store" version="5.0.7"/></port>
+<port protocol="tcp" portid="22"><state state="closed"/></port></ports></host></nmaprun>"""
+
+
+class Estate(unittest.TestCase):
+    def test_rows_and_grade(self):
+        import estate_rows
+        with tempfile.TemporaryDirectory() as d:
+            start = 1764600000
+            out = os.path.join(d, "out")
+            write(os.path.join(out, "group.json"), json.dumps({"group": "stack", "start": start}))
+            m = {"exit": 0, "timed_out": False, "seconds": 30, "peak_mb": 5, "end": start + 30}
+            s1 = os.path.join(out, "names-dnsx")
+            write(os.path.join(s1, "names.jsonl"), '{"host":"ci.acme.test","a":["127.9.9.10"]}\n{"host":"junk.acme.test"}\n')
+            write(os.path.join(s1, "step.measure.json"), json.dumps(m))
+            estate_rows.main([s1, "names", str(start)])
+            s2 = os.path.join(out, "services-nmap")
+            write(os.path.join(s2, "nmap-127.9.9.11.xml"), NMAP)
+            write(os.path.join(s2, "step.measure.json"), json.dumps(dict(m, end=start + 90)))
+            estate_rows.main([s2, "nmap", str(start)])
+            s3 = os.path.join(out, "vulns-nuclei")
+            write(os.path.join(s3, "nuclei.jsonl"), json.dumps({
+                "template-id": "CVE-2024-23897", "info": {"name": "Jenkins file read", "severity": "critical",
+                                                          "classification": {"cve-id": ["cve-2024-23897"]}},
+                "matched-at": "http://ci.acme.test:8080/cli", "timestamp": "2025-12-01T14:41:00.123456789Z"}) + "\n")
+            write(os.path.join(s3, "step.measure.json"), json.dumps(dict(m, end=start + 120)))
+            estate_rows.main([s3, "nuclei", str(start)])
+            with open(os.path.join(s2, "graded", "leads.jsonl")) as f:
+                lead = json.loads(f.readline())
+            self.assertEqual((lead["host"], lead["port"], lead["time"]), ("127.9.9.11", 6379, "2025-12-01T14:41:00Z"))
+            kp = os.path.join(d, "key.json")
+            write(kp, json.dumps(KEY))
+            r = subprocess.run([sys.executable, "-I", os.path.join(here, "estate_grade.py"), kp, out],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(os.path.join(out, "summary.json")) as f:
+                s = json.load(f)
+            g = s["group_total"]
+            self.assertEqual(g["vulns"]["identified"], 2)
+            self.assertEqual(g["vulns"]["strong"], 1)
+            self.assertEqual(g["first_s"], 60)
+            self.assertEqual(g["names"]["visible"], [1, 4])
+            self.assertEqual(g["names"]["hidden"], [0, 1])
+            self.assertEqual(g["names"]["not_in_key"], 1)
+            self.assertEqual(s["steps"]["names-dnsx"]["surface"]["hosts"][0], 1)
+
+
+class Sites(unittest.TestCase):
+    def test_pool_and_grade(self):
+        import sites_pool
+        with tempfile.TemporaryDirectory() as d:
+            m = json.dumps({"exit": 0, "timed_out": False, "seconds": 5, "peak_mb": 9})
+            write(os.path.join(d, "katana", "step.measure.json"), m)
+            write(os.path.join(d, "katana", "crawl.jsonl"),
+                  '{"request":{"endpoint":"http://t.example:80/a?x=1"}}\n{"request":{"endpoint":"http://t.example/app.js"}}\n'
+                  '{"request":{"endpoint":"http://other.example/z"}}\n')
+            write(os.path.join(d, "ffuf", "step.measure.json"), m)
+            write(os.path.join(d, "ffuf", "ffuf.json"), '{"commandline":"ffuf -u http://t.example/FUZZ","results":[{"url":"http://t.example/admin"},{"url":"http://t.example/a"}]}')
+            write(os.path.join(d, "arjun", "step.measure.json"), m)
+            write(os.path.join(d, "arjun", "params.json"), '{"http://t.example/a": {"method": "GET", "params": ["debug", "x"]}}')
+            write(os.path.join(d, "azhaq-run", "step.measure.json"), m)
+            write(os.path.join(d, "azhaq-run", "urls.txt"), "http://t.example/a\n")
+            write(os.path.join(d, "azhaq-run", "ws.db.ledger.jsonl"), '{"target":"http://t.example/probed"}\n')
+            sites_pool.cmd_pool(d, "http://t.example/")
+            with open(os.path.join(d, "pool.json")) as f:
+                pool = json.load(f)
+            self.assertEqual(pool["tools"]["katana"]["routes"], ["t.example:80/a"])
+            self.assertEqual(pool["tools"]["ffuf"]["routes"], ["t.example:80/a", "t.example:80/admin"])
+            self.assertEqual(pool["tools"]["azhaq-run"]["routes"], ["t.example:80/a"])  # its ledger is not what it reports
+            self.assertEqual(sorted(map(tuple, pool["tools"]["arjun"]["params"])), [("t.example:80/a", "debug"), ("t.example:80/a", "x")])
+            write(os.path.join(d, "verified.json"), json.dumps({"asked": 2, "pooled": 2, "routes": {
+                "t.example:80/a": {"confirmed": True}, "t.example:80/admin": {"confirmed": False}}}))
+            sites_pool.cmd_grade(d, "http://t.example/")
+            with open(os.path.join(d, "summary.json")) as f:
+                s = json.load(f)
+            self.assertEqual((s["tools"]["ffuf"]["recall"], s["tools"]["ffuf"]["precision"]), (1.0, 0.5))
+            self.assertEqual(s["tools"]["katana"]["params"], 1)
+
+
+class Wildcards(unittest.TestCase):
+    def test_wildcard_answers_left_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            r, w = os.path.join(d, "r.jsonl"), os.path.join(d, "w.jsonl")
+            write(r, '{"host":"a.x.com","a":["1.1.1.1"]}\n{"host":"b.dev.x.com","a":["9.9.9.9"]}\n'
+                     '{"host":"c.dev.x.com","a":["5.5.5.5"]}\n{"host":"d.x.com","status_code":"NXDOMAIN"}\n')
+            script = os.path.join(here, "wildcards.py")
+            p = subprocess.run([sys.executable, "-I", script, "probes", r, "x.com"], check=True, capture_output=True, text=True)
+            zones = sorted(x.split(".", 1)[1] for x in p.stdout.split())
+            self.assertEqual(zones, ["dev.x.com", "dev.x.com", "x.com", "x.com"])
+            write(w, '{"host":"azqaaaa.dev.x.com","a":["9.9.9.9"]}\n')
+            k = subprocess.run([sys.executable, "-I", script, "keep", r, w], check=True, capture_output=True, text=True)
+            self.assertEqual(k.stdout.split(), ["a.x.com", "c.dev.x.com"])
+
+
+class Templates(unittest.TestCase):
+    def test_only_reading_templates(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(os.path.join(d, "a.yaml"), "id: a\ninfo:\n  tags: tech,nginx\nhttp:\n  - method: GET\n    path: ['{{BaseURL}}']\n")
+            write(os.path.join(d, "b.yaml"), "id: b\ninfo:\n  tags: panel\nhttp:\n  - method: POST\n    path: ['{{BaseURL}}/api']\n")
+            write(os.path.join(d, "c.yaml"), "id: c\ninfo:\n  tags: exposure\nhttp:\n  - raw:\n      - |\n        PUT /x HTTP/1.1\n")
+            write(os.path.join(d, "d.yaml"), "id: d\ninfo:\n  tags: exposure,intrusive\nhttp:\n  - method: GET\n")
+            write(os.path.join(d, "e.yaml"), "id: e\ninfo:\n  tags: cve\nhttp:\n  - method: GET\n")
+            write(os.path.join(d, "f.yaml"), "id: f\ninfo:\n  tags: tech\njavascript:\n  - code: x\n")
+            r = subprocess.run([sys.executable, "-I", os.path.join(here, "get_templates.py"), d, "tech,exposure,panel"],
+                               check=True, capture_output=True, text=True)
+            self.assertEqual([os.path.basename(x) for x in r.stdout.split()], ["a.yaml"])
+
+
+if __name__ == "__main__":
+    unittest.main()

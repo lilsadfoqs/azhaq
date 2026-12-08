@@ -1,5 +1,5 @@
 #!/bin/bash
-# run.sh bench|hunt|gate|trial|range-smoke|checklist|parity NAME [WORDS...]: starts a CI run
+# run.sh bench|hunt|gate|trial|range-smoke|checklist|parity|compete NAME [WORDS...]: starts a CI run
 # by pushing the annotated tag KIND-NAME on HEAD. A checklist (the review's
 # capability checklist as commands, under 20 minutes) takes no words; run it
 # on the commit to be tagged: the release workflow wants a passing run of it.
@@ -18,15 +18,19 @@
 # fetch.sh gate NAME brings back both. A parity run (an agent-free replay of the
 # documented flow on fresh estates, .github/ci/parity/README.md) takes "count=N
 # minutes=M" (1 to 4 estates, a cap in minutes) and carries no Codex session;
-# parity/fetch.sh NAME DIR brings back its aggregates. A hunt, a gate or a trial also carries
+# parity/fetch.sh NAME DIR brings back its aggregates. A compete run (azhaq beside the
+# usual tools, .github/ci/compete/README.md) takes the targets passive, sites and
+# estate (at least one; the words are required) with "count=N minutes=M groups=a,b
+# tools=a,b sites=a,b"; it carries no Codex session, and it builds the commit the
+# tag is on. A hunt, a gate or a trial also carries
 # this machine's Codex session, encrypted to the CI's key (its private half
 # is the secret CODEX_AUTH_KEY). fetch.sh brings back what the run wrote;
 # beat.sh reads a trial's heartbeat while it runs.
 # "pairs=1" in a parity tag keeps a second run of each sample as a run pair
 # (parity/README.md, "Run pairs").
 set -euo pipefail
-kind=${1:?usage: run.sh bench|hunt|gate|trial|range-smoke|checklist|parity NAME [WORDS...]}
-name=${2:?usage: run.sh bench|hunt|gate|trial|range-smoke|checklist|parity NAME [WORDS...]}
+kind=${1:?usage: run.sh bench|hunt|gate|trial|range-smoke|checklist|parity|compete NAME [WORDS...]}
+name=${2:?usage: run.sh bench|hunt|gate|trial|range-smoke|checklist|parity|compete NAME [WORDS...]}
 shift 2
 ci_recipient=age1s5k75wkcjwpps44lup59t048lxtsmc48l2lkg42mly922kj6g3ks3flrqj
 age=$(command -v age || echo "$HOME/go/bin/age")
@@ -37,6 +41,10 @@ bench) printf '%s\n' "${*:--profile both}" > "$msg" ;;
 range-smoke) printf '%s\n' "${*:-all}" > "$msg" ;;
 checklist) printf '%s\n' "${*:-checklist}" > "$msg" ;;
 parity) printf '%s\n' "${*:-count=3 minutes=30}" > "$msg" ;;
+compete)
+  [ $# -gt 0 ] || { echo "run.sh: compete needs words naming the targets: passive, sites, estate (the sites group reaches public hosts)" >&2; exit 2; }
+  printf '%s\n' "$*" > "$msg"
+  ;;
 hunt | gate | trial)
   if [ "$kind" = trial ]; then
     case "${1:-switch}" in
@@ -51,7 +59,7 @@ hunt | gate | trial)
   "$age" -a -r "$ci_recipient" "${CODEX_HOME:-$HOME/.codex}/auth.json" >> "$msg"
   ;;
 *)
-  echo "run.sh: KIND is bench, hunt, gate, trial, range-smoke, checklist or parity" >&2
+  echo "run.sh: KIND is bench, hunt, gate, trial, range-smoke, checklist, parity or compete" >&2
   exit 2
   ;;
 esac

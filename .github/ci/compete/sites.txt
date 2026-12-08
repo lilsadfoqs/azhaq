@@ -1,0 +1,15 @@
+# Sites built for scanner testing whose owners invite scanning (see README.md, "sites").
+# One base URL per line; each gets a job of its own.
+http://testphp.vulnweb.com/
+http://testasp.vulnweb.com/
+http://testaspnet.vulnweb.com/
+http://testhtml5.vulnweb.com/
+http://rest.vulnweb.com/
+https://ginandjuice.shop/
+https://demo.testfire.net/
+https://public-firing-range.appspot.com/
+https://brokencrystals.com/
+https://pentest-ground.com:4280/
+https://pentest-ground.com:5013/
+https://pentest-ground.com:9000/
+https://pentest-ground.com:81/

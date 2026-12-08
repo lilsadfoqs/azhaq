@@ -1,0 +1,345 @@
+name: compete
+
+# Head-to-head runs of azhaq and the recon tools people use instead of it, each
+# run the way its users run it (.github/ci/compete/README.md). Push a tag
+# compete-NAME on a commit of next (azhaq is built from that commit; .github/ci/run.sh
+# compete NAME WORDS... does it); the first line of its message names the targets, one or more of:
+#   passive   public bug bounty domains (compete/passive-domains.txt): the passive
+#             subdomain and archive tools, third-party sources only; names are
+#             confirmed afterwards through public resolvers
+#   sites     sites built for scanner testing whose owners invite it
+#             (compete/sites.txt): the web tools one after another at about 10
+#             requests a second, GET only; routes confirmed by a GET afterwards
+#   estate    fresh estates built as the trial's (range/build.py) from secret
+#             seeds: each group of tools (groups=stack,azhaq by default) runs on
+#             its own runner on the same estate and is graded against the key
+# "count=N" (1 to 4, default 1) estates, "minutes=M" (default 30) azhaq's cap
+# and the base of the stack steps' caps, "groups=a,b" the estate groups,
+# "tools=a,b" the passive tools (default all of them), "sites=a,b" the sites
+# whose URL contains one of the words (default all of them).
+# Each tool runs in a job of its own, all at once, so they see the same sources
+# in the same window. What the tools found is encrypted to the maintainer's age
+# key and published under compete/NAME/ on the ci-results branch; the log shows
+# counts only.
+on:
+  push:
+    tags: ["compete-*"]
+
+permissions:
+  contents: write
+
+env:
+  AGE_RECIPIENT: age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex
+
+jobs:
+  params:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.p.outputs.targets }}
+      minutes: ${{ steps.p.outputs.minutes }}
+      samples_json: ${{ steps.p.outputs.samples_json }}
+      groups_json: ${{ steps.p.outputs.groups_json }}
+      sites_json: ${{ steps.p.outputs.sites_json }}
+      tools_json: ${{ steps.p.outputs.tools_json }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: p
+        run: |
+          git fetch -q --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          msg=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$GITHUB_REF_NAME")
+          targets=","
+          for t in $msg; do
+            case $t in
+            passive | estate | sites) targets="$targets$t," ;;
+            esac
+          done
+          [ "$targets" != "," ] || { echo "::error title=compete::name the targets in the tag's message: passive, sites, estate"; exit 1; }
+          count=$(echo " $msg " | sed -n 's/.* count=\([0-9]*\) .*/\1/p')
+          minutes=$(echo " $msg " | sed -n 's/.* minutes=\([0-9]*\) .*/\1/p')
+          groups=$(echo " $msg " | sed -n 's/.* groups=\([a-z,]*\) .*/\1/p')
+          tools=$(echo " $msg " | sed -n 's/.* tools=\([a-z,-]*\) .*/\1/p')
+          all=subfinder,assetfinder,amass,bbot,azhaq-subs,gau,waybackurls,azhaq-urls
+          tools=${tools:-$all}
+          sites=$(echo " $msg " | sed -n 's/.* sites=\([a-z0-9.,:-]*\) .*/\1/p')
+          for t in ${tools//,/ }; do
+            case ",$all," in *",$t,"*) ;; *) echo "::error title=compete::tools=$t: not one of $all"; exit 1 ;; esac
+          done
+          count=${count:-1}
+          minutes=${minutes:-30}
+          groups=${groups:-stack,azhaq}
+          [ "$count" -ge 1 ] && [ "$count" -le 4 ] || { echo "::error title=compete::count=$count: it is 1 to 4"; exit 1; }
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
+          echo "samples_json=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
+          echo "sites_json=$(grep -v -e '^#' -e '^$' .github/ci/compete/sites.txt | jq -Rsc --arg w "$sites" \
+            'split("\n") | map(select(. != "")) | map(select(. as $u | $w == "" or any($w | split(",")[]; . as $x | $x != "" and ($u | contains($x)))))')" >> "$GITHUB_OUTPUT"
+          echo "groups_json=$(echo "$groups" | jq -Rc 'split(",") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+          echo "tools_json=$(echo "$tools" | jq -Rc 'split(",") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+          echo "compete:$targets count=$count minutes=$minutes groups=$groups tools=$tools"
+  build:
+    needs: params
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: build azhaq
+        run: |
+          v=$(git describe --tags --match 'v[0-9]*' --always)
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$v" -o azhaq ./cmd/azhaq
+          ./azhaq version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: compete-azhaq
+          path: azhaq
+          retention-days: 2
+  passive:
+    needs: [params, build]
+    if: contains(needs.params.outputs.targets, ',passive,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: ${{ fromJSON(needs.params.outputs.tools_json) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q jq
+      - uses: actions/download-artifact@v7
+        with:
+          name: compete-azhaq
+          path: _bin
+      - name: install
+        run: |
+          mkdir -p "$HOME/bin"
+          install -m 755 _bin/azhaq "$HOME/bin/azhaq"
+          case "${{ matrix.tool }}" in
+          azhaq-*) "$HOME/bin/azhaq" version ;;
+          *) .github/ci/compete/install.sh "$HOME/bin" "${{ matrix.tool }}" ;;
+          esac
+      - name: run
+        run: |
+          PATH="$HOME/bin:$PATH" AZHAQ="$HOME/bin/azhaq" .github/ci/compete/passive.sh "${{ matrix.tool }}" \
+            .github/ci/compete/passive-domains.txt "$HOME/out/${{ matrix.tool }}" 15
+      - name: seal
+        if: always()
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+        run: |
+          mkdir -p "$HOME/out/${{ matrix.tool }}"
+          .github/ci/compete/seal.sh pack "$HOME/out" "$RUNNER_TEMP/passive-${{ matrix.tool }}.sealed"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: passive-${{ matrix.tool }}
+          path: ${{ runner.temp }}/passive-${{ matrix.tool }}.sealed
+          retention-days: 2
+  passive-grade:
+    needs: [params, passive]
+    if: always() && contains(needs.params.outputs.targets, ',passive,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - name: packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q age jq
+      - name: dnsx
+        run: .github/ci/compete/install.sh "$HOME/bin" dnsx
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: passive-*
+          path: _sealed
+          merge-multiple: true
+      - name: unseal
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+        run: |
+          for f in _sealed/*.sealed; do .github/ci/compete/seal.sh unpack "$f" "$HOME/results"; done
+          ls "$HOME/results"
+      # a deadline of its own, under the job's, so that what the tools found is published anyway
+      - name: grade
+        timeout-minutes: 200
+        run: |
+          d=.github/ci/compete/passive-domains.txt
+          g=$HOME/graded
+          python3 -I .github/ci/compete/passive_pool.py pool "$HOME/results" "$d" "$g"
+          PATH="$HOME/bin:$PATH" .github/ci/compete/verify-names.sh "$g" "$d" | tee "$RUNNER_TEMP/verify.txt"
+          .github/ci/compete/notice.sh "passive verify" "$RUNNER_TEMP/verify.txt"
+          python3 -I .github/ci/compete/passive_pool.py grade "$g" "$d" | tee "$RUNNER_TEMP/grade.txt"
+          .github/ci/compete/notice.sh "passive grade" "$RUNNER_TEMP/grade.txt"
+      - name: publish
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$HOME/pub" "$HOME/graded" "$HOME/results"
+          tar -C "$HOME" -czf "$RUNNER_TEMP/passive.tgz" results graded
+          age -r "$AGE_RECIPIENT" -o "$HOME/pub/passive.tgz.age" "$RUNNER_TEMP/passive.tgz"
+          files=("$HOME/pub/passive.tgz.age")
+          if [ -s "$HOME/graded/summary.json" ]; then
+            age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/graded/summary.json"
+            files+=("$HOME/pub/summary.json.age")
+          fi
+          .github/ci/compete/pub.sh "compete/${GITHUB_REF_NAME#compete-}/passive" "${files[@]}"
+  sites:
+    needs: [params, build]
+    if: contains(needs.params.outputs.targets, ',sites,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 4 # the vulnweb and pentest-ground sites share hosts: a few at a time
+      matrix:
+        site: ${{ fromJSON(needs.params.outputs.sites_json) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q age jq
+      - uses: actions/download-artifact@v7
+        with:
+          name: compete-azhaq
+          path: _bin
+      - name: tools
+        run: |
+          mkdir -p "$HOME/bin"
+          install -m 755 _bin/azhaq "$HOME/bin/azhaq"
+          .github/ci/compete/install.sh "$HOME/bin" katana ffuf arjun nuclei > /dev/null
+          .github/ci/compete/words.sh "$HOME/words"
+          PATH="$HOME/bin:$PATH" GITHUB_TOKEN="${{ github.token }}" .github/ci/compete/templates.sh
+          docker pull -q ghcr.io/zaproxy/zaproxy:stable > /dev/null
+          host=$(python3 -I -c 'import sys; from urllib.parse import urlsplit; print(urlsplit(sys.argv[1]).hostname)' "${{ matrix.site }}")
+          addrs=$(getent ahostsv4 "$host" | awk '{print $1}' | sort -u)
+          [ -n "$addrs" ] || { echo "::warning title=compete::the site does not resolve"; exit 0; }
+          .github/ci/compete/targets.sh $addrs
+      - name: run
+        run: PATH="$HOME/bin:$PATH" AZHAQ="$HOME/bin/azhaq" WORDS="$HOME/words" .github/ci/compete/sites.sh "${{ matrix.site }}" "$HOME/out"
+      # a deadline of its own (verify stops asking at 40 minutes), so that publishing always runs
+      - name: grade
+        if: always()
+        timeout-minutes: 60
+        run: |
+          s=.github/ci/compete/sites_pool.py
+          python3 -I "$s" pool "$HOME/out" "${{ matrix.site }}"
+          python3 -I "$s" verify "$HOME/out" "${{ matrix.site }}"
+          python3 -I "$s" grade "$HOME/out" "${{ matrix.site }}" | tee "$RUNNER_TEMP/grade.txt"
+          .github/ci/compete/notice.sh "sites ${{ matrix.site }}" "$RUNNER_TEMP/grade.txt"
+      - name: publish
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$HOME/pub" "$HOME/out"
+          tar -C "$HOME" -czf "$RUNNER_TEMP/out.tgz" --exclude='*.db' out
+          age -r "$AGE_RECIPIENT" -o "$HOME/pub/out.tgz.age" "$RUNNER_TEMP/out.tgz"
+          files=("$HOME/pub/out.tgz.age")
+          if [ -s "$HOME/out/summary.json" ]; then
+            age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/out/summary.json"
+            files+=("$HOME/pub/summary.json.age")
+          fi
+          name=$(echo "${{ matrix.site }}" | sed -E 's#https?://##; s#[/:]+#_#g; s#_$##')
+          .github/ci/compete/pub.sh "compete/${GITHUB_REF_NAME#compete-}/sites/$name" "${files[@]}"
+  estate:
+    needs: [params, build]
+    if: contains(needs.params.outputs.targets, ',estate,')
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: ${{ fromJSON(needs.params.outputs.samples_json) }}
+        group: ${{ fromJSON(needs.params.outputs.groups_json) }}
+    env:
+      MINUTES: ${{ needs.params.outputs.minutes }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: disk
+        run: .github/ci/range/check-disk.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: packages
+        run: sudo apt-get update -q && sudo apt-get install -y -q age jq dnsutils
+      - uses: actions/download-artifact@v7
+        with:
+          name: compete-azhaq
+          path: _bin
+      - name: tools
+        # Every group gets the same tools and wordlists, so the runners match.
+        run: |
+          mkdir -p "$HOME/bin"
+          install -m 755 _bin/azhaq "$HOME/bin/azhaq"
+          .github/ci/compete/install.sh "$HOME/bin" dnsx httpx naabu nuclei katana ffuf arjun gowitness nmap alterx puredns massdns > /dev/null
+          .github/ci/compete/words.sh "$HOME/words"
+          PATH="$HOME/bin:$PATH" GITHUB_TOKEN="${{ github.token }}" .github/ci/compete/templates.sh
+      - name: estate
+        # The same seed for every group of a sample: each group's runner builds the same estate.
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+        run: |
+          seed=$(.github/ci/parity/seed.sh "$GITHUB_REF_NAME" "${{ matrix.sample }}")
+          echo "::add-mask::$seed"
+          range="$RUNNER_TEMP/range"
+          mkdir -p "$range" "$HOME/keep" "$HOME/pub"
+          sudo sysctl -q -w vm.max_map_count=262144
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/dnsd" ./bench/labdns
+          sudo install -m 755 "$RUNNER_TEMP/dnsd" /usr/local/sbin/dnsd
+          sudo setcap cap_net_bind_service=+ep /usr/local/sbin/dnsd
+          .github/ci/range/fetch-vulhub.sh "$RUNNER_TEMP/vulhub" > /dev/null 2>&1
+          python3 .github/ci/range/build.py "$seed" --out "$range" --count 1
+          python3 .github/ci/range/up.py "$range" --vulhub "$RUNNER_TEMP/vulhub" --labdns /usr/local/sbin/dnsd --run-as nobody
+          age -r "$AGE_RECIPIENT" -o "$HOME/pub/key.json.age" "$range/key.json"
+          install -m 600 "$range/key.json" "$HOME/keep/key.json"
+          cp "$range/vars.json" "$HOME/vars.json"
+          shred -u "$range/key.json" 2>/dev/null || rm -f "$range/key.json"
+          rm -rf "$range" "$RUNNER_TEMP/vulhub" "$RUNNER_TEMP/dnsd"
+      - name: resolver
+        # The estate's names resolve for every tool through the system resolver as well
+        # (split DNS for the estate's domain only), and what is sent to the range and
+        # to its resolver is counted (targets.sh).
+        run: |
+          domain=$(jq -r .DOMAIN1 "$HOME/vars.json"); net=$(jq -r .NET1 "$HOME/vars.json"); dns=$(jq -r .DNS1 "$HOME/vars.json")
+          # A global server with a routing domain: a link-bound server cannot reach a loopback address.
+          sudo mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=%s\nDomains=~%s\n' "$dns" "$domain" | sudo tee /etc/systemd/resolved.conf.d/compete.conf > /dev/null
+          sudo systemctl restart systemd-resolved
+          ok=
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if getent hosts "www.$domain" > /dev/null || getent hosts "$domain" > /dev/null; then ok=1; break; fi
+            sleep 1
+          done
+          if [ -n "$ok" ] && getent hosts github.com > /dev/null; then echo "split DNS: answers"; else
+            echo "::warning title=compete::split DNS gives no answer"; resolvectl status --no-pager | head -20; fi
+          .github/ci/compete/targets.sh "$net" "127.0.0.1:${dns##*:}"
+      - name: run
+        run: |
+          v="$HOME/vars.json"
+          PATH="$HOME/bin:$PATH" AZHAQ="$HOME/bin/azhaq" WORDS="$HOME/words" .github/ci/compete/estate.sh "${{ matrix.group }}" "$HOME/out" \
+            "$(jq -r .DOMAIN1 "$v")" "$(jq -r .NET1 "$v")" "$(jq -r .DNS1 "$v")" "$MINUTES"
+      - name: grade
+        if: always()
+        run: |
+          python3 -I .github/ci/compete/estate_grade.py "$HOME/keep/key.json" "$HOME/out" | tee "$RUNNER_TEMP/grade.txt"
+          .github/ci/compete/notice.sh "estate s${{ matrix.sample }} ${{ matrix.group }}" "$RUNNER_TEMP/grade.txt"
+      - name: publish
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$HOME/pub" "$HOME/out"
+          tar -C "$HOME" -czf "$RUNNER_TEMP/out.tgz" --exclude='out/*/shots' out
+          age -r "$AGE_RECIPIENT" -o "$HOME/pub/out.tgz.age" "$RUNNER_TEMP/out.tgz"
+          files=("$HOME/pub/out.tgz.age")
+          [ -s "$HOME/pub/key.json.age" ] && files+=("$HOME/pub/key.json.age")
+          if [ -s "$HOME/out/summary.json" ]; then
+            age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/out/summary.json"
+            files+=("$HOME/pub/summary.json.age")
+          fi
+          .github/ci/compete/pub.sh "compete/${GITHUB_REF_NAME#compete-}/estate/s${{ matrix.sample }}-${{ matrix.group }}" "${files[@]}"

@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""passive_pool.py: pools the passive tools' results and grades each tool
+against what independent DNS confirmed. No key exists for a public domain, so
+the truth is built: every tool's names for a domain are pooled, each pooled
+name is resolved twice through public resolvers by dnsx (wildcard answers
+left out, then a second resolver set must agree), and a tool is credited with
+the confirmed names it reported.
+
+  passive_pool.py pool RESULTS DOMAINS OUT    OUT/pool/<domain>.txt to verify, OUT/sets.json
+  passive_pool.py grade OUT DOMAINS           OUT/summary.json; prints counts only
+
+RESULTS holds one folder per tool (passive.sh's OUT): <tool>/<domain>.raw and
+<tool>/<domain>.measure.json. OUT/verified/<domain>.jsonl is dnsx's second
+pass. Archived URLs have no such check (requesting them would reach the
+program's hosts), so they are compared by overlap only.
+"""
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rows  # noqa: E402
+
+NAME_TOOLS = ("subfinder", "assetfinder", "amass", "bbot", "azhaq-subs")
+URL_TOOLS = ("gau", "waybackurls", "azhaq-urls")
+
+
+def read_domains(path):
+    with open(path) as f:
+        return [l.strip() for l in f if l.strip() and not l.startswith("#")]
+
+
+def tools_in(results):
+    return sorted(t for t in os.listdir(results) if os.path.isdir(os.path.join(results, t)))
+
+
+def measure(results, tool, domain):
+    try:
+        with open(os.path.join(results, tool, domain + ".measure.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def cmd_pool(a):
+    domains = read_domains(a.domains)
+    sets = {"names": {}, "urls": {}, "measure": {}}
+    os.makedirs(os.path.join(a.out, "pool"), exist_ok=True)
+    for tool in tools_in(a.results):
+        kind = "names" if tool in NAME_TOOLS else "urls" if tool in URL_TOOLS else None
+        if not kind:
+            continue
+        for d in domains:
+            raw = os.path.join(a.results, tool, d + ".raw")
+            got = set()
+            if os.path.exists(raw):
+                got = rows.names(tool, raw, d) if kind == "names" else rows.urls(tool, raw, d)
+            sets[kind].setdefault(tool, {})[d] = sorted(got)
+            sets["measure"].setdefault(tool, {})[d] = measure(a.results, tool, d)
+    for d in domains:
+        pool = set()
+        for per in sets["names"].values():
+            pool.update(per.get(d, []))
+        with open(os.path.join(a.out, "pool", d + ".txt"), "w") as f:
+            f.write("".join(n + "\n" for n in sorted(pool)))
+    with open(os.path.join(a.out, "sets.json"), "w") as f:
+        json.dump(sets, f)
+
+
+def verified(out, domain):
+    ok = set()
+    path = os.path.join(out, "verified", domain + ".jsonl")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        for line in f:
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if o.get("status_code", "NOERROR") == "NOERROR" and (o.get("a") or o.get("aaaa") or o.get("cname")):
+                ok.add(rows.clean_name(o.get("host", "")))
+    return ok
+
+
+def ratio(a, b):
+    return round(a / b, 3) if b else None
+
+
+def cmd_grade(a):
+    domains = read_domains(a.domains)
+    with open(os.path.join(a.out, "sets.json")) as f:
+        sets = json.load(f)
+    summary = {"names": {}, "urls": {}, "domains": len(domains), "unverified_domains": []}
+    truth = {}
+    for d in domains:
+        v = verified(a.out, d)
+        if v is None:
+            summary["unverified_domains"].append(d)
+        truth[d] = v or set()
+    for tool, per in sets["names"].items():
+        t = {"reported": 0, "confirmed": 0, "pool_confirmed": 0, "unique_confirmed": 0, "per_domain_recall": {}}
+        for d in domains:
+            mine = set(per.get(d, []))
+            others = set()
+            for other, p2 in sets["names"].items():
+                if other != tool:
+                    others.update(p2.get(d, []))
+            conf = mine & truth[d]
+            t["reported"] += len(mine)
+            t["confirmed"] += len(conf)
+            t["pool_confirmed"] += len(truth[d])
+            t["unique_confirmed"] += len(conf - others)
+            t["per_domain_recall"][d] = ratio(len(conf), len(truth[d]))
+        t["recall"] = ratio(t["confirmed"], t["pool_confirmed"])
+        t["precision"] = ratio(t["confirmed"], t["reported"])
+        summary["names"][tool] = t
+    for tool, per in sets["urls"].items():
+        t = {"reported": 0, "pool": 0, "unique": 0}
+        for d in domains:
+            mine = set(per.get(d, []))
+            pool, others = set(), set()
+            for other, p2 in sets["urls"].items():
+                pool.update(p2.get(d, []))
+                if other != tool:
+                    others.update(p2.get(d, []))
+            t["reported"] += len(mine)
+            t["pool"] += len(pool)
+            t["unique"] += len(mine - others)
+        t["pool_share"] = ratio(t["reported"], t["pool"])
+        summary["urls"][tool] = t
+    for kind in ("names", "urls"):
+        for tool, t in summary[kind].items():
+            ms = [m for m in sets["measure"].get(tool, {}).values() if m]
+            t["seconds"] = round(sum(m["seconds"] for m in ms), 1)
+            t["max_peak_mb"] = max((m["peak_mb"] for m in ms), default=0)
+            t["failed_runs"] = sum(1 for m in ms if m["exit"] != 0 or m["timed_out"])
+            t["runs"] = len(ms)
+    with open(os.path.join(a.out, "summary.json"), "w") as f:
+        json.dump(summary, f, indent=1)
+    print("names: tool, reported, confirmed, recall, precision, unique confirmed, seconds, max MB, failed runs")
+    for tool, t in sorted(summary["names"].items(), key=lambda kv: -(kv[1]["recall"] or 0)):
+        print("  %-12s %7d %7d %6s %6s %6d %8.0f %6.0f %d/%d" % (tool, t["reported"], t["confirmed"], t["recall"],
+              t["precision"], t["unique_confirmed"], t["seconds"], t["max_peak_mb"], t["failed_runs"], t["runs"]))
+    print("urls: tool, reported, pool share, unique, seconds, max MB, failed runs")
+    for tool, t in sorted(summary["urls"].items(), key=lambda kv: -(kv[1]["pool_share"] or 0)):
+        print("  %-12s %8d %6s %8d %8.0f %6.0f %d/%d" % (tool, t["reported"], t["pool_share"], t["unique"],
+              t["seconds"], t["max_peak_mb"], t["failed_runs"], t["runs"]))
+    if summary["unverified_domains"]:
+        print("domains without a DNS check: %d" % len(summary["unverified_domains"]))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("pool")
+    p.add_argument("results")
+    p.add_argument("domains")
+    p.add_argument("out")
+    g = sub.add_parser("grade")
+    g.add_argument("out")
+    g.add_argument("domains")
+    a = ap.parse_args(argv)
+    {"pool": cmd_pool, "grade": cmd_grade}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

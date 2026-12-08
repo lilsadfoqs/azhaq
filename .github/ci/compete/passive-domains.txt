@@ -1,0 +1,14 @@
+# Public bug bounty domains whose programs list the wildcard in scope (bounty-targets-data,
+# HackerOne and Bugcrowd). Passive only: third-party sources, and DNS through public resolvers.
+shopify.com
+gitlab.net
+wolt.com
+playstation.com
+yelp.com
+reddit.com
+semrush.com
+kayak.com
+indrive.com
+wordpress.org
+tesla.com
+hackerone.com
