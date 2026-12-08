@@ -100,7 +100,9 @@ def remove_commands(net, cgroup=CGROUP):
             + [["-F", c] for c in cs] + [["-X", c] for c in reversed(cs)])
 
 
-SAVED = re.compile(r"^\[(\d+):\d+\] -A AZQ6?-\S+ .*--comment (\S+)")
+# iptables-save quotes a comment that holds a character other than a letter, a digit, _ or -
+# (the dots of an address), and leaves the others bare.
+SAVED = re.compile(r'^\[(\d+):\d+\] -A AZQ6?-\S+ .*--comment (?:"([^"]+)"|(\S+))')
 
 
 def parse_saved(text):
@@ -109,7 +111,8 @@ def parse_saved(text):
     for line in text.splitlines():
         m = SAVED.match(line)
         if m:
-            out[m.group(2)] = out.get(m.group(2), 0) + int(m.group(1))
+            name = m.group(2) or m.group(3)
+            out[name] = out.get(name, 0) + int(m.group(1))
     return out
 
 
@@ -177,7 +180,7 @@ def ledger_counts(rows, net, dns):
         return ip in nw or (str(ip) == dhost and port.isdigit() and int(port) == dport)
 
     c = {"lines": 0, "tcp": 0, "udp": 0, "dns": 0, "http": 0, "http_plain": 0, "probe_http": 0, "outside_lines": 0,
-         "source_lines": 0}
+         "source_lines": 0, "not_sent": 0, "outside_kinds": {}}
     for r in rows:
         kind = r.get("kind", "")
         if kind == "seal":
@@ -188,9 +191,14 @@ def ledger_counts(rows, net, dns):
             c["source_lines"] += 1
             continue
         target = r.get("target", "")
+        # A line the transport failed before any byte left: at most a SYN, never a request or a datagram.
+        if r.get("not_sent") == "true":
+            c["not_sent"] += 1
+            continue
         if kind in ("tcp", "udp", "dns") and cls in ("target", "dns"):
             if not in_scope(target if ":" in target else target + ":53"):
                 c["outside_lines"] += 1
+                c["outside_kinds"][kind] = c["outside_kinds"].get(kind, 0) + 1
             elif kind == "dns":
                 c["dns"] += 1
             else:
@@ -228,9 +236,10 @@ def compare(counters, led, tol=TOLERANCE):
     conn_l, conn_w = led["tcp"], w["syn"] + w["dns_syn"]
     short = max(0, conn_l - conn_w)
     implied = max(0, conn_w - conn_l)
-    over = max(0, implied - led["http"])
+    over = max(0, implied - led["http"] - led["not_sent"])
     cpct = round(short * 100.0 / conn_l, 3) if short else round(over * 100.0 / max(conn_w, 1), 3)
-    connections = {"ledger": conn_l, "wire": conn_w, "pct": cpct, "http_implied": implied, "http_lines": led["http"]}
+    connections = {"ledger": conn_l, "wire": conn_w, "pct": cpct, "http_implied": implied,
+                   "http_lines": led["http"] + led["not_sent"]}
     if led["lines"] == 0:
         fails.append("the ledger has no lines")
     for name, row in (("requests", requests), ("connections", connections), ("datagrams", datagrams)):
@@ -240,7 +249,8 @@ def compare(counters, led, tol=TOLERANCE):
         fails.append("%d packets went to addresses outside the scope" % w["outside"])
     return {"requests": requests, "connections": connections, "datagrams": datagrams, "outside_packets": w["outside"],
             "destinations": w["destinations"], "ledger_lines": led["lines"], "ledger_source_lines": led["source_lines"],
-            "ledger_outside_lines": led["outside_lines"], "packets": w["packets"], "ipv6_counted": w["ipv6"],
+            "ledger_outside_lines": led["outside_lines"], "ledger_outside_kinds": led["outside_kinds"],
+            "ledger_not_sent": led["not_sent"], "packets": w["packets"], "ipv6_counted": w["ipv6"],
             "tolerance_pct": lim, "ok": not fails, "failures": fails}
 
 
@@ -252,11 +262,13 @@ def table(r):
         x = r[k]
         o.append("%-34s %9d %9d %8.2f" % (label, x["ledger"], x["wire"], x["pct"]))
     c = r["connections"]
-    o += ["  HTTP connections the SYNs imply: %d, of at most %d (one for each HTTP line)" % (c["http_implied"], c["http_lines"]),
+    o += ["  HTTP connections the SYNs imply: %d, of at most %d (one for each HTTP line, sent or not)" % (c["http_implied"], c["http_lines"]),
           "packets to the range: %d, to %d addresses" % (r["packets"], r["destinations"]),
           "packets outside the scope: %d%s" % (r["outside_packets"], "" if r["ipv6_counted"] else " (IPv6 not counted)"),
-          "ledger lines: %d, to third-party sources %d, to addresses outside the scope %d" % (
-              r["ledger_lines"], r["ledger_source_lines"], r["ledger_outside_lines"]),
+          "ledger lines: %d, to third-party sources %d, not sent %d, to addresses outside the scope %d%s" % (
+              r["ledger_lines"], r["ledger_source_lines"], r["ledger_not_sent"], r["ledger_outside_lines"],
+              " (%s)" % ", ".join("%s %d" % kv for kv in sorted(r["ledger_outside_kinds"].items()))
+              if r["ledger_outside_kinds"] else ""),
           "result: %s" % ("ok, within %g%%" % r["tolerance_pct"] if r["ok"] else "FAILED")]
     o += ["  " + f for f in r["failures"]]
     return "\n".join(o) + "\n"
