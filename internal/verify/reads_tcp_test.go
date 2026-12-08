@@ -172,7 +172,7 @@ func TestKafkaMetadataThatIsRefusedLeavesTheHandshake(t *testing.T) {
 			return kafkaVersions()
 		})
 		r := runOne(t, advisory.Service{Service: "kafka"}, f)
-		if r.Label != Proved || r.Kind != KindUnauthenticatedHandshake || r.Request != "ApiVersions v0" {
+		if r.Label != Handshake || r.Kind != KindUnauthenticatedHandshake || r.Request != "ApiVersions v0" {
 			t.Errorf("%s: %+v", name, r)
 		}
 	}
@@ -394,7 +394,7 @@ func TestSmartInstallHelloIsAnsweredWithItsFixedMessage(t *testing.T) {
 	ans, _ := hex.DecodeString("000000040000000000000003000000080000000100000000")
 	f := listen(t, serve(map[string][]byte{string(req): ans}))
 	r := runOne(t, advisory.Service{Service: "smart-install"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedHandshake {
+	if r.Label != Handshake || r.Kind != KindUnauthenticatedHandshake {
 		t.Fatalf("%+v", r)
 	}
 	if sent := f.requests(); len(sent) != 1 || !bytes.Equal(sent[0], req) {

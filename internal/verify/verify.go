@@ -11,13 +11,16 @@
 // handshake: the service answers its protocol's opening with no
 // credential, and the answer reads no data. Each check names its own.
 //
-// Every result is labelled exactly one of proved, version-read,
+// Every result is labelled exactly one of proved, handshake, version-read,
 // version-only or conditional, and carries the exact request sent and an
 // excerpt of the response as its evidence:
 //
 //   - proved: the read answered with no credential, or a sign-in with a
 //     published default worked: the answer shows the thing named.
 //     Proved names that read, not exploitability, which is never tested.
+//   - handshake: the answer of a check of kind unauthenticated-handshake:
+//     the service opened its protocol with no credential and no data was
+//     read. It is never proved, which is a read.
 //   - version-read: a service stated a version inside an advisory's range
 //     and the advisory names no other precondition. The read only re-stated
 //     the version; whether the flaw is there or can be reached is not shown.
@@ -54,6 +57,7 @@ import (
 // Labels of a verification result.
 const (
 	Proved      = "proved"
+	Handshake   = "handshake"
 	VersionRead = "version-read"
 	VersionOnly = "version-only"
 	Conditional = "conditional"
@@ -74,7 +78,7 @@ const (
 // observation and printed as one row.
 type Result struct {
 	Kind         string `json:"kind"`
-	Label        string `json:"label"` // proved, version-read, version-only or conditional
+	Label        string `json:"label"` // proved, handshake, version-read, version-only or conditional
 	Severity     string `json:"severity"`
 	Host         string `json:"host"`
 	Port         int    `json:"port,omitempty"`
@@ -108,6 +112,9 @@ type Result struct {
 // Line is the result as one line of text output.
 func (r Result) Line() string {
 	s := fmt.Sprintf("verify: %s %s on %s", r.Label, r.Kind, r.Target)
+	if r.Label == Handshake {
+		s = fmt.Sprintf("verify: handshake on %s", r.Target) // the kind says no more
+	}
 	if r.Product != "" {
 		s += " (" + r.Product
 		if r.Version != "" {
@@ -453,6 +460,10 @@ func (c Check) Execute(ctx context.Context, svc advisory.Service, dial DialFunc)
 	parse(answer, &r)
 	if r.Label == Proved && c.then != nil {
 		c.second(conn, host, svc, req, &r)
+	}
+	if r.Label == Proved && r.Kind == KindUnauthenticatedHandshake {
+		// An opening that read no data is not a read that proved something.
+		r.Label = Handshake
 	}
 	if r.Label == VersionOnly && r.Version == "" {
 		// A refusal that names no version identifies nothing.

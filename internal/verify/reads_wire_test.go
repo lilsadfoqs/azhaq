@@ -93,8 +93,8 @@ func TestJDWPAnswerThatIsNotAVersionReplyProvesNoVersion(t *testing.T) {
 	} {
 		f := listen(t, func([]byte) []byte { return answer })
 		r := runOne(t, advisory.Service{Service: "jdwp"}, f)
-		if r.Label != Proved || r.Kind != KindUnauthenticatedHandshake {
-			t.Errorf("%s: %+v, want the proved handshake", name, r)
+		if r.Label != Handshake || r.Kind != KindUnauthenticatedHandshake {
+			t.Errorf("%s: %+v, want the handshake", name, r)
 		}
 		if strings.Contains(r.Evidence, "VirtualMachine.Version:") || strings.Contains(r.Proof.Excerpt, "VirtualMachine.Version:") {
 			t.Errorf("%s: evidence claims a version: %q", name, r.Evidence)
@@ -220,8 +220,8 @@ func TestRMIAnswerThatIsNotAListOfNamesProvesNoName(t *testing.T) {
 	} {
 		f := listen(t, func([]byte) []byte { return answer })
 		r := runOne(t, advisory.Service{Service: "java-rmi"}, f)
-		if r.Label != Proved || r.Kind != KindUnauthenticatedHandshake {
-			t.Errorf("%s: %+v, want the proved handshake", name, r)
+		if r.Label != Handshake || r.Kind != KindUnauthenticatedHandshake {
+			t.Errorf("%s: %+v, want the handshake", name, r)
 		}
 		if strings.Contains(r.Evidence, "bound names") {
 			t.Errorf("%s: evidence names bound names: %q", name, r.Evidence)

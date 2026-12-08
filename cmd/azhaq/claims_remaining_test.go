@@ -575,7 +575,7 @@ func TestAProvedResultNamesTheReadAndNeverExploitability(t *testing.T) {
 func TestVerifySeverityIsTheStatedRankingNotACVSSScore(t *testing.T) {
 	for _, c := range []struct{ kind, label, want string }{
 		{verify.KindUnauthenticatedRead, verify.Proved, "info"},
-		{verify.KindUnauthenticatedHandshake, verify.Proved, "info"},
+		{verify.KindUnauthenticatedHandshake, verify.Handshake, "info"},
 		{verify.KindAdvisoryPrecond, verify.VersionRead, "info"},
 		{verify.KindUnauthenticatedRead, verify.Conditional, "low"},
 		{verify.KindAdvisoryPrecond, verify.Conditional, "low"},

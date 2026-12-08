@@ -343,19 +343,31 @@ func TestBuildFindings(t *testing.T) {
 	}
 }
 
-// A handshake result keeps its own kind in the record and in Markdown, and
-// ranks below a data-store read.
+// A handshake result keeps its own kind and says handshake as its label, in
+// the record, in Markdown and under its own heading, never under Proved.
 func TestFindingsKeepAHandshakeKind(t *testing.T) {
-	raw, _ := json.Marshal(verify.Result{Kind: verify.KindUnauthenticatedHandshake, Label: verify.Proved, Severity: "info",
-		Host: "10.0.0.5", Port: 5005, Target: "10.0.0.5:5005", Request: "JDWP-Handshake", Evidence: "JDWP-Handshake", Command: "azhaq ports -verify"})
-	g := &graphView{obs: []types.StoredObservation{{Observation: types.Observation{Collector: "azhaq-verify", Kind: "verify", Payload: raw}}}}
-	set := buildFindings(g)
-	findings := set.Identifications
-	if len(findings) != 1 || len(set.Findings) != 0 || findings[0].Kind != "unauthenticated-handshake" || findings[0].Severity != "info" {
-		t.Fatalf("%+v, want one unauthenticated-handshake record, info, an identification", set)
-	}
-	if md := findingMarkdown(findings[0]); !strings.Contains(md, "**info** unauthenticated-handshake on 10.0.0.5:5005") {
-		t.Errorf("markdown %q", md)
+	for name, label := range map[string]string{"now": verify.Handshake, "a row stored before the label": verify.Proved} {
+		raw, _ := json.Marshal(verify.Result{Kind: verify.KindUnauthenticatedHandshake, Label: label, Severity: "info",
+			Host: "10.0.0.5", Port: 5005, Target: "10.0.0.5:5005", Request: "JDWP-Handshake", Evidence: "JDWP-Handshake", Command: "azhaq ports -verify"})
+		g := &graphView{obs: []types.StoredObservation{{Observation: types.Observation{Collector: "azhaq-verify", Kind: "verify", Payload: raw}}}}
+		set := buildFindings(g)
+		findings := set.Identifications
+		if len(findings) != 1 || len(set.Findings) != 0 || findings[0].Kind != "unauthenticated-handshake" || findings[0].Severity != "info" {
+			t.Fatalf("%s: %+v, want one unauthenticated-handshake record, info, an identification", name, set)
+		}
+		if findings[0].Label != "handshake" {
+			t.Errorf("%s: label %q, want handshake", name, findings[0].Label)
+		}
+		if md := findingMarkdown(findings[0]); !strings.Contains(md, "**info** unauthenticated-handshake on 10.0.0.5:5005") {
+			t.Errorf("%s: markdown %q", name, md)
+		}
+		md := string(findingsMarkdown(set))
+		if !strings.Contains(md, "### Handshake (1)") || strings.Contains(md, "### Proved") {
+			t.Errorf("%s: the handshake is not under its own heading:\n%s", name, md)
+		}
+		if jl := findingsJSONL(set); !strings.Contains(string(jl), `"label":"handshake"`) || strings.Contains(string(jl), `"label":"proved"`) {
+			t.Errorf("%s: JSON lines %s, want label handshake", name, jl)
+		}
 	}
 }
 

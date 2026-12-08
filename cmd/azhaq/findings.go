@@ -33,14 +33,14 @@ import (
 //     check that would prove it.
 //
 // A row with no proof is never a finding. The labels of internal/verify
-// (proved, version-read, version-only, conditional, and observed-dangling or
+// (proved, handshake, version-read, version-only, conditional, and observed-dangling or
 // observed-certificate for a measured name or certificate) stay on the rows
 // that have one. A map hint is a lead, listed separately, unless the map's own view folds it (see
 // foldedHint): then it is counted in the line of its fold class.
 type findingRecord struct {
 	Tier     string `json:"tier"` // finding, identification or lead
 	Kind     string `json:"kind"`
-	Label    string `json:"label"` // proved, observed-dangling, observed-certificate, version-read, version-only, conditional; lead for a lead
+	Label    string `json:"label"` // proved, handshake, observed-dangling, observed-certificate, version-read, version-only, conditional; lead for a lead
 	Severity string `json:"severity"`
 	Host     string `json:"host"`
 	Port     int    `json:"port,omitempty"`
@@ -98,7 +98,7 @@ func runCommand(g *graphView) string {
 	return "azhaq " + strings.Join(g.args, " ")
 }
 
-var labelRank = map[string]int{verify.Proved: 0, observedDangling: 1, observedCertificate: 1, verify.VersionRead: 2, verify.VersionOnly: 3, verify.Conditional: 4}
+var labelRank = map[string]int{verify.Proved: 0, verify.Handshake: 1, observedDangling: 1, observedCertificate: 1, verify.VersionRead: 2, verify.VersionOnly: 3, verify.Conditional: 4}
 
 // findingSet is a workspace's rows in their three tiers, and the hints the
 // map's view folds. Every stored row that has a record is in exactly one tier.
@@ -399,7 +399,7 @@ func findingsMarkdown(set findingSet) []byte {
 	if rows == 0 {
 		b.WriteString("No qualifying rows: the workspace holds nothing a tier lists, and no unproved hint the map lists. 0 findings, 0 identifications, 0 leads.\n\n")
 	} else {
-		fmt.Fprintf(&b, "%s. A finding is what its own answer shows, as measured: the thing named, and nothing the row says was not checked. An identification is a product and version a service stated, with the advisory match where there is one (version-read names a version a read stated inside the advisory's range, version-only the product and version alone, conditional a precondition the read did not show; proved is a read that answered with no credential or a sign-in with a published default). A lead is inferred from a name, a path or a guess, and names the check that would prove it. Counted: %s.\n\n", set.headline(), set.counts().Counted())
+		fmt.Fprintf(&b, "%s. A finding is what its own answer shows, as measured: the thing named, and nothing the row says was not checked. An identification is a product and version a service stated, with the advisory match where there is one (version-read names a version a read stated inside the advisory's range, version-only the product and version alone, conditional a precondition the read did not show; proved is a read that answered with no credential or a sign-in with a published default; handshake is a service that opened its protocol with no credential, which read no data). A lead is inferred from a name, a path or a guess, and names the check that would prove it. Counted: %s.\n\n", set.headline(), set.counts().Counted())
 	}
 	if len(set.Findings) > 0 {
 		fmt.Fprintf(&b, "## Findings (%d)\n\n", len(set.Findings))
@@ -420,7 +420,7 @@ func findingsMarkdown(set findingSet) []byte {
 				}
 			}
 		}
-		for _, label := range []string{verify.Proved, verify.VersionRead, verify.VersionOnly, verify.Conditional} {
+		for _, label := range []string{verify.Proved, verify.Handshake, verify.VersionRead, verify.VersionOnly, verify.Conditional} {
 			var rs []findingRecord
 			for _, f := range set.Identifications {
 				if (foldedAdvisory(f) && home[serviceOf(f)] == label) || (!foldedAdvisory(f) && f.Label == label) {
@@ -430,7 +430,7 @@ func findingsMarkdown(set findingSet) []byte {
 			if len(rs) == 0 {
 				continue
 			}
-			title := map[string]string{verify.Proved: "Proved", verify.VersionRead: "Version-read", verify.VersionOnly: "Version-only", verify.Conditional: "Conditional"}[label]
+			title := map[string]string{verify.Proved: "Proved", verify.Handshake: "Handshake", verify.VersionRead: "Version-read", verify.VersionOnly: "Version-only", verify.Conditional: "Conditional"}[label]
 			fmt.Fprintf(&b, "### %s (%d)\n\n", title, issueCount(rs))
 			for _, r := range groupAdvisoryFindings(rs) {
 				b.WriteString(findingMarkdown(r.rec, r.group...))
