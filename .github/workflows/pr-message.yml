@@ -1,0 +1,34 @@
+name: pr-message
+
+# What a squash merge of the pull request writes (the title and " (#N)" over
+# the first commit's body) and every commit of the branch, linted before the
+# merge: next is not rewritten, so a bad message found after it stays red.
+# Its own workflow: a title edit lints again without running the tests again.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: pr-message-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  squash-message:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: commitlint
+        run: npm i -g --silent @commitlint/cli@19.8.1
+      - name: squash message
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: .github/ci/lint-pr.sh "$PR_NUMBER" "$BASE_SHA" "$HEAD_SHA"
