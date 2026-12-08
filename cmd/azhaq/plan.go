@@ -447,7 +447,7 @@ func planFor(cat *catalog.Catalog, seeds []types.Seed, b engine.Budgets, paths [
 			}
 			t.Collectors = append(t.Collectors, item.Collector)
 			kind := catalog.InfoOf(col).Kind
-			p.Collectors[item.Collector] = collectorRole(kind)
+			p.Collectors[item.Collector] = collectorRole(kind, col)
 			if kind != catalog.Passive {
 				continue
 			}
@@ -594,11 +594,16 @@ func planGuesses(paths []string, send sendLimits) []string {
 	return out
 }
 
-func collectorRole(k catalog.Kind) string {
-	switch k {
-	case catalog.Passive:
+func collectorRole(k catalog.Kind, col any) string {
+	r, _ := col.(catalog.Reach)
+	switch {
+	case k == catalog.Passive && r != nil && r.Reach() == catalog.ReachNothing:
+		return "asks nothing, arithmetic only"
+	case k == catalog.Passive && r != nil && r.Reach() == catalog.ReachResolvers:
+		return "asks the run's DNS resolvers, not the target"
+	case k == catalog.Passive:
 		return "asks third parties or DNS resolvers, not the target"
-	case catalog.Active:
+	case k == catalog.Active:
 		return "active: sends many requests to the target"
 	default:
 		return "sends requests to the target"

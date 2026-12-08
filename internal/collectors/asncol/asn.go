@@ -184,6 +184,9 @@ func (p *Prefix) Info() catalog.Info { return catalog.Info{Kind: catalog.Passive
 // Asks nobody.
 func (p *Prefix) Asks(types.Seed) []string { return nil }
 
+// Reach: arithmetic on the prefix, no request.
+func (p *Prefix) Reach() string { return catalog.ReachNothing }
+
 func (p *Prefix) Inputs() []types.SeedType { return []types.SeedType{types.TypePrefix} }
 
 func (p *Prefix) Outputs() []string { return []string{"addresses"} }
@@ -241,6 +244,9 @@ func (r *PTR) Info() catalog.Info { return catalog.Info{Kind: catalog.Passive} }
 // name of a loopback, private or link-local address is not asked of the
 // default public ones (Pool.Hold): only of resolvers the user named.
 func (r *PTR) Asks(types.Seed) []string { return nil }
+
+// Reach: the run's resolvers.
+func (r *PTR) Reach() string { return catalog.ReachResolvers }
 
 func (r *PTR) Inputs() []types.SeedType { return []types.SeedType{types.TypeIPAddress} }
 
