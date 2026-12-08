@@ -3,6 +3,7 @@ package portcol
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"sort"
@@ -106,12 +107,37 @@ func (c *Collector) allAsked(host, ip string, all []int) []int {
 	return slices.Concat(all, c.rest(host, ip, all, Prior{}))
 }
 
-// CutNote says what a limit left of the default scan's passes, from the rows of
-// the scans it stopped: the addresses and ports of the pass it cut, and what the
-// other pass had not begun. "" when no row names a pass.
-func CutNote(obs []types.StoredObservation) string {
-	byIP := map[string]struct{ pass, ports int }{}
-	blocks := map[string]struct{ pass, of, asked int }{}
+// Left is what a limit left of a scan, by the pass it cut (index 0 is a scan with
+// no second pass): the part-asked addresses and their ports, and the addresses
+// of a stopped block that were never reached. Ports counts both, an address
+// never reached having every one of the first ports left. CutNote and NotAsked
+// both read it, so the summary's two accounts of a stop are one count.
+type Left struct {
+	Addrs, Unreached, Ports [3]int
+}
+
+// leftOf reads Left from the stored rows of the scans a limit stopped. A
+// part-asked address is the latest partial row of it (a whole scan after it
+// leaves none), unless its block lists it as finished. Of a stopped block, the
+// addresses with neither a place among the finished nor a row are not reached.
+func leftOf(obs []types.StoredObservation, first int) Left {
+	type held struct {
+		prefix      string
+		pass, ports int
+	}
+	type block struct {
+		pass, of int
+		done     map[int]bool // the places the block lists as finished
+		seen     map[int]bool // the places of the addresses that have a row
+	}
+	byIP := map[string]held{}
+	blocks := map[string]*block{}
+	at := func(prefix string) *block {
+		if blocks[prefix] == nil {
+			blocks[prefix] = &block{seen: map[int]bool{}}
+		}
+		return blocks[prefix]
+	}
 	for _, o := range obs {
 		if o.Collector != Name || o.Kind != "ports" {
 			continue
@@ -122,39 +148,87 @@ func CutNote(obs []types.StoredObservation) string {
 		}
 		switch {
 		case row.Range:
-			if row.Stopped && row.Pass > 0 {
-				blocks[row.Prefix] = struct{ pass, of, asked int }{row.Pass, row.AddressesOf, row.Addresses}
-			} else if !row.Stopped {
-				delete(blocks, row.Prefix)
+			if !row.Stopped {
+				delete(blocks, row.Prefix) // the block ended whole
+				continue
+			}
+			b := at(row.Prefix)
+			if done, err := places(row.Swept); err == nil {
+				b.done = make(map[int]bool, len(done))
+				for _, n := range done {
+					b.done[n] = true
+				}
+			}
+			if row.AddressesOf > 0 {
+				b.of, b.pass = row.AddressesOf, min(row.Pass, 2)
 			}
 		case row.IP == "":
-		case row.Partial && row.Pass > 0:
-			byIP[row.IP] = struct{ pass, ports int }{row.Pass, row.PortsLeft}
+		case row.Partial:
+			n := row.PortsLeft
+			if row.Pass == 0 {
+				done, _ := places(row.Asked)
+				n = max(first-len(done), 0)
+			}
+			byIP[row.IP] = held{row.Prefix, min(row.Pass, 2), n}
+			if n, ok := placeOf(row.Prefix, row.IP); ok {
+				at(row.Prefix).seen[n] = true
+			}
 		default:
 			delete(byIP, row.IP) // a whole scan came after it
+			if n, ok := placeOf(row.Prefix, row.IP); ok {
+				at(row.Prefix).seen[n] = true
+			}
 		}
 	}
-	var pass [3]struct{ addrs, ports int }
-	for _, r := range byIP {
-		pass[r.pass].addrs++
-		pass[r.pass].ports += r.ports
+	var l Left
+	for ip, h := range byIP {
+		if b := blocks[h.prefix]; h.ports == 0 || b != nil && finishedIn(b.done, h.prefix, ip) {
+			continue
+		}
+		l.Addrs[h.pass]++
+		l.Ports[h.pass] += h.ports
 	}
-	unreached := 0
 	for _, b := range blocks {
-		if b.pass == 1 {
-			unreached += max(b.of-b.asked, 0)
+		if b.of == 0 {
+			continue
 		}
+		reached := maps.Clone(b.done)
+		if reached == nil {
+			reached = map[int]bool{}
+		}
+		maps.Copy(reached, b.seen)
+		n := max(b.of-len(reached), 0)
+		l.Unreached[b.pass] += n
+		l.Ports[b.pass] += n * first
 	}
+	return l
+}
+
+// CutNote says what a limit left of the default scan's passes, from the rows of
+// the scans it stopped: the addresses of the pass it cut and its ports, as
+// NotAsked counts them. first is the ports of the first pass of each address.
+// "" when no row names a pass.
+func CutNote(obs []types.StoredObservation, first int) string {
+	l := leftOf(obs, first)
 	var parts []string
-	if p := pass[1]; p.addrs > 0 || unreached > 0 {
-		s := fmt.Sprintf("pass 1 of 2 (%d ports of each address) was cut: %s with ports left (%s not asked)", len(portscan.DefaultPorts()), nOf(p.addrs, "address", "addresses"), nOf(p.ports, "port", "ports"))
-		if unreached > 0 {
-			s += fmt.Sprintf(", and %s of the range not reached", nOf(unreached, "address", "addresses"))
+	total := 0
+	if l.Addrs[1] > 0 || l.Unreached[1] > 0 {
+		var what []string
+		if l.Addrs[1] > 0 {
+			what = append(what, nOf(l.Addrs[1], "address", "addresses")+" with ports left")
 		}
-		parts = append(parts, s+"; pass 2, every port of each address that answers, had not begun there")
+		if l.Unreached[1] > 0 {
+			what = append(what, nOf(l.Unreached[1], "address", "addresses")+" of the range not reached")
+		}
+		parts = append(parts, fmt.Sprintf("pass 1 of 2 (%d ports of each address) was cut: %s (%s not asked); pass 2, every port of each address that answers, had not begun there", len(portscan.DefaultPorts()), strings.Join(what, " and "), nOf(l.Ports[1], "port", "ports")))
+		total += l.Ports[1]
 	}
-	if p := pass[2]; p.addrs > 0 {
-		parts = append(parts, fmt.Sprintf("pass 2 of 2 (every port of the addresses that answered pass 1) was cut: %s with ports left (%s not asked)", nOf(p.addrs, "address", "addresses"), nOf(p.ports, "port", "ports")))
+	if l.Addrs[2] > 0 || l.Unreached[2] > 0 {
+		parts = append(parts, fmt.Sprintf("pass 2 of 2 (every port of the addresses that answered pass 1) was cut: %s with ports left (%s not asked)", nOf(l.Addrs[2]+l.Unreached[2], "address", "addresses"), nOf(l.Ports[2], "port", "ports")))
+		total += l.Ports[2]
+	}
+	if len(parts) == 2 {
+		parts = append(parts, nOf(total, "port", "ports")+" not asked in all")
 	}
 	return strings.Join(parts, "; ")
 }
@@ -173,74 +247,43 @@ func nOf(n int, one, many string) string {
 // have all of the first ports left. An address its block lists as finished has
 // none left, whatever its last checkpoint said.
 func NotAsked(obs []types.StoredObservation, first int) (addrs, ports int) {
-	type left struct {
-		prefix string
-		ports  int
-	}
-	byIP := map[string]left{}
-	blocks := map[string]int{}         // prefix → addresses of it not reached
-	swept := map[string]map[int]bool{} // prefix → places of the addresses it finished
-	for _, o := range obs {
-		if o.Collector != Name || o.Kind != "ports" {
-			continue
-		}
-		row, err := portscan.ParseRow(o.Payload)
-		if err != nil {
-			continue
-		}
-		switch {
-		case row.Range:
-			if row.Stopped {
-				if done, err := places(row.Swept); err == nil {
-					set := make(map[int]bool, len(done))
-					for _, n := range done {
-						set[n] = true
-					}
-					swept[row.Prefix] = set
-				}
-				if row.AddressesOf > 0 {
-					blocks[row.Prefix] = max(row.AddressesOf-row.Addresses, 0)
-				}
-			} else {
-				delete(blocks, row.Prefix)
-				delete(swept, row.Prefix)
-			}
-		case row.IP == "":
-		case row.Partial:
-			n := row.PortsLeft
-			if row.Pass == 0 {
-				done, _ := places(row.Asked)
-				n = max(first-len(done), 0)
-			}
-			byIP[row.IP] = left{row.Prefix, n}
-		default:
-			delete(byIP, row.IP) // a whole scan came after it
-		}
-	}
-	for ip, l := range byIP {
-		if l.ports == 0 || finishedIn(swept[l.prefix], l.prefix, ip) {
-			continue
-		}
-		addrs++
-		ports += l.ports
-	}
-	for _, n := range blocks {
-		addrs += n
-		ports += n * first
+	l := leftOf(obs, first)
+	for i := range l.Ports {
+		addrs += l.Addrs[i] + l.Unreached[i]
+		ports += l.Ports[i]
 	}
 	return addrs, ports
 }
 
-// finishedIn says whether the block prefix lists ip, by its place in it, as finished.
-func finishedIn(set map[int]bool, prefix, ip string) bool {
+// placeOf is the place (from 1) of ip in the block prefix, as a block lists the
+// addresses it finished; false when ip is not in it.
+func placeOf(prefix, ip string) (int, bool) {
 	pf, err := netip.ParsePrefix(prefix)
 	a, err2 := netip.ParseAddr(ip)
-	if len(set) == 0 || err != nil || err2 != nil || !pf.Contains(a) {
-		return false
+	if err != nil || err2 != nil || !pf.Contains(a) {
+		return 0, false
 	}
-	at := 1
-	for b := pf.Masked().Addr(); b != a; b = b.Next() {
-		at++
+	base, at := pf.Masked().Addr().AsSlice(), a.AsSlice()
+	if n := len(at) - 8; n > 0 && !slices.Equal(at[:n], base[:n]) {
+		return 0, false // further into the block than a place can say
 	}
-	return set[at]
+	return int(low64(at)-low64(base)) + 1, true
+}
+
+// low64 is the last eight bytes of an address as a number.
+func low64(b []byte) uint64 {
+	if len(b) > 8 {
+		b = b[len(b)-8:]
+	}
+	var n uint64
+	for _, x := range b {
+		n = n<<8 | uint64(x)
+	}
+	return n
+}
+
+// finishedIn says whether the block prefix lists ip, by its place in it, as finished.
+func finishedIn(set map[int]bool, prefix, ip string) bool {
+	n, ok := placeOf(prefix, ip)
+	return ok && set[n]
 }

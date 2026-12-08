@@ -16,7 +16,10 @@ import (
 // so far: the block counts once, by its largest row, and never above its size.
 // An address that is in a range
 // and also given on its own (a name that resolves into it, a line of a list)
-// is one address: counted by its range, not again.
+// is one address: counted by its range, not again. Every stored row counts,
+// the checkpoints a stopped scan keeps as well: an address that answered pass 1
+// and whose pass 2 a stop cut has only those, and is open all the same. An
+// address row whose range row is not stored is an address of its own.
 func portAddresses(obs []types.StoredObservation) (scanned, open int) {
 	type block struct {
 		pf       netip.Prefix
@@ -33,7 +36,7 @@ func portAddresses(obs []types.StoredObservation) (scanned, open int) {
 			continue
 		}
 		p, err := portscan.ParseRow(o.Payload)
-		if err != nil || p.Checkpoint || p.Unresolved != "" {
+		if err != nil || p.Unresolved != "" {
 			continue
 		}
 		if p.Range {
@@ -61,7 +64,7 @@ func portAddresses(obs []types.StoredObservation) (scanned, open int) {
 		if len(p.Services) > 0 || len(p.UDPOpen) > 0 {
 			openAt[ip] = true
 		}
-		if p.Prefix == "" && !seen[ip] { // one address under two names
+		if !seen[ip] { // one address under two names, or in a range
 			seen[ip] = true
 			singles = append(singles, ip)
 		}
@@ -126,7 +129,7 @@ func quietAddrs(obs []types.StoredObservation, max int) []string {
 			continue
 		}
 		p, err := portscan.ParseRow(o.Payload)
-		if err != nil || p.Checkpoint || p.Unresolved != "" {
+		if err != nil || p.Unresolved != "" {
 			continue
 		}
 		if p.Range {

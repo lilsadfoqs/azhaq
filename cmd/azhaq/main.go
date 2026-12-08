@@ -1895,7 +1895,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		if portCfg.Escalate {
 			// The summary says which pass the limit cut and what was left of it.
 			if all, err := st.Observations(); err == nil {
-				if note := portcol.CutNote(all); note != "" {
+				if note := portcol.CutNote(all, len(opts.Ports)); note != "" {
 					rep.Stopped += "; " + note
 				}
 			}
