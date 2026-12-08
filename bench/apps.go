@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/collectors/pathscol"
+	"github.com/lilsadfoqs/azhaq/store"
 )
 
 const (
@@ -335,6 +336,9 @@ func benchApps() []appResult {
 	juice := appResult{Name: "juice-shop", URL: juiceURL}
 	truth := readTruth("bench/truth/juice-shop-v20.3.0-routes.txt")
 	g, _, m := runAzhaq(juiceURL, db("juice"))
+	// The second run comes straight after the first: the roles and browser
+	// steps below sign users in and change what the app holds.
+	_, _, _ = runAzhaq(juiceURL, db("juice-again"))
 	shell := shellHash(juiceURL)
 	juice.Azhaq = scoreAzhaq(g, juiceURL, truth, shell, m)
 	runKatanaJsluice(&juice, truth, shell)
@@ -351,7 +355,6 @@ func benchApps() []appResult {
 		juice.Browser.Katana.Truth, len(truth), juice.Browser.Katana.Seconds)
 	res = append(res, juice)
 
-	_, _, _ = runAzhaq(juiceURL, db("juice-again"))
 	sum := diffSummary(db("juice"), db("juice-again"))
 	addCheck("identical runs diff empty", sum.Added == 0 && sum.Removed == 0 && sum.Observations == 0,
 		"added=%d removed=%d observations=%d%s", sum.Added, sum.Removed, sum.Observations, diffLines(sum.Lines))
@@ -668,11 +671,62 @@ func diffSummary(a, b string) diffSum {
 			lines := s.Lines
 			_ = json.Unmarshal([]byte(l), &s)
 			s.Lines = lines
-		} else if len(s.Lines) < 3 {
+		} else if probe.Kind != "observation" && len(s.Lines) < 3 {
 			s.Lines = append(s.Lines, clip(l, 400))
 		}
 	}
+	// A row the diff lists is one side of a difference: the fields that
+	// differ, with both values, say what changed.
+	if s.Observations > 0 {
+		s.Lines = append(s.Lines, explainRows(a, b, 3)...)
+	}
 	return s
+}
+
+// explainRows names, for the first n rows the newer database has and the
+// older lacks, the compared fields that differ and both values.
+func explainRows(a, b string, n int) []string {
+	old, err := store.OpenExisting(a)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	defer old.Close()
+	neu, err := store.OpenExisting(b)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	defer neu.Close()
+	d, err := store.Compare(old, neu)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	return rowLines(d.Explain(), n)
+}
+
+// rowLines writes the first n row differences, each field's two values cut to
+// 200 bytes.
+func rowLines(rows []store.RowDiff, n int) []string {
+	var out []string
+	for i, r := range rows {
+		if i == n {
+			out = append(out, fmt.Sprintf("%d more rows", len(rows)-n))
+			break
+		}
+		head := r.Collector + " " + r.Kind
+		if r.URL != "" {
+			head += " " + clip(r.URL, 200)
+		}
+		if r.NoMatch {
+			out = append(out, head+": the older run has no such row")
+			continue
+		}
+		var fs []string
+		for _, f := range r.Fields {
+			fs = append(fs, fmt.Sprintf("%s: old=%s new=%s", f.Field, clip(f.Old, 200), clip(f.New, 200)))
+		}
+		out = append(out, head+": "+strings.Join(fs, "; "))
+	}
+	return out
 }
 
 // diffLines is the lines of a diff a check names, or nothing.

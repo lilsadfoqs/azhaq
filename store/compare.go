@@ -19,6 +19,10 @@ type Diff struct {
 	// for one the newer lacks and the older has: same place, same query
 	// names, and values that are numbers. They are in neither Added nor Removed.
 	Paired int
+
+	// What Explain reads: the older run's rows and both runs' contexts.
+	oldObs []types.StoredObservation
+	oc, nc cmpCtx
 }
 
 // Compare lists what the newer run has that the older lacks, and the
@@ -59,6 +63,7 @@ func Compare(old, neu *Store) (Diff, error) {
 		return d, err
 	}
 	oc, nc := newCtx(oo, perVisit), newCtx(no, perVisit)
+	d.oldObs, d.oc, d.nc = oo, oc, nc
 	seen := map[string]bool{}
 	for _, o := range oo {
 		if comparable(o) {
@@ -268,9 +273,23 @@ var timeoutNote = lazyre.New(` \(Client\.Timeout[^)]*\)`)
 // folded: a URL by its identity, a form field name that is a token, a secret
 // that is such a token, the message id of a DNS read.
 func (c cmpCtx) stablePayload(o types.StoredObservation) string {
+	m, ok := c.stableMap(o)
+	if !ok {
+		return string(o.Payload)
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return string(o.Payload)
+	}
+	return string(out)
+}
+
+// stableMap is the payload as stablePayload writes it, as an object; false
+// for a payload that is not one.
+func (c cmpCtx) stableMap(o types.StoredObservation) (map[string]any, bool) {
 	var m map[string]any
 	if json.Unmarshal(o.Payload, &m) != nil {
-		return string(o.Payload)
+		return nil, false
 	}
 	row := o.Collector + " " + o.Kind
 	for _, k := range volatileAnswer {
@@ -348,11 +367,8 @@ func (c cmpCtx) stablePayload(o types.StoredObservation) string {
 			}
 		}
 	}
-	out, err := json.Marshal(c.foldURLs(m))
-	if err != nil {
-		return string(o.Payload)
-	}
-	return string(out)
+	m, _ = c.foldURLs(m).(map[string]any)
+	return m, m != nil
 }
 
 // foldURLs writes every URL in a row (a link, a redirect's Location, a form's
