@@ -475,8 +475,8 @@ func replayWritesPaused(who map[string]identity, roles []role, reqs []writeReq, 
 	live := map[string]bool{} // owner and URL → the owner could not read it
 	for _, w := range reqs {
 		owner, ok := byName[w.owner]
-		if !ok {
-			continue
+		if !ok || paused[w.owner] {
+			continue // a paused owner's object is neither written nor read as it
 		}
 		row := roleRow{URL: w.url, Method: w.method, Status: map[string]int{}, Answers: map[string]answer{}, FoundBy: []string{w.owner},
 			Owner: w.owner, OwnerBy: w.from, From: w.route, reqBody: w.body, reqType: w.header.Get("Content-Type")}

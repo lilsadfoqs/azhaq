@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -373,6 +374,7 @@ type roleReplay struct {
 	retried  int
 	suspect  int
 	failedAt string      // the first failed check: its URL and status
+	atStart  bool        // the check before the first request failed: the stage was skipped
 	unasked  int         // URLs left when the budget ran out
 	failed   askFailures // URLs whose request got no answer, and why
 }
@@ -496,6 +498,82 @@ func (rr *roleReplay) checkpoint() {
 	}
 }
 
+// stageStart asks each signed-in role's canary before a stage that sends as
+// the roles, whatever -canary-every says. A session found gone is renewed, or
+// the role is paused: the stage sends nothing as it. what says what the stage
+// leaves out for it, skipped how many (what "": the stage names that itself).
+// It returns the requests spent.
+func (w *replayWatch) stageStart(ctx context.Context, roles []role, answers map[string]map[string]answer, own map[string]bool, rate float64, budget int, stage string, skipped map[string]int, what string) int {
+	sent := 0
+	defer fetch.Reset()
+	for i, r := range roles {
+		if w.pausedRoles[r.name] {
+			if what != "" {
+				w.notes = append(w.notes, fmt.Sprintf("role %s's session was lost earlier and did not come back: nothing was sent as %s in the %s, and %s (%d)", r.name, r.name, stage, what, skipped[r.name]))
+			}
+			continue
+		}
+		if r.anonymous() || w.canaries[r.name] == nil || w.every <= 0 {
+			continue
+		}
+		rr := &roleReplay{ctx: ctx, roles: roles, i: i, answers: answers, own: own, rate: rate, w: w, sent: &sent, budget: budget}
+		rr.setup()
+		if rr.check() {
+			continue
+		}
+		failedAt := rr.failedAt
+		if rr.renew() {
+			w.notes = append(w.notes, fmt.Sprintf("role %s's session failed its check (%s) at the start of the %s; %s", r.name, failedAt, stage, renewedHow(roles[i])))
+			continue
+		}
+		w.failed = true
+		if w.pausedRoles == nil {
+			w.pausedRoles = map[string]bool{}
+		}
+		w.pausedRoles[r.name] = true
+		note := fmt.Sprintf("role %s's session failed its check (%s) at the start of the %s and was not renewed: %s; nothing was sent as %s in that stage", r.name, failedAt, stage, cmp.Or(rr.noRenew, "no renewal was tried"), r.name)
+		if what != "" {
+			note += fmt.Sprintf(", and %s (%d)", what, skipped[r.name])
+		}
+		w.notes = append(w.notes, note)
+	}
+	return sent
+}
+
+// pauseLostInMap adds to paused the roles whose own run lost its session and
+// that no check can ask again (no canary, or -canary-every 0).
+func pauseLostInMap(paused, lost map[string]bool, canaries map[string]*canary, every int) map[string]bool {
+	for name := range lost {
+		if canaries[name] == nil || every <= 0 {
+			if paused == nil {
+				paused = map[string]bool{}
+			}
+			paused[name] = true
+		}
+	}
+	return paused
+}
+
+// controlSkipNotes names, by role, the controls not asked because its session
+// was gone; where says which controls.
+func controlSkipNotes(skipped map[string]int, where string) []string {
+	var notes []string
+	for _, name := range slices.Sorted(maps.Keys(skipped)) {
+		if n := skipped[name]; n > 0 {
+			notes = append(notes, fmt.Sprintf("role %s's session was lost and did not come back: nothing was sent as %s in the controls, and %s%s%s not asked", name, name, plural(n, "control"), where, map[bool]string{true: " was", false: " were"}[n == 1]))
+		}
+	}
+	return notes
+}
+
+// renewedHow is how a role got its new session.
+func renewedHow(r role) string {
+	if r.user != "" {
+		return "it signed in again"
+	}
+	return "its -role-cmd gave a new one"
+}
+
 // run asks todo, checking the session before, every w.every requests, and
 // after.
 func (rr *roleReplay) run(todo []string) error {
@@ -509,6 +587,7 @@ func (rr *roleReplay) run(todo []string) error {
 			rr.good = rr.renew()
 		}
 		if !rr.good {
+			rr.atStart = true
 			rr.paused, rr.notTried = true, len(todo)
 			if rr.w.pausedRoles == nil {
 				rr.w.pausedRoles = map[string]bool{}
@@ -574,6 +653,10 @@ func (rr *roleReplay) note() {
 		rr.w.notes = append(rr.w.notes, fmt.Sprintf("role %s's session failed its check (%s) during the replay; %s, and the %s asked since the last good check were asked again",
 			name, rr.failedAt, how, plural(rr.retried, "request")))
 	case rr.failedAt != "":
-		rr.w.notes = append(rr.w.notes, fmt.Sprintf("role %s's session failed its check (%s) during the replay and was not renewed: %s", name, rr.failedAt, cmp.Or(rr.noRenew, "no renewal was tried")))
+		when := "during"
+		if rr.atStart {
+			when = "at the start of" // nothing was sent with it
+		}
+		rr.w.notes = append(rr.w.notes, fmt.Sprintf("role %s's session failed its check (%s) %s the replay and was not renewed: %s", name, rr.failedAt, when, cmp.Or(rr.noRenew, "no renewal was tried")))
 	}
 }
