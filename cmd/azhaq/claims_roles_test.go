@@ -2226,3 +2226,151 @@ func TestRolesAHistoryLogoutIsReplayedLikeAnyWrite(t *testing.T) {
 		t.Errorf("POST /logout was sent with %v", posts)
 	}
 }
+
+// A -ledger that cannot be opened stops roles before its first request, as it
+// stops run: exit 3, the file named in the message, nothing at the site.
+func TestRolesALedgerThatCannotBeOpenedStopsBeforeTheFirstRequest(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	os.WriteFile(file, nil, 0o644)
+	ro := filepath.Join(dir, "ro")
+	os.Mkdir(ro, 0o755)
+	os.Chmod(ro, 0o555)
+	t.Cleanup(func() { os.Chmod(ro, 0o755) })
+	cases := map[string]string{"parent is a file": filepath.Join(file, "l.jsonl")}
+	if os.Geteuid() != 0 {
+		cases["read-only directory"] = filepath.Join(ro, "l.jsonl")
+	}
+	for name, led := range cases {
+		t.Run(name, func(t *testing.T) {
+			var log reqLog
+			site := crawlSite(t, &log, 2)
+			_, _, err := captureBoth(t, func() error {
+				return cmdRoles([]string{"-json", "-dir", t.TempDir(), "-role", "anon", "-role", "alice=X-Role: alice",
+					"--", "-url", site.URL + "/", "-no-paths", "-ledger", led})
+			})
+			if exitCode(err) != exitPartial || err == nil || !strings.Contains(err.Error(), led) {
+				t.Errorf("exit %d, want 3 naming %s: %v", exitCode(err), led, err)
+			}
+			if n := len(log.all()); n != 0 {
+				t.Errorf("%d requests reached the site", n)
+			}
+		})
+	}
+}
+
+// A ledger that fails after it opened (a peer's line cut at its end) halts
+// roles as it halts run: the site is not asked past the request in flight,
+// and the exit is 3 with the file named.
+func TestRolesALedgerThatFailsMidRunStopsTheCommand(t *testing.T) {
+	led := filepath.Join(t.TempDir(), "l.jsonl")
+	var hits atomic.Int64
+	const tearAt = 3
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == tearAt {
+			f, _ := os.OpenFile(led, os.O_APPEND|os.O_WRONLY, 0o644)
+			f.WriteString(`{"seq":99,"time":"2026-`) // cut: no newline
+			f.Close()
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<html><title>t</title><a href="/a">a</a><a href="/b">b</a><a href="/c">c</a><a href="/d">d</a><a href="/e">e</a></html>`)
+	}))
+	defer site.Close()
+	_, rep, err := rolesRows(t, site.URL, "-role", "anon", "-role", "alice=X-Role: alice",
+		"--", "-url", site.URL+"/", "-no-paths", "-ledger", led)
+	if exitCode(err) != exitPartial || rep.Exit != exitPartial {
+		t.Errorf("exit %d (%v), summary %d: want 3: %q", exitCode(err), err, rep.Exit, rep.Stopped)
+	}
+	if !slices.ContainsFunc(rep.Failed, func(f engine.Failure) bool { return strings.Contains(f.Error, led) }) {
+		t.Errorf("the failures do not name the file: %+v", rep.Failed)
+	}
+	if n := hits.Load(); n < tearAt || n > tearAt+4 {
+		t.Errorf("%d requests reached the site; the file failed at %d", n, tearAt)
+	}
+}
+
+// A kill file that appears during the replay ends roles with exit 4 and a
+// stopped that names it: closing the ledger before the summary must not
+// forget it.
+func TestRolesAKillFileDuringTheReplayStillStopsTheCommand(t *testing.T) {
+	dir := t.TempDir()
+	var hits atomic.Int64
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 5 {
+			os.WriteFile(filepath.Join(dir, "roles.stop"), nil, 0o644)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"ok":true}`)
+	}))
+	defer site.Close()
+	har := func(name, user string) string {
+		var es []map[string]any
+		for i := 1; i <= 5; i++ {
+			es = append(es, harEntry("2026-10-29T10:00:00.000Z", "GET", fmt.Sprintf("%s/%s/%d", site.URL, user, i), "", 200, "Authorization", "Bearer "+user))
+		}
+		return writeHAR(t, name, es...)
+	}
+	_, errOut, err := captureBoth(t, func() error {
+		return cmdRoles([]string{"-json", "-dir", dir, "-har", "alice=" + har("a.har", "alice"), "-har", "bob=" + har("b.har", "bob")})
+	})
+	rep := lastReport(t, errOut)
+	if exitCode(err) != exitLimit || rep.Exit != exitLimit || !strings.Contains(rep.Stopped, "roles.stop") {
+		t.Errorf("exit %d (%v), summary %d, stopped %q: want 4 naming the kill file", exitCode(err), err, rep.Exit, rep.Stopped)
+	}
+}
+
+// A ledger that fails mid-run ends roles with exit 3 and the file in the
+// summary also when roles returns before its replay (here a -role-cmd that
+// fails because the ledger refuses what its helper sends).
+func TestRolesALedgerThatFailsBeforeAnEarlyReturnIsStillExit3(t *testing.T) {
+	led := filepath.Join(t.TempDir(), "l.jsonl")
+	var hits atomic.Int64
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 3 {
+			f, _ := os.OpenFile(led, os.O_APPEND|os.O_WRONLY, 0o644)
+			f.WriteString(`{"seq":99,"time":"2026-`) // cut: no newline
+			f.Close()
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<html><title>t</title><a href="/a">a</a><a href="/b">b</a><a href="/c">c</a><a href="/d">d</a></html>`)
+	}))
+	defer site.Close()
+	cmd := fmt.Sprintf(`curl -s %s/helper >/dev/null; echo "Authorization: Bearer tok"`, site.URL)
+	_, errOut, err := captureBoth(t, func() error {
+		return cmdRoles([]string{"-json", "-dir", t.TempDir(), "-role", "anon", "-role-cmd", "b=" + cmd,
+			"--", "-url", site.URL + "/", "-no-paths", "-ledger", led})
+	})
+	rep := lastReport(t, errOut)
+	if exitCode(err) != exitPartial || rep.Exit != exitPartial {
+		t.Errorf("exit %d (%v), summary %d: want 3", exitCode(err), err, rep.Exit)
+	}
+	if !slices.ContainsFunc(rep.Failed, func(f engine.Failure) bool { return strings.Contains(f.Error, led) }) {
+		t.Errorf("the failures do not name the file: %+v", rep.Failed)
+	}
+}
+
+// A ledger that cannot be opened stops roles before a -role-cmd helper sends
+// anything through the proxy: the helper's request is a request too.
+func TestRolesALedgerThatCannotBeOpenedStopsBeforeARoleCmdsRequests(t *testing.T) {
+	var hits atomic.Int64
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+	}))
+	defer site.Close()
+	file := filepath.Join(t.TempDir(), "file")
+	os.WriteFile(file, nil, 0o644)
+	led := filepath.Join(file, "l.jsonl") // its parent is a file
+	cmd := func(n string) string {
+		return fmt.Sprintf(`%s=curl -s %s/helper >/dev/null; echo "Authorization: Bearer %s"`, n, site.URL, n)
+	}
+	_, errOut, err := captureBoth(t, func() error {
+		return cmdRoles([]string{"-json", "-dir", t.TempDir(), "-role-cmd", cmd("a"), "-role-cmd", cmd("b"),
+			"--", "-url", site.URL + "/", "-no-paths", "-ledger", led})
+	})
+	if exitCode(err) != exitPartial || err == nil || !strings.Contains(err.Error(), led) {
+		t.Errorf("exit %d, want 3 naming %s: %v\n%s", exitCode(err), led, err, errOut)
+	}
+	if n := hits.Load(); n != 0 {
+		t.Errorf("%d requests reached the site", n)
+	}
+}
