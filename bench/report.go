@@ -45,6 +45,9 @@ func printReport() {
 			fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%d\t%v\n", r.Case, r.Pace, r.Summary, r.Ledger, r.Counter, r.Pass)
 		}
 	}
+	if l := rec.Lab; l != nil && l.NotRun != "" {
+		fmt.Fprintf(w, "\nDNS lab (%s)\t%s\n", labDomain, l.NotRun)
+	}
 	if t := rec.Tenants; t != nil {
 		fmt.Fprintln(w, "\nroles (multi-tenant fixture)\trows as expected\twrong\textra\tsigned-in logouts\ttime")
 		fmt.Fprintf(w, "anon → member → owner\t%d/%d\t%d\t%d\t%d\t%.1fs\n", t.Matched, t.Expected, len(t.Wrong), len(t.Extra), t.Logouts, t.Seconds)
@@ -59,10 +62,13 @@ func printReport() {
 		}
 	}
 	fmt.Println("\nchecks")
-	pass := 0
+	pass, skipped := 0, 0
 	for _, c := range rec.Checks {
 		mark := "PASS"
-		if !c.Pass {
+		if c.Skipped {
+			mark = "SKIP"
+			skipped++
+		} else if !c.Pass {
 			mark = "FAIL"
 		} else {
 			pass++
@@ -70,6 +76,9 @@ func printReport() {
 		fmt.Printf("  %s  %s  (%s)\n", mark, c.Name, c.Detail)
 	}
 	fmt.Printf("\n%d of %d checks pass\n", pass, len(rec.Checks))
+	if skipped > 0 {
+		fmt.Printf("%d not run\n", skipped)
+	}
 	for _, r := range rec.Runs {
 		if r.Error != "" {
 			fmt.Printf("  note: %s on %s (%s): %s\n", r.Tool, r.Target, r.Profile, r.Error)
@@ -134,8 +143,12 @@ func printSet(w *tabwriter.Writer, title string, ps *profileSet) {
 		fmt.Fprintf(w, "URLs\t%d\t%d\t%d\t%.0f%s\t%.0f%s\n", u.Azhaq, u.Gau, u.Shared, u.AzhaqSecs, mem(u.AzhaqRSS), u.GauSecs, mem(u.RefRSS))
 	}
 	if b := ps.Brute; b != nil {
-		fmt.Fprintf(w, "\n%s: DNS brute force (%s)\tazhaq\tdnsx\tshared\tazhaq time\tdnsx time\n", title, b.Domain)
-		fmt.Fprintf(w, "%d words\t%d\t%d\t%d\t%.1fs%s\t%.1fs%s\n", b.Words, b.AzhaqFound, b.DnsxFound, b.Shared, b.AzhaqSeconds, mem(b.AzhaqRSS), b.DnsxSeconds, mem(b.RefRSS))
+		if b.NotRun != "" {
+			fmt.Fprintf(w, "\n%s: DNS brute force (%s)\t%s\n", title, b.Domain, b.NotRun)
+		} else {
+			fmt.Fprintf(w, "\n%s: DNS brute force (%s)\tazhaq\tdnsx\tshared\tazhaq time\tdnsx time\n", title, b.Domain)
+			fmt.Fprintf(w, "%d words\t%d\t%d\t%d\t%.1fs%s\t%.1fs%s\n", b.Words, b.AzhaqFound, b.DnsxFound, b.Shared, b.AzhaqSeconds, mem(b.AzhaqRSS), b.DnsxSeconds, mem(b.RefRSS))
+		}
 		if b.WildcardWords > 0 {
 			fmt.Fprintf(w, "wildcard zone, %d words, %d real\t%d found, %d fake\t%d unfiltered\t\t\t\n", b.WildcardWords, b.WildcardReal, b.WildcardAzhaq, b.WildcardFake, b.WildcardNoWild)
 		}

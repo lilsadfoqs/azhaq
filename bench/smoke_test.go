@@ -19,6 +19,10 @@ import (
 var smokeBin string
 
 func TestMain(m *testing.M) {
+	if os.Getenv(silentLabEnv) != "" { // the stand-in lab of lab_test.go
+		silentLab()
+		return
+	}
 	dir, err := os.MkdirTemp("", "azhaq-smoke")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

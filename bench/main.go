@@ -58,6 +58,9 @@ type check struct {
 	Name   string `json:"name"`
 	Pass   bool   `json:"pass"`
 	Detail string `json:"detail"`
+	// Skipped is a check that did not run (pass is false, and the detail says why):
+	// a report lists it apart from the failures.
+	Skipped bool `json:"skipped,omitempty"`
 }
 
 // runMeasure is the cost of one tool invocation.
