@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"slices"
@@ -670,6 +671,8 @@ func gate(obs []types.StoredObservation) int {
 // like naabu writes one row per port. A prefix holds one scan row for each
 // address of its range: its open ports are those of every address (the
 // newest row of each), and addresses_open says how many had any.
+// A host's status and title are one answer of a listener (listenerAnswer):
+// the proof names its port, and a port the row does not list is not read.
 func proofOf(e types.Entity, obs []types.StoredObservation) string {
 	keys := []string{"status", "title", "role", "ips", "cname", "open", "addresses_open", "count", "error", "skipped", "word", "warning", "note", "auth", "via", types.ExposedByKey}
 	vals := map[string]string{}
@@ -750,13 +753,114 @@ func proofOf(e types.Entity, obs []types.StoredObservation) string {
 			}
 		}
 	}
+	on := ""
+	if e.Type == types.TypeHostname || e.Type == types.TypeIPAddress {
+		haveList := haveOwn || haveImported
+		st, title, at, ok := listenerAnswer(obs, portUnion(own, imported), haveList)
+		delete(vals, "status")
+		delete(vals, "title")
+		switch {
+		case ok:
+			vals["status"], on = strconv.Itoa(st), "on "+at
+			if title != "" {
+				vals["title"] = title
+			}
+		case !haveList:
+			// An answer with no URL names no port, so none can contradict it.
+			for _, k := range []string{"status", "title"} {
+				if v := firstOf(obs, k); v != "" {
+					vals[k] = v
+				}
+			}
+		}
+	}
+	last := "title"
+	if _, ok := vals["title"]; !ok {
+		last = "status"
+	}
 	var parts []string
 	for _, k := range keys {
 		if v, ok := vals[k]; ok {
 			parts = append(parts, k+"="+v)
+			if k == last && on != "" {
+				parts = append(parts, on)
+			}
 		}
 	}
 	return strings.Join(parts, " ")
+}
+
+// firstOf is the first non-empty value of a payload key.
+func firstOf(obs []types.StoredObservation, key string) string {
+	for _, o := range obs {
+		var m map[string]any
+		if json.Unmarshal(o.Payload, &m) == nil {
+			if v, ok := m[key]; ok && v != nil && fmt.Sprint(v) != "" {
+				return fmt.Sprint(v)
+			}
+		}
+	}
+	return ""
+}
+
+// listenerAnswer is the status and title a host row shows: one web answer,
+// from a port the row lists as open (any port when it lists none). Of one
+// port's answers the newest stands; of the ports, the one with the lowest
+// status class (a page before a redirect before an error), then the lowest
+// port, so an http redirect to https does not hide the page it leads to.
+// at names where it came from, ":8008", with the scheme when it is not the
+// port's usual one (https on 8443, http on 443). A port the row does not
+// list is left out, so a listener that has closed or changed is not read.
+func listenerAnswer(obs []types.StoredObservation, listed []string, haveList bool) (int, string, string, bool) {
+	type ans struct {
+		status        int
+		title, scheme string
+		at            time.Time
+	}
+	best := map[int]ans{}
+	for _, o := range obs {
+		if o.Kind != "application" && o.Collector != "azhaq-http" || o.Kind == "error" {
+			continue
+		}
+		st := statusOf(o.Payload)
+		u, err := url.Parse(payloadURL(o))
+		if st == 0 || err != nil || u.Host == "" {
+			continue
+		}
+		port := 0
+		switch {
+		case u.Port() != "":
+			port, _ = strconv.Atoi(u.Port())
+		case u.Scheme == "https":
+			port = 443
+		case u.Scheme == "http":
+			port = 80
+		}
+		if port == 0 || haveList && !slices.Contains(listed, strconv.Itoa(port)) {
+			continue
+		}
+		if cur, ok := best[port]; ok && o.ObservedAt.Before(cur.at) {
+			continue
+		}
+		row, _ := httprow.ParseRow(o.Payload)
+		best[port] = ans{st, row.Title, u.Scheme, o.ObservedAt}
+	}
+	if len(best) == 0 {
+		return 0, "", "", false
+	}
+	ports := slices.Sorted(maps.Keys(best))
+	port := ports[0]
+	for _, p := range ports[1:] {
+		if best[p].status/100 < best[port].status/100 {
+			port = p
+		}
+	}
+	a := best[port]
+	at := ":" + strconv.Itoa(port)
+	if a.scheme == "https" && port != 443 || a.scheme == "http" && port == 443 {
+		at = a.scheme + at
+	}
+	return a.status, a.title, at, true
 }
 
 // openPorts reads a payload's open list as strings.
