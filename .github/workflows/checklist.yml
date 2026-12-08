@@ -40,6 +40,15 @@ jobs:
       - name: checklist
         run: go run ./bench -checklist 2>&1 | tee checklist.log
         shell: bash
+      - name: ledger traffic
+        # The ledger matches the network for what azhaq does not send itself:
+        # the traffic of a -role-cmd (through its proxy, or outside the ledger
+        # and the scope under -role-cmd-direct) and of Chrome. A Chrome test
+        # that skips because Chrome cannot run here is named in a warning.
+        run: |
+          go test -race -count=1 -v -timeout 15m ./cmd/azhaq -run '^(TestRoleCmdInScopeIsLedgeredAndOutOfScopeIsRefusedAndCounted|TestRoleCmdRequestIsInTheLedgerWithTheRolesName|TestRoleCmdRequestOutsideTheScopeIsRefusedAndFailsTheSignIn|TestRoleCmdConnectIsInTheLedger|TestRoleCmdThatIgnoresTheProxyIsOutsideTheLedger|TestRoleCmdDirectKeepsTheOldBehaviour|TestRoleCmdDirectPlanAndSummarySayTheTrafficIsOutside|TestPlanNamesTheRoleCommandsAndTheirProxy|TestChromeRequestsAreAllInTheLedgerAndNoneLeaveTheScope|TestBrowserRequestsAreCountedAnsweredUnansweredAndBlocked)$' 2>&1 | tee ledger-traffic.log
+          grep -E '^\s*--- SKIP' ledger-traffic.log | sed 's/^/::warning::/' || true
+        shell: bash
       - name: failed checks
         if: failure()
         run: grep -n 'FAIL' checklist.log | head -40 || true
@@ -49,5 +58,6 @@ jobs:
           name: checklist
           path: |
             checklist.log
+            ledger-traffic.log
             bench/history/*.json
           retention-days: 30
