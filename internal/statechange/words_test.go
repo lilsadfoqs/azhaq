@@ -149,6 +149,34 @@ func TestStartOverIsAPhrase(t *testing.T) {
 	}
 }
 
+// change_password is a phrase like start_over: the parts apart (change,
+// password) are not words of the list, and neither is a name that only
+// resembles it. Each path is a recorded example.
+func TestChangePasswordIsAPhrase(t *testing.T) {
+	for p, want := range map[string]string{
+		"/rest/user/change-password": "change_password", // OWASP Juice Shop's route
+		"/change_password":           "change_password", "/changepassword": "change_password", "/changePassword": "change_password",
+		"/ChangePassword.aspx": "change_password", "/CHANGE-PASSWORD": "change_password", "/account/change/password": "change_password",
+		"/api/users/me/change-password": "change_password",
+		"/.well-known/change-password":  "", "/.Well-Known/Change-Password": "", "/.well-known/change-password/": "", "/x/.well-known/change-password": "change_password",
+		"/change": "", "/changelog": "", "/ChangeLog": "", "/changes": "", "/change-language": "", "/change-email": "",
+		"/password": "", "/passwords": "", "/forgot-password": "", "/change-passwords": "", "/changepasswords": "",
+		"/rest/user/saveLoginIp": "", "/rest/saveLoginIp": "", "/exchange-password": "",
+	} {
+		if got := OfURL("http://h" + p); got != want {
+			t.Errorf("OfURL(%s) = %q, want %q", p, got, want)
+		}
+	}
+	for q, want := range map[string]string{
+		"action=change_password": "change_password", "do=changePassword": "change_password", "cmd=change-password": "change_password",
+		"s=/user/changepassword": "change_password", "action=change": "", "q=change-password": "",
+	} {
+		if got := OfURL("http://h/index.php?" + q); got != want {
+			t.Errorf("OfURL(?%s) = %q, want %q", q, got, want)
+		}
+	}
+}
+
 // An API description's operation is named by its operationId in the same words.
 func TestOperationIDsUseTheList(t *testing.T) {
 	for _, c := range []struct{ path, id, summary, word string }{
