@@ -101,6 +101,9 @@ func httpAs(class string, req *http.Request, conn string) {
 		purpose = PurposeProxy
 	}
 	spend(class, "http", collectorOf(req.Context()), purpose, 1)
+	if class == ClassTarget && conn == ConnNew {
+		spend(class, KindHTTPConn, collectorOf(req.Context()), purpose, 1)
+	}
 	if f := OnSent; f != nil && class == ClassTarget {
 		f(req.Method, req.URL.String())
 	}

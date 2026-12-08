@@ -33,13 +33,15 @@ import (
 // amount is what a stage sends: requests to targets (HTTP, Chrome), connects
 // (TCP connections) and datagrams (UDP) to them, DNS queries to resolvers, and
 // questions to third-party sources. The first three add up to the summary's
-// requests.
+// requests. HTTPConns is how many of the requests opened an HTTP connection:
+// in actuals only, and not a part of the sum.
 type amount struct {
 	Requests  int64 `json:"requests,omitempty"`
 	Connects  int64 `json:"connects,omitempty"`
 	Datagrams int64 `json:"datagrams,omitempty"`
 	DNS       int64 `json:"dns_queries,omitempty"`
 	Sources   int64 `json:"source_queries,omitempty"`
+	HTTPConns int64 `json:"http_connections,omitempty"`
 }
 
 func (a amount) zero() bool { return a == amount{} }
@@ -54,6 +56,7 @@ func (a *amount) add(b amount) {
 	a.Datagrams += b.Datagrams
 	a.DNS += b.DNS
 	a.Sources += b.Sources
+	a.HTTPConns += b.HTTPConns
 }
 
 func (a amount) String() string {
@@ -63,7 +66,12 @@ func (a amount) String() string {
 		one, many string
 	}{{a.Requests, "request", "requests"}, {a.Connects, "connect", "connects"}, {a.Datagrams, "datagram", "datagrams"}, {a.DNS, "DNS query", "DNS queries"}, {a.Sources, "source query", "source queries"}} {
 		if p.n > 0 {
-			parts = append(parts, nOf(int(p.n), p.one, p.many))
+			s := nOf(int(p.n), p.one, p.many)
+			if p.one == "request" && a.HTTPConns > 0 {
+				// Of the requests, not more of them: see the field.
+				s += " (" + nOf(int(a.HTTPConns), "HTTP connection", "HTTP connections") + " opened)"
+			}
+			parts = append(parts, s)
 		}
 	}
 	if len(parts) == 0 {
@@ -945,6 +953,10 @@ func spentAmount(acc map[ledger.SpentKey]int64, keep func(ledger.SpentKey) bool)
 			continue
 		}
 		switch {
+		case k.Kind == ledger.KindHTTPConn:
+			if k.Class == ledger.ClassTarget {
+				a.HTTPConns += n
+			}
 		case k.Class == ledger.ClassDNS:
 			a.DNS += n
 		case k.Class == ledger.ClassSource:
@@ -967,7 +979,7 @@ func spentAmount(acc map[ledger.SpentKey]int64, keep func(ledger.SpentKey) bool)
 func purposesOf(acc map[ledger.SpentKey]int64) map[string]int {
 	out := map[string]int{}
 	for k, n := range acc {
-		if n > 0 && (k.Class == ledger.ClassTarget || k.Class == ledger.ClassProxy) {
+		if n > 0 && k.Kind != ledger.KindHTTPConn && (k.Class == ledger.ClassTarget || k.Class == ledger.ClassProxy) {
 			p := k.Purpose
 			if p == "" {
 				p = ledger.PurposeOther

@@ -42,6 +42,7 @@ type runLedger struct {
 	stages   string         // what this run's requests to targets went to, by collector
 	// Of this run's lines to targets: the tcp, udp and probe ones (what recorded counted).
 	conns, datagrams, probes int
+	httpConns                int // of the http lines to targets, those that opened a connection (conn new)
 }
 
 // unsentKey holds, in a workspace, the writes a killed run sent whose
@@ -250,6 +251,7 @@ func (r *runLedger) close(rep *report) {
 	seal := r.l.Last()
 	what, targets, dnsLines := r.recorded(path)
 	rep.Connections, rep.Datagrams, rep.Probes = int64(r.conns), int64(r.datagrams), int64(r.probes)
+	rep.HTTPConns = int64(r.httpConns)
 	rep.Notes = append(rep.Notes, fmt.Sprintf("ledger: %s, sealed %s (azhaq ledger -verify %s -seal %s; the seal alone proves no line was later removed and the rest re-chained)", fmt.Sprintf(what, path), seal, path, seal))
 	if r.from > 0 {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("ledger: %s holds %d lines in all, the lines of the runs before this one included", path, r.l.Count()))
@@ -320,11 +322,13 @@ func (r *runLedger) recorded(path string) (what string, targets, dnsLines int) {
 	// was opened by something else first) is read.
 	var err error
 	notSent := 0 // tried and never left: listed, not counted as sent
+	httpNew := 0 // http lines to targets that opened a connection
 	if lines, opened := r.l.Tally(); opened == r.from {
 		for k, n := range lines {
 			count(k.Class, k.Kind, k.Collector, n)
 		}
 		notSent = r.l.NotSent()
+		httpNew = r.l.NewConns()
 		all += notSent
 	} else {
 		err = ledger.Read(path, func(e ledger.Entry) error {
@@ -335,12 +339,15 @@ func (r *runLedger) recorded(path string) (what string, targets, dnsLines int) {
 				all++
 			default:
 				count(e.Class, e.Kind, e.Collector, 1)
+				if e.Kind == "http" && e.Class == ledger.ClassTarget && e.Conn == ledger.ConnNew {
+					httpNew++
+				}
 			}
 			return nil
 		})
 	}
 	r.stages = stagesLine(spent)
-	r.conns, r.datagrams, r.probes = conns, datagrams, probes
+	r.conns, r.datagrams, r.probes, r.httpConns = conns, datagrams, probes, httpNew
 	if err != nil {
 		return "recorded in %s, not counted (" + strings.ReplaceAll(err.Error(), "%", "%%") + ")", int(r.l.Count() - r.from), -1
 	}

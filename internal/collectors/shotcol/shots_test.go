@@ -10,6 +10,7 @@ import (
 	"math/bits"
 	"math/rand"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -264,5 +265,34 @@ func TestSkipLeavesWhereAPageRedirectedTo(t *testing.T) {
 	}
 	if !c.Skip(host(map[string]string{types.FromURLKey: "https://h.test/en/", types.NamedURLKey: "1"})) {
 		t.Error("the name of a redirect's destination was shot on both schemes")
+	}
+}
+
+// A request that opened a connection adds an http-conn to the account beside
+// its http line: the budget note counts the request once.
+func TestBudgetNoteDoesNotCountNewConnectionsTwice(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	c := &Collector{Dir: t.TempDir(), Browser: &browser.Browser{}}
+	c.Begin()
+	client := &http.Client{Transport: &ledger.Transport{Base: &http.Transport{}}}
+	defer client.CloseIdleConnections()
+	req, _ := http.NewRequestWithContext(ledger.WithCollector(context.Background(), "azhaq-paths"), "GET", srv.URL, nil)
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	conns := int64(0)
+	for k, n := range ledger.Account() {
+		if k.Kind == ledger.KindHTTPConn && k.Collector == "azhaq-paths" {
+			conns += n - c.from[k]
+		}
+	}
+	if conns != 1 {
+		t.Fatalf("the request opened %d connections in the account, want 1: the test does not spend an http-conn", conns)
+	}
+	if got := c.spentBy(); got != "paths 1" {
+		t.Errorf("spent by %q, want %q", got, "paths 1")
 	}
 }
