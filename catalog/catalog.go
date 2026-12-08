@@ -156,6 +156,19 @@ type Asker interface {
 	Asks(seed types.Seed) []string
 }
 
+// Reach is optional. A passive collector that asks no third party says whom
+// it asks instead, so azhaq plan does not describe it as asking one:
+// ReachResolvers (the run's DNS resolvers) or ReachNothing (arithmetic on its
+// seed, no request at all).
+type Reach interface {
+	Reach() string
+}
+
+const (
+	ReachResolvers = "resolvers"
+	ReachNothing   = "nothing"
+)
+
 // Standing is optional. Its reports stand on their own when the request
 // budget stops it midway, each checked before it was made (a path guess
 // against the directory's answer to paths that cannot exist): they are
