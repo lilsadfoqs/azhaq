@@ -97,8 +97,10 @@ func TestRunPortsStopCountsMatchTheStoredRows(t *testing.T) {
 				t.Errorf("stopped says %s ports not asked in all, not_asked %d", m[1], rep.NotAsked.Ports)
 			}
 			// The addresses with an open port are those the stored rows show open.
+			// A stop in pass 1 can come before any listening port was asked: the
+			// scan order decides, so only pass 2 must have found one.
 			stored := addressesWithOpenIn(t, "d.db")
-			if *rep.AddressesOpen != len(stored) || len(stored) == 0 {
+			if *rep.AddressesOpen != len(stored) || (name == "pass 2" && len(stored) == 0) {
 				t.Errorf("addresses_open %d beside %d addresses with an open port in the rows: %v", *rep.AddressesOpen, len(stored), stored)
 			}
 			// The addresses scanned are those the ledger connected to, and what is left of them answered nothing.
