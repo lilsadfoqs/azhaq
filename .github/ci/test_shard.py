@@ -255,5 +255,170 @@ class Refresh(unittest.TestCase):
         self.assertEqual(got, {"big": {"T1": 1.23, "T2": 2.0}, "other": {"X": 3.0}, "kept": {"K": 1}})
 
 
+def write_upload(root, run, tests, wall=None):
+    """What `gh run download -p 'times-*' -D root/run` leaves: one folder per shard."""
+    for i, t in enumerate(tests):
+        d = os.path.join(root, str(run), "times-%d" % i)
+        os.makedirs(d, exist_ok=True)
+        e = {"shard": i, "packages": {}, "tests": t}
+        if wall is not None:
+            e["wall"] = wall[i]
+        with open(os.path.join(d, "times-%d.json" % i), "w") as f:
+            json.dump(e, f)
+
+
+def fake_gh(runs, uploads, dest_calls=None):
+    """A gh stand-in: `run list` answers runs; `run download ID -D DIR` writes uploads[ID] or fails."""
+    def gh(args):
+        if args[:2] == ["run", "list"]:
+            if runs is None:
+                return 1, "HTTP 403"
+            return 0, json.dumps(runs)
+        rid = int(args[2])
+        if dest_calls is not None:
+            dest_calls.append(rid)
+        if rid not in uploads:
+            return 1, "no artifact for run %d" % rid
+        write_upload(os.path.dirname(args[args.index("-D") + 1]), rid, uploads[rid])
+        return 0, ""
+    return gh
+
+
+RUNS = [{"databaseId": 30, "createdAt": "2026-12-08T03:17:00Z"}, {"databaseId": 20, "createdAt": "2026-12-07T03:17:00Z"}]
+
+
+class NightlyUpload(unittest.TestCase):
+    def test_the_newest_upload_wins_and_is_laid_over_the_file(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as d:
+            up, notes = shard.newest_upload(d, fake_gh(RUNS, {30: [{"small": {"A": 9.0}}, {"new": {"D": 4.0}}],
+                                                              20: [{"small": {"A": 1.0}}]}, calls))
+            self.assertEqual(calls, [30])
+            self.assertEqual(notes, [])
+            self.assertEqual(up["run"], 30)
+            self.assertEqual(up["created"], "2026-12-08T03:17:00Z")
+            times, meta = shard.resolve(INV, TIMES, 3, d, fake_gh(RUNS, {30: [{"small": {"A": 9.0}}, {"new": {"D": 4.0}}]}))
+        self.assertEqual(times["small"], {"A": 9.0})  # the upload's package replaces the file's
+        self.assertEqual(times["big"], TIMES["big"])  # a package the upload lacks keeps the file's
+        self.assertEqual(times["new"], {"D": 4.0})
+        self.assertEqual((meta["source"], meta["run"]), ("nightly", 30))
+
+    def test_a_failed_download_tries_the_next_run(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as d:
+            up, notes = shard.newest_upload(d, fake_gh(RUNS, {20: [{"small": {"A": 1.0}}]}, calls))
+        self.assertEqual(calls, [30, 20])
+        self.assertEqual(up["run"], 20)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("run 30", notes[0])
+
+    def test_an_upload_without_tests_is_skipped(self):
+        with tempfile.TemporaryDirectory() as d:
+            up, notes = shard.newest_upload(d, fake_gh(RUNS[:1], {30: [{}]}))
+        self.assertIsNone(up)
+        self.assertIn("no per-test times", notes[0])
+
+
+class Fallback(unittest.TestCase):
+    def resolve(self, gh):
+        with tempfile.TemporaryDirectory() as d:
+            return shard.resolve(INV, TIMES, 3, d, gh)
+
+    def test_no_run_gives_the_committed_file(self):
+        times, meta = self.resolve(fake_gh([], {}))
+        self.assertEqual(times, TIMES)
+        self.assertEqual((meta["source"], meta["run"]), ("committed", None))
+        self.assertEqual(meta["notes"], ["no successful scheduled run"])
+
+    def test_a_failed_listing_gives_the_committed_file(self):
+        times, meta = self.resolve(fake_gh(None, {}))
+        self.assertEqual(times, TIMES)
+        self.assertEqual(meta["source"], "committed")
+        self.assertIn("HTTP 403", meta["notes"][0])
+
+    def test_every_download_failing_gives_the_committed_file(self):
+        times, meta = self.resolve(fake_gh(RUNS, {}))
+        self.assertEqual(times, TIMES)
+        self.assertEqual(meta["source"], "committed")
+        self.assertEqual(len(meta["notes"]), 2)
+
+    def test_a_missing_gh_and_unreadable_output_never_raise(self):
+        def no_gh(args):
+            return 1, "[Errno 2] No such file or directory: 'gh'"
+        self.assertEqual(self.resolve(no_gh)[1]["source"], "committed")
+        self.assertEqual(self.resolve(lambda a: (0, "not json"))[1]["source"], "committed")
+
+    def test_run_gh_reports_a_missing_binary(self):
+        old = os.environ["PATH"]
+        os.environ["PATH"] = ""
+        try:
+            self.assertEqual(shard.run_gh(["run", "list"])[0], 1)
+        finally:
+            os.environ["PATH"] = old
+
+    def test_the_plan_from_the_resolved_times_is_the_one_every_shard_reads(self):
+        times, meta = self.resolve(fake_gh([], {}))
+        with tempfile.TemporaryDirectory() as d:
+            shard.write_resolved(times, meta, d)
+            again = shard.load_times(os.path.join(d, "test-times.json"))
+        self.assertEqual(shard.plan(INV, again, 3), shard.plan(INV, times, 3))
+
+
+class Unknown(unittest.TestCase):
+    def test_lists_tests_with_no_time_and_whole_packages_without_one(self):
+        self.assertEqual(shard.unknown_tests(INV, TIMES), [("new", "D"), ("new", "E")])
+        times = {"small": {"A": 1.0}}
+        got = shard.unknown_tests(INV, times)
+        self.assertIn(("small", "B"), got)
+        self.assertNotIn(("small", "A"), got)
+        self.assertEqual(len(got), 10 + 1 + 1 + 2)
+
+    def test_testmain_is_not_a_test_to_time(self):
+        self.assertEqual(shard.unknown_tests({"p": ["TestMain", "TestA"]}, {}), [("p", "TestA")])
+
+    def test_the_meta_counts_all_and_names_thirty(self):
+        inv = {"p": ["T%d" % i for i in range(45)]}
+        with tempfile.TemporaryDirectory() as d:
+            _, meta = shard.resolve(inv, {}, 2, d, fake_gh([], {}))
+        self.assertEqual(meta["unknown_count"], 45)
+        self.assertEqual(len(meta["unknown"]), 30)
+        self.assertEqual(meta["unknown"][0], "p T0")
+        self.assertEqual(len(meta["planned"]), 2)
+
+
+class Summary(unittest.TestCase):
+    def dir(self, meta, wall):
+        d = tempfile.mkdtemp()
+        if meta is not None:
+            with open(os.path.join(d, "plan-meta.json"), "w") as f:
+                json.dump(meta, f)
+        write_upload(d, "x", [{} for _ in wall], wall)
+        return d
+
+    def test_walls_spread_source_and_unknown(self):
+        meta = {"source": "nightly", "run": 30, "created": "2026-12-08T03:17:00Z", "notes": ["run 31: download failed: x"],
+                "planned": [10.0, 12.5, 11.0], "unknown_count": 32, "unknown": ["p T%d" % i for i in range(30)]}
+        text = shard.summary(self.dir(meta, [100.0, 160.5, 130.0]), 3)
+        self.assertIn("run 30, 2026-12-08T03:17:00Z", text)
+        self.assertIn("note: run 31: download failed: x", text)
+        self.assertIn("| 1 | 12.5 | 160.5 |", text)
+        self.assertIn("Longest minus shortest: **60.5 s** (shard 1 at 160.5 s, shard 0 at 100.0 s)", text)
+        self.assertIn("Tests with no recorded time: 32 (packed at a guess); the first 30:", text)
+        self.assertEqual(text.count("- `p T"), 30)
+
+    def test_committed_source_and_no_unknown(self):
+        meta = {"source": "committed", "planned": [1.0, 1.0], "unknown_count": 0, "unknown": [], "notes": []}
+        text = shard.summary(self.dir(meta, [5.0, 5.0]), 2)
+        self.assertIn("the committed test-times.json (no nightly upload was used)", text)
+        self.assertIn("Tests with no recorded time: 0.", text)
+
+    def test_a_shard_that_did_not_report_and_a_missing_plan_do_not_break_it(self):
+        text = shard.summary(self.dir(None, [5.0]), 3)
+        self.assertIn("| 2 | - | not reported |", text)
+        self.assertIn("only one shard reported", text)
+        self.assertIn("unknown (no plan file)", text)
+        self.assertIn("no shard reported", shard.summary(tempfile.mkdtemp(), 2))
+
+
 if __name__ == "__main__":
     unittest.main()
