@@ -58,3 +58,5 @@ docs-output.ledger-attempt-field	docs/OUTPUT.md	On an `http` line sent again aft
 docs-output.ledger-attempt-empty	docs/OUTPUT.md	Empty on a first try, on every other kind and on a `not_sent` line; `azhaq ledger -csv` shows 1 on a first try.	test:cmd/azhaq:TestLedgerCSVAttemptDefaults
 docs-output.ledger-line-conn	docs/OUTPUT.md	and its `conn` says whether it opened one.	test:internal/egress:TestHTTPLinesSayWhetherTheirRequestOpenedAConnection
 docs-output.http-connections-workers-chrome	docs/OUTPUT.md	and except that the connections of the requests workers sent (they are in `requests`) and Chrome's own are in neither	test:internal/ledger:TestWorkerAndChromeRequestsHaveNoHTTPConnections
+docs-output.path-controls-first-under-cap	docs/OUTPUT.md	under `-max-requests` the sweep asks both first	test:cmd/azhaq:TestCappedSweepCountsItsControlsAndAResumeDoesNotDoubleThem,TestCapInsideThePathSweepKeepsItsAnswers
+docs-output.path-controls-resume-own	docs/OUTPUT.md	after `azhaq resume` it is the resume's own count, not added to the run it continues	test:cmd/azhaq:TestCappedSweepCountsItsControlsAndAResumeDoesNotDoubleThem
