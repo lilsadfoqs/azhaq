@@ -230,17 +230,18 @@ func ChromeAt(ctx context.Context, method, raw string, at time.Time) {
 
 // TCP records a connection about to be made to a target at addr (ip:port).
 // host is the name it was found under, "" when only the address is known.
-func TCP(ctx context.Context, host, addr string) { TCPAs(ctx, ClassTarget, host, addr) }
+func TCP(ctx context.Context, host, addr string) error { return TCPAs(ctx, ClassTarget, host, addr) }
 
 // TCPAs is TCP for a connection of another class.
-func TCPAs(ctx context.Context, class, host, addr string) {
+func TCPAs(ctx context.Context, class, host, addr string) error {
 	counter(class).Add(1)
 	spend(class, "tcp", collectorOf(ctx), purposeFor(ctx, "tcp", "", nil), 1)
 	l := Active()
 	if l == nil {
-		return
+		return nil
 	}
 	l.Record(tcpEntry(l, ctx, class, host, addr))
+	return l.refusal()
 }
 
 // tcpEntry is the line of a connection to addr.
@@ -266,25 +267,26 @@ func tcpEntry(l *Ledger, ctx context.Context, class, host, addr string) Entry {
 // Connect records a CONNECT a forward proxy of the run was asked for, about
 // to be opened to host:port: one http line with the method CONNECT and the
 // address as its target. The bytes inside the tunnel are not read.
-func Connect(ctx context.Context, host, port string) {
+func Connect(ctx context.Context, host, port string) error {
 	counter(ClassTarget).Add(1)
 	spend(ClassTarget, "http", collectorOf(ctx), purposeFor(ctx, "http", collectorOf(ctx), nil), 1)
 	l := Active()
 	if l == nil {
-		return
+		return nil
 	}
 	l.Record(Entry{Kind: "http", Class: ClassTarget, Method: http.MethodConnect, Target: net.JoinHostPort(host, port),
 		Host: host, Rule: l.rule(host), Collector: collectorOf(ctx), Purpose: purposeFor(ctx, "http", collectorOf(ctx), nil)})
+	return l.refusal()
 }
 
 // TCPBatch records connections about to be made to the targets at addrs
 // (ip:port), in one write: each is a line before its connect goes.
-func TCPBatch(ctx context.Context, host string, addrs []string) {
+func TCPBatch(ctx context.Context, host string, addrs []string) error {
 	counter(ClassTarget).Add(int64(len(addrs)))
 	spend(ClassTarget, "tcp", collectorOf(ctx), purposeFor(ctx, "tcp", "", nil), int64(len(addrs)))
 	l := Active()
 	if l == nil || len(addrs) == 0 {
-		return
+		return nil
 	}
 	// What the lines have in common is asked once (every address of a batch
 	// is the same host's); the lines are made one at a time as they are
@@ -305,15 +307,16 @@ func TCPBatch(ctx context.Context, host string, addrs []string) {
 		e.Target = addrs[i]
 		return e
 	})
+	return l.refusal()
 }
 
 // DNS records a query about to be sent to a resolver: the name, its type
 // ("A") and the resolver's address or URL.
-func DNS(ctx context.Context, name, qtype, server string) {
+func DNS(ctx context.Context, name, qtype, server string) error {
 	spend(ClassDNS, "dns", collectorOf(ctx), "", 1)
 	l := Active()
 	if l == nil {
-		return
+		return nil
 	}
 	// A reverse name is ruled by the address it is for, not by its own text.
 	rule := l.rule(name)
@@ -324,6 +327,7 @@ func DNS(ctx context.Context, name, qtype, server string) {
 		rule = why
 	}
 	l.Record(Entry{Kind: "dns", Class: ClassDNS, Method: qtype, Target: server, Host: name, Rule: rule, Collector: collectorOf(ctx)})
+	return l.refusal()
 }
 
 // Transport records each request once it has been written to its
@@ -382,6 +386,17 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 			return nil, err
 		}
+	}
+	// The line of a request is made when it is written, too late to refuse
+	// it: a ledger that cannot take the next line is found before it goes.
+	if err := Ready(); err != nil {
+		if req.Body != nil {
+			req.Body.Close()
+		}
+		if Unsent != nil && (class == ClassTarget || class == ClassProxy) {
+			Unsent()
+		}
+		return nil, err
 	}
 	if l := Active(); l != nil && class == ClassTarget && req.URL != nil && !Safe(req.Method) && l.refused(req.Method, req.URL.Redacted(), bodySum(req), false) {
 		if req.Body != nil {

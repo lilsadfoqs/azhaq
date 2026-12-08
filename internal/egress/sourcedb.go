@@ -47,7 +47,9 @@ func (d *sourceDialer) DialContext(ctx context.Context, network, addr string) (n
 	if err := Current().Killed(); err != nil {
 		return nil, err
 	}
-	ledger.TCPAs(ctx, ledger.ClassSource, "", addr)
+	if err := ledger.TCPAs(ctx, ledger.ClassSource, "", addr); err != nil {
+		return nil, err
+	}
 	return d.via.DialContext(ctx, network, addr)
 }
 

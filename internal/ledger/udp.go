@@ -7,11 +7,11 @@ import (
 
 // UDP records a datagram about to be sent to addr (ip:port), as TCP does
 // a connect.
-func UDP(ctx context.Context, host, addr string) {
+func UDP(ctx context.Context, host, addr string) error {
 	spend(ClassTarget, "udp", collectorOf(ctx), purposeFor(ctx, "udp", "", nil), 1)
 	l := Active()
 	if l == nil {
-		return
+		return nil
 	}
 	ip, _, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -26,4 +26,5 @@ func UDP(ctx context.Context, host, addr string) {
 		rule = l.rule(ip)
 	}
 	l.Record(Entry{Kind: "udp", Class: ClassTarget, Target: addr, Host: host, Rule: rule, Collector: collectorOf(ctx), Purpose: purposeFor(ctx, "udp", "", nil)})
+	return l.refusal()
 }

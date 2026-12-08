@@ -102,7 +102,7 @@ func record(ctx context.Context, q *dns.Msg, server string) error {
 	}
 	if len(q.Question) > 0 {
 		Current().dnsq.Add(1)
-		ledger.DNS(ctx, strings.TrimSuffix(q.Question[0].Name, "."), dns.TypeToString[q.Question[0].Qtype], server)
+		return ledger.DNS(ctx, strings.TrimSuffix(q.Question[0].Name, "."), dns.TypeToString[q.Question[0].Qtype], server)
 	}
 	return nil
 }
@@ -263,7 +263,9 @@ func SystemLookup(ctx context.Context, name string) ([]net.IPAddr, error) {
 		return nil, err
 	}
 	Current().dnsq.Add(1)
-	ledger.DNS(ctx, name, "A/AAAA", "system")
+	if err := ledger.DNS(ctx, name, "A/AAAA", "system"); err != nil {
+		return nil, err
+	}
 	return systemResolver().LookupIPAddr(ctx, name)
 }
 
@@ -295,7 +297,9 @@ func SystemReverse(ctx context.Context, ip string) ([]string, error) {
 		return nil, err
 	}
 	Current().dnsq.Add(1)
-	ledger.DNS(ctx, ip, "PTR", "system")
+	if err := ledger.DNS(ctx, ip, "PTR", "system"); err != nil {
+		return nil, err
+	}
 	return systemResolver().LookupAddr(ctx, ip)
 }
 

@@ -196,9 +196,9 @@ func (d *PortDialer) TCP(ctx context.Context, host, addr string) (net.Conn, erro
 // came since waits until the connect has begun), and a connect that never
 // begun is given back.
 func (d *PortDialer) connect(ctx context.Context, host, addr string, reserved, direct bool) (net.Conn, error) {
-	rec := func() { ledger.TCP(ctx, host, addr) }
+	rec := func() error { return ledger.TCP(ctx, host, addr) }
 	if reserved {
-		rec = func() {}
+		rec = func() error { return nil }
 	}
 	ip := hostOfAddr(addr)
 	nd0 := d.netDialer(ip)
@@ -259,7 +259,9 @@ func (d *PortDialer) Reserve(ctx context.Context, host string, addrs []string) {
 			cut, ok = true, append(make([]string, 0, len(addrs)-1), addrs[:i]...)
 		}
 	}
-	ledger.TCPBatch(ctx, host, ok)
+	if ledger.TCPBatch(ctx, host, ok) != nil {
+		return // the ledger failed: nothing is reserved, and each connect is refused at its own line
+	}
 	d.preMu.Lock()
 	defer d.preMu.Unlock()
 	if d.pre == nil {
@@ -390,7 +392,11 @@ func (d *PortDialer) UDP(ctx context.Context, host string, raddr *net.UDPAddr) (
 		Refund()
 		return nil, err
 	}
-	ledger.UDP(ctx, host, raddr.String())
+	if err := ledger.UDP(ctx, host, raddr.String()); err != nil {
+		c.Close()
+		Refund()
+		return nil, err
+	}
 	return c, nil
 }
 
@@ -410,7 +416,11 @@ func (d *PortDialer) UDPAnySource(ctx context.Context, host string, raddr *net.U
 		Refund()
 		return nil, err
 	}
-	ledger.UDP(ctx, host, raddr.String())
+	if err := ledger.UDP(ctx, host, raddr.String()); err != nil {
+		c.Close()
+		Refund()
+		return nil, err
+	}
 	return c, nil
 }
 

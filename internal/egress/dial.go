@@ -52,7 +52,7 @@ func DialSource(ctx context.Context, network, addr string) (net.Conn, error) {
 		return nil, err
 	}
 	d := net.Dialer{Timeout: 30 * time.Second}
-	c, _, err := connectTracked(ctx, d, false, func() { ledger.TCPAs(ctx, ledger.ClassSource, "", addr) },
+	c, _, err := connectTracked(ctx, d, false, func() error { return ledger.TCPAs(ctx, ledger.ClassSource, "", addr) },
 		func(dctx context.Context, nd *net.Dialer) (net.Conn, error) {
 			return nd.DialContext(dctx, network, addr)
 		})
@@ -247,7 +247,7 @@ func ConnectTarget(ctx context.Context, addr string) (net.Conn, error) {
 		Refund()
 		return nil, err
 	}
-	c, began, err := connectTracked(ctx, net.Dialer{Timeout: 5 * time.Second}, false, func() { ledger.TCP(ctx, host, addr) },
+	c, began, err := connectTracked(ctx, net.Dialer{Timeout: 5 * time.Second}, false, func() error { return ledger.TCP(ctx, host, addr) },
 		func(dctx context.Context, nd *net.Dialer) (net.Conn, error) {
 			return dialResolvedWith(dctx, p, nd, "tcp", addr)
 		})
@@ -263,8 +263,9 @@ func ConnectTarget(ctx context.Context, addr string) (net.Conn, error) {
 // stopped ctx, no socket). began says whether it was. With hold, a ctx that
 // ends before then does not stop the dial: whoever holds a line already
 // made for this connect needs it to go out; one that ends after stops it
-// as usual.
-func connectTracked(ctx context.Context, nd net.Dialer, hold bool, rec func(), dial func(context.Context, *net.Dialer) (net.Conn, error)) (c net.Conn, began bool, err error) {
+// as usual. A rec that fails (the ledger cannot take the line) refuses the
+// connect: nothing is sent that is not listed.
+func connectTracked(ctx context.Context, nd net.Dialer, hold bool, rec func() error, dial func(context.Context, *net.Dialer) (net.Conn, error)) (c net.Conn, began bool, err error) {
 	var begun atomic.Bool
 	dctx, cancel := ctx, context.CancelFunc(func() {})
 	if hold {
@@ -279,14 +280,20 @@ func connectTracked(ctx context.Context, nd net.Dialer, hold bool, rec func(), d
 	defer cancel()
 	prev := nd.Control
 	var once sync.Once
+	var recErr error // read after once.Do: the other attempts of the dial are refused too
 	nd.Control = func(network, address string, rc syscall.RawConn) error {
 		once.Do(func() {
-			rec()
+			if recErr = rec(); recErr != nil {
+				return
+			}
 			begun.Store(true)
 			if hold && ctx.Err() != nil {
 				cancel()
 			}
 		})
+		if recErr != nil {
+			return recErr
+		}
 		if prev != nil {
 			return prev(network, address, rc)
 		}

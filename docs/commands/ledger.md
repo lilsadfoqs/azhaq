@@ -119,6 +119,16 @@ ledger: N recorded in FILE: T to targets (R requests, C connections, U UDP datag
 - If they differ, a second note says so: `the summary counts 213 requests to targets and the ledger lists 214 lines to them`.
 - A run that continues a workspace adds a note that the file holds the lines of the runs before it too.
 
+### Two runs on one file
+
+- Runs that name the same `-ledger` file, at the same time or one after the other, append to one chain: each takes a lock on the file for every write, reads the file's last line again if another run wrote since, and continues from it. `-verify` accepts the result, and the lines of the runs are interleaved in the order they were written. This holds where the platform has a file lock: Linux, macOS, Windows and the BSDs. Elsewhere a writer that finds another run's lines in the file stops writing and says so when it ends.
+- The `run` and `fuzz` commands stop before they send a request when their `-ledger` file cannot be opened for appending (its folder is a file, say): exit 3 and a message that names the file.
+- A file that cannot be locked (a path on a network or FUSE mount that refuses locks) is refused the same way when the ledger is opened, with the advice to use a path on a local disk. So is a file whose last line is cut.
+- A ledger that fails in the middle of a `run`, `fuzz` or `dns` command (a lock refused, a last line cut by a run that was killed, a write that failed) stops the run from sending, as the kill file does. Before a request, a connect (one by one or in a batch), a UDP datagram, a DNS query or the bytes of a probe go, the ledger is asked whether it can take the line, and one it cannot take is refused. The summary lists the failure with the file and the error, and the exit is 3, also when a kill file or a budget stopped the run first. `roles` is not covered yet (#864).
+- What can still go out after that: at most one request per request already in flight at the moment the file failed, and Chrome's own requests.
+- A run's note counts that run's lines only; the file's own line count includes the others'.
+- `resume` reads the file as one run's: it takes the lines after the last seal for the run that was killed. Resume a run whose ledger no other run was writing at the same time, or the lines of the other run are taken for the killed one's.
+
 ## Flags
 
 <!-- flags:begin ledger -->

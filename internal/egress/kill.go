@@ -28,6 +28,7 @@ type kill struct {
 	killNow  chan struct{}
 	watch    atomic.Pointer[killWatch]
 	killed   atomic.Pointer[neterr.Killed]
+	halted   atomic.Pointer[neterr.Killed] // a Halt's own record: a kill file seen first does not hide it
 }
 
 // SetKill watches for the file at path: once it exists, Spend and Take
@@ -43,6 +44,7 @@ func (p *Policy) SetKill(path string) (stop func()) {
 		p.killStop = nil
 	}
 	p.killed.Store(nil)
+	p.halted.Store(nil)
 	p.watch.Store(nil)
 	if path == "" {
 		p.killNow = nil
@@ -79,6 +81,7 @@ func (p *Policy) SetKill(path string) (stop func()) {
 			p.killStop, p.killNow = nil, nil
 			p.watch.Store(nil)
 			p.killed.Store(nil)
+			p.halted.Store(nil)
 		}
 	}
 }
@@ -90,7 +93,7 @@ func (p *Policy) look(w *killWatch) bool {
 	}
 	w.once.Do(func() {
 		if p.watch.Load() == w {
-			p.killed.Store(&neterr.Killed{Path: w.path})
+			p.killed.CompareAndSwap(nil, &neterr.Killed{Path: w.path}) // a Halt's reason stays
 		}
 		close(w.now)
 	})
@@ -118,6 +121,37 @@ func (p *Policy) Killed() error {
 	}
 	return nil
 }
+
+// Halt stops every send, as the kill file does, until the next SetKill or
+// the func it returned: reason says why. The first one stays.
+// What waits for the pace is woken, as when the kill file is seen.
+func (p *Policy) Halt(reason string) {
+	k := &neterr.Killed{Reason: reason}
+	p.halted.CompareAndSwap(nil, k)
+	p.killed.CompareAndSwap(nil, k)
+	if w := p.watch.Load(); w != nil {
+		w.once.Do(func() { close(w.now) })
+	}
+}
+
+// Halted is the Halt in force, nil without one, whatever else stops the run.
+func (p *Policy) Halted() *neterr.Killed { return p.halted.Load() }
+
+// ClearHalt lifts a Halt: a run that ended does not stop what the process sends next.
+func (p *Policy) ClearHalt() {
+	if h := p.halted.Swap(nil); h != nil {
+		p.killed.CompareAndSwap(h, nil)
+	}
+}
+
+// Halted is Current().Halted.
+func Halted() *neterr.Killed { return Current().Halted() }
+
+// ClearHalt is Current().ClearHalt.
+func ClearHalt() { Current().ClearHalt() }
+
+// Halt is Current().Halt.
+func Halt(reason string) { Current().Halt(reason) }
 
 // SetKill is Current().SetKill.
 func SetKill(path string) (stop func()) { return Current().SetKill(path) }

@@ -684,7 +684,7 @@ func cmdFuzz(args []string) error {
 	cause := context.Cause(ctx)
 	switch {
 	case errors.As(egress.Killed(), &killed):
-		rep.Stopped = "the kill switch: kill file " + killed.Path + " exists"
+		rep.Stopped = killed.Switch()
 	case st.Spent:
 		rep.Stopped = fmt.Sprintf("the request budget of %d is spent", egress.MaxRequests())
 	case st.StoppedBy != "":
