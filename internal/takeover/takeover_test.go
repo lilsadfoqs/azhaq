@@ -60,7 +60,7 @@ func TestDomain(t *testing.T) {
 func TestDanglingFindingNamesWhatItRestsOn(t *testing.T) {
 	for _, c := range []struct{ target, entry string }{
 		{"a.azureedge.net", "Azure CDN"}, {"a.azurewebsites.net", "Azure App Service"},
-		{"a.elasticbeanstalk.com", "AWS Elastic Beanstalk"}, {"a.fly.dev", "Fly.io"},
+		{"a.elasticbeanstalk.com", "AWS Elastic Beanstalk"},
 	} {
 		f, ok := ByCNAME("x.example.com", []string{c.target}, true, true)
 		if !ok || f.Strength != "dangling" {
@@ -81,6 +81,27 @@ func TestDanglingFindingNamesWhatItRestsOn(t *testing.T) {
 			if listEntry[suf] == "" {
 				t.Errorf("%s has no list entry", suf)
 			}
+		}
+	}
+}
+
+// The public list marks Fly.io "Not vulnerable": a .fly.dev CNAME, gone or
+// answering Fly's "404 Not Found" page, is never a takeover finding.
+func TestFlyIoIsNotClaimable(t *testing.T) {
+	if Service("a.fly.dev") != "" {
+		t.Error("Fly.io is a takeover service")
+	}
+	if f, ok := ByCNAME("x.example.com", []string{"a.fly.dev"}, true, true); ok {
+		t.Errorf("a dangling fly.dev name: %+v", f)
+	}
+	for _, body := range []string{"404 Not Found", "<html><title>404 Not Found</title></html>", "could not find app"} {
+		if f, ok := ByPage([]string{"a.fly.dev"}, []byte(body)); ok {
+			t.Errorf("fly.dev page %q: %+v", body, f)
+		}
+	}
+	for _, s := range services {
+		if strings.Contains(strings.ToLower(s.name), "fly") || s.on("a.fly.dev") {
+			t.Errorf("%s is on fly.dev", s.name)
 		}
 	}
 }

@@ -289,18 +289,18 @@ A takeover finding is a name whose CNAME points at something gone, or whose fron
 | `candidate` | What was observed (the CNAME, its target, the answer for the target, the service it matched) does not show the name is free. The row says so. |
 | `verified` | The service itself answered, from the name's own front page, with its documented "nothing here" page, and the name's CNAME is on that service. |
 
-Only the services whose pages are listed below under `strong` have such an answer to read. The `dangling` services (Azure, Elastic Beanstalk, Fly.io) have none that needs no account, so a `dangling` row stays a `candidate`, and so does a domain no DNS answer shows (the check asks no registry). The summary counts the two apart (`takeover_candidates`, `takeover_verified`). Confirm each by hand before reporting it.
+Only the services whose pages are listed below under `strong` have such an answer to read. The `dangling` services (Azure, Elastic Beanstalk) have none that needs no account, so a `dangling` row stays a `candidate`, and so does a domain no DNS answer shows (the check asks no registry). The summary counts the two apart (`takeover_candidates`, `takeover_verified`). Confirm each by hand before reporting it.
 
 | Strength | Meaning |
 | --- | --- |
 | `strong` | The CNAME points at a hosting service whose own page says nobody claimed the name (`verified`), or at a name whose ICANN domain has no DNS answer (`candidate`: no registry was asked). |
-| `dangling` | The CNAME points at a web name on Azure, Elastic Beanstalk or Fly.io that does not resolve. It rests on that one DNS answer: see [What a dangling row rests on](#what-a-dangling-row-rests-on). |
+| `dangling` | The CNAME points at a web name on Azure or Elastic Beanstalk that does not resolve. It rests on that one DNS answer: see [What a dangling row rests on](#what-a-dangling-row-rests-on). |
 | `page` | One of those services' own pages, with no CNAME known (`candidate`: the name is not shown to be on that service). Where DNS shows the name points elsewhere, nothing is said, unless the table knows no CNAME of the service: then the page stays a `candidate`. |
 
 - The hosting pages that make a name `strong`: GitHub Pages' "There isn't a GitHub Pages site here.", S3's `NoSuchBucket`, Heroku's no-such-app page, Pantheon, Ghost, WordPress.com, Help Scout, ReadMe, ngrok, Bitbucket and Surge.
 - Twenty-seven more providers have a page of their own that makes a name `strong` beside a CNAME to them, from the list's entries and the takeover templates of nuclei-templates for the providers the list lacks. With CNAME targets named by those sources: Agile CRM, Airee.ru, Anima, AnnounceKit, Gemfury, GitBook, HatenaBlog, Help Juice, Helprace, JetBrains YouTrack, LaunchRock, Strikingly, SurveySparrow, Uberflip, UptimeRobot, Worksites and Wix. Without one (the sources name no CNAME target): Aha!, Canny, Cargo, Framer, GetResponse, Read the Docs, Short.io, SmartJobBoard, Softr and Wishpond. Their page names the provider or is the list's own, so it is a `candidate` with no CNAME known, and with a CNAME that is not known to be theirs (the row says so); `verified` needs a CNAME target the table knows.
 - A page other sites can show (for example "Account not found." or "404 Blog is not found") counts only beside a CNAME to its provider: with no CNAME, or a CNAME elsewhere, nothing is said.
-- Left out: a provider the list marks "Not vulnerable" (HubSpot, Kinsta, UserVoice, Zendesk), and a provider whose sources name no CNAME target and whose page alone does not tell it from other sites.
+- Left out: a provider the list marks "Not vulnerable" (Fly.io, HubSpot, Kinsta, UserVoice, Zendesk), and a provider whose sources name no CNAME target and whose page alone does not tell it from other sites.
 - A cloud's shared suffix such as `elb.amazonaws.com` is no registry and never counts as an unregistered domain.
 - The Azure services for `dangling`: App Service, Cloud Services, CDN, API Management, Container Instances, HDInsight, Blob Storage and a virtual machine's public IP name.
 - azhaq reads DNS answers (`subs -live`, `dns`, `run`) and front pages (`probe`, `run`). Even a plain `subs -live` flags a candidate.
@@ -325,7 +325,6 @@ Each service rests on its entry in the public takeover list (can-i-take-over-xyz
 | `.azureedge.net` | Azure CDN |
 | `.azurecontainer.io` | Azure Container Instances |
 | `.elasticbeanstalk.com` | AWS Elastic Beanstalk |
-| `.fly.dev` | Fly.io |
 
 To confirm one, ask the provider whether the name is available, from an account you hold and with the owner's permission: the provider's create form or its name-availability check (for Elastic Beanstalk, `aws elasticbeanstalk check-dns-availability --cname-prefix NAME`; for Blob Storage, `az storage account check-name --name NAME`). Registering the name is the takeover itself: do it only when the engagement allows, and release it afterwards.
 

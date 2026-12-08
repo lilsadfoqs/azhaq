@@ -53,7 +53,11 @@ func (f Finding) Settled() Finding {
 
 // ListRead is when the public takeover list's entries (and the takeover
 // templates of nuclei-templates for the providers the list lacks) were read;
-// the list changes as providers change.
+// the list changes as providers change. Fly.io is left out: the list marks
+// it "Not vulnerable" (read 2026-12-09), Fly's custom-domain docs say a
+// hostname is proven by DNS records, not by who owns the .fly.dev name, and
+// say nothing on whether a released name can be taken, so it is not claimable.
+// A CNAME to .fly.dev that does not resolve is only a dangling-dns record.
 const ListRead = "2026-12-04"
 
 // service is a hosting service whose names can be claimed by anyone.
@@ -82,7 +86,8 @@ func words(texts ...string) *lazyre.Regexp {
 	return lazyre.New(strings.Join(parts, "|"))
 }
 
-// services are the ones the public takeover lists call claimable. Azure's
+// services are the ones the public takeover lists call claimable. Fly.io
+// is not one (see ListRead). Azure's
 // are the names that serve the web; a disabled Traffic Manager profile or
 // a deleted database answers NXDOMAIN while its owner still holds it, or
 // serves nobody's pages.
@@ -101,7 +106,6 @@ var services = []service{
 	{"Help Scout", []string{".helpscoutdocs.com"}, false, lazyre.New(`No settings were found for this company:`), true, "Help Scout"},
 	{"ReadMe", []string{".readme.io"}, false, lazyre.New(`Project doesnt exist\.\.\. yet!`), true, "Readme.io"},
 	{"Ngrok", []string{".ngrok.io", ".ngrok.app"}, false, lazyre.New(`ERR_NGROK_3200`), true, "Ngrok"},
-	{"Fly.io", []string{".fly.dev"}, true, nil, false, "Fly.io"},
 
 	// More providers, from the list and the nuclei takeover templates. A
 	// suffix is a CNAME target the list or nuclei's DNS templates name for
@@ -147,7 +151,7 @@ var listEntry = map[string]string{
 	".azurewebsites.net": "Azure App Service", ".cloudapp.net": "Azure Cloud Services", ".cloudapp.azure.com": "Azure virtual machine public IP name",
 	".blob.core.windows.net": "Azure Blob Storage", ".azure-api.net": "Azure API Management", ".azurehdinsight.net": "Azure HDInsight",
 	".azureedge.net": "Azure CDN", ".azurecontainer.io": "Azure Container Instances",
-	".elasticbeanstalk.com": "AWS Elastic Beanstalk", ".fly.dev": "Fly.io",
+	".elasticbeanstalk.com": "AWS Elastic Beanstalk",
 }
 
 // entryOf is the list entry a dangling target rests on.
