@@ -37,6 +37,28 @@ var rpcPrograms = map[uint32]string{
 	100011: "rquotad", 100227: "nfs_acl", 100007: "ypbind", 100004: "ypserv",
 }
 
+// rpcEntry is a line of the portmapper's dump (RFC 1833, 3.1): a program, a
+// version, a protocol (6 TCP, 17 UDP) and the port it is registered on.
+type rpcEntry struct{ prog, vers, proto, port uint32 }
+
+// rpcEntries reads the list a DUMP reply ends with: a "value follows" word and
+// four words for each entry.
+func rpcEntries(p []byte) []rpcEntry {
+	var out []rpcEntry
+	for ; len(p) >= 20 && binary.BigEndian.Uint32(p) == 1; p = p[20:] {
+		out = append(out, rpcEntry{binary.BigEndian.Uint32(p[4:]), binary.BigEndian.Uint32(p[8:]),
+			binary.BigEndian.Uint32(p[12:]), binary.BigEndian.Uint32(p[16:])})
+	}
+	return out
+}
+
+func rpcName(prog uint32) string {
+	if n := rpcPrograms[prog]; n != "" {
+		return n
+	}
+	return fmt.Sprint(prog)
+}
+
 func parseRPCBind(r, sent []byte) (udpInfo, bool) {
 	if len(r) < 24 || !bytes.Equal(r[:4], sent[:4]) || binary.BigEndian.Uint32(r[4:]) != 1 ||
 		binary.BigEndian.Uint32(r[8:]) != 0 || binary.BigEndian.Uint32(r[20:]) != 0 {
@@ -45,13 +67,8 @@ func parseRPCBind(r, sent []byte) (udpInfo, bool) {
 	info := udpInfo{service: "rpcbind", banner: "rpcbind"}
 	seen := map[string]bool{}
 	var names []string
-	for p := r[24:]; len(p) >= 20 && binary.BigEndian.Uint32(p) == 1; p = p[20:] {
-		prog := binary.BigEndian.Uint32(p[4:])
-		n := rpcPrograms[prog]
-		if n == "" {
-			n = fmt.Sprint(prog)
-		}
-		if !seen[n] {
+	for _, e := range rpcEntries(r[24:]) {
+		if n := rpcName(e.prog); !seen[n] {
 			seen[n] = true
 			names = append(names, n)
 		}
