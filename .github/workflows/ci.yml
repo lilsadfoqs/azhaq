@@ -96,12 +96,36 @@ jobs:
         # GPL, AGPL, SSPL and unknown licenses fail the build.
         run: go run github.com/google/go-licenses/v2@v2.0.1 check ./... --disallowed_types=forbidden,restricted,unknown
 
+  plan:
+    # Picks the times the shards are packed from, once, so every shard plans from the same file:
+    # the newest nightly run's upload over the committed one (shard.py has the rules). A missing
+    # upload or a failed download falls back to the committed file; it never fails the job.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: shard times
+        run: python3 .github/ci/shard.py --shards 6 --resolve shard-plan
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shard-plan
+          path: shard-plan/
+
   test:
+    needs: plan
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # Six shards, packed by .github/ci/test-times.json (shard.py has the rules).
+        # Six shards, packed by the times of the plan job (shard.py has the rules).
         shard: [0, 1, 2, 3, 4, 5]
     env:
       CACHE_KEY: go-test-linux-${{ matrix.shard }}
@@ -113,6 +137,10 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: shard-plan
+          path: shard-plan
       - name: file times
         # go test keeps a passing result while the files it opened keep size and time;
         # a clone stamps them all with now.
@@ -129,7 +157,7 @@ jobs:
             go-test-linux-
       - name: test
         # Nightly and manual runs pass --fresh (-count=1): a kept result never hides a flaky test.
-        run: python3 .github/ci/shard.py --shards 6 --index ${{ matrix.shard }} ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fresh)) && '--fresh' || '' }}
+        run: python3 .github/ci/shard.py --shards 6 --times shard-plan/test-times.json --index ${{ matrix.shard }} ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.fresh)) && '--fresh' || '' }}
       - name: cache size
         if: always()
         run: du -sh ~/.cache/go-build ~/go/pkg/mod
@@ -149,6 +177,28 @@ jobs:
           name: times-${{ matrix.shard }}
           path: times-${{ matrix.shard }}.json
           if-no-files-found: ignore
+
+  shard-summary:
+    # Each shard's wall time and the spread, what the times came from, and the tests packed at a guess.
+    needs: [plan, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: the plan
+        uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          name: shard-plan
+          path: shard-times
+      - name: the shard times
+        uses: actions/download-artifact@v7
+        continue-on-error: true
+        with:
+          pattern: times-*
+          path: shard-times
+      - name: summary
+        run: python3 .github/ci/shard.py --shards 6 --summary shard-times >> "$GITHUB_STEP_SUMMARY"
 
   reference:
     # The reference matrix: fixtures shaped like real cases, azhaq's default

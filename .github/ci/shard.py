@@ -8,9 +8,19 @@
   shard.py --refresh DIR                    rewrite test-times.json from the
                                             times-*.json of a run:
     gh run download RUN -p 'times-*' -D DIR && shard.py --refresh DIR
+  shard.py --shards N --resolve DIR         the plan job: pick the times (below), write DIR/test-times.json
+                                            and DIR/plan-meta.json
+  shard.py --summary DIR --shards N         the job summary (markdown): wall time per shard, the spread, the
+                                            tests with no recorded time; DIR holds plan-meta.json and times-*/
+  --times FILE                              plan from FILE instead of the committed test-times.json
 
 Refresh from a run with fresh=true (the nightly one): a run that kept results
 reports a kept test's time from the run that made it. Commit the new file.
+
+The times of a ci run are those of the newest successful nightly run's times-* upload, laid over the
+committed file (a package the upload has replaces the file's). With no upload, or a failed download, the
+committed file is used alone and the summary says so: a missing upload never fails a job. The plan job
+resolves them once, and every shard plans from that one file, so the shards cannot disagree.
 
 The packages come from `go list ./...`, each package's top-level tests from
 its *_test.go files (nothing is compiled to list them). test-times.json holds
@@ -31,11 +41,15 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TIMES = os.path.join(HERE, "test-times.json")
 THRESHOLD = 20.0
 BATCH = 20.0
+NIGHTLY_RUNS = 5  # newest successful scheduled runs tried for an upload
+UNKNOWN_SHOWN = 30
 CLAIMS = os.path.join(HERE, "..", "..", "docs", "claims")
 TEST_RE = re.compile(r"^func ((?:Test|Example|Fuzz)(?:[^\sa-z(]\w*)?)\(", re.M)
 
@@ -279,13 +293,15 @@ class Run:
 def run_shard(inv, p, index, fresh, mod, times):
     s = p[index]
     run = Run(mod, sys.stdout)
+    start = time.monotonic()
     if s["whole"]:
         run.go(run_args(s["whole"], fresh=fresh))
     for pkg, tests in sorted(s["split"].items()):
         for b in batches(pkg, tests, times):
             run.go(run_args([pkg], b, fresh))
     with open("times-%d.json" % index, "w") as f:
-        json.dump({"shard": index, "packages": run.packages, "tests": run.tests}, f, indent=1, sort_keys=True)
+        json.dump({"shard": index, "wall": round(time.monotonic() - start, 1), "packages": run.packages,
+                   "tests": run.tests}, f, indent=1, sort_keys=True)
         f.write("\n")
     assigned = {(pkg, t) for pkg in s["whole"] for t in inv[pkg]}
     assigned |= {(pkg, t) for pkg, tests in s["split"].items() for t in tests}
@@ -312,23 +328,162 @@ def print_plan(inv, times, p):
                                              ", ".join(tests[:3]) + (", ..." if len(tests) > 3 else "")))
 
 
-def refresh(d, path=TIMES):
+def read_times_dir(d):
+    """({package: {test: seconds}}, number of files) from the times-*.json files under d."""
     merged = {}
     files = sorted(glob.glob(os.path.join(d, "**", "times-*.json"), recursive=True))
-    if not files:
-        print("no times-*.json under %s" % d, file=sys.stderr)
-        return 1
     for f in files:
         with open(f) as fh:
             for pkg, tests in json.load(fh).get("tests", {}).items():
                 merged.setdefault(pkg, {}).update(tests)
-    times = load_times(path)
-    times.update({pkg: {t: round(v, 2) for t, v in sorted(tests.items())} for pkg, tests in merged.items()})
+    return merged, len(files)
+
+
+def overlay(base, new):
+    """base with each package of new replacing the package's entry."""
+    out = {pkg: dict(tests) for pkg, tests in base.items()}
+    out.update({pkg: {t: round(v, 2) for t, v in sorted(tests.items())} for pkg, tests in new.items()})
+    return out
+
+
+def refresh(d, path=TIMES):
+    merged, n = read_times_dir(d)
+    if not n:
+        print("no times-*.json under %s" % d, file=sys.stderr)
+        return 1
+    times = overlay(load_times(path), merged)
     with open(path, "w") as f:
         json.dump(times, f, indent=1, sort_keys=True)
         f.write("\n")
-    print("%s: %d packages from %d files" % (path, len(merged), len(files)))
+    print("%s: %d packages from %d files" % (path, len(merged), n))
     return 0
+
+
+def run_gh(args):
+    """(exit code, stdout) of gh; gh missing or hung is a failure, not an exception."""
+    try:
+        p = subprocess.run(["gh"] + args, capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, str(e)
+    return p.returncode, p.stdout if p.returncode == 0 else p.stderr or p.stdout
+
+
+def newest_upload(dest, gh=run_gh, tries=NIGHTLY_RUNS):
+    """(upload or None, notes): the times of the newest successful scheduled run that uploaded any.
+    An upload is {'run': id, 'created': time, 'times': {package: {test: seconds}}}."""
+    notes = []
+    rc, out = gh(["run", "list", "--workflow", "ci.yml", "--event", "schedule", "--status", "success",
+                  "--limit", str(tries), "--json", "databaseId,createdAt"])
+    try:
+        runs = json.loads(out) if rc == 0 else None
+    except ValueError:
+        runs = None
+    if runs is None:
+        return None, ["could not list the scheduled runs: " + out.strip()[:200]]
+    if not runs:
+        return None, ["no successful scheduled run"]
+    for r in runs:
+        rid = r.get("databaseId")
+        rc, out = gh(["run", "download", str(rid), "-p", "times-*", "-D", os.path.join(dest, str(rid))])
+        if rc != 0:
+            notes.append("run %s: download failed: %s" % (rid, out.strip()[:200]))
+            continue
+        try:
+            times, _ = read_times_dir(os.path.join(dest, str(rid)))
+        except (OSError, ValueError, AttributeError) as e:
+            notes.append("run %s: unreadable times: %s" % (rid, e))
+            continue
+        if times:
+            return {"run": rid, "created": r.get("createdAt", ""), "times": times}, notes
+        notes.append("run %s: no per-test times in its upload" % rid)
+    return None, notes
+
+
+def unknown_tests(inv, times):
+    """[(package, test)] of the tests that have no recorded time (TestMain is a hook, never timed)."""
+    return [(pkg, t) for pkg, tests in sorted(inv.items()) for t in tests
+            if t != "TestMain" and t not in times.get(pkg, {})]
+
+
+def resolve(inv, committed, shards, dest, gh=run_gh):
+    """(times, meta): the times to plan from, and what the summary says about them."""
+    up, notes = newest_upload(dest, gh)
+    if up:
+        times = overlay(committed, up["times"])
+        meta = {"source": "nightly", "run": up["run"], "created": up["created"]}
+    else:
+        times = committed
+        meta = {"source": "committed", "run": None, "created": ""}
+    unknown = unknown_tests(inv, times)
+    meta.update(
+        notes=notes, shards=shards,
+        planned=[round(s["load"], 1) for s in plan(inv, times, shards)],
+        unknown_count=len(unknown),
+        unknown=["%s %s" % u for u in unknown[:UNKNOWN_SHOWN]],
+    )
+    return times, meta
+
+
+def write_resolved(times, meta, d):
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "test-times.json"), "w") as f:
+        json.dump(times, f, sort_keys=True)
+        f.write("\n")
+    with open(os.path.join(d, "plan-meta.json"), "w") as f:
+        json.dump(meta, f, indent=1)
+        f.write("\n")
+
+
+def describe_source(meta):
+    if meta.get("source") == "nightly":
+        return "the newest nightly run (run %s, %s), over the committed test-times.json" % (
+            meta.get("run"), meta.get("created") or "time unknown")
+    return "the committed test-times.json (no nightly upload was used)"
+
+
+def summary(d, shards):
+    """Markdown for the job summary: never raises, whatever is missing."""
+    try:
+        with open(os.path.join(d, "plan-meta.json")) as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        meta = {}
+    walls = {}
+    for f in sorted(glob.glob(os.path.join(d, "**", "times-*.json"), recursive=True)):
+        try:
+            with open(f) as fh:
+                e = json.load(fh)
+            if "wall" in e:
+                walls[int(e["shard"])] = float(e["wall"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    planned = meta.get("planned") or []
+    out = ["### Test shards", "", "Packed from: " + (describe_source(meta) if meta else "unknown (no plan file)")]
+    for n in meta.get("notes") or []:
+        out.append("- note: " + n)
+    out += ["", "| shard | planned load (s) | wall time (s) |", "|---|---|---|"]
+    for i in range(shards):
+        out.append("| %d | %s | %s |" % (i, "%.1f" % planned[i] if i < len(planned) else "-",
+                                         "%.1f" % walls[i] if i in walls else "not reported"))
+    if len(walls) > 1:
+        hi, lo = max(walls, key=walls.get), min(walls, key=walls.get)
+        out += ["", "Longest minus shortest: **%.1f s** (shard %d at %.1f s, shard %d at %.1f s)"
+                % (walls[hi] - walls[lo], hi, walls[hi], lo, walls[lo])]
+    elif walls:
+        out += ["", "Longest minus shortest: only one shard reported."]
+    else:
+        out += ["", "Longest minus shortest: no shard reported a wall time."]
+    n = meta.get("unknown_count")
+    if n is None:
+        out += ["", "Tests with no recorded time: unknown (no plan file)."]
+    elif n == 0:
+        out += ["", "Tests with no recorded time: 0."]
+    else:
+        names = meta.get("unknown") or []
+        out += ["", "Tests with no recorded time: %d (packed at a guess)%s" % (
+            n, "; the first %d:" % len(names) if n > len(names) else ":")]
+        out += ["- `%s`" % x for x in names]
+    return "\n".join(out) + "\n"
 
 
 def main(argv=None):
@@ -339,15 +494,29 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--refresh", metavar="DIR")
+    ap.add_argument("--resolve", metavar="DIR")
+    ap.add_argument("--summary", metavar="DIR")
+    ap.add_argument("--times", metavar="FILE", default=TIMES)
     ap.add_argument("--threshold", type=float, default=THRESHOLD)
     a = ap.parse_args(argv)
     if a.refresh:
         return refresh(a.refresh)
     if not a.shards or a.shards < 1:
         ap.error("--shards N is needed")
+    if a.summary:
+        sys.stdout.write(summary(a.summary, a.shards))
+        return 0
     pkgs = go_packages()
     inv = load_inventory(pkgs)
-    times = load_times()
+    times = load_times(a.times)
+    if a.resolve:
+        with tempfile.TemporaryDirectory() as tmp:
+            times, meta = resolve(inv, times, a.shards, tmp)
+        write_resolved(times, meta, a.resolve)
+        print("times from %s; %d tests with no recorded time" % (describe_source(meta), meta["unknown_count"]))
+        for n in meta["notes"]:
+            print("note: " + n)
+        return 0
     p = plan(inv, times, a.shards, a.threshold)
     if a.check:
         bad = check(inv, p) + claims_unbuilt(claim_tests(), inv)
