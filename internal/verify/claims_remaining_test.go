@@ -24,8 +24,8 @@ func TestEachCheckSendsExactlyTheOneRequestItNames(t *testing.T) {
 		f := listen(t, func([]byte) []byte { return c.resp })
 		runOne(t, c.svc, f)
 		// Redis then asks INFO keyspace on the same connection; the first request is the one named.
-		if len(f.sent) < 1 || !bytes.Equal(f.sent[0], c.want) || len(f.sent) > 1 && (c.svc.Service != "redis" || string(f.sent[1]) != "INFO keyspace\r\n") {
-			t.Errorf("%s: sent %q, want exactly %q once", c.svc.Service, f.sent, c.want)
+		if len(f.requests()) < 1 || !bytes.Equal(f.requests()[0], c.want) || len(f.requests()) > 1 && (c.svc.Service != "redis" || string(f.requests()[1]) != "INFO keyspace\r\n") {
+			t.Errorf("%s: sent %q, want exactly %q once", c.svc.Service, f.requests(), c.want)
 		}
 	}
 }
