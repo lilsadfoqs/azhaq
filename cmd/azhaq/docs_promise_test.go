@@ -55,6 +55,36 @@ func TestDocsCountTheBuiltInPathsAsThePlanDoes(t *testing.T) {
 	}
 }
 
+// The README gives the product checks, the exposure checks and the total of
+// a web service as `plan -demo` prints them.
+func TestReadmeCountsWhatPlanDemoPrints(t *testing.T) {
+	out, _, err := captureBoth(t, func() error { return cmdPlan([]string{"-demo"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	printed := regexp.MustCompile(`about (\d+) per web service \(its page, the favicon, (\d+) built-in paths, (\d+) product checks, (\d+) exposure checks\)`).FindStringSubmatch(out)
+	if printed == nil {
+		t.Fatalf("plan -demo prints no count for a web service:\n%s", out)
+	}
+	total, paths, product, exposure := printed[1], printed[2], printed[3], printed[4]
+	readme := readDoc(t, "../../README.md")
+	for _, want := range []string{paths + " built-in path checks", product + " product checks", exposure + " exposure checks", "about " + total + " times"} {
+		if !strings.Contains(readme, want) {
+			t.Errorf("the README lacks %q, which plan -demo prints", want)
+		}
+	}
+	// The flags the README names turn off what it says they do.
+	pathsN, _ := strconv.Atoi(paths)
+	productN, _ := strconv.Atoi(product)
+	exposureN, _ := strconv.Atoi(exposure)
+	if got := planJSON(t, "-demo", "-no-paths").Requests.PerService; got != 2 {
+		t.Errorf("-no-paths leaves %d requests on a web service, the README says only the page and the favicon", got)
+	}
+	if got, want := planJSON(t, "-demo", "-no-tech").Requests.PerService, 2+pathsN+exposureN; got != want {
+		t.Errorf("-no-tech leaves %d requests on a web service, want %d (the product checks, %d, off)", got, want, productN)
+	}
+}
+
 // The README says how a cell of the roles table reads.
 func TestRolesTableCellsReadAsTheREADMESays(t *testing.T) {
 	for want, a := range map[string]answer{

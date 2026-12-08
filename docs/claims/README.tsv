@@ -33,6 +33,9 @@ readme.sends-get	README.md	every request azhaq sends to a target on purpose is a
 readme.sessions	README.md	A signed-in run checks its session as it goes	test:engine:TestMapSignsInAgainWhenALinkEndsTheSession,TestMapStopsWhenACookieSessionEnds,TestMapSurvivesASilentLogout
 readme.sessions-cookie	README.md	a `-cookie` run stops with a failure and exit 3 at the check that finds it	test:cmd/azhaq:TestCookieRunStopsAtTheRequestThatEndedItsSession;test:engine:TestMapStopsWhenACookieSessionEnds
 readme.kinds-of-request	README.md	Pages, scripts, API descriptions, GET forms and 51 built-in path checks are GETs	test:cmd/azhaq:TestDocsCountTheBuiltInPathsAsThePlanDoes,TestPlanSendsNameWhatIsPlanned
+readme.kinds-of-request-checks	README.md	So are 1272 product checks and 662 exposure checks on each web service	test:cmd/azhaq:TestReadmeCountsWhatPlanDemoPrints,TestPlanRequests
+readme.kinds-of-request-total	README.md	a web service is asked about 1987 times before what its pages lead to	test:cmd/azhaq:TestReadmeCountsWhatPlanDemoPrints,TestPlanRequests
+readme.kinds-of-request-flags	README.md	`-no-paths` turns off the 51, the product checks and the exposure checks, and `-no-tech` the product checks too	test:cmd/azhaq:TestReadmeCountsWhatPlanDemoPrints
 readme.passive	README.md	`-passive` sends nothing to the targets	test:engine:TestPassiveSkipsHTTP;test:cmd/azhaq:TestRunDemoPassive;test:internal/contract:TestDocumentedPromisesAreKept
 readme.mcp-fixed	README.md	are fixed at start, and no tool argument can widen them	test:cmd/azhaq:TestMCPHeldRunOptionsReachTheCommands,TestMCPMapAndResume,TestMCPRefusesHostHeaders
 readme.mcp-schema	README.md	An argument the schema does not take is refused	test:cmd/azhaq:TestMCPProtocol
