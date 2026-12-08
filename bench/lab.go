@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -64,35 +65,145 @@ func addressAt(addr, name string) bool {
 	return false
 }
 
+// What the lab start uses; tests replace these with stand-ins.
+var (
+	labShared  = "127.0.0.1:5354"
+	labWait    = 5 * time.Second
+	labAnswers = func(addr string) bool { return answersAt(addr, "www."+labDomain) }
+	labBuild   = func(bin string) ([]byte, error) {
+		return exec.Command("go", "build", "-o", bin, "./bench/labdns").CombinedOutput()
+	}
+	labCommand = func(bin, addr string) *exec.Cmd { return exec.Command(bin, "-addr", addr) }
+
+	labWhy   string // why no lab answers, when none does
+	labNoted bool   // the failed check is recorded once a run
+)
+
 // labAddr is the address of a DNS lab resolver, started once if needed.
-// The returned stop is a no-op: the lab lives until the bench exits.
+// It is "" when none answers; labWhy then says why. The returned stop is a
+// no-op: the lab lives until the bench exits.
 func labAddr() (string, func()) {
-	labOnce.Do(func() {
-		if answersAt("127.0.0.1:5354", "www."+labDomain) {
-			labAt = "127.0.0.1:5354"
-			return
-		}
-		bin := filepath.Join(work, "labdns")
-		if out, err := exec.Command("go", "build", "-o", bin, "./bench/labdns").CombinedOutput(); err != nil {
-			logf("labdns: go build: %v\n%s", err, out)
-			return
-		}
-		l, err := net.ListenPacket("udp", "127.0.0.1:0")
-		if err != nil {
-			return
-		}
-		addr := l.LocalAddr().String()
-		l.Close()
-		labProc = exec.Command(bin, "-addr", addr)
-		if labProc.Start() != nil {
-			return
-		}
-		for i := 0; i < 50 && !answersAt(addr, "www."+labDomain); i++ {
-			time.Sleep(100 * time.Millisecond)
-		}
-		labAt = addr
-	})
+	labOnce.Do(func() { labAt, labWhy = resolveLab() })
 	return labAt, func() {}
+}
+
+// resolveLab uses the shared lab if it answers, else builds and starts its
+// own, once more on a new port when the first never answered.
+func resolveLab() (string, string) {
+	if labAnswers(labShared) {
+		return labShared, ""
+	}
+	bin := filepath.Join(work, "labdns")
+	if out, err := labBuild(bin); err != nil {
+		logf("labdns: go build: %v\n%s", err, out)
+		return "", fmt.Sprintf("go build ./bench/labdns failed: %v: %s", err, clip(strings.TrimSpace(string(out)), 300))
+	}
+	var tried []string
+	for n := 1; n <= 2; n++ {
+		addr, why := startLab(bin)
+		if why == "" {
+			return addr, ""
+		}
+		logf("labdns: start %d: %s", n, why)
+		tried = append(tried, fmt.Sprintf("start %d %s", n, why))
+	}
+	return "", "nothing answers on " + labShared + " and the lab the bench started did not either: " + strings.Join(tried, "; ")
+}
+
+// startLab runs the lab on a port found free and waits for it to answer.
+// A lab that exited or stayed silent is killed; why then says what it did.
+func startLab(bin string) (addr, why string) {
+	l, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		return "", "found no free port: " + err.Error()
+	}
+	addr = l.LocalAddr().String()
+	l.Close()
+	cmd := labCommand(bin, addr)
+	var errb syncBuf
+	cmd.Stderr = &errb
+	if err := cmd.Start(); err != nil {
+		return addr, "could not start on " + addr + ": " + err.Error()
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	for deadline := time.Now().Add(labWait); ; {
+		if labAnswers(addr) {
+			labProc = cmd
+			return addr, ""
+		}
+		select {
+		case err := <-exited:
+			return addr, fmt.Sprintf("on %s: it exited (%v)%s", addr, err, errb.said())
+		case <-time.After(100 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			break
+		}
+	}
+	_ = cmd.Process.Kill()
+	<-exited
+	return addr, fmt.Sprintf("on %s: no answer for www.%s in %s%s", addr, labDomain, labWait, errb.said())
+}
+
+// syncBuf holds a process's stderr while it runs.
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+// said is what the process printed, for a reason: "; it said: ..." or "; it printed nothing".
+func (s *syncBuf) said() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := strings.Join(strings.Fields(s.b.String()), " ")
+	if t == "" {
+		return "; it printed nothing"
+	}
+	return "; it said: " + clip(t, 300)
+}
+
+const (
+	labPortsCheck   = "lab: ports -pu finds the DNS lab's UDP port open"
+	labLiveCheck    = "lab: subs -w -live gives the names with an address or a CNAME, as dnsx -a -cname lists them"
+	labMarkCheck    = "lab: subs -live marks a name with a CNAME and no address as cname_only, and no other"
+	labWildCheck    = "lab: a wildcard subzone gives only its real name"
+	labDangCheck    = "lab: run -domain -passive names the dangling CNAMEs (assets, docs, old-shop)"
+	labAnswersCheck = "lab: a DNS lab resolver answers"
+	labNotRun       = "not run (the DNS lab did not answer)"
+)
+
+// labChecks are the checks of the lab unit that need a lab.
+var labChecks = []string{labPortsCheck, labLiveCheck, labMarkCheck, labWildCheck, labDangCheck}
+
+// noteLabDown records the one failed check for a lab that never answered.
+func noteLabDown() {
+	if labNoted {
+		return
+	}
+	labNoted = true
+	rec.Checks = append(rec.Checks, check{Name: labAnswersCheck, Pass: false, Detail: labWhy})
+}
+
+// skipCheck lists a check the lab's silence kept from running: it is not
+// azhaq's to fail.
+func skipCheck(name string) {
+	if prof != "" {
+		name = "[" + prof + "] " + name
+	}
+	rec.Checks = append(rec.Checks, check{Name: name, Skipped: true, Detail: labNotRun + ": " + labWhy})
+}
+
+// skipBar lists the two checks barOne would have recorded for a comparison.
+func skipBar(name, evidence string) {
+	skipCheck(name + ": results ≥ the reference's, confirmed by " + evidence)
+	skipCheck(name + ": time ≤ 1.05× the reference's")
 }
 
 func stopLab() {
@@ -110,13 +221,18 @@ type labRow struct {
 	Truth    []string `json:"truth"`
 	Dangling []string `json:"dangling"`
 	Wild     []string `json:"wildcard_zone"`
+	NotRun   string   `json:"not_run,omitempty"` // set when no lab answered
 }
 
 func benchLab() *labRow {
 	lab, _ := labAddr()
-	row := &labRow{Resolver: lab, Own: lab != "127.0.0.1:5354"}
+	row := &labRow{Resolver: lab, Own: lab != "" && lab != labShared}
 	if lab == "" {
-		addCheck("lab: a DNS lab resolver answers", false, "nothing answers on 127.0.0.1:5354 and go build ./bench/labdns or its start failed")
+		noteLabDown()
+		row.NotRun = labNotRun + ": " + labWhy
+		for _, n := range labChecks {
+			skipCheck(n)
+		}
 		return row
 	}
 	dir, _ := filepath.Abs(filepath.Join(work, "lab"))
@@ -132,7 +248,7 @@ func benchLab() *labRow {
 			row.UDPOpen = true
 		}
 	}
-	addCheck("lab: ports -pu finds the DNS lab's UDP port open", row.UDPOpen, "azhaq ports -host 127.0.0.1 -p none -pu top,%s: %d rows%s", port, len(lines(out)), azErr(m))
+	addCheck(labPortsCheck, row.UDPOpen, "azhaq ports -host 127.0.0.1 -p none -pu top,%s: %d rows%s", port, len(lines(out)), azErr(m))
 
 	// Brute force with the lab's labels and some that are not there.
 	wl := filepath.Join(dir, "words.txt")
@@ -149,7 +265,7 @@ func benchLab() *labRow {
 	live := hostSet(lines(out))
 	row.Live = sortedKeys(live)
 	missing, extra := diffKeys(truth, live)
-	addCheck("lab: subs -w -live gives the names with an address or a CNAME, as dnsx -a -cname lists them", len(missing) == 0 && len(extra) == 0,
+	addCheck(labLiveCheck, len(missing) == 0 && len(extra) == 0,
 		"%d names resolve at the lab, azhaq printed %d; missing %v, extra %v; azhaq subs -d %s -w WORDS -resolvers LAB -live%s", len(truth), len(live), missing, extra, labDomain, azErr(m))
 
 	// The names whose chain ends without an address are marked, the others are not.
@@ -164,7 +280,7 @@ func benchLab() *labRow {
 			unmarked = append(unmarked, o.Host)
 		}
 	}
-	addCheck("lab: subs -live marks a name with a CNAME and no address as cname_only, and no other", len(unmarked) == 0,
+	addCheck(labMarkCheck, len(unmarked) == 0,
 		"names wrongly marked or unmarked: %v; azhaq subs -d %s -w WORDS -resolvers LAB -live -json%s", unmarked, labDomain, azErr(m))
 
 	// The wildcard subzone: only the name that differs from the wildcard answer is real.
@@ -172,7 +288,7 @@ func benchLab() *labRow {
 	must(os.WriteFile(ww, []byte("real\na\nb\nc\nd\n"), 0o644))
 	out, m = run("lab", 2*time.Minute, dir, azhaq, "dns", "-d", "wild."+labDomain, "-w", ww, "-resolvers", res, "-silent")
 	row.Wild = sortedKeys(hostSet(lines(out)))
-	addCheck("lab: a wildcard subzone gives only its real name", len(row.Wild) == 1 && row.Wild[0] == "real.wild."+labDomain,
+	addCheck(labWildCheck, len(row.Wild) == 1 && row.Wild[0] == "real.wild."+labDomain,
 		"azhaq dns -d wild.%s -w WORDS: %v (the lab answers %d for every label; only real.wild differs)%s", labDomain, row.Wild, 5, azErr(m))
 
 	// A passive run with the brute force names the dangling CNAMEs as takeover candidates.
@@ -185,7 +301,7 @@ func benchLab() *labRow {
 		}
 	}
 	sort.Strings(row.Dangling)
-	addCheck("lab: run -domain -passive names the dangling CNAMEs (assets, docs, old-shop)", len(row.Dangling) == 3,
+	addCheck(labDangCheck, len(row.Dangling) == 3,
 		"takeover candidates named: %v; exit %d", row.Dangling, r.exit)
 	_ = fmt.Sprint
 	return row

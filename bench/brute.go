@@ -25,6 +25,7 @@ type bruteRow struct {
 	DnsxOK       int     `json:"dnsx_confirmed"`
 	AzhaqSeconds float64 `json:"azhaq_seconds"`
 	DnsxSeconds  float64 `json:"dnsx_seconds"`
+	NotRun       string  `json:"not_run,omitempty"` // set when no lab answered
 	memPair
 
 	WildcardWords  int `json:"wildcard_words"`
@@ -39,6 +40,9 @@ type bruteRow struct {
 }
 
 const bruteDomain = "vulnweb.com"
+
+// bruteEvidence is what confirms a name in the brute-force comparison.
+const bruteEvidence = "the lab resolver, asked directly by the bench (A, AAAA or CNAME)"
 
 func benchBrute() *bruteRow {
 	dir, _ := filepath.Abs(filepath.Join(work, "brute"))
@@ -56,6 +60,15 @@ func benchBrute() *bruteRow {
 	}
 	lab, stop := labAddr()
 	defer stop()
+	if lab == "" { // no lab to ask: the comparison is not run, and not azhaq's to fail
+		noteLabDown()
+		skipBar("dns brute force", bruteEvidence)
+		row := &bruteRow{Profile: prof, Domain: labDomain, NotRun: labNotRun + ": " + labWhy}
+		if !polite() {
+			wildcardCheck(dir, time.Now().Format("150405"), row)
+		}
+		return row
+	}
 	resolvers := filepath.Join(dir, "resolvers.txt")
 	must(os.WriteFile(resolvers, []byte(lab+"\n"), 0o644))
 	row := &bruteRow{Profile: prof, Domain: labDomain, Words: len(lines(must1(os.ReadFile(words))))}
@@ -81,7 +94,7 @@ func benchBrute() *bruteRow {
 			row.DnsxOK++
 		}
 	}
-	barOne("dns brute force", row.AzhaqOK, row.DnsxOK, row.AzhaqSeconds, row.DnsxSeconds, "the lab resolver, asked directly by the bench (A, AAAA or CNAME)",
+	barOne("dns brute force", row.AzhaqOK, row.DnsxOK, row.AzhaqSeconds, row.DnsxSeconds, bruteEvidence,
 		cmdLine(azhaq, aa...)+" vs "+cmdLine("dnsx", da...),
 		fmt.Sprintf("%s; azhaq %v, dnsx %v; %d words on %s; %s%s", share(row.Shared, row.DnsxFound), clipList(sortedKeys(az), 12), clipList(sortedKeys(dx), 12), row.Words, labDomain,
 			ratios(row.AzhaqSeconds, row.DnsxSeconds, row.memPair), azErr(m)))
