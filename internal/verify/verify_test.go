@@ -67,9 +67,11 @@ func listenAfter(t *testing.T, greeting []byte, fn func(req []byte) []byte) *fix
 						return
 					}
 					req := append([]byte(nil), buf[:n]...)
-					f.mu.Lock()
-					f.sent = append(f.sent, req)
-					f.mu.Unlock()
+					if n > 0 { // a connection that sent nothing made no request
+						f.mu.Lock()
+						f.sent = append(f.sent, req)
+						f.mu.Unlock()
+					}
 					resp := fn(req)
 					if resp == nil {
 						return
@@ -111,8 +113,8 @@ func TestRedisUnauthenticatedIsProved(t *testing.T) {
 		t.Fatalf("label %q, want proved: %+v", r.Label, r)
 	}
 	// This stand-in answers INFO keyspace with the INFO server section, which is no keyspace: the result names INFO server only.
-	if r.Request != "INFO server" || len(f.sent) != 2 || string(f.sent[0]) != "INFO server\r\n" || string(f.sent[1]) != "INFO keyspace\r\n" {
-		t.Fatalf("request %q sent %q, want INFO server and then INFO keyspace", r.Request, f.sent)
+	if r.Request != "INFO server" || len(f.requests()) != 2 || string(f.requests()[0]) != "INFO server\r\n" || string(f.requests()[1]) != "INFO keyspace\r\n" {
+		t.Fatalf("request %q sent %q, want INFO server and then INFO keyspace", r.Request, f.requests())
 	}
 	if r.Version != "7.2.0" || !strings.Contains(r.Evidence, "redis_version:7.2.0") {
 		t.Fatalf("version/evidence: %+v", r)
@@ -149,8 +151,8 @@ func TestRedisAuthRequiredIsVersionOnlyNotProved(t *testing.T) {
 func TestMemcachedUnauthenticatedIsProved(t *testing.T) {
 	f := listen(t, func(req []byte) []byte { return []byte("VERSION 1.6.21\r\n") })
 	r := runOne(t, advisory.Service{Service: "memcached", Product: "memcached"}, f)
-	if r.Label != Proved || r.Version != "1.6.21" || string(f.sent[0]) != "version\r\n" {
-		t.Fatalf("%+v sent %q", r, f.sent)
+	if r.Label != Proved || r.Version != "1.6.21" || string(f.requests()[0]) != "version\r\n" {
+		t.Fatalf("%+v sent %q", r, f.requests())
 	}
 }
 
@@ -212,8 +214,8 @@ func TestMongoUnauthenticatedIsProved(t *testing.T) {
 		t.Fatalf("request %q", r.Request)
 	}
 	// The request sent is one OP_MSG isMaster and nothing else.
-	if len(f.sent) != 1 || binary.LittleEndian.Uint32(f.sent[0][12:]) != 2013 || !strings.Contains(string(f.sent[0]), "isMaster") {
-		t.Fatalf("sent %q", f.sent)
+	if len(f.requests()) != 1 || binary.LittleEndian.Uint32(f.requests()[0][12:]) != 2013 || !strings.Contains(string(f.requests()[0]), "isMaster") {
+		t.Fatalf("sent %q", f.requests())
 	}
 }
 
