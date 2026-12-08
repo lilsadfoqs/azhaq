@@ -151,9 +151,12 @@ func TestBudgetGivesBackTheReserveOfAMappedService(t *testing.T) {
 	fetch.Reset()
 	egress.Reset()
 	t.Cleanup(egress.Reset)
+	// An address no other test listens on: a listener of another package's
+	// test inside the scanned ports would be one more service with a reserve.
+	const addr = "127.61.0.2"
 	var webs []int
 	for i := 0; i < 2; i++ {
-		l, err := net.Listen("tcp", "127.0.0.2:0")
+		l, err := net.Listen("tcp", addr+":0")
 		if err != nil {
 			t.Skip(err)
 		}
@@ -192,8 +195,8 @@ func TestBudgetGivesBackTheReserveOfAMappedService(t *testing.T) {
 	const budget = 300
 	egress.SetMaxRequests(budget)
 	eng := &engine.Engine{Cat: cat, Store: st}
-	rules := scope.Rules{Allow: []string{"127.0.0.0/24"}}.Compile()
-	seed := types.Seed{Type: types.TypePrefix, Keys: map[string]string{"prefix": "127.0.0.2/32"}}
+	rules := scope.Rules{Allow: []string{addr + "/32"}}.Compile()
+	seed := types.Seed{Type: types.TypePrefix, Keys: map[string]string{"prefix": addr + "/32"}}
 	if err := eng.RunLocal(context.Background(), []types.Seed{seed}, engine.Budgets{MaxDepth: 3, Scope: rules, Active: map[string]bool{"ports": true}}); err != nil {
 		t.Fatal(err)
 	}
