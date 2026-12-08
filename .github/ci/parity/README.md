@@ -162,6 +162,74 @@ the same check, for a change to the reader or to `pair.sh`'s steps; it needs
 no folder. `python3 -m unittest discover -s .github/ci/parity` tests `pair.sh`
 and the workflow's parts against a stand-in `azhaq`.
 
+## Ledger against the wire
+
+Every job counts what the replay's processes put on the network and compares it
+with the ledger `run` wrote (`wire.sh`, `wire.py`; #740). The job's `wire` step
+fails when they differ by more than 1%, or when one packet left for an address
+outside the job's scope.
+
+How it counts:
+
+- `wire.sh` makes a cgroup (v2) and an iptables chain that OUTPUT reaches only
+  through `-m cgroup --path`, and starts `replay.sh` inside the cgroup as the
+  same user as before. Children of the replay (azhaq, `timeout`) are in it too.
+  The match is on the cgroup and not on the user because the runner's own
+  traffic (log upload, apt, the Go module proxy) is that user's too, and a
+  dedicated user would not meet the fence the range is given for this one.
+- The chain counts, per address of the range, TCP SYNs, UDP datagrams and all
+  packets, and the requests a segment starts (the first four bytes of a payload
+  are a method: GET, HEAD, POST, PUT, OPTIONS, DELETE, PATCH). Packets to the
+  resolver the run was given, which listens on this machine's own address, are
+  counted apart. Every other packet of the cgroup is "outside the scope".
+  `ip6tables` counts the same for IPv6 outside the scope, when it is there.
+- The ledger side is `azhaq ledger -csv` of the workspace's ledger, read right
+  after the replay (before `pairs=1` runs azhaq again into the same workspace),
+  and `azhaq ledger -verify`, whose exit is printed.
+
+What is compared, and why only that:
+
+| Row | Ledger | Wire | Passes when |
+| --- | --- | --- | --- |
+| requests | `http` lines to `http://` URLs (not CONNECT), and `probe` lines of protocol `http` | segments that start a request line | within 1% |
+| datagrams | `udp` lines and `dns` lines | UDP packets to the range and to the resolver | within 1% |
+| connections | `tcp` lines | TCP SYNs to the range and to the resolver | SYNs are not fewer than the lines (within 1%), and exceed them by no more than the `http` lines |
+| outside the scope | none | packets of the cgroup to anywhere else | 0 |
+
+The ledger has no line for an HTTP connection: an `http` line is a request, and a
+kept-alive connection carries many of them under one SYN. So the SYNs are the
+`tcp` lines plus the connections of the HTTP requests, and the second part is
+known only as a bound (at most one connection for each request). The table shows
+it as "HTTP connections the SYNs imply". An exact match of connections needs a
+line in the ledger for the HTTP transport's connect; until then the row above is
+what can be compared. A SYN sent again to an address that stays silent is
+counted by the wire and is one `tcp` line, which can widen that part. Requests
+over TLS are not on the wire in the clear, so they are not compared; the
+ledger's `https` lines are counted in the connections bound only. ICMP and the
+packets of an open connection (ACKs, data) are in the packet total, not
+compared.
+
+The table of a job (counts, no address, host or path) is printed by the `wire`
+step and its numbers join the job's summaries as `wire: ...` rows of
+`summary.py agg`: ledger and counted connections, the difference of each row in
+percent, and the packets outside the scope. `DIR/sK/wire/` holds, encrypted with
+the rest, the counters (`counters.json`, per address), the ledger as CSV, the
+verify output and `wire.json`.
+
+### Forcing a failure: `ledger-leak=1`
+
+```
+.github/ci/run.sh parity NAME count=1 minutes=10 ledger-leak=1
+```
+
+After the replay, still inside the counted cgroup and as the replay's user, the
+job sends requests with `curl` to an address of the range that serves port 80.
+The ledger does not hold them. One request is far below 1% of a run's requests,
+so the number is sized from the ledger just read: 5% of its clear-text requests
+and ten more (`wire.py leak-size`). The `wire` step must fail, on the `requests`
+row, and the table says by how much. Without the word nothing is sent. The word
+takes 0 or 1.
+
 ## Comparing two builds
 
 A tag built with `estates=NAME` has the estate of `parity-NAME` in each `sK`, so

@@ -136,6 +136,15 @@ METRICS = [
     ("surface_ports", "surface: ports recall", ("surface", "ports", "recall")),
     ("leads", "leads", ("precision", "leads")),
     ("key_vulns", "key vulnerabilities", ("key_vulns",)),
+    # wire.py: the ledger against the packet counters of the replay (a count, or a difference in percent).
+    ("wire_ledger_connections", "wire: ledger connections", ("wire", "connections", "ledger")),
+    ("wire_syns", "wire: counted SYNs", ("wire", "connections", "wire")),
+    ("wire_connections_diff", "wire: connections diff %", ("wire", "connections", "pct")),
+    ("wire_ledger_requests", "wire: ledger requests", ("wire", "requests", "ledger")),
+    ("wire_requests", "wire: counted requests", ("wire", "requests", "wire")),
+    ("wire_requests_diff", "wire: requests diff %", ("wire", "requests", "pct")),
+    ("wire_datagrams_diff", "wire: datagrams diff %", ("wire", "datagrams", "pct")),
+    ("wire_outside_packets", "wire: packets outside scope", ("wire", "outside_packets")),
 ]
 
 
@@ -177,6 +186,9 @@ TOTALS = {
     "surface_hosts": ("ratio", "surface_hosts_found", "surface_hosts_of"),
     "surface_ports": ("ratio", "surface_ports_found", "surface_ports_of"),
     "first_match_seconds": ("mean",),
+    "wire_connections_diff": ("mean",),
+    "wire_requests_diff": ("mean",),
+    "wire_datagrams_diff": ("mean",),
 }
 EXTRA = [
     ("precision_matched", "matched leads", ("precision", "matched")),

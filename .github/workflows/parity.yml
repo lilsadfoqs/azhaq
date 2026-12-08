@@ -6,7 +6,9 @@ name: parity
 # default 3), "minutes=M" (the cap on each replay, default 30) and "pairs=1"
 # (a second run into each sample's workspace, kept with the first as a run pair
 # for the replay tests; default 0, 60 minutes at most) and "estates=NAME" (build
-# the estates of the earlier tag parity-NAME, to compare two builds on the same ones).
+# the estates of the earlier tag parity-NAME, to compare two builds on the same ones) and
+# "ledger-leak=1" (a forced failure of the wire check: the replay's user also sends requests
+# the ledger does not hold; default 0).
 # Each sample builds its estate from a secret seed that is not a pool entry's
 # (seed.sh), runs azhaq on it from replay.sh, and publishes under
 # parity/NAME/sK/ on the ci-results branch: everything but the log is
@@ -27,6 +29,7 @@ jobs:
     outputs:
       minutes: ${{ steps.p.outputs.minutes }}
       pairs: ${{ steps.p.outputs.pairs }}
+      leak: ${{ steps.p.outputs.leak }}
       estates: ${{ steps.p.outputs.estates }}
       samples_json: ${{ steps.p.outputs.samples_json }}
     steps:
@@ -39,9 +42,11 @@ jobs:
           minutes=$(echo " $msg " | sed -n 's/.* minutes=\([0-9]*\) .*/\1/p')
           pairs=$(echo " $msg " | sed -n 's/.* pairs=\([0-9]*\) .*/\1/p')
           estates=$(echo " $msg " | sed -n 's/.* estates=\([A-Za-z0-9._-]*\) .*/\1/p')
+          leak=$(echo " $msg " | sed -n 's/.* ledger-leak=\([0-9]*\) .*/\1/p')
           count=${count:-3}
           minutes=${minutes:-30}
           pairs=${pairs:-0}
+          leak=${leak:-0}
           if [ "$count" -lt 1 ] || [ "$count" -gt 4 ]; then
             echo "::error title=parity::count=$count: it is 1 to 4"
             exit 1
@@ -54,15 +59,20 @@ jobs:
             echo "::error title=parity::pairs=$pairs: it is 0 or 1"
             exit 1
           fi
+          if [ "$leak" -gt 1 ]; then
+            echo "::error title=parity::ledger-leak=$leak: it is 0 or 1"
+            exit 1
+          fi
           if [ "$pairs" -eq 1 ] && [ "$minutes" -gt 60 ]; then
             echo "::error title=parity::pairs=1 runs twice: minutes=$minutes is over 60"
             exit 1
           fi
           echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
           echo "pairs=$pairs" >> "$GITHUB_OUTPUT"
+          echo "leak=$leak" >> "$GITHUB_OUTPUT"
           echo "estates=${estates:+parity-$estates}" >> "$GITHUB_OUTPUT"
           echo "samples_json=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
-          echo "parity: $count samples, $minutes minutes each, pairs=$pairs"
+          echo "parity: $count samples, $minutes minutes each, pairs=$pairs, ledger-leak=$leak"
   build:
     needs: params
     runs-on: ubuntu-latest
@@ -97,6 +107,7 @@ jobs:
     env:
       MINUTES: ${{ needs.params.outputs.minutes }}
       PAIRS: ${{ needs.params.outputs.pairs }}
+      LEAK: ${{ needs.params.outputs.leak }}
       ESTATES: ${{ needs.params.outputs.estates }}
     steps:
       - uses: actions/checkout@v7
@@ -141,10 +152,18 @@ jobs:
           shred -u "$range/key.json" 2>/dev/null || rm -f "$range/key.json"
           rm -rf "$range" "$RUNNER_TEMP/vulhub" "$RUNNER_TEMP/dnsd"
       - name: replay
-        # Nothing it prints is a result; the files go to $HOME/parity/out.
+        id: replay
+        # Nothing it prints is a result; the files go to $HOME/parity/out. The packets of the replay's
+        # processes are counted (wire.sh) and the ledger is read right after, for the wire step.
         run: |
           vars="$HOME/parity/vars.json"
-          AZHAQ="$HOME/parity/bin/azhaq" .github/ci/parity/replay.sh "$HOME/parity/out" \
+          leak=""
+          if [ "$LEAK" = 1 ]; then
+            # ledger-leak=1: an address of the range that serves port 80, for the requests the ledger will not hold.
+            leak=$(jq -r '[.estates[0].hosts[] | select(.up != false and any(.ports[]?; .port == 80)) | .address // empty][0] // empty' "$HOME/parity/keep/key.json")
+            [ -n "$leak" ] || { echo "::error title=parity::ledger-leak=1: no address of the range serves port 80"; exit 1; }
+          fi
+          WIRE_LEAK_TO="$leak" AZHAQ="$HOME/parity/bin/azhaq" .github/ci/parity/wire.sh run "$HOME/parity/out" \
             "$(jq -r .DOMAIN1 "$vars")" "$(jq -r .NET1 "$vars")" "$(jq -r .DNS1 "$vars")" "$MINUTES"
           rc=$(jq -r .run_exit "$HOME/parity/out/replay.json")
           case $rc in 0 | 4) ;; *) echo "::warning title=parity::azhaq run exited $rc" ;; esac
@@ -195,6 +214,18 @@ jobs:
           python3 -I .github/ci/parity/ident.py sample "$HOME/parity/keep/key.json" "$out/stack/stack-rows.jsonl" \
             --out "$out/ident-stack.json" --misses "$g/ident-stack-misses.jsonl"
           echo "graded"
+      - name: wire
+        # The ledger against the packet counters of the replay: requests, connections and datagrams within 1%,
+        # and no packet outside the range (wire.py). It adds the counts to the summaries and fails the job
+        # when they do not hold; the files are still published.
+        if: ${{ !cancelled() && steps.replay.conclusion != 'skipped' }}
+        run: |
+          out="$HOME/parity/out"
+          vars="$HOME/parity/vars.json"
+          s=()
+          for f in summary.json summary-worklist.json; do [ -s "$out/$f" ] && s+=("$out/$f"); done
+          python3 -I .github/ci/parity/wire.py check --counters "$out/wire/counters.json" --ledger "$out/wire/ledger.csv" \
+            --net "$(jq -r .NET1 "$vars")" --dns "$(jq -r .DNS1 "$vars")" --out "$out/wire/wire.json" --summary "${s[@]}"
       - name: publish
         if: always()
         env:
@@ -206,7 +237,7 @@ jobs:
           cd "$out"
           files=()
           list=()
-          for f in plan.txt run.out run.err worklist.jsonl worklist.err hunt.jsonl hunt.err export.jsonl export.err findings.jsonl findings.err replay.json graded graded-worklist stack pair; do
+          for f in plan.txt run.out run.err worklist.jsonl worklist.err hunt.jsonl hunt.err export.jsonl export.err findings.jsonl findings.err replay.json graded graded-worklist wire stack pair; do
             [ -e "$f" ] && list+=("$f")
           done
           if [ "${#list[@]}" -gt 0 ]; then
