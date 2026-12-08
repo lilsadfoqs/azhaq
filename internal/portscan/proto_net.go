@@ -168,8 +168,25 @@ func esRead(r []byte, o *Open) bool {
 	return true
 }
 
+// telnetHello is the one protocol hello sent to a daemon that said nothing:
+// IAC DO SUPPRESS-GO-AHEAD (RFC 858). A telnet daemon answers an option with
+// its own; the bytes carry no keystroke and nothing that logs in.
+var telnetHello = []byte{0xff, 0xfd, 0x03}
+
+var telnetPromptRe = lazyre.New(`(?i)(?:^|[\r\n])[^\r\n]{0,64}\b(?:login|user ?name)[ \t]*:[ \t]*$`)
+
+// telnetRead names what a telnet daemon opens with: option negotiation (RFC
+// 854/855), after the text of a banner if it sends one first, or a login
+// prompt that has no newline after it.
 func telnetRead(r []byte, o *Open) bool {
-	if len(r) < 3 || r[0] != 0xff || r[1] < 251 || r[1] > 254 {
+	lead := 0
+	for lead < len(r) && r[lead] != 0xff && (isTextByte(r[lead]) || r[lead] == 0) {
+		lead++
+	}
+	if lead == len(r) {
+		return telnetPrompt(r, o)
+	}
+	if r[lead] != 0xff || lead+3 > len(r) || r[lead+1] < 251 || r[lead+1] > 254 {
 		return false
 	}
 	var text []byte
@@ -181,11 +198,34 @@ func telnetRead(r []byte, o *Open) bool {
 		text = append(text, r[i])
 		i++
 	}
-	o.Service, o.Banner = "telnet", printable(text)
+	o.Service, o.Banner = "telnet", telnetBanner(text)
 	if o.Banner == "" || o.Banner == "(binary)" {
 		o.Banner = "telnet option negotiation"
 	}
 	return true
+}
+
+func telnetPrompt(r []byte, o *Open) bool {
+	if len(r) > 1024 || bytes.HasPrefix(r, []byte("HTTP/")) || !telnetPromptRe.Match(r) {
+		return false
+	}
+	o.Service, o.Banner = "telnet", telnetBanner(r)
+	return true
+}
+
+// telnetBanner is the first line of the text that has something in it: a
+// daemon often opens with a blank line.
+func telnetBanner(text []byte) string {
+	return printable(bytes.TrimLeft(text, "\r\n\x00 "))
+}
+
+func isTextByte(c byte) bool { return c >= 0x20 && c < 0x7f || c == '\r' || c == '\n' || c == '\t' }
+
+// telnetReply is an answer to telnetHello that is a telnet daemon's: option
+// negotiation, and not the hello sent back (an echo server's).
+func telnetReply(r []byte) bool {
+	var o Open
+	return !bytes.Equal(r, telnetHello) && bytes.IndexByte(r, 0xff) >= 0 && telnetRead(r, &o)
 }
 
 func vncRead(r []byte, o *Open) bool {

@@ -109,6 +109,11 @@ func TestPassiveGreetings(t *testing.T) {
 	}{
 		{"RFB 003.008\n", "vnc", "VNC", "3.8", false},
 		{"\xff\xfd\x18\xff\xfd\x20\xff\xfd\x23\xff\xfd\x27login: ", "telnet", "", "", false},
+		{"\r\nDebian GNU/Linux 12\r\n\xff\xfd\x18\xff\xfd\x20host login: ", "telnet", "", "", false},
+		{"\r\nUbuntu 22.04.4 LTS\r\nhost login: ", "telnet", "", "", false},
+		{"\r\nUser Access Verification\r\n\r\nUsername: ", "telnet", "", "", false},
+		{"220 login: ok\r\n", "", "", "", true},
+		{"Please login:\r\n", "", "", "", true},
 		{":irc.test NOTICE AUTH :*** Looking up your hostname...\r\n", "irc", "", "", false},
 		{"PING :1A2B3C4D\r\n", "irc", "", "", false},
 		{"200 NNTP Service Ready, posting allowed\r\n", "nntp", "", "", false},
