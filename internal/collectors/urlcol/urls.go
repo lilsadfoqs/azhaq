@@ -267,7 +267,8 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	// A domain derived from a URL gets 15 s per source: the run is about the
 	// application. A host the scope names is the target: it gets them all.
 	timeout := c.opts.Timeout
-	if seed.Derived() && !hostSeed && timeout > 15*time.Second {
+	derived := seed.Derived() && !hostSeed
+	if derived && timeout > 15*time.Second {
 		timeout = 15 * time.Second
 	}
 	// The sources stop a little before the run's -timeout, so the summary
@@ -304,10 +305,19 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		go func(i int, s source) {
 			defer guard.Recover(ctx)
 			defer wg.Done()
-			sctx, cancel := context.WithTimeout(ctx, timeout)
+			// A source read by pages gets its time for each page, so a large
+			// domain is read whole; a derived domain's 15 s covers the source.
+			paged := s.byPage && !derived
+			var sctx context.Context
+			var cancel context.CancelFunc
+			if paged {
+				sctx, cancel = context.WithCancel(ctx)
+			} else {
+				sctx, cancel = context.WithTimeout(ctx, timeout)
+			}
 			defer cancel()
 			byRun := false
-			if !cutoff.IsZero() && time.Until(cutoff) < timeout {
+			if !cutoff.IsZero() && (paged || time.Until(cutoff) < timeout) {
 				cancel()
 				sctx, cancel = context.WithDeadline(ctx, cutoff)
 				defer cancel()
@@ -315,6 +325,9 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 			}
 			g := &getter{client: c.opts.Client, pause: c.pauses[s.name], maxPages: c.opts.MaxPages, retries: -1,
 				apex: apexRun, filters: c.opts.Filters, base: c.opts.Bases[s.name], raw: c.opts.Raw}
+			if paged {
+				g.pageTimeout = timeout
+			}
 			if c.opts.Retries != nil {
 				g.retries = *c.opts.Retries
 			}

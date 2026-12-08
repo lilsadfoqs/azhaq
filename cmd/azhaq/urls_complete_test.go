@@ -17,6 +17,8 @@ func cutWayback(t *testing.T, how string, bad bool) []string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.URL.Path == "/wayback" && r.URL.Query().Get("showNumPages") != "":
+			w.WriteHeader(http.StatusBadRequest) // this archive gives no page count
 		case r.URL.Path == "/wayback" && !bad && r.URL.Query().Get("page") == "0":
 			fmt.Fprint(w, `[["original"],["http://example.org/w1"],["http://example.org/w2"]]`)
 		case r.URL.Path == "/wayback" && how == "slow":

@@ -37,6 +37,10 @@ func newArchiveAnswers(t *testing.T, cdx map[int]string, scanPages int) *archive
 	a := &archiveAnswers{cdx: cdx, scan: scanPages}
 	a.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		if q.Get("showNumPages") != "" {
+			w.WriteHeader(http.StatusBadRequest) // this archive gives no page count
+			return
+		}
 		page, _ := strconv.Atoi(q.Get("page"))
 		after := q.Get("search_after")
 		if after != "" {

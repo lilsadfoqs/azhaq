@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -24,8 +25,12 @@ func archives(t *testing.T) *httptest.Server {
 		q := r.URL.Query()
 		switch r.URL.Path {
 		case "/wayback":
-			if q.Get("pageSize") != "100" {
+			if q.Get("pageSize") != strconv.Itoa(waybackPageSize) {
 				fmt.Fprint(w, `[["original"],["https://example.org/only-one-row-without-pageSize"]]`)
+				return
+			}
+			if q.Get("showNumPages") == "true" {
+				fmt.Fprintln(w, 2)
 				return
 			}
 			if q.Get("page") == "1" && limited.Add(1) == 1 {
