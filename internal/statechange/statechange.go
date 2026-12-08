@@ -34,7 +34,10 @@ import (
 )
 
 // Verbs are the words that declare a state change, in their base form.
-// start_over is a phrase: it is also start-over, startOver and startover.
+// start_over and change_password are phrases: each is also written with a
+// hyphen, in camelCase and run together (change-password, changePassword,
+// changepassword). The bare word change is not in the list: it also names
+// /changelog and /change-language, which read.
 var Verbs = []string{
 	"create", "createdb", "delete", "remove", "reset", "populate",
 	"logout", "signout", "clear", "wipe", "drop", "truncate",
@@ -43,7 +46,7 @@ var Verbs = []string{
 	"install", "setup", "upload", "import",
 	"init", "initialize", "reinit",
 	"restore", "revert", "rollback", "sync", "trigger",
-	"start_over",
+	"start_over", "change_password",
 }
 
 // Exact are the words of Verbs that match as written only: run, runs and
@@ -56,7 +59,7 @@ var Exact = []string{
 	"install", "setup", "upload", "import",
 	"init", "initialize", "reinit",
 	"restore", "revert", "rollback", "sync", "trigger",
-	"start_over",
+	"start_over", "change_password",
 }
 
 // ActionParams are the names of the query parameters that name an action,
@@ -251,10 +254,15 @@ func tokens(text string) []string {
 	return out
 }
 
+// wellKnownChangePassword is the standard URL (W3C, "A Well-Known URL for
+// Changing Passwords") that only redirects to the change page: a GET of it
+// changes nothing, so it is left out of the match.
+const wellKnownChangePassword = "/.well-known/change-password"
+
 // OfPath is the verb a URL's path declares, or "": the path alone, its
 // query and host left out, and nothing for a static file.
 func OfPath(path string) string {
-	if static(path) {
+	if static(path) || strings.EqualFold(strings.TrimSuffix(path, "/"), wellKnownChangePassword) {
 		return ""
 	}
 	return Word(path)
