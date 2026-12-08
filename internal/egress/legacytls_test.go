@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -199,5 +200,29 @@ func TestFallbackGoesThroughTheProxy(t *testing.T) {
 	}
 	if connects.Load() != 2 || withAuth.Load() != 2 || srv.Requests.Load() != 1 {
 		t.Errorf("%d tunnels (%d with the proxy's credentials) and %d requests, want 2, 2 and 1", connects.Load(), withAuth.Load(), srv.Requests.Load())
+	}
+}
+
+// The first requests of a client sent at once: the transport sets up HTTP/2
+// on its first use and writes its TLS config then, so the check of whether
+// the fallback applies must not read that config per request (run with -race).
+func TestFirstRequestsAtOnceReadNoTLSConfig(t *testing.T) {
+	Reset()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") }))
+	defer srv.Close()
+	for name, c := range map[string]*http.Client{
+		"target client":          TargetClient(TargetOptions{}),
+		"a transport of its own": TargetFrom(&http.Client{Transport: &http.Transport{}}),
+	} {
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				if resp, err := c.Get(srv.URL + "/"); err == nil {
+					resp.Body.Close()
+				}
+			})
+		}
+		wg.Wait()
+		t.Log(name, "done")
 	}
 }

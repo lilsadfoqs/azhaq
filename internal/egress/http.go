@@ -26,6 +26,10 @@ type guarded struct {
 	sni   string // the server name every handshake asks for, "" for the URL's host
 	rt    http.RoundTripper
 	leg   legacyHTTP
+	// legacy says the TLS fallback applies: a target client that skips
+	// verification. Read when the client is made: the transport's first
+	// request sets up HTTP/2 and writes its TLS config.
+	legacy bool
 }
 
 // wrapLedger records rt's requests as class's, and keeps them off
@@ -40,6 +44,7 @@ func wrapLedger(class Class, rt http.RoundTripper) http.RoundTripper {
 
 func newGuarded(class Class, base *http.Transport, sni string) *guarded {
 	g := &guarded{class: class, base: base, sni: sni}
+	g.legacy = class == Target && base.TLSClientConfig != nil && base.TLSClientConfig.InsecureSkipVerify
 	if class == Own || class == DNS {
 		g.rt = base // the user's own, or a DNS query the exchanger records itself
 	} else {

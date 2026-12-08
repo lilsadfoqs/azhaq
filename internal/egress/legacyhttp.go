@@ -30,7 +30,7 @@ type legacyHTTP struct {
 // has it once, as the first try recorded it; a host the fallback served is
 // asked with it from then on, recorded by its own transport.
 func (g *guarded) send(req *http.Request) (*http.Response, error) {
-	if g.class != Target || req.URL == nil || req.URL.Scheme != "https" || g.base.TLSClientConfig == nil || !g.base.TLSClientConfig.InsecureSkipVerify {
+	if !g.legacy || req.URL == nil || req.URL.Scheme != "https" {
 		return g.rt.RoundTrip(req)
 	}
 	key := hostPortKey(req.URL)
