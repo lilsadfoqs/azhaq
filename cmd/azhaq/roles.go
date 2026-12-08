@@ -908,7 +908,7 @@ func cmdRoles(args []string) error {
 		// The replay's refusals are answers it could not get: the matrix is cut short.
 		var kf *neterr.Killed
 		errors.As(k, &kf)
-		rep.Stopped = "the kill switch: kill file " + kf.Path + " exists; the rows are what was compared before it (remove the file, then run roles again)"
+		rep.Stopped = kf.Switch() + "; the rows are what was compared before it (remove the file, then run roles again)"
 	}
 	if abs, err := filepath.Abs(*dir); err == nil {
 		for i := range shown {

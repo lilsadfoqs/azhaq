@@ -158,7 +158,12 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 			}
 		}
 		if !reserved {
-			ledger.TCP(ctx, host, addr) // the socket is about to connect(2)
+			if err := ledger.TCP(ctx, host, addr); err != nil { // the socket is about to connect(2)
+				syscall.Close(fd)
+				Refund()
+				done(i, nil, 0, err)
+				continue
+			}
 		}
 		at := time.Now()
 		if d.dropped(ip, port) {

@@ -127,9 +127,10 @@ func startLedger(ledgerFlag, killFlag, db string, scratch bool, rules scope.Rule
 	l, err := ledger.Open(path)
 	if err != nil {
 		r.stopKill()
-		return nil, err
+		return nil, exitErr{code: exitPartial, msg: "nothing was sent through this ledger: " + err.Error()} // before the first request
 	}
 	l.Match = rules.Match
+	haltOnFail(l, path)
 	ledger.Use(l)
 	r.l, r.owned, r.from = l, true, l.Count()
 	r.dnsFrom, r.dnsSet = egress.DNSTotal(), true
@@ -150,10 +151,19 @@ func startSideLedger(ledgerFlag, db string) (*runLedger, error) {
 	}
 	l, err := ledger.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, exitErr{code: exitPartial, msg: "nothing was sent through this ledger: " + err.Error()}
 	}
+	haltOnFail(l, path)
 	ledger.Use(l)
 	return &runLedger{stopKill: func() {}, l: l, owned: true, from: l.Count()}, nil
+}
+
+// haltOnFail stops every send, as the kill file does, once l cannot record:
+// a request that is not in the ledger is not to be sent.
+func haltOnFail(l *ledger.Ledger, path string) {
+	l.OnFail = func(err error) {
+		egress.Halt(ledger.FailReason(path, err))
+	}
 }
 
 // rolesLedger opens one ledger, path, for everything azhaq roles sends: the
@@ -180,6 +190,9 @@ func rolesLedger(dir, path string, rep *report) (closeIt, rearm func()) {
 func killStopped(left int) string {
 	var k *neterr.Killed
 	errors.As(egress.Killed(), &k)
+	if k.Reason != "" {
+		return fmt.Sprintf("%s, %d tasks known and not done", k.Reason, left)
+	}
 	return fmt.Sprintf("the kill switch: kill file %s exists, %d tasks known and not done (remove it, then azhaq resume)", k.Path, left)
 }
 
@@ -188,16 +201,34 @@ func (r *runLedger) close(rep *report) {
 	if r == nil {
 		return
 	}
-	r.stopKill()
 	if r.l == nil || !r.owned {
+		r.stopKill()
 		return
 	}
 	r.noteResume(rep)
 	ledger.Use(nil)
 	path := r.l.Path()
-	if err := r.l.Close(); err != nil {
+	// Halted before the close: the ledger failed while the run was sending. A
+	// failure found by the seal alone halts nothing that was still to be sent.
+	halt := egress.Halted() != nil
+	err := r.l.Close()
+	// stopKill comes after the close: until then a Halt still refuses what a
+	// straggler would send.
+	r.stopKill()
+	egress.ClearHalt()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "azhaq: ledger %s: %v\n", path, err)
 		rep.Notes = append(rep.Notes, fmt.Sprintf("ledger %s could not be written (%v): what the run sent may be missing from it", path, err))
+		rep.warned = true
+		rep.Failed = append(rep.Failed, engine.Failure{Collector: "azhaq-ledger", Error: fmt.Sprintf("ledger %s could not be written: %v", path, err), Count: 1})
+		if halt {
+			// Exit 3, not the 4 of a stop: a resume would append to the same file.
+			if rep.Stopped != "" {
+				rep.Notes = append(rep.Notes, "the run had stopped: "+rep.Stopped)
+			}
+			rep.Stopped = ""
+			rep.Notes = append(rep.Notes, fmt.Sprintf("the run stopped sending when ledger %s failed: no request, connection or query that the ledger could not record was sent after it, except those already in flight, a Chrome request and a stream already open", path))
+		}
 		return
 	}
 	rep.wrote(path)

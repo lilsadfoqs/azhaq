@@ -104,6 +104,11 @@ func (c *probeConn) Label(proto string) { c.proto = proto }
 
 func (c *probeConn) Write(b []byte) (int, error) {
 	Probe(c.ctx, c.class, c.host, c.addr, c.secure, c.proto, b)
+	if l := Active(); l != nil { // bytes the ledger could not list are not sent
+		if err := l.refusal(); err != nil {
+			return 0, err
+		}
+	}
 	return c.Conn.Write(b)
 }
 

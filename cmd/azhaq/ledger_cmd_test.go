@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/scope"
 )
@@ -212,5 +214,156 @@ func TestLedgerVerifyWithAWrongSealSaysNoneOfItsSeals(t *testing.T) {
 	}
 	if exitCode(verr) != exitPartial || !strings.Contains(out, "the chain is intact, but none of its seals is the one given") {
 		t.Errorf("exit %d, output %q", exitCode(verr), out)
+	}
+}
+
+// A -ledger file that cannot be appended to stops the command with exit 3
+// before it sends a request, and the message names the file.
+func TestLedgerThatCannotBeAppendedStopsBeforeTheFirstRequest(t *testing.T) {
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	os.WriteFile(file, nil, 0o644)
+	led := filepath.Join(file, "l.jsonl") // its parent is a file
+	for _, args := range [][]string{
+		{"run", "-url", srv.URL + "/", "-db", filepath.Join(dir, "r.db"), "-ledger", led},
+		{"fuzz", "-u", srv.URL + "/FUZZ", "-w", file, "-db", filepath.Join(dir, "f.db"), "-ledger", led},
+	} {
+		_, errOut, code := cli(t, args...)
+		if code != exitPartial || !strings.Contains(errOut, led) {
+			t.Errorf("%s: exit %d, want 3 naming %s: %s", args[0], code, led, errOut)
+		}
+	}
+	if hits.Load() != 0 {
+		t.Errorf("%d requests reached the server", hits.Load())
+	}
+}
+
+// A ledger that fails in the middle of a run (here a peer's line cut at the
+// end of the file) stops the run as the kill file does: the stand-in is not
+// asked past the one request that may already have been in flight, the
+// summary names the file and the error, and the exit is 3.
+func TestLedgerThatFailsMidRunStopsTheRun(t *testing.T) {
+	dir := t.TempDir()
+	led := filepath.Join(dir, "l.jsonl")
+	var hits atomic.Int64
+	const tearAt = 5
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == tearAt {
+			f, _ := os.OpenFile(led, os.O_APPEND|os.O_WRONLY, 0o644)
+			f.WriteString(`{"seq":99,"time":"2026-`) // cut: no newline
+			f.Close()
+		}
+	}))
+	defer srv.Close()
+	var words strings.Builder
+	for i := 0; i < 300; i++ {
+		fmt.Fprintf(&words, "w%d\n", i)
+	}
+	wl := filepath.Join(dir, "words.txt")
+	os.WriteFile(wl, []byte(words.String()), 0o644)
+	_, errOut, code := cli(t, "fuzz", "-u", srv.URL+"/FUZZ", "-w", wl, "-t", "4", "-db", filepath.Join(dir, "f.db"), "-ledger", led, "-json")
+	if code != exitPartial {
+		t.Errorf("exit %d, want 3: %s", code, errOut)
+	}
+	if !strings.Contains(errOut, led) || !strings.Contains(errOut, "cannot append") {
+		t.Errorf("the summary does not name the file and the error: %s", errOut)
+	}
+	// A request in flight when the file failed (at most the 3 other senders')
+	// can be unrecorded; none is sent after it.
+	if n := hits.Load(); n < tearAt || n > tearAt+3 {
+		t.Errorf("%d requests reached the server; the file failed at %d", n, tearAt)
+	}
+}
+
+// A ledger that fails only at its seal, after the run stopped on its budget,
+// keeps the stop (exit 4) and lists the failure; one that failed while the
+// run was sending replaces the stop with it (exit 3) and keeps its words.
+func TestLedgerCloseKeepsABudgetStopUnlessItHalted(t *testing.T) {
+	for _, midRun := range []bool{false, true} {
+		dir := t.TempDir()
+		led := filepath.Join(dir, "l.jsonl")
+		r, err := startLedger(led, "", dir, false, scope.Rules{}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.l.Record(ledger.Entry{Kind: "http", Method: "GET", Target: "http://a.test/", Host: "a.test"})
+		f, _ := os.OpenFile(led, os.O_APPEND|os.O_WRONLY, 0o644)
+		f.WriteString(`{"seq":2,"time":"2026-`)
+		f.Close()
+		if midRun {
+			r.l.Record(ledger.Entry{Kind: "http", Method: "GET", Target: "http://a.test/2", Host: "a.test"}) // fails: halts
+			if egress.Killed() == nil {
+				t.Fatal("a ledger that failed did not halt the run")
+			}
+		}
+		rep := newReport("run")
+		rep.Stopped = "the request budget of 3 is spent, 7 tasks known and not done"
+		r.close(rep)
+		if egress.Killed() != nil {
+			t.Errorf("midRun=%v: the halt outlived the run", midRun)
+		}
+		failed := len(rep.Failed) == 1 && rep.Failed[0].Collector == "azhaq-ledger" && rep.warned
+		notes := strings.Join(rep.Notes, "\n")
+		if !failed {
+			t.Errorf("midRun=%v: the failure is not listed: %+v", midRun, rep.Failed)
+		}
+		if midRun {
+			if rep.Stopped != "" || !strings.Contains(notes, "7 tasks known and not done") {
+				t.Errorf("midRun: stopped %q, notes %q", rep.Stopped, notes)
+			}
+		} else if rep.Stopped == "" {
+			t.Errorf("the budget stop was lost: notes %q", notes)
+		}
+		rep.settle()
+		if want := map[bool]int{false: exitLimit, true: exitPartial}[midRun]; rep.Exit != want {
+			t.Errorf("midRun=%v: exit %d, want %d", midRun, rep.Exit, want)
+		}
+	}
+}
+
+// A kill file seen before the ledger failed does not hide the failure: the
+// run that was sending when the file broke exits 3, whatever else stopped it.
+// A halt with no kill file set is lifted when the run's ledger is closed.
+func TestLedgerCloseSeesAHaltAfterTheKillFileAndClearsIt(t *testing.T) {
+	for _, withKillFile := range []bool{true, false} {
+		dir := t.TempDir()
+		led := filepath.Join(dir, "l.jsonl")
+		kill := ""
+		if withKillFile {
+			kill = filepath.Join(dir, "run.stop")
+			os.WriteFile(kill, nil, 0o644)
+		}
+		r, err := startLedger(led, kill, dir, !withKillFile, scope.Rules{}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if withKillFile && egress.Killed() == nil {
+			t.Fatal("the kill file is not seen")
+		}
+		f, _ := os.OpenFile(led, os.O_APPEND|os.O_WRONLY, 0o644)
+		f.WriteString(`{"seq":1,"time":"2026-`)
+		f.Close()
+		r.l.Record(ledger.Entry{Kind: "http", Method: "GET", Target: "http://a.test/", Host: "a.test"}) // fails: halts
+		if egress.Halted() == nil {
+			t.Fatalf("withKillFile=%v: no halt", withKillFile)
+		}
+		rep := newReport("run")
+		rep.Stopped = "the kill switch: kill file " + kill + " exists, 7 tasks known and not done"
+		if !withKillFile {
+			rep.Stopped = ""
+		}
+		r.close(rep)
+		if egress.Halted() != nil || egress.Killed() != nil {
+			t.Errorf("withKillFile=%v: the halt outlived the run: %v", withKillFile, egress.Killed())
+		}
+		rep.settle()
+		if rep.Exit != exitPartial || rep.Stopped != "" {
+			t.Errorf("withKillFile=%v: exit %d, stopped %q, want 3 and none", withKillFile, rep.Exit, rep.Stopped)
+		}
 	}
 }

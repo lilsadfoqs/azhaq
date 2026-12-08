@@ -89,8 +89,9 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	var conn net.Conn
 	var err error
 	if c.Dial != nil {
-		ledger.TCP(ctx, host, addr)
-		conn, err = c.Dial(dctx, "tcp", addr)
+		if err = ledger.TCP(ctx, host, addr); err == nil {
+			conn, err = c.Dial(dctx, "tcp", addr)
+		}
 	} else {
 		conn, err = egress.DialTLS(dctx, host, addr, &tls.Config{
 			ServerName:         serverName,

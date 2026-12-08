@@ -616,7 +616,7 @@ func refusal(err error) string {
 	case errors.As(err, &d):
 		return strings.TrimPrefix(d.Error(), "not requested: ")
 	case errors.As(err, &k):
-		return "stopped: kill file " + k.Path + " exists"
+		return k.Error()
 	case errors.Is(err, neterr.ErrGuessCap):
 		return "-host-guesses reached for this host"
 	case errors.Is(err, neterr.ErrBudget):

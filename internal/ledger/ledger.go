@@ -23,6 +23,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/lilsadfoqs/azhaq/internal/neterr"
 )
 
 // Kind3 is what Tally counts lines by: the class an entry was sent to, its
@@ -187,13 +189,19 @@ type Ledger struct {
 	// run has no rules.
 	Match func(host string) string
 
+	// OnFail is called once, with the first error that stops the ledger from
+	// recording (a lock refused, a torn tail, a failed write). It runs under
+	// the ledger's lock: it must not call the ledger.
+	OnFail func(err error)
+
 	mu       sync.Mutex
 	f        *os.File
 	path     string
 	w        *bufio.Writer
 	seq      int64
 	prev     string
-	lastSeal bool // the last line is a seal: nothing to seal again
+	size     int64 // bytes the file held when this ledger last wrote or read its tail
+	lastSeal bool  // the last line is a seal: nothing to seal again
 	err      error
 
 	buf []byte    // the line being made, kept between lines
@@ -223,13 +231,14 @@ func Open(path string) (*Ledger, error) {
 		return nil, err
 	}
 	l := &Ledger{f: f, path: path, w: bufio.NewWriter(f), tally: map[Kind3]int{}}
-	last, err := lastLine(f)
-	if err == nil && len(last) > 0 {
-		var e Entry
-		if err = json.Unmarshal(last, &e); err == nil {
-			l.seq, l.prev, l.lastSeal = e.Seq, e.Hash, e.Kind == KindSeal
-		}
+	// Taking the lock here shows a file that cannot be locked before the run
+	// sends anything.
+	if err := lockFn(f); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("ledger %s: cannot be locked for appending (%v): use a path on a local disk", path, err)
 	}
+	err = l.readTail()
+	unlockFile(f)
 	if err != nil {
 		f.Close()
 		return nil, fmt.Errorf("ledger %s: the last line is not an entry (%v): azhaq ledger -verify %s", path, err, path)
@@ -240,6 +249,65 @@ func Open(path string) (*Ledger, error) {
 	}
 	return l, nil
 }
+
+// lockFn takes the file lock; a test replaces it.
+var lockFn = lockFile
+
+// readTail takes seq, prev and size from the file's last line; the caller
+// holds the file lock. Nothing changes when it fails: the next try meets
+// the same file, not a stale tail.
+func (l *Ledger) readTail() error {
+	st, err := l.f.Stat()
+	if err != nil {
+		return err
+	}
+	last, err := lastLine(l.f)
+	if err != nil {
+		return err
+	}
+	seq, prev, sealed := l.seq, l.prev, l.lastSeal
+	if len(last) > 0 {
+		var e Entry
+		if err := json.Unmarshal(last, &e); err != nil {
+			return err
+		}
+		seq, prev, sealed = e.Seq, e.Hash, e.Kind == KindSeal
+	}
+	l.seq, l.prev, l.lastSeal, l.size = seq, prev, sealed, st.Size()
+	return nil
+}
+
+// begin locks the file for one write of lines. Another process may have
+// appended since this one last wrote, so a file that is longer than left
+// is read again from its tail: the chain goes on from that line, not from
+// ours. It says false when the lines cannot be written: the first error
+// stays and every later write is refused too, so a chain is never continued
+// from a tail that was not read. The caller holds l.mu and calls end after.
+func (l *Ledger) begin() bool {
+	if l.err != nil {
+		return false
+	}
+	if err := lockFn(l.f); err != nil {
+		l.note(fmt.Errorf("cannot lock %s for appending (%v): use a path on a local disk", l.path, err))
+		return false
+	}
+	st, err := l.f.Stat()
+	if err == nil && st.Size() != l.size {
+		if !hasLock {
+			err = errors.New("another process is writing to it and this platform has no file lock")
+		} else {
+			err = l.readTail()
+		}
+	}
+	if err != nil {
+		unlockFile(l.f)
+		l.note(fmt.Errorf("cannot append to %s: %w", l.path, err))
+		return false
+	}
+	return true
+}
+
+func (l *Ledger) end() { unlockFile(l.f) }
 
 // unsealed is the entries after the last seal of the file at path.
 func unsealed(path string) []Entry {
@@ -393,6 +461,10 @@ func (l *Ledger) RecordMany(es []Entry) {
 	if l.f == nil {
 		return
 	}
+	if !l.begin() {
+		return
+	}
+	defer l.end()
 	for _, e := range es {
 		l.add(e)
 	}
@@ -408,6 +480,10 @@ func (l *Ledger) recordEach(n int, entry func(i int) Entry) {
 	if l.f == nil {
 		return
 	}
+	if !l.begin() {
+		return
+	}
+	defer l.end()
 	for i := 0; i < n; i++ {
 		l.add(entry(i))
 	}
@@ -442,6 +518,7 @@ func (l *Ledger) add(e Entry) {
 	raw = append(raw, e.Hash...)
 	raw = append(raw, '"', '}', '\n')
 	_, err := l.w.Write(raw)
+	l.size += int64(len(raw))
 	l.buf = raw[:0]
 	l.note(err)
 	l.prev, l.lastSeal = e.Hash, e.Kind == KindSeal
@@ -465,7 +542,53 @@ func (l *Ledger) add(e Entry) {
 func (l *Ledger) note(err error) {
 	if err != nil && l.err == nil {
 		l.err = err
+		if l.OnFail != nil {
+			l.OnFail(err)
+		}
 	}
+}
+
+// FailReason says why a run stopped sending when the ledger at path failed.
+func FailReason(path string, err error) string {
+	return fmt.Sprintf("ledger %s cannot be written (%v): nothing is sent that it cannot record", path, err)
+}
+
+// refusal is the error a send is refused with once the ledger has failed, nil
+// while it records: the line a send made was written, or the send does not go.
+func (l *Ledger) refusal() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.err == nil {
+		return nil
+	}
+	return &neterr.Killed{Reason: FailReason(l.path, l.err)}
+}
+
+// Ready is nil when the next lines can be written: the file locks and its
+// tail is the one this ledger continues. It is the refusal when they cannot.
+func (l *Ledger) Ready() error {
+	l.mu.Lock()
+	if l.f != nil && l.begin() {
+		l.end()
+	}
+	l.mu.Unlock()
+	return l.refusal()
+}
+
+// Ready is Active().Ready(), nil without a ledger.
+func Ready() error {
+	if l := Active(); l != nil {
+		return l.Ready()
+	}
+	return nil
+}
+
+// Failed is the first error that stopped the ledger from recording, nil
+// while it records: every line after it is not in the file.
+func (l *Ledger) Failed() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.err
 }
 
 // Count is how many lines the file holds, those of earlier runs and their

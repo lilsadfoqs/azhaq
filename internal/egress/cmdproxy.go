@@ -362,7 +362,10 @@ func (cp *CmdProxy) connect(w http.ResponseWriter, r *http.Request) {
 		cp.refuse(w, what, err)
 		return
 	}
-	ledger.Connect(ctx, host, port)
+	if err := ledger.Connect(ctx, host, port); err != nil {
+		cp.refuse(w, what, err)
+		return
+	}
 	dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	via, err := upstream("https", addr, nil)
 	var up net.Conn

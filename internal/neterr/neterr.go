@@ -128,9 +128,25 @@ var ErrKilled = errors.New("stopped: kill file exists")
 
 // Killed is ErrKilled naming the file. It is also ErrBudget: every place
 // that stops on a spent budget stops on this.
-type Killed struct{ Path string }
+type Killed struct {
+	Path   string
+	Reason string // when the stop is not a kill file: what stopped the run (a ledger that failed)
+}
 
-func (e *Killed) Error() string { return "stopped: kill file " + e.Path + " exists" }
+// Switch says what stopped the run, as a summary words it.
+func (e *Killed) Switch() string {
+	if e.Reason != "" {
+		return e.Reason
+	}
+	return "the kill switch: kill file " + e.Path + " exists"
+}
+
+func (e *Killed) Error() string {
+	if e.Reason != "" {
+		return "stopped: " + e.Reason
+	}
+	return "stopped: kill file " + e.Path + " exists"
+}
 
 func (e *Killed) Is(target error) bool { return target == ErrKilled || target == ErrBudget }
 
