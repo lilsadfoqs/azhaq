@@ -78,7 +78,14 @@ func Load() Stats {
 	return s
 }
 
-func decode(d *Data) { decodeData(embedded, d) }
+func decode(d *Data) {
+	decodeData(embedded, d)
+	// The compiled names were made before the check words were stripped;
+	// naming them again is the same as regenerating the file.
+	for i := range d.Units {
+		d.Units[i].Product = Product(d.Units[i].Product)
+	}
+}
 
 func decodeData(raw []byte, d *Data) {
 	zr, err := gzip.NewReader(bytes.NewReader(raw))

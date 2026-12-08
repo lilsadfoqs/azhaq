@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
+	"github.com/lilsadfoqs/azhaq/internal/detect"
 )
 
 // The index embedded in the binary is built, dated and holds the records of
@@ -222,5 +223,30 @@ func TestEmbeddedIndexKeepsTheNeedsATextStates(t *testing.T) {
 				break
 			}
 		}
+	}
+}
+
+// A product named from a template title that carries check words reaches the
+// index under its own name: the Nexus template is "Nexus Repository Manager",
+// not a sentence about the check.
+func TestEmbeddedIndexMatchesANameMadeFromATemplateTitle(t *testing.T) {
+	ix, err := advisory.Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const title = "Nexus Repository Manager (NRM) Instance Detection Template"
+	if got := ix.CPEs(title); len(got) != 0 {
+		t.Fatalf("the raw title maps to %v: the test no longer shows the old failure", got)
+	}
+	name := detect.Product(title)
+	if name != "Nexus Repository Manager" {
+		t.Fatalf("named %q", name)
+	}
+	leads, err := advisory.MatchIndex([]advisory.Service{{Host: "h", Port: 8081, Product: name, Version: "3.50.0"}}, ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(leads) == 0 {
+		t.Errorf("%q: no advisory leads from the embedded index", name)
 	}
 }
