@@ -207,3 +207,4 @@ ports.middleware-unanswered-not-guessed	docs/commands/ports.md	A port of these s
 ports.middleware-hadoop-head-any-port	docs/commands/ports.md	Hadoop's connection header is never sent either, but the IPC server's own answer to the `HEAD` names it on any port.	test:internal/portscan:TestHadoopIPCIsNamedOnAnyPortFromTheAnswerToTheHead,TestMiddlewareRequests
 ports.middleware-9000-silent-keeps-http	docs/commands/ports.md	A port that says nothing to it keeps the registry's name for 9000, `http?`.	test:internal/portscan:TestSilentNineThousandKeepsTheWebGuess
 ports.middleware-dubbo-no-telnet	docs/commands/ports.md	Dubbo's telnet commands, which list and invoke services, are not sent.	test:internal/portscan:TestMiddlewareServicesAreNamedFromTheirHello,TestMiddlewareRequests
+ports.quiet-note-udp-only	docs/commands/ports.md	A scan that asks no TCP port (`-p none` with `-pu`) has no such note.	test:cmd/azhaq:TestQuietHostNamesWhatDefaultWouldAdd

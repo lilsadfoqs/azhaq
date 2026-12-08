@@ -142,6 +142,13 @@ func TestQuietHostNamesWhatDefaultWouldAdd(t *testing.T) {
 	if n := notesOf(sumMap(t, errOut)); !strings.Contains(n, "no port answered among the 1 asked on 4 of the 4 addresses; -p default adds ") {
 		t.Errorf("the range's note does not count its quiet addresses: %s", n)
 	}
+	// No TCP port asked (-p none, UDP only): nothing is said of TCP, on an address or a range.
+	for _, host := range []string{"127.0.0.1/32", "127.7.7.0/30"} {
+		_, errOut, _ = cli(t, "ports", "-host", host, "-allow", host, "-p", "none", "-pu", dead, "-db", filepath.Join(t.TempDir(), "w.db"), "-json", "-ledger", "off")
+		if n := notesOf(sumMap(t, errOut)); strings.Contains(n, "no port answered") {
+			t.Errorf("%s: a UDP-only scan has the TCP quiet note: %s", host, n)
+		}
+	}
 }
 
 // rowNotes are the notes of the port rows a database holds.
