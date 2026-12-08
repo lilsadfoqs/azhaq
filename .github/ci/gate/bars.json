@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "note": "A bar changes only through a commit that edits this file. \"from\" is the first release the bar applies to; \"bound\": null means the bound is not decided yet and the bar fails from its release. Bounds come from the release plan (section 1), the bench README and the product rules.",
+  "bars": [
+    {
+      "id": "bench-keep",
+      "metric": "bench: every check that passed in the previous release still passes",
+      "source": "bench",
+      "check": "bench_keep",
+      "bound": "none of them fails",
+      "from": "v0.30.0",
+      "plan": "1.8"
+    },
+    {
+      "id": "bench-all",
+      "metric": "bench: every check passes",
+      "source": "bench",
+      "check": "bench_all",
+      "bound": "all checks pass",
+      "from": "v0.34.0",
+      "plan": "T34-2"
+    },
+    {
+      "id": "T31-1",
+      "metric": "parity: the headline view names as many planted issues as the wide view, per range",
+      "source": "parity",
+      "check": "worklist_matches_wide",
+      "bound": "equal on every range",
+      "from": "v0.31.0",
+      "plan": "T31-1",
+      "issue": 738
+    },
+    {
+      "id": "T31-2",
+      "metric": "parity: headline precision (matched leads over leads)",
+      "source": "parity",
+      "check": "not_below_previous",
+      "args": {"file": "summary-worklist.json", "metric": "precision"},
+      "bound": "not below the previous release on the same ranges, beyond the repeat spread",
+      "from": "v0.31.0",
+      "plan": "T31-2"
+    },
+    {
+      "id": "T31-3a",
+      "metric": "head-to-head: issues named on the ranges against the reference chain",
+      "source": "compete",
+      "check": "unmeasured",
+      "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
+      "bound": "at least 95% of the reference chain's total",
+      "from": "v0.31.0",
+      "plan": "T31-3"
+    },
+    {
+      "id": "T31-3b",
+      "metric": "head-to-head: time on the ranges against the reference chain",
+      "source": "compete",
+      "check": "unmeasured",
+      "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
+      "bound": "at most 2x the reference chain's time",
+      "from": "v0.31.0",
+      "plan": "T31-3"
+    },
+    {
+      "id": "T31-4a",
+      "metric": "parity: services named with a product, against the reference tools",
+      "source": "parity",
+      "check": "unmeasured",
+      "waits_for": "the naming counts are in a file report.py does not read; it reads only the two summary files",
+      "bound": "at least the reference tools' count, summed over the ranges",
+      "from": "v0.31.0",
+      "plan": "T31-4"
+    },
+    {
+      "id": "T31-4b",
+      "metric": "parity: services named with a version, against the reference tools",
+      "source": "parity",
+      "check": "unmeasured",
+      "waits_for": "the naming counts are in a file report.py does not read; it reads only the two summary files",
+      "bound": "at least the reference tools' count, summed over the ranges",
+      "from": "v0.31.0",
+      "plan": "T31-4"
+    },
+    {
+      "id": "T32-1",
+      "metric": "head-to-head: confirmed live names per domain against subfinder piped to dnsx",
+      "source": "compete",
+      "check": "unmeasured",
+      "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md); the live-name measure is issue 797",
+      "bound": "at least 0.95x the reference's on every domain, in 2 of 3 runs at least 6 hours apart",
+      "from": "v0.32.0",
+      "plan": "T32-1",
+      "issue": 797
+    },
+    {
+      "id": "T32-3a",
+      "metric": "head-to-head: archived URLs against the union of the reference tool's providers",
+      "source": "compete",
+      "check": "unmeasured",
+      "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
+      "bound": "at least 95% of the reference tool's URLs, in every window where it returns any",
+      "from": "v0.32.0",
+      "plan": "T32-3",
+      "issue": 741
+    },
+    {
+      "id": "T32-3b",
+      "metric": "head-to-head: archived URLs, time against the reference tool",
+      "source": "compete",
+      "check": "unmeasured",
+      "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
+      "bound": "at most 2x the reference tool's time",
+      "from": "v0.32.0",
+      "plan": "T32-3",
+      "issue": 741
+    },
+    {
+      "id": "T32-4",
+      "metric": "head-to-head: peak memory of the names command against subfinder, over the process tree",
+      "source": "compete",
+      "check": "unmeasured",
+      "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
+      "bound": "at most 2x the reference tool's memory, in all 3 runs",
+      "from": "v0.32.0",
+      "plan": "T32-4"
+    },
+    {
+      "id": "T33-5",
+      "metric": "parity: match rate of every lead kind",
+      "source": "parity",
+      "check": "kinds_not_below",
+      "args": {"file": "summary.json"},
+      "bound": "not below the previous release on the same ranges, beyond the repeat spread, for every kind",
+      "from": "v0.33.0",
+      "plan": "T33-5"
+    },
+    {
+      "id": "T34-1",
+      "metric": "head-to-head: routes found on public sites and on the ranges' web services",
+      "source": "compete",
+      "check": "unmeasured",
+      "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
+      "bound": "at least 95% of the union of the reference tools' routes, on every site and range measured",
+      "from": "v0.34.0",
+      "plan": "T34-1"
+    },
+    {
+      "id": "T34-3",
+      "metric": "head-to-head: parameters found on public sites against the reference tool",
+      "source": "compete",
+      "check": "unmeasured",
+      "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
+      "bound": "at least the reference tool's count on every site measured",
+      "from": "v0.34.0",
+      "plan": "T34-3"
+    },
+    {
+      "id": "T34-4",
+      "metric": "roles: planted access differences found on an app built from the tag",
+      "source": "roles",
+      "check": "unmeasured",
+      "waits_for": "the CI job of issue 768 does not exist yet",
+      "bound": null,
+      "from": "v0.34.0",
+      "plan": "T34-4",
+      "issue": 768
+    }
+  ]
+}
