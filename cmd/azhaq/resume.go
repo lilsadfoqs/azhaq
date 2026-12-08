@@ -32,6 +32,12 @@ import (
 // What the resume is told to leave out (-skip, -passive) applies to the
 // tasks the run kept as well as to new ones.
 func cmdResume(args []string) error {
+	for _, a := range args {
+		if a == "-h" || a == "-help" || a == "--h" || a == "--help" {
+			printResumeHelp(os.Stdout)
+			return nil
+		}
+	}
 	db := ""
 	var rest []string
 	for i := 0; i < len(args); i++ {
