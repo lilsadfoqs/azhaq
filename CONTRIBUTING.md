@@ -32,7 +32,7 @@ docs(output): split the command fields into one page per command
 ci: run commitlint on every push
 ```
 
-The check runs twice: as a `commit-msg` hook, and on CI for every pushed commit. Enable the hook once per clone:
+The check runs three times: as a `commit-msg` hook, on a pull request (the `pr-message` workflow), and on CI for every pushed commit. On a pull request it lints what a squash merge writes (the title plus ` (#N)` as the subject, over the first commit's body, so a title that leaves room for them within 72 characters) and every commit of the branch; editing the title runs it again. Enable the hook once per clone:
 
 ```
 git config core.hooksPath .githooks
