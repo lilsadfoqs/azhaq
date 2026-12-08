@@ -265,7 +265,7 @@ func cmdRoles(args []string) error {
 	rateFlag := fs.Float64("rate", 0, "requests per second for the history reads and the replay, when the run options give none")
 	proxyFlag := fs.String("proxy", "", "send every request through this proxy (http, https or socks5 URL): the runs, the history reads and the replay")
 	fs.Var(&canarySpecs, "canary", "[ROLE:]URL[=REGEX]: what checks a session during the replay: a URL only a live session reads, and what its body holds (default: the role's own /me-like answer, or a page the anonymous role is refused)")
-	canaryEvery := fs.Int("canary-every", 50, "requests between two checks of a role's session, in its own run and in the replay (0: no checks in the replay; the run keeps its own 50)")
+	canaryEvery := fs.Int("canary-every", 50, "requests between two checks of a role's session, in its own run and in the replay, which also asks at the start of the controls and of the write replay (0: no checks in the replay, none at those starts; the run keeps its own 50)")
 	refusalSpec := fs.String("refusal", "", "REGEX: a 2xx answer whose body matches is a refusal, for every role (a 200 \"Access denied\" page); each origin's own refusal page is learned besides")
 	// The egress flags of a run, given to roles itself: each role's run takes
 	// them, and the replay reads them from there as it reads the runs' options.
@@ -557,6 +557,7 @@ func cmdRoles(args []string) error {
 	found := map[string][]string{}            // URL → roles whose run reached it
 	seen := map[string]runSeen{}              // role → the values its answers held
 	templates := map[string]bool{}            // GET routes with path parameters
+	lostInMap := map[string]bool{}            // roles whose own run ended with its session lost
 	made := map[string]instance{}             // object URL → the route it fills and whose object it is
 	signedIn := map[string]browser.Session{}  // role → what its Chrome login left
 	var scopeHosts []string
@@ -631,6 +632,9 @@ func cmdRoles(args []string) error {
 			}
 			addRunEstimate(rep.estimate, sub)
 			absorb(rep, r.name, sub)
+			if sub.SessionLost != nil {
+				lostInMap[r.name] = true
+			}
 			states.add(sub)
 		} else {
 			roles[i].session = headerOf(r.headers)
@@ -670,6 +674,27 @@ func cmdRoles(args []string) error {
 	own := hostSet(scopeHosts)
 	var who map[string]identity
 	var pausedRoles map[string]bool // roles paused on session loss: no write is asked of them either
+	var picked map[string]*canary   // each signed-in role's session check
+	// stageCheck asks each signed-in role's session at the start of a stage
+	// that sends as the roles. A role whose map lost its session and that
+	// cannot be asked again is paused with the others.
+	stageCheck := func(stage string, skipped map[string]int, what string) {
+		if picked == nil {
+			picked = pickCanaries(roles, answers, made, canaries, own)
+		}
+		pausedRoles = pauseLostInMap(pausedRoles, lostInMap, picked, *canaryEvery)
+		ws := &replayWatch{every: *canaryEvery, canaries: picked, renew: renewer(roles, *loginURL, *asJSON, renewLeft), refusal: refusalRE, pausedRoles: pausedRoles}
+		cbud, _ := stageBudget(*replayMax - replayed)
+		ctx, stop := stopContext()
+		endStage := ledger.SetStage(stage)
+		n := ws.stageStart(ctx, roles, answers, own, rate, cbud, stage, skipped, what)
+		endStage()
+		stop()
+		replayed += n
+		pausedRoles = ws.pausedRoles
+		rep.Notes = append(rep.Notes, ws.notes...)
+		rep.warned = rep.warned || ws.failed
+	}
 	if *replay {
 		// /books/v1/{book_title} with the titles each role's answers held
 		// and those given with -id: whose objects can the others read?
@@ -724,7 +749,8 @@ func cmdRoles(args []string) error {
 				roles[i].session[k] = v
 			}
 		}
-		watch := &replayWatch{every: *canaryEvery, canaries: pickCanaries(roles, answers, made, canaries, own), renew: renewer(roles, *loginURL, *asJSON, renewLeft), refusal: refusalRE}
+		picked = pickCanaries(roles, answers, made, canaries, own)
+		watch := &replayWatch{every: *canaryEvery, canaries: picked, renew: renewer(roles, *loginURL, *asJSON, renewLeft), refusal: refusalRE, pausedRoles: pauseLostInMap(nil, lostInMap, picked, *canaryEvery)}
 		var triedCanary map[string]int
 		if watch.every > 0 {
 			bud, byCmd := stageBudget(*replayMax - replayed)
@@ -771,16 +797,20 @@ func cmdRoles(args []string) error {
 	if *replay {
 		// A made-up identifier on each cross read's route: a route that
 		// answers it alike answers anything.
+		if slices.ContainsFunc(rows, func(r roleRow) bool { return r.Verdict == verdictCross }) {
+			stageCheck(stageControls, nil, "")
+		}
 		fetch.Reset()
 		egress.SetRate(rate)
 		rolesEgress()
 		holdDeny()
 		bud, byCmd := stageBudget(*replayMax - replayed)
 		endStage := ledger.SetStage(stageControls)
-		n, err := askControls(roles, rows, own, pages, refusalRE, bud)
+		n, skipped, err := askControlsPaused(roles, rows, own, pages, refusalRE, bud, pausedRoles)
 		endStage()
 		fetch.Reset()
 		replayed += n
+		rep.Notes = append(rep.Notes, controlSkipNotes(skipped, "")...)
 		noteCap(rep, "controls", capErr(err, byCmd))
 		cn, hard := controlNotes(rows)
 		rep.Notes = append(rep.Notes, cn...)
@@ -831,6 +861,15 @@ func cmdRoles(args []string) error {
 			}
 		} else {
 			var n int
+			if len(reqs) > 0 {
+				// Each session is asked again before the writes: one that ended
+				// since the replay's last check sends nothing.
+				owned := map[string]int{}
+				for _, w := range reqs {
+					owned[w.owner]++
+				}
+				stageCheck(stageWrites, owned, "the writes on its objects were not replayed")
+			}
 			bud, byCmd := stageBudget(*replayMax - replayed)
 			endStage := ledger.SetStage(stageWrites)
 			wrows, n, err = replayWritesPaused(who, roles, reqs, answers, own, rate, bud, *writesCanary, verifySteps, pausedRoles, canaryFields...)
@@ -846,10 +885,11 @@ func cmdRoles(args []string) error {
 				holdDeny()
 				bud, byCmd := stageBudget(*replayMax - replayed)
 				endStage := ledger.SetStage(stageControls)
-				n, err := askControls(roles, objs, own, pages, refusalRE, bud)
+				n, skipped, err := askControlsPaused(roles, objs, own, pages, refusalRE, bud, pausedRoles)
 				endStage()
 				fetch.Reset()
 				replayed += n
+				rep.Notes = append(rep.Notes, controlSkipNotes(skipped, " on the objects the writes created")...)
 				noteCap(rep, "controls", capErr(err, byCmd))
 				cn, hard := controlNotes(objs)
 				rep.Notes = append(rep.Notes, cn...)
@@ -1386,6 +1426,12 @@ func replayAll(roles []role, answers map[string]map[string]answer, found map[str
 			}
 		}
 		if len(todo) == 0 {
+			continue
+		}
+		if w.pausedRoles[r.name] {
+			// Its own run lost the session: nothing is sent as it, whatever -canary-every says.
+			w.failed = true
+			w.notes = append(w.notes, fmt.Sprintf("role %s's session was lost in its own run and did not come back: nothing was sent as %s in the replay, and %s not replayed (not-attempted, status 0)", r.name, r.name, plural(len(todo), "request")+map[bool]string{true: " was", false: " were"}[len(todo) == 1]))
 			continue
 		}
 		rr := &roleReplay{ctx: ctx, roles: roles, i: i, answers: answers, own: own, rate: rate, w: w, sent: &sent, budget: budget}

@@ -50,6 +50,15 @@ type control struct {
 // got no answer is on the row (control.failed), and controlNotes says so
 // in the summary.
 func askControls(roles []role, rows []roleRow, own map[string]bool, pages []refusalPage, refusal *regexp.Regexp, budget int) (int, error) {
+	n, _, err := askControlsPaused(roles, rows, own, pages, refusal, budget, nil)
+	return n, err
+}
+
+// askControlsPaused is askControls with the roles whose session is gone:
+// no control is sent as them. skipped counts, by role, the controls not asked.
+func askControlsPaused(roles []role, rows []roleRow, own map[string]bool, pages []refusalPage, refusal *regexp.Regexp, budget int, paused map[string]bool) (int, map[string]int, error) {
+	skipped := map[string]int{}
+	skippedAt := map[string]bool{} // URL and reader
 	byName := map[string]role{}
 	for _, r := range roles {
 		byName[r.name] = r
@@ -78,6 +87,13 @@ func askControls(roles []role, rows []roleRow, own map[string]bool, pages []refu
 		c := &control{URL: fu, Value: fake, Answers: map[string]answer{}}
 		for _, n := range row.Readers {
 			k := fu + "\x00" + n
+			if paused[n] {
+				if !skippedAt[k] {
+					skippedAt[k] = true
+					skipped[n]++
+				}
+				continue
+			}
 			if err, ok := failed[k]; ok {
 				c.fail(n, err)
 				continue
@@ -85,7 +101,7 @@ func askControls(roles []role, rows []roleRow, own map[string]bool, pages []refu
 			a, ok := asked[k]
 			if !ok {
 				if sent >= budget {
-					return sent, fmt.Errorf("%w: some cross reads were not checked with a made-up identifier", errReplayMax)
+					return sent, skipped, fmt.Errorf("%w: some cross reads were not checked with a made-up identifier", errReplayMax)
 				}
 				var body []byte
 				var err error
@@ -121,7 +137,7 @@ func askControls(roles []role, rows []roleRow, own map[string]bool, pages []refu
 			row.Readers = slices.DeleteFunc(row.Readers, func(n string) bool { return slices.Contains(c.Alike, n) })
 		}
 	}
-	return sent, nil
+	return sent, skipped, nil
 }
 
 // fail notes that reader's request got no answer.

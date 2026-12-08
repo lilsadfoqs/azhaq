@@ -113,7 +113,7 @@ func estimateRoles(in rolesCostIn) costEstimate {
 			}
 		}
 		others := int64(max(n-1, 0))
-		e.put(stageWrites, "", amount{Requests: writes * others}, "the PUT, PATCH and DELETE the roles' routes take on each role's objects")
+		e.put(stageWrites, "", amount{Requests: writes * others}, "the PUT, PATCH and DELETE the roles' routes take on each role's objects; a check of each signed-in role's session at the start of the controls and of the writes")
 		cl := ceiling{target: most, tOpen: reasons}
 		if in.crawl {
 			// What each role's run found: its PUT, PATCH and DELETE on the

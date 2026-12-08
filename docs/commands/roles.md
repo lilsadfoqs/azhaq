@@ -293,6 +293,8 @@ A session can die during the replay: a token that lives minutes, or a server tha
 - Without `-canary`, `roles` picks the role's own `/me`-like answer, one of its own objects, or an endpoint the anonymous role was refused. It never picks one the anonymous role reads alike. It prefers JSON, then the shortest URL.
 - When a `-role-login` role still has no check, `roles` looks at what Chrome asked for with GET after the sign-in form was submitted (the pages and calls of the signed-in app, not its images or scripts). It asks each candidate once with the session, unless the role's run already did, and once without it, as the anonymous role is asked. This control is a request, counted in the `controls` stage and in the ledger. A candidate whose control answers the same is not chosen. One is chosen when the control was refused or redirected, or when the URL is `/me`-like and the answers differ. Candidates are asked in the order `/me`-like first, then the shortest URL, and the first that qualifies ends the search. The summary's `notes` names the URL chosen and what the control answered.
 - The check runs before each role's replay, every `-canary-every` requests, and after the replay. The default is 50. `0` means no checks in the replay, and a role's run keeps its own 50.
+- A role whose own run ended with `session_lost` is not asked in the replay either, whatever `-canary-every` says: the loss is known, so no check is needed. Nothing is sent as it, its replay answers stay not-attempted (status `0`), and a note names the role and how many requests were not replayed. The command exits 3.
+- The check also runs at the start of the controls and at the start of the write replay, for every signed-in role, whatever the number `-canary-every` holds. `-canary-every 0` is no checks at all: it turns these off as well. A session found gone is renewed as above; one that does not come back sends nothing in that stage: its writes, and its reads of its own objects, are not sent, the writes on its objects are not replayed, and no control is asked as it. A note names the role and the stage, with how many writes or controls were left out, and the command exits 3. A role whose own run lost its session and that has no check to ask again is paused for these two stages too. Each of the two costs one request for each signed-in role, so 4 more with two signed-in roles (the controls' check is asked only when a cross read is to be checked, the writes' only when there is a write to send).
 - The check must answer as the role's run got it: the same body, the same JSON fields, or the same page title.
 - When a check fails, the session is renewed. `-role-cmd` runs again, or `-role-login` signs in again with Chrome.
 - A role's session is renewed at most 5 times. It is not renewed again once a new session fails its first check.
@@ -307,6 +309,8 @@ The notes read:
 ```
 role alice's session failed its check (/api/Cards → 401) during the replay; its -role-cmd gave a new one, and the 50 requests asked since the last good check were asked again
 role bob's session failed its check (/me → 401) during the replay and did not come back: 31 answers asked after it was last seen alive (session_suspect)
+role bob's session failed its check (/me → 401) at the start of the replay and was not renewed: it has no -role-cmd or -role-login to renew it
+role bob's session failed its check (/me → 401) at the start of the write replay and was not renewed: its renewal failed; nothing was sent as bob in that stage and the writes on its objects were not replayed (3)
 ```
 
 ### Negative controls
@@ -327,6 +331,7 @@ Also:
 - A reader the route answers so, beside one it refuses, is dropped from the row's readers.
 - Each reader is asked once per route and shape of identifier.
 - The controls count against what `-replay-max` leaves after the replay.
+- No control is asked as a role whose session is gone: the check at the start of the controls finds it, or an earlier stage paused it. A note counts the controls not asked (`role bob's session was lost and did not come back: nothing was sent as bob in the controls, and 3 controls were not asked`). See [Canaries](#canaries).
 - A control request that gets no answer (a refused connect, a timeout, an answer cut short, a scope refusal) is a failure. The row keeps its verdict, holds the reason in `control.failed`, and says in `evidence` that its control could not be asked. A note counts them: `2 cross reads not checked with a made-up identifier: the request failed: connect: connection refused`. The run exits 3. A request a `-deny-path` rule keeps out is the rule's, not a failure: the row and a note say it, and the exit is not changed.
 
 ### Refusal pages
@@ -661,7 +666,7 @@ The diff lines look like this:
 | `-burp` | string, repeatable |  | NAME=FILE: the same from a Burp "Save items" XML file (repeat a name to add files) |
 | `-no-anon` | bool |  | with -har or -burp: do not add the anonymous role |
 | `-canary` | string, repeatable |  | [ROLE:]URL[=REGEX]: what checks a session during the replay: a URL only a live session reads, and what its body holds (default: the role's own /me-like answer, or a page the anonymous role is refused) |
-| `-canary-every` | int | `50` | requests between two checks of a role's session, in its own run and in the replay (0: no checks in the replay; the run keeps its own 50) |
+| `-canary-every` | int | `50` | requests between two checks of a role's session, in its own run and in the replay, which also asks at the start of the controls and of the write replay (0: no checks in the replay, none at those starts; the run keeps its own 50) |
 
 **What to replay**
 
