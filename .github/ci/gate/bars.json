@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "A bar changes only through a commit that edits this file. \"from\" is the first release the bar applies to; \"bound\": null means the bound is not decided yet and the bar fails from its release. Bounds come from the release plan (section 1), the bench README and the product rules.",
+  "note": "A bar changes only through a commit that edits this file. \"from\" is the first release the bar applies to; \"bound\": null means the bound is not decided yet and the bar fails from its release. Bounds come from the release plan (section 1), the bench README and the product rules. \"g0\" is what the first measurement of next (2026-12-08 and 2026-12-09, before the v0.30.0 work) gave for the bar; it is a record, not a bound.",
   "bars": [
     {
       "id": "bench-keep",
@@ -9,7 +9,13 @@
       "check": "bench_keep",
       "bound": "none of them fails",
       "from": "v0.30.0",
-      "plan": "1.8"
+      "plan": "1.8",
+      "g0": {
+        "value": "-",
+        "result": "no value",
+        "detail": "no v0.29.0 bench record was read",
+        "runs": "bench-g0 on 17acc8b5"
+      }
     },
     {
       "id": "bench-all",
@@ -18,7 +24,13 @@
       "check": "bench_all",
       "bound": "all checks pass",
       "from": "v0.34.0",
-      "plan": "T34-2"
+      "plan": "T34-2",
+      "g0": {
+        "value": "221 of 227 checks pass",
+        "result": "fail",
+        "detail": "6 fail: 3 lab checks, juice-shop CPU, dirs private memory, polite urls time",
+        "runs": "bench-g0 on 17acc8b5"
+      }
     },
     {
       "id": "T31-1",
@@ -28,7 +40,13 @@
       "bound": "equal on every range",
       "from": "v0.31.0",
       "plan": "T31-1",
-      "issue": 738
+      "issue": 738,
+      "g0": {
+        "value": "2 of 8 ranges name fewer",
+        "result": "fail",
+        "detail": "g0a-n 0 of 4, g0b-n 2 of 4",
+        "runs": "parity g0a, g0b (v0.29.0) against g0a-n, g0b-n (next), repeat g0a-r"
+      }
     },
     {
       "id": "T31-2",
@@ -38,7 +56,13 @@
       "args": {"file": "summary-worklist.json", "metric": "precision"},
       "bound": "not below the previous release on the same ranges, beyond the repeat spread",
       "from": "v0.31.0",
-      "plan": "T31-2"
+      "plan": "T31-2",
+      "g0": {
+        "value": "0.47 and 0.50",
+        "result": "pass",
+        "detail": "v0.29.0 0.42 and 0.40 on the same ranges",
+        "runs": "parity g0a, g0b (v0.29.0) against g0a-n, g0b-n (next), repeat g0a-r"
+      }
     },
     {
       "id": "T31-3a",
@@ -48,7 +72,13 @@
       "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
       "bound": "at least 95% of the reference chain's total",
       "from": "v0.31.0",
-      "plan": "T31-3"
+      "plan": "T31-3",
+      "g0": {
+        "value": "54 of 96 against 62 of 96 (87%)",
+        "result": "fail",
+        "detail": "issues named, summed over the 8 ranges",
+        "runs": "compete-e0a, compete-e0b (next, 8 ranges)"
+      }
     },
     {
       "id": "T31-3b",
@@ -58,7 +88,13 @@
       "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
       "bound": "at most 2x the reference chain's time",
       "from": "v0.31.0",
-      "plan": "T31-3"
+      "plan": "T31-3",
+      "g0": {
+        "value": "770 s against 38982 s (0.02x)",
+        "result": "pass",
+        "detail": "summed over the 8 ranges",
+        "runs": "compete-e0a, compete-e0b (next, 8 ranges)"
+      }
     },
     {
       "id": "T31-4a",
@@ -68,7 +104,13 @@
       "waits_for": "the naming counts are in a file report.py does not read; it reads only the two summary files",
       "bound": "at least the reference tools' count, summed over the ranges",
       "from": "v0.31.0",
-      "plan": "T31-4"
+      "plan": "T31-4",
+      "g0": {
+        "value": "52 against 48",
+        "result": "pass",
+        "detail": "services named with a product, summed over the 8 ranges (80 services)",
+        "runs": "compete-e0a, compete-e0b (next, 8 ranges)"
+      }
     },
     {
       "id": "T31-4b",
@@ -78,7 +120,13 @@
       "waits_for": "the naming counts are in a file report.py does not read; it reads only the two summary files",
       "bound": "at least the reference tools' count, summed over the ranges",
       "from": "v0.31.0",
-      "plan": "T31-4"
+      "plan": "T31-4",
+      "g0": {
+        "value": "26 against 25",
+        "result": "pass",
+        "detail": "services named with a version, summed over the 8 ranges (80 services)",
+        "runs": "compete-e0a, compete-e0b (next, 8 ranges)"
+      }
     },
     {
       "id": "T32-1",
@@ -89,7 +137,13 @@
       "bound": "at least 0.95x the reference's on every domain, in 2 of 3 runs at least 6 hours apart",
       "from": "v0.32.0",
       "plan": "T32-1",
-      "issue": 797
+      "issue": 797,
+      "g0": {
+        "value": "6558 against 6596 (0.99x), all domains together",
+        "result": "no value",
+        "detail": "the per-domain counts are not published; windows 2 and 3 to come",
+        "runs": "compete-p0a (next, 12 domains, window 1 of 3)"
+      }
     },
     {
       "id": "T32-3a",
@@ -100,7 +154,13 @@
       "bound": "at least 95% of the reference tool's URLs, in every window where it returns any",
       "from": "v0.32.0",
       "plan": "T32-3",
-      "issue": 741
+      "issue": 741,
+      "g0": {
+        "value": "3743041 against 98825",
+        "result": "pass",
+        "detail": "window 1 only; 9 of 12 domains ended with exit 3 (issue 908)",
+        "runs": "compete-p0a (next, 12 domains, window 1 of 3)"
+      }
     },
     {
       "id": "T32-3b",
@@ -111,7 +171,13 @@
       "bound": "at most 2x the reference tool's time",
       "from": "v0.32.0",
       "plan": "T32-3",
-      "issue": 741
+      "issue": 741,
+      "g0": {
+        "value": "1624 s against 1497 s (1.08x)",
+        "result": "pass",
+        "detail": "window 1 only",
+        "runs": "compete-p0a (next, 12 domains, window 1 of 3)"
+      }
     },
     {
       "id": "T32-4",
@@ -121,7 +187,13 @@
       "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
       "bound": "at most 2x the reference tool's memory, in all 3 runs",
       "from": "v0.32.0",
-      "plan": "T32-4"
+      "plan": "T32-4",
+      "g0": {
+        "value": "577 MB against 106 MB (5.4x)",
+        "result": "fail",
+        "detail": "window 1 only",
+        "runs": "compete-p0a (next, 12 domains, window 1 of 3)"
+      }
     },
     {
       "id": "T33-5",
@@ -131,7 +203,13 @@
       "args": {"file": "summary.json"},
       "bound": "not below the previous release on the same ranges, beyond the repeat spread, for every kind",
       "from": "v0.33.0",
-      "plan": "T33-5"
+      "plan": "T33-5",
+      "g0": {
+        "value": "1 of 8 kinds below on g0a-n (secret), 0 on g0b-n",
+        "result": "undecided",
+        "detail": "inside the repeat spread",
+        "runs": "parity g0a, g0b (v0.29.0) against g0a-n, g0b-n (next), repeat g0a-r"
+      }
     },
     {
       "id": "T34-1",
@@ -141,7 +219,13 @@
       "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
       "bound": "at least 95% of the union of the reference tools' routes, on every site and range measured",
       "from": "v0.34.0",
-      "plan": "T34-1"
+      "plan": "T34-1",
+      "g0": {
+        "value": "3 of 11 sites at 95% or more (lowest 0.23)",
+        "result": "fail",
+        "detail": "2 of the 13 sites dropped: no tool had a route confirmed there",
+        "runs": "compete-s0 (next, 13 public sites)"
+      }
     },
     {
       "id": "T34-3",
@@ -151,7 +235,13 @@
       "waits_for": "the head-to-head run publishes no result table this report reads (compete/README.md)",
       "bound": "at least the reference tool's count on every site measured",
       "from": "v0.34.0",
-      "plan": "T34-3"
+      "plan": "T34-3",
+      "g0": {
+        "value": "-",
+        "result": "no value",
+        "detail": "the parameter reference tool ran on no site with a confirmed route",
+        "runs": "compete-s0 (next, 13 public sites)"
+      }
     },
     {
       "id": "T34-4",
@@ -162,7 +252,13 @@
       "bound": null,
       "from": "v0.34.0",
       "plan": "T34-4",
-      "issue": 768
+      "issue": 768,
+      "g0": {
+        "value": "-",
+        "result": "no value",
+        "detail": "the CI job of issue 768 does not exist yet",
+        "runs": "-"
+      }
     }
   ]
 }
