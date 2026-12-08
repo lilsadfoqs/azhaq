@@ -162,6 +162,37 @@ the same check, for a change to the reader or to `pair.sh`'s steps; it needs
 no folder. `python3 -m unittest discover -s .github/ci/parity` tests `pair.sh`
 and the workflow's parts against a stand-in `azhaq`.
 
+## Comparing two builds
+
+A tag built with `estates=NAME` has the estate of `parity-NAME` in each `sK`, so
+`sK` of two fetched folders is the same range. Three tags give a comparison and
+the movement it is judged against: build A on the ranges, build B on the same
+ranges, and one of them again (R1 and R2, two runs of one build).
+
+```
+.github/ci/parity/fetch.sh g0a   /tmp/p/g0a      # build A
+.github/ci/parity/fetch.sh g0a-n /tmp/p/g0a-n    # build B, estates=g0a
+.github/ci/parity/fetch.sh g0a-r /tmp/p/g0a-r    # build B again, estates=g0a
+python3 -I .github/ci/parity/summary.py compare /tmp/p/g0a /tmp/p/g0a-n --repeat /tmp/p/g0a-n /tmp/p/g0a-r
+python3 -I .github/ci/parity/summary.py spread /tmp/p/g0a-n /tmp/p/g0a-r     # the spread alone
+```
+
+`compare A B` prints every number of `summary.json` (add `--file
+summary-worklist.json` for the worklist view; `--json` for JSON), for each paired
+range and in total: A, B and B minus A. A range in one folder only is listed as
+missing and left out of the totals. A total is a sum for counts, the pooled ratio
+for shares (counts over counts) and the mean over the ranges that have it for
+seconds.
+
+The repeat spread of a number is the largest `|R1 - R2|` over the paired ranges
+(per range) and the `|R1 - R2|` of the totals (total). With `--repeat R1 R2`, a
+nonzero difference is marked `within repeat spread` when its size is no larger
+than the spread, and `beyond repeat spread` when it is larger. A range's
+difference is compared with the per-range spread and the total's with the total
+spread. Judge a build change by the `beyond` rows only; with few ranges the
+spread is itself a rough measure. The output holds counts and shares: range names
+are `sK`, never a product, host, port or path.
+
 ## Read it
 
 - `identified at N min` and `at the end`: how much of the key azhaq names, and

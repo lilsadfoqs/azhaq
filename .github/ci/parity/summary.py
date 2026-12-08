@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """summary.py sample KEY.json GRADE.json LEADS.jsonl [--cap-seconds N] [--out FILE]
 summary.py agg SUMMARY.json... [--json]
+summary.py compare A B [--repeat R1 R2] [--file NAME] [--json]
+summary.py spread R1 R2 [--file NAME] [--json]
 
 `sample` reduces one replay (grade.py's grade.json, the leads and the answer
 key) to numbers: key vulnerabilities identified at 5, 15 and 30 minutes and at
 the end (count and share of the key), seconds to the first match, precision
 (matched leads over all leads), surface recall (hosts, ports, services), and
 the leads and matches by kind. `agg` puts the samples side by side: the mean
-and the minimum of each number across them.
+and the minimum of each number across them. `compare A B` sets two builds'
+fetched results (fetch.sh DIR: DIR/sK/summary.json) side by side on the same
+ranges, per range and in total, with the difference; with `--repeat R1 R2`, two
+runs of one build on those ranges, it marks a difference no larger than the
+repeat spread. `spread R1 R2` prints only that spread.
 
 The output holds counts and shares only. No product, CVE, host, address, port
 or path of the key may appear in it: `sample` checks its own result against the
@@ -15,6 +21,8 @@ key and refuses to write it when one does.
 """
 import argparse
 import json
+import os
+import re
 import statistics
 import sys
 from collections import Counter
@@ -154,6 +162,200 @@ def agg(samples):
             "by_kind": {k: {"leads": kinds[k], "matched": matched[k]} for k in sorted(kinds)}}
 
 
+# `compare`: two builds on the same ranges. A fetched folder holds one range per
+# sK folder; a tag built with estates=NAME has the same estate in sK as NAME's sK,
+# so the folder name is the pairing key. Each number has a total over the paired
+# ranges: a sum for counts, the pooled ratio for shares (counts over counts), the
+# mean over the ranges that have it for seconds.
+RANGE_RE = re.compile(r"^s[0-9]+$")
+TOTALS = {
+    "identified_5m_share": ("ratio", "identified_5m", "key_vulns"),
+    "identified_15m_share": ("ratio", "identified_15m", "key_vulns"),
+    "identified_30m_share": ("ratio", "identified_30m", "key_vulns"),
+    "identified_end_share": ("ratio", "identified_end", "key_vulns"),
+    "precision": ("ratio", "precision_matched", "leads"),
+    "surface_hosts": ("ratio", "surface_hosts_found", "surface_hosts_of"),
+    "surface_ports": ("ratio", "surface_ports_found", "surface_ports_of"),
+    "first_match_seconds": ("mean",),
+}
+EXTRA = [
+    ("precision_matched", "matched leads", ("precision", "matched")),
+    ("surface_hosts_found", "hosts found", ("surface", "hosts", "found")),
+    ("surface_hosts_of", "hosts in the key", ("surface", "hosts", "of")),
+    ("surface_ports_found", "ports found", ("surface", "ports", "found")),
+    ("surface_ports_of", "ports in the key", ("surface", "ports", "of")),
+]
+LABELS = {m[0]: m[1] for m in METRICS + EXTRA}
+
+
+def numbers(s):
+    """Every number of one range's summary, id -> value (None when it has none)."""
+    out = {mid: dig(s, path) for mid, _, path in METRICS + EXTRA}
+    for k, v in s.get("by_kind", {}).items():
+        out["kind %s: leads" % k] = v.get("leads")
+        out["kind %s: matched" % k] = v.get("matched")
+    for c, v in s.get("by_category", {}).items():
+        out["category %s: identified" % c] = v.get("identified")
+        out["category %s: of the key" % c] = v.get("of")
+    return out
+
+
+def load_ranges(folder, name="summary.json"):
+    """{sK: summary} of a fetched folder; raises ValueError when it holds none."""
+    if not os.path.isdir(folder):
+        raise ValueError("not a folder of fetched results")
+    out = {}
+    for d in sorted(os.listdir(folder)):
+        f = os.path.join(folder, d, name)
+        if not os.path.isfile(f):
+            continue
+        if not RANGE_RE.match(d):
+            raise ValueError("a range folder is not named sK")
+        with open(f, encoding="utf-8") as fh:
+            out[d] = json.load(fh)
+    if not out:
+        raise ValueError("no %s in any sK folder" % name)
+    return out
+
+
+def rnd(x):
+    return None if x is None else round(x, 3)
+
+
+def total_of(ids, nums):
+    """The total of every number over the ranges in nums (range -> numbers)."""
+    tot = {}
+    for i in ids:
+        vals = [n.get(i) for n in nums.values()]
+        vals = [v for v in vals if v is not None]
+        spec = TOTALS.get(i, ("sum",))
+        if spec[0] == "sum":
+            tot[i] = rnd(sum(vals)) if vals else None
+        elif spec[0] == "mean":
+            tot[i] = rnd(statistics.mean(vals)) if vals else None
+        else:
+            num = sum(n.get(spec[1]) or 0 for n in nums.values())
+            den = sum(n.get(spec[2]) or 0 for n in nums.values())
+            tot[i] = frac(num, den)
+    return tot
+
+
+def diff(a, b):
+    return None if a is None or b is None else rnd(b - a)
+
+
+def ids_of(*maps):
+    """Number ids in table order: the fixed ones, then leads by kind and key by category."""
+    seen = {i for m in maps for n in m.values() for i in n}
+    fixed = [i for i in (m[0] for m in METRICS + EXTRA) if i in seen]
+    return fixed + sorted(seen - set(fixed))
+
+
+def fill(nums, ids):
+    """A kind or category a range does not have is 0 there, not unknown."""
+    for n in nums.values():
+        for i in ids:
+            if i not in n and i not in LABELS:
+                n[i] = 0
+
+
+def spread(r1, r2):
+    """The repeat spread of every number: the largest |R1 - R2| over the paired ranges, and the
+    difference of the totals over them."""
+    paired = sorted(set(r1) & set(r2))
+    n1 = {k: numbers(r1[k]) for k in paired}
+    n2 = {k: numbers(r2[k]) for k in paired}
+    ids = ids_of(n1, n2)
+    fill(n1, ids)
+    fill(n2, ids)
+    per, tot = {}, {}
+    t1, t2 = total_of(ids, n1), total_of(ids, n2)
+    for i in ids:
+        ds = [abs(diff(n1[k].get(i), n2[k].get(i))) for k in paired if diff(n1[k].get(i), n2[k].get(i)) is not None]
+        per[i] = max(ds) if ds else None
+        d = diff(t1[i], t2[i])
+        tot[i] = None if d is None else abs(d)
+    return {"paired": paired, "r1_only": sorted(set(r1) - set(r2)), "r2_only": sorted(set(r2) - set(r1)),
+            "per_range": per, "total": tot}
+
+
+def within(d, sp):
+    if d is None or sp is None:
+        return None
+    return abs(d) <= sp + 1e-9
+
+
+def compare(a, b, rep=None):
+    """a, b: {range: summary}; rep: the spread() of two runs of one build, or None."""
+    paired = sorted(set(a) & set(b))
+    na = {k: numbers(a[k]) for k in paired}
+    nb = {k: numbers(b[k]) for k in paired}
+    ids = ids_of(na, nb)
+    fill(na, ids)
+    fill(nb, ids)
+
+    def rows(va, vb, sp):
+        out = {}
+        for i in ids:
+            d = diff(va.get(i), vb.get(i))
+            w = within(d, sp.get(i)) if rep else None
+            out[i] = {"a": va.get(i), "b": vb.get(i), "diff": d, "repeat_spread": sp.get(i) if rep else None,
+                      "within_repeat_spread": w}
+        return out
+
+    per_sp = rep["per_range"] if rep else {}
+    tot_sp = rep["total"] if rep else {}
+    return {"ranges": {k: rows(na[k], nb[k], per_sp) for k in paired},
+            "total": rows(total_of(ids, na), total_of(ids, nb), tot_sp),
+            "a_only": sorted(set(a) - set(b)), "b_only": sorted(set(b) - set(a)),
+            "repeat": None if not rep else {"paired": rep["paired"], "r1_only": rep["r1_only"], "r2_only": rep["r2_only"]}}
+
+
+def label(i):
+    return LABELS.get(i, i)
+
+
+def fnum(v):
+    return "-" if v is None else (("%.3f" % v).rstrip("0").rstrip(".") if isinstance(v, float) else str(v))
+
+
+def mark(r):
+    d = r["diff"]
+    if d is None or r["within_repeat_spread"] is None or d == 0:
+        return ""
+    return "within repeat spread" if r["within_repeat_spread"] else "beyond repeat spread"
+
+
+def compare_table(c):
+    rep = c["repeat"]
+    o = ["A and B side by side on %d paired range%s; diff is B minus A" % (len(c["ranges"]), "" if len(c["ranges"]) == 1 else "s")]
+    if rep:
+        o.append("repeat spread: the largest |R1 - R2| over %d paired range%s (per range); the total's own |R1 - R2| (total)"
+                 % (len(rep["paired"]), "" if len(rep["paired"]) == 1 else "s"))
+        o.append("a range's difference is marked against the per-range spread, the total's against the total spread")
+    sections = [("range %s" % k, r) for k, r in c["ranges"].items()] + [("total over the paired ranges", c["total"])]
+    for title, rows in sections:
+        o += ["", title, "%-34s %9s %9s %9s %9s  %s" % ("", "A", "B", "diff", "spread" if rep else "", "")]
+        for i, r in rows.items():
+            o.append("%-34s %9s %9s %9s %9s  %s" % (label(i), fnum(r["a"]), fnum(r["b"]), fnum(r["diff"]),
+                                                    fnum(r["repeat_spread"]) if rep else "", mark(r)))
+    o.append("")
+    o += ["range only in %s, not compared: %s" % (w, ", ".join(k) if k else "none") for w, k in (("A", c["a_only"]), ("B", c["b_only"]))]
+    if rep:
+        o += ["range only in %s of the repeat, left out of the spread: %s" % (w, ", ".join(k) if k else "none")
+              for w, k in (("R1", rep["r1_only"]), ("R2", rep["r2_only"]))]
+    return "\n".join(o) + "\n"
+
+
+def spread_table(sp):
+    o = ["repeat spread over %d paired range%s: largest |R1 - R2| per range, and the total's |R1 - R2|" % (
+        len(sp["paired"]), "" if len(sp["paired"]) == 1 else "s"), "%-34s %9s %9s" % ("", "per range", "total")]
+    o += ["%-34s %9s %9s" % (label(i), fnum(sp["per_range"][i]), fnum(sp["total"][i])) for i in sp["per_range"]]
+    o += ["", "range only in %s, left out: %s" % ("R1", ", ".join(sp["r1_only"]) or "none"),
+          "range only in %s, left out: %s" % ("R2", ", ".join(sp["r2_only"]) or "none")]
+    return "\n".join(o) + "\n"
+
+
 def table(a):
     num = lambda v: "-" if v is None else ("%.3g" % v)
     o = ["%d sample%s; mean and minimum over the samples that have each number" % (a["samples"], "" if a["samples"] == 1 else "s"),
@@ -178,7 +380,32 @@ def main(argv=None):
     g = sub.add_parser("agg")
     g.add_argument("files", nargs="+")
     g.add_argument("--json", action="store_true")
+    c = sub.add_parser("compare")
+    c.add_argument("a")
+    c.add_argument("b")
+    c.add_argument("--repeat", nargs=2, metavar=("R1", "R2"))
+    c.add_argument("--file", default="summary.json")
+    c.add_argument("--json", action="store_true")
+    sp = sub.add_parser("spread")
+    sp.add_argument("r1")
+    sp.add_argument("r2")
+    sp.add_argument("--file", default="summary.json")
+    sp.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    if a.cmd in ("compare", "spread"):
+        try:
+            if a.cmd == "spread":
+                r = spread(load_ranges(a.r1, a.file), load_ranges(a.r2, a.file))
+                text = spread_table(r)
+            else:
+                rep = spread(*(load_ranges(p, a.file) for p in a.repeat)) if a.repeat else None
+                r = compare(load_ranges(a.a, a.file), load_ranges(a.b, a.file), rep)
+                text = compare_table(r)
+        except (ValueError, OSError) as e:
+            print("summary.py: %s" % e, file=sys.stderr)
+            return 1
+        sys.stdout.write(json.dumps(r, indent=1) + "\n" if a.json else text)
+        return 0
     if a.cmd == "sample":
         with open(a.key, encoding="utf-8") as f:
             key = json.load(f)
