@@ -1,0 +1,7 @@
+docs-troubleshooting.chrome-mode-named	docs/TROUBLESHOOTING.md	says `Chrome ran with its sandbox` when the system gave Chrome one	test:cmd/azhaq:TestSummaryNamesTheModeChromeRanIn
+docs-troubleshooting.chrome-mode-named-without	docs/TROUBLESHOOTING.md	It says `Chrome ran without its sandbox` and why	test:cmd/azhaq:TestChromeIsNotRunWithoutItsSandboxUnlessAllowed
+docs-troubleshooting.chrome-mode-none	docs/TROUBLESHOOTING.md	A summary with neither line means no Chrome was started in that run.	test:cmd/azhaq:TestSummaryNamesTheModeChromeRanIn
+docs-troubleshooting.chrome-gpu-zygote	docs/TROUBLESHOOTING.md	A sandboxed Chrome still starts one process as `chrome --type=zygote --no-zygote-sandbox` for its GPU process	note:Chrome's own behaviour, seen in ps on a sandboxed start (the zygote that is the parent of the gpu-process has the flag and no process has --no-sandbox), not started by azhaq
+docs-troubleshooting.chrome-refused-exit2	docs/TROUBLESHOOTING.md	Chrome does not start and the command exits 2 before any request	test:cmd/azhaq:TestChromeIsNotRunWithoutItsSandboxUnlessAllowed
+docs-troubleshooting.sandbox-fallback-fast	docs/TROUBLESHOOTING.md	starts Chrome once more without it as soon as Chrome says so	test:internal/browser:TestSandboxFallbackStartsAtOnce
+docs-troubleshooting.sandbox-fallback-cost	docs/TROUBLESHOOTING.md	why, and what the refused start cost	test:internal/browser:TestSandboxFallbackStartsAtOnce

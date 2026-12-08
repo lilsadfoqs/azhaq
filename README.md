@@ -13,7 +13,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-366a54"></a>
   <a href="https://github.com/lilsadfoqs/azhaq/releases"><img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platforms-linux%20%C2%B7%20macOS%20%C2%B7%20windows-555"></a>
   <a href="#install"><img alt="Signed releases" src="https://img.shields.io/badge/releases-signed%20with%20sigstore-555"></a>
-  <a href="docs/claims.tsv"><img alt="Documentation claims" src="https://img.shields.io/badge/docs-each%20claim%20has%20a%20test-555"></a>
+  <a href="docs/claims"><img alt="Documentation claims" src="https://img.shields.io/badge/docs-each%20claim%20has%20a%20test-555"></a>
 </p>
 
 <p align="center">

@@ -1,6 +1,6 @@
 // Command claims checks that what the README and the command pages claim has
-// a proof: docs/claims.tsv ties each claim to a test or a bench check, and
-// this fails when a claim has none, when its text is gone from the page, or
+// a proof: the files of docs/claims/ (one per page) tie each claim to a test
+// or a bench check, and this fails when a claim has none, when its text is gone from the page, or
 // when its proof is gone from the code.
 //
 //	go run ./scripts/claims
@@ -49,7 +49,18 @@ func main() {
 // claim is one row of the ledger.
 type claim struct {
 	ID, File, Text, Proof string
-	line                  int
+	at                    string // the ledger file and line, docs/claims/NAME.tsv:N
+}
+
+// ledgerDir holds the ledger: one file per page.
+const ledgerDir = "docs/claims"
+
+// ledgerFile is the file of the ledger that holds the claims about a page:
+// the page's path without docs/ and .md, with - for each /
+// (docs/commands/run.md: docs/claims/commands-run.tsv, README.md: docs/claims/README.tsv).
+func ledgerFile(page string) string {
+	name := strings.TrimSuffix(strings.TrimPrefix(page, "docs/"), ".md")
+	return ledgerDir + "/" + strings.ReplaceAll(name, "/", "-") + ".tsv"
 }
 
 type report struct {
@@ -183,38 +194,65 @@ func claimLines(text string) []claimLine {
 	return out
 }
 
-func readClaims(root string) (claims []claim, covered []string, problems []string, err error) {
-	raw, err := os.ReadFile(filepath.Join(root, "docs", "claims.tsv"))
-	if err != nil {
-		return nil, nil, nil, err
+// cover is a @cover line of the ledger: the page or "page#Section" it holds to the whole rule.
+type cover struct{ spec, at string }
+
+func readClaims(root string) (claims []claim, covered []cover, problems []string, err error) {
+	files, _ := filepath.Glob(filepath.Join(root, ledgerDir, "*.tsv"))
+	if len(files) == 0 {
+		return nil, nil, nil, fmt.Errorf("no ledger: %s has no .tsv file", ledgerDir)
 	}
-	seen := map[string]bool{}
-	for i, l := range strings.Split(string(raw), "\n") {
-		if l = strings.TrimRight(l, "\r"); strings.TrimSpace(l) == "" || strings.HasPrefix(l, "#") {
-			continue
+	sort.Strings(files)
+	if _, err := os.Stat(filepath.Join(root, "docs", "claims.tsv")); err == nil {
+		problems = append(problems, "docs/claims.tsv: the ledger is one file per page now; move its rows into "+ledgerDir+"/")
+	}
+	seen := map[string]string{} // id → where it is
+	for _, path := range files {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, nil, nil, err
 		}
-		if rest, ok := strings.CutPrefix(l, "@cover"); ok {
-			if strings.Contains(rest, "#") {
-				covered = append(covered, strings.TrimSpace(rest)) // FILE#Section: one spec, spaces and all
-			} else {
-				covered = append(covered, strings.Fields(rest)...)
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		for i, l := range strings.Split(string(raw), "\n") {
+			at := fmt.Sprintf("%s:%d", rel, i+1)
+			if l = strings.TrimRight(l, "\r"); strings.TrimSpace(l) == "" || strings.HasPrefix(l, "#") {
+				continue
 			}
-			continue
+			if rest, ok := strings.CutPrefix(l, "@cover"); ok {
+				var specs []string
+				if strings.Contains(rest, "#") {
+					specs = []string{strings.TrimSpace(rest)} // FILE#Section: one spec, spaces and all
+				} else {
+					specs = strings.Fields(rest)
+				}
+				for _, spec := range specs {
+					page, _, _ := strings.Cut(spec, "#")
+					if want := ledgerFile(page); want != rel {
+						problems = append(problems, at+": @cover "+spec+" belongs in "+want)
+					}
+					covered = append(covered, cover{spec, at})
+				}
+				continue
+			}
+			f := strings.Split(l, "\t")
+			if len(f) != 4 {
+				problems = append(problems, fmt.Sprintf("%s: want id, file, text and proof separated by tabs, got %d fields", at, len(f)))
+				continue
+			}
+			c := claim{ID: f[0], File: f[1], Text: f[2], Proof: f[3], at: at}
+			switch {
+			case !idRE.MatchString(c.ID):
+				problems = append(problems, fmt.Sprintf("%s: %q is not an id (page.claim, lower case and hyphens)", at, c.ID))
+			case seen[c.ID] != "":
+				problems = append(problems, fmt.Sprintf("%s: %s is in the ledger twice (also at %s)", at, c.ID, seen[c.ID]))
+			}
+			if want := ledgerFile(c.File); want != rel {
+				problems = append(problems, fmt.Sprintf("%s: %s is a claim about %s: it belongs in %s", at, c.ID, c.File, want))
+			}
+			seen[c.ID] = at
+			claims = append(claims, c)
 		}
-		f := strings.Split(l, "\t")
-		if len(f) != 4 {
-			problems = append(problems, fmt.Sprintf("docs/claims.tsv:%d: want id, file, text and proof separated by tabs, got %d fields", i+1, len(f)))
-			continue
-		}
-		c := claim{ID: f[0], File: f[1], Text: f[2], Proof: f[3], line: i + 1}
-		switch {
-		case !idRE.MatchString(c.ID):
-			problems = append(problems, fmt.Sprintf("docs/claims.tsv:%d: %q is not an id (page.claim, lower case and hyphens)", c.line, c.ID))
-		case seen[c.ID]:
-			problems = append(problems, fmt.Sprintf("docs/claims.tsv:%d: %s is in the ledger twice", c.line, c.ID))
-		}
-		seen[c.ID] = true
-		claims = append(claims, c)
 	}
 	return claims, covered, problems, nil
 }
@@ -301,11 +339,11 @@ func readDir(root, dir, suffix string, cache map[string]string) string {
 // isCovered says whether a line of file, in section, must have its claims
 // proved: the file is the README or a command page (always), its whole page is
 // under @cover, or its "## " section is (FILE#Section).
-func isCovered(covered []string, file, section string) bool {
+func isCovered(covered []cover, file, section string) bool {
 	if file == "README.md" || strings.HasPrefix(file, "docs/commands/") {
 		return true // a new command page cannot start with an unproved claim
 	}
-	return slices.Contains(covered, file) || slices.Contains(covered, file+"#"+section)
+	return slices.ContainsFunc(covered, func(c cover) bool { return c.spec == file || c.spec == file+"#"+section })
 }
 
 // unproved are the sentences of a line that read as claims and that no claim
@@ -358,7 +396,7 @@ func check(root string) (*report, error) {
 	}
 	cache := map[string]string{}
 	for _, c := range claims {
-		at := fmt.Sprintf("docs/claims.tsv:%d: %s", c.line, c.ID)
+		at := c.at + ": " + c.ID
 		if page := pagePrefix(c.File); !strings.HasPrefix(c.ID, page+".") {
 			rep.Problems = append(rep.Problems, at+": the id starts with the page it is about, "+page+".")
 		}
@@ -386,20 +424,20 @@ func check(root string) (*report, error) {
 			}
 			rep.Open[f] = append(rep.Open[f], claimLine{l.n, strings.Join(open, " "), l.section})
 			if isCovered(covered, f, l.section) {
-				rep.Problems = append(rep.Problems, fmt.Sprintf("%s:%d: a claim with no proof (add it to docs/claims.tsv with a test, or reword it): %s", f, l.n, clip(open[0])))
+				rep.Problems = append(rep.Problems, fmt.Sprintf("%s:%d: a claim with no proof (add it to %s with a test, or reword it): %s", f, l.n, ledgerFile(f), clip(open[0])))
 			} else {
 				rep.Backlog[f]++
 			}
 		}
 	}
-	for _, spec := range covered {
-		f, section, hasSection := strings.Cut(spec, "#")
+	for _, cv := range covered {
+		f, section, hasSection := strings.Cut(cv.spec, "#")
 		text, ok := texts[f]
 		switch {
 		case !ok:
-			rep.Problems = append(rep.Problems, "docs/claims.tsv: @cover names "+f+", which is not README.md or a page of docs/ or docs/commands")
+			rep.Problems = append(rep.Problems, cv.at+": @cover names "+f+", which is not README.md or a page of docs/ or docs/commands")
 		case hasSection && !strings.Contains("\n"+text, "\n## "+section+"\n"):
-			rep.Problems = append(rep.Problems, "docs/claims.tsv: @cover names the section "+section+" of "+f+", which has no such \"## \" heading")
+			rep.Problems = append(rep.Problems, cv.at+": @cover names the section "+section+" of "+f+", which has no such \"## \" heading")
 		}
 	}
 	return rep, nil

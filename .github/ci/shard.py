@@ -4,7 +4,7 @@
   shard.py --shards N --index I [--fresh]   run shard I (writes times-I.json)
   shard.py --shards N [--plan]              print the plan: load per shard
   shard.py --shards N --check               every test lands in exactly one shard, and every test
-                                            that docs/claims.tsv names as a proof is one that builds
+                                            that docs/claims/ names as a proof is one that builds
   shard.py --refresh DIR                    rewrite test-times.json from the
                                             times-*.json of a run:
     gh run download RUN -p 'times-*' -D DIR && shard.py --refresh DIR
@@ -18,7 +18,7 @@ its *_test.go files (nothing is compiled to list them). test-times.json holds
 is split by test, the others are whole units; a package or test missing from
 the file counts as 1 s (a package) or the package's median (a test). Units go,
 longest first, to the least loaded shard, so the same inputs give the same plan.
-A shard also fails when a test that docs/claims.tsv names as the proof of a claim, and that the
+A shard also fails when a test that docs/claims/ names as the proof of a claim, and that the
 shard ran, was skipped or did not run: a claim is proved only by a test that passed. A shard runs a split package's tests in batches of about BATCH seconds, in name
 order: go test keeps a result per run, so a changed file that one test reads
 runs again only that test's batch.
@@ -36,7 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TIMES = os.path.join(HERE, "test-times.json")
 THRESHOLD = 20.0
 BATCH = 20.0
-CLAIMS = os.path.join(HERE, "..", "..", "docs", "claims.tsv")
+CLAIMS = os.path.join(HERE, "..", "..", "docs", "claims")
 TEST_RE = re.compile(r"^func ((?:Test|Example|Fuzz)(?:[^\sa-z(]\w*)?)\(", re.M)
 
 
@@ -45,12 +45,11 @@ def list_tests(src):
 
 
 def claim_tests(path=CLAIMS):
-    """{(package, test): [claim ids]}: the tests that docs/claims.tsv names as the proof of a claim."""
+    """{(package, test): [claim ids]}: the tests that docs/claims/*.tsv name as the proof of a claim."""
     out = {}
-    try:
-        lines = open(path, encoding="utf-8").read().splitlines()
-    except FileNotFoundError:
-        return out
+    lines = []
+    for name in sorted(glob.glob(os.path.join(path, "*.tsv"))):
+        lines += open(name, encoding="utf-8").read().splitlines()
     for line in lines:
         f = line.split("\t")
         if len(f) != 4 or line.startswith(("#", "@")):

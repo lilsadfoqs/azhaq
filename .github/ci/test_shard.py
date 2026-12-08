@@ -157,10 +157,10 @@ class Events(unittest.TestCase):
 class Claims(unittest.TestCase):
     def ledger(self, text):
         d = tempfile.mkdtemp()
-        path = os.path.join(d, "claims.tsv")
-        with open(path, "w") as f:
-            f.write(text)
-        return shard.claim_tests(path)
+        for name, body in (text if isinstance(text, dict) else {"claims.tsv": text}).items():
+            with open(os.path.join(d, name), "w") as f:
+                f.write(body)
+        return shard.claim_tests(d)
 
     def test_reads_the_test_proofs_only(self):
         got = self.ledger(
@@ -170,6 +170,13 @@ class Claims(unittest.TestCase):
             "a.note\tREADME.md\ttext of note\tnote:why it is not a behaviour\n")
         self.assertEqual(got, {("cmd/x", "TestA"): ["a.one", "a.two"], ("cmd/x", "TestB"): ["a.one"],
                                ("internal/y", "TestC"): ["a.one"]})
+
+    def test_reads_every_file_of_the_ledger(self):
+        got = self.ledger({
+            "commands-run.tsv": "a.one\tREADME.md\ttext of one\ttest:cmd/x:TestA\n",
+            "README.tsv": "@cover README.md\na.two\tREADME.md\ttext of two\ttest:cmd/x:TestA\n",
+            "notes.txt": "a.three\tREADME.md\ttext of three\ttest:cmd/x:TestC\n"})
+        self.assertEqual(got, {("cmd/x", "TestA"): ["a.two", "a.one"]})
 
     def test_a_proof_that_does_not_build_is_a_problem(self):
         claims = {("cmd/x", "TestA"): ["a.one"], ("cmd/x", "TestGone"): ["a.two"]}

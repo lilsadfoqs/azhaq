@@ -1,0 +1,5 @@
+query.every-row	docs/commands/query.md	`query` prints every row that matches, unless `-limit` says otherwise	test:cmd/azhaq:TestRegressOUT03QueryPrintsEveryRow;test:bench:TestQueryDefaultUnlimited
+query.failed-run	docs/commands/query.md	`query -failed` reads the newest run of the workspace unless `-run ID` names another, and says which run it read in a note.	test:cmd/azhaq:TestFailedTargetsOfAnEarlierRunAreNamedAndRetried
+query.failed-newest-run	docs/commands/query.md	A workspace is shared by every command that writes to it, so a later `probe` or `ports` is the newest run	test:cmd/azhaq:TestFailedTargetsOfAnEarlierRunAreNamedAndRetried
+query.coverage-refused	docs/commands/query.md	`-coverage` refuses a value no row can have (`-coverage visitd`) with a usage error that names the values it takes, as `export -coverage` does.	test:cmd/azhaq:TestQueryRefusesAnUnknownCoverage
+query.answer-not-default	docs/commands/query.md	They are not in the default rows.	test:cmd/azhaq:TestResponseFieldsAreNotInTheDefaultRows

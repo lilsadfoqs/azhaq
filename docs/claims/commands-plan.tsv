@@ -1,0 +1,66 @@
+plan.sends-nothing	docs/commands/plan.md	without sending anything	test:cmd/azhaq:TestEgressContract
+plan.kinds-of-request	docs/commands/plan.md	The kinds of request sent to the targets	test:cmd/azhaq:TestPlanSendsNameWhatIsPlanned,TestPlanListsEveryCollectorFlag,TestPlanSaysWhatScreenshotsSend,TestPlanChromeWrites
+plan.found-domains	docs/commands/plan.md	`found_domains_asked` is about domains found on the way	test:cmd/azhaq:TestPlanRequests
+plan.estimate	docs/commands/plan.md	`estimate` is the number a run would send, counted before it starts	test:cmd/azhaq:TestPlanEstimatesEachStage,TestRunCostByStageOnAJuiceShopShapedApp,TestRunSaysItsEstimateFirstWhenLarge
+plan.estimate-leaves-out	docs/commands/plan.md	The estimate counts what the flags and the targets fix	test:cmd/azhaq:TestPlanEstimatesEachStage,TestRunCostByStageOnAJuiceShopShapedApp
+plan.estimate-said-first	docs/commands/plan.md	`run` prints it before it sends when it is more than 1000 requests, connects and DNS queries together	test:cmd/azhaq:TestRunSaysItsEstimateFirstWhenLarge
+plan.estimate-not-counted	docs/commands/plan.md	It does not count what an answer leads to	test:cmd/azhaq:TestPlanEstimatesEachStage
+plan.estimate-at-least	docs/commands/plan.md	A stage that leaves something out says `estimate_at_least`	test:cmd/azhaq:TestPlanEstimatesEachStage
+plan.estimate-exact	docs/commands/plan.md	A stage with nothing in `not_counted` is the number the run sends	test:cmd/azhaq:TestRunCostByStageOnAJuiceShopShapedApp
+plan.estimate-stages	docs/commands/plan.md	The stages are `sign-in`	test:cmd/azhaq:TestPlanEstimatesEachStage,TestNamesFloorAndItsQueries,TestPortsEstimateCountsEveryAddressOfARange
+plan.estimate-floor	docs/commands/plan.md	A floor is never above what the run sends	test:cmd/azhaq:TestEstimateIsAFloorOnStandIns,TestNamesFloorAndItsQueries,TestPortsFloorOfADiscoveredRangeAndOfUDP
+plan.estimate-range	docs/commands/plan.md	counts every address of it that `-allow`, `-scope` and `-deny` leave	test:cmd/azhaq:TestPortsEstimateCountsEveryAddressOfARange,TestPortsFloorOfADiscoveredRangeAndOfUDP,TestPortsEstimateKnowsTheCDNAddressesOfARange,TestPortsEstimateOfAHugeRange
+plan.estimate-denied	docs/commands/plan.md	A request the scope or a `-deny-path` rule holds back is not counted	test:cmd/azhaq:TestEstimateIsAFloorOnStandIns
+plan.estimate-discover	docs/commands/plan.md	With `-port-discover first` the estimate counts the two discovery connects of each address of a range	test:cmd/azhaq:TestPortsFloorOfADiscoveredRangeAndOfUDP
+plan.estimate-default-ports	docs/commands/plan.md	With the default port scan (`-ports default`, what a range or an address among the targets gets with no `-ports`) the floor counts pass 1 of every address of a range, 1093 ports each, and names pass 2 under `not counted` with the connects it adds on each address that answers; an address given alone is taken to answer, so its floor holds both passes (65535 connects), and the ceiling counts every port of every address.	test:cmd/azhaq:TestPlanShowsBothPassesOfTheDefaultScan
+plan.estimate-udp-cdn	docs/commands/plan.md	A CDN or WAF address is sent no UDP datagram	test:cmd/azhaq:TestPortsEstimateKnowsTheCDNAddressesOfARange
+plan.estimate-fixtures	docs/commands/plan.md	the counted stages are exact (`ports`, `fuzz`)	test:cmd/azhaq:TestRunCostByStageOnAJuiceShopShapedApp,TestNamesFloorAndItsQueries
+plan.ledger-size	docs/commands/plan.md	The estimate has `ledger_bytes` beside it, and a `ledger:` line in the text, when the run connects to ports: the connects it counts times 350 bytes, which is what a connect adds to the ledger file (measured on the line of a `tcp` entry).	test:cmd/azhaq:TestPlanSaysTheLedgerSize;test:internal/portscan:TestLedgerBytesPerConnect
+plan.ledger-size-slash24	docs/commands/plan.md	A /24 scanned on every port is 16.8 million connects and about 5.9 GB.	test:cmd/azhaq:TestPlanSaysTheLedgerSize
+plan.ledger-size-floor	docs/commands/plan.md	It is a floor like the connect count: the requests, probes and queries write lines of their own, and a scan that finds more open ports writes more probe lines. The ledger keeps one line for each connect; `-ledger off` writes none.	test:cmd/azhaq:TestPlanSaysTheLedgerSize;test:internal/portscan:TestEveryConnectIsRecorded
+plan.bound-not-count	docs/commands/plan.md	The plan gives a bound, not a count	test:cmd/azhaq:TestPlanRequests
+plan.max-names	docs/commands/plan.md	At most `max_names` names are looked up	test:cmd/azhaq:TestPlanRequests
+plan.per-web-service	docs/commands/plan.md	`per_web_service` covers a web service's page, the favicon, the built-in paths, the product checks and the exposure checks	test:cmd/azhaq:TestPlanRequests,TestDocsCountTheBuiltInPathsAsThePlanDoes
+plan.guesses	docs/commands/plan.md	`guesses_per_host` says what each technique that guesses names	test:cmd/azhaq:TestPlanSendsNameWhatIsPlanned
+plan.cap	docs/commands/plan.md	`cap` is set by `cap_by`	test:cmd/azhaq:TestPlanRequests
+plan.sources-none	docs/commands/plan.md	With `-sources none` no collector that asks a third party is in the plan	test:cmd/azhaq:TestPlanSourcesNoneListsNoThirdParty
+plan.state-changing	docs/commands/plan.md	The requests among the targets that may change state	test:cmd/azhaq:TestPlanNamesStateChangingGETBeforeAnyRequest,TestStateChangesOfOperationsReadTheNameNotProse,TestRunNamesStateChangingGETsAndDenyKeepsThemOut
+plan.state-changing-informs	docs/commands/plan.md	The list informs and withholds nothing	test:cmd/azhaq:TestPlanNamesStateChangingGETBeforeAnyRequest,TestRunNamesStateChangingGETsAndDenyKeepsThemOut,TestMCPPlanAndWireAgreeOnStateChangingGET
+plan.every-collector-flag	docs/commands/plan.md	Every flag of `run` that asks for a collector is named here or under the active techniques.	test:cmd/azhaq:TestPlanListsEveryCollectorFlag
+plan.found-domains-scope	docs/commands/plan.md	Without a scope, they are asked about within `-depth`.	test:cmd/azhaq:TestPlanRequests
+plan.names-known-by-asking	docs/commands/plan.md	How many names resolve and answer is known only by asking.	test:cmd/azhaq:TestPlanRequests
+plan.per-service-not-links	docs/commands/plan.md	It does not cover what its links, scripts and archived URLs lead to.	test:cmd/azhaq:TestPlanRequests
+plan.daily-requests	docs/commands/plan.md	With `-daily-requests`, a plan does not take off what the day's runs already spent.	test:cmd/azhaq:TestPlanRequests
+plan.no-crawl-urls	docs/commands/plan.md	It does not list the URLs a crawl will find	test:cmd/azhaq:TestPlanRequests,TestPlanSendsNameWhatIsPlanned
+plan.estimate-datagrams	docs/commands/plan.md	`datagrams` (UDP)	test:cmd/azhaq:TestPortsCountUDPAsDatagramsAndTCPAsConnections,TestPortsFloorOfADiscoveredRangeAndOfUDP
+plan.ceiling-where-flags-bound	docs/commands/plan.md	Where the flags bound a stage, the estimate has a ceiling beside the floor	test:cmd/azhaq:TestPortsCeilingArithmetic,TestCeilingHoldsOnStandIns,TestCeilingFromMaxRequests,TestCeilingOpenWhenTargetsAreFound
+plan.params-estimate	docs/commands/plan.md	`-params` has an estimate: for each page you gave	test:cmd/azhaq:TestParamsEstimateIsAFloor
+plan.ceiling-counts-the-most	docs/commands/plan.md	It counts the most the stage sends for the targets given	test:cmd/azhaq:TestPortsCeilingArithmetic,TestCeilingDNSHasNone
+plan.ceiling-max-requests	docs/commands/plan.md	`-max-requests` is the ceiling of what the stage sends to targets	test:cmd/azhaq:TestCeilingFromMaxRequests
+plan.ceiling-open	docs/commands/plan.md	Where nothing bounds a stage (a crawl	test:cmd/azhaq:TestCeilingFromMaxRequests,TestCeilingOpenWhenTargetsAreFound
+plan.ceiling-found-targets	docs/commands/plan.md	A domain, an organisation or an AS number among the targets	test:cmd/azhaq:TestCeilingOpenWhenTargetsAreFound
+plan.ceiling-no-dns	docs/commands/plan.md	DNS queries have no ceiling	test:cmd/azhaq:TestCeilingDNSHasNone
+plan.target-as-written	docs/commands/plan.md	`plan` takes a target as written, as `azhaq TARGET` does	test:cmd/azhaq:TestPlanTakesATargetAsWritten
+plan.dns-line-names-resolvers	docs/commands/plan.md	`sends` has a line `DNS queries to …` that names the resolvers the run asks	test:cmd/azhaq:TestPlanNamesTheResolversAndTheReverseQueries
+plan.dns-line-default-holds-reverse	docs/commands/plan.md	Without `-resolvers` it says that the reverse name of a loopback, private or link-local address is kept off the default resolvers and asked of the system's resolver instead.	test:cmd/azhaq:TestPlanNamesTheResolversAndTheReverseQueries
+plan.dns-line-default-holds-zones	docs/commands/plan.md	It says too that a name in a zone the root zone does not delegate (`.internal`, `.lan`, `.corp`) or under `home.arpa` is kept off them and asked of the system's resolver instead.	test:cmd/azhaq:TestPlanSaysUndelegatedZonesGoToTheSystemResolver
+plan.zones-no-third-party-queries	docs/commands/plan.md	For a domain in a zone the root zone does not delegate (`corp.internal`, `nas.lan`) or under `home.arpa`, `source_queries` counts nothing: no subdomain source, archive, RDAP service or search engine is asked about it.	test:cmd/azhaq:TestPlanCountsNoThirdPartyQueriesForUndelegatedZones;test:internal/collectors/subcol:TestUndelegatedDomainsAskNoThirdParty;test:internal/collectors/searchcol:TestUndelegatedDomainsAreNotAsked;test:internal/collectors/rdapcol:TestUndelegatedDomainsAreNotAsked
+plan.estimate-reads-at-least	docs/commands/plan.md	The text then reads `at least N`, in the plan and in the run's summary.	test:cmd/azhaq:TestEstimateFloorNamesSilentUDPAsks,TestRunSummaryTextHasTheCostByStage
+plan.not-counted-names-every-kind	docs/commands/plan.md	`not_counted` names every kind of request the floor leaves out: a UDP port that does not answer gets up to 3 more datagrams, one for each protocol's own request, and a crawl asks control requests that tell a catch-all answer from a page.	test:cmd/azhaq:TestEstimateFloorNamesSilentUDPAsks
+plan.shots-stage	docs/commands/plan.md	`shots` (`-screenshots` and the `shots` command: one page load for each web service, a floor; `not_counted` names the page's scripts, styles and images	test:cmd/azhaq:TestPlanEstimateHasAShotsStage,TestChromeRequestsOfShotsAreCountedInTheShotsStage,TestShotsSummaryCountsChromesRequestsInTheShotsStage;test:internal/browser:TestChromeRequestsCarryTheCollectorOfTheLoad
+plan.permute-estimate	docs/commands/plan.md	`variations` the distinct names asked for them (a name two of them make is asked once	test:cmd/azhaq:TestPlanCountsThePermutationNamesTheGeneratorAsks;test:internal/collectors/brutecol:TestPermuteNamesAreWhatPermuteAsks
+plan.permute-later	docs/commands/plan.md	The names the sources and `-dns-brute` find later are not known before the run, and each adds up to `per_name`.	test:cmd/azhaq:TestPlanCountsThePermutationNamesTheGeneratorAsks
+plan.permute-upper-bound	docs/commands/plan.md	The size is an upper bound (`upper_bound` is `true`	test:cmd/azhaq:TestPermuteSizeLeavesOutANameThatDoesNotResolve
+plan.ports-left-out	docs/commands/plan.md	the service ports `-ports default` asks that the set leaves out	test:cmd/azhaq:TestPlanNamesTheServicePortsANarrowSetLeavesOut
+plan.pace-line-adaptive	docs/commands/plan.md	The connects of a run with no `-rate` or `-port-rate` read `adaptive from 1500/s up to 20000/s`	test:cmd/azhaq:TestPlanSaysThePaceOfEachStage,TestStagePacesSaysAdaptiveOnlyWhenNoneIsGiven
+plan.time-line-adaptive	docs/commands/plan.md	16,776,960 connects (a /24 at every port) take about 3.1 h at 1500/s and at least 14 min at 20000/s	test:cmd/azhaq:TestPlanSaysHowLongTheConnectsTakeAtThePace
+plan.scope-lists-rules	docs/commands/plan.md	`scope` lists every `-allow` and `-deny` rule (a program's `-scope` rules included) as given, and says what it covers.	test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen,TestPlanSaysTheTargetsAreTheScopeWithoutAllow;test:scope:TestDescribe
+plan.scope-kinds	docs/commands/plan.md	- `kind` is `domain`	test:scope:TestDescribe
+plan.scope-bare-allow	docs/commands/plan.md	- A bare `-allow HOST` covers every name under it, on every port.	test:scope:TestDescribe,TestDescribeAgreesWithTheMatcher
+plan.scope-range-ports	docs/commands/plan.md	A range is on every port.	test:scope:TestDescribe;test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen
+plan.scope-deny-ports	docs/commands/plan.md	- A `-deny` rule keeps its host out on every port, whatever port it names;	test:scope:TestDescribe,TestDescribeAgreesWithTheMatcher
+plan.scope-text-cut	docs/commands/plan.md	- The text lists at most 30 rules of each kind and says how many more there are; `-json` lists them all.	test:cmd/azhaq:TestFenceTextCutsALongList
+plan.scope-run-stderr	docs/commands/plan.md	`run` prints the same lines on stderr before it sends anything,	test:cmd/azhaq:TestRunPrintsTheFenceFirst
+plan.scope-sends-nothing	docs/commands/plan.md	Printing it sends nothing.	test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen
+plan.scope-host-port	docs/commands/plan.md	`-allow HOST:PORT` covers that host and every name under it on that port only	test:scope:TestDescribeAgreesWithTheMatcher
+plan.scope-ports-field	docs/commands/plan.md	`ports` says `every port` or `port N only`.	test:scope:TestDescribe;test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen

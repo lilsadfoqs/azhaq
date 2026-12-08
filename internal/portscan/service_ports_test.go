@@ -10,7 +10,7 @@ import (
 
 // The size of the first pass: the top 1000, the protocols and names the scan
 // knows, and the ports of the verify catalogs. A change here is a change to
-// docs/commands (ports, run, plan) and docs/claims.tsv.
+// docs/commands (ports, run, plan) and docs/claims/.
 func TestDefaultSizeWithTheCatalogs(t *testing.T) {
 	if got, want := len(portscan.DefaultPorts()), 1093; got != want {
 		t.Errorf("the first pass has %d ports, want %d", got, want)
