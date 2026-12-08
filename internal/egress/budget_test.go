@@ -209,3 +209,35 @@ func TestReleaseForGivesBackWhatIsLeftOfAShare(t *testing.T) {
 		}
 	}
 }
+
+// A sweep a reserve stopped has room again once a hold was given back, and
+// only then: the web requests that use the reserve up leave it as it was.
+func TestSweepRoomComesBackWithAReleasedHold(t *testing.T) {
+	Reset()
+	defer Reset()
+	if SweepRoom() != 0 {
+		t.Fatalf("no budget: room %d, want 0", SweepRoom())
+	}
+	SetMaxRequests(100)
+	ReserveFor("10.0.0.1:8080", 30)
+	for SweepRoom() > 0 {
+		if err := TakeSweep(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := TakeSweep(); !errors.Is(err, neterr.ErrBudget) || Sent() != 70 {
+		t.Fatalf("sweep sent %d, err %v: want 70 and the budget", Sent(), err)
+	}
+	rel := Releases()
+	if err := Spend(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if SweepRoom() != 0 || Releases() != rel {
+		t.Errorf("a web request moved the room to %d or the releases to %d", SweepRoom(), Releases())
+	}
+	ReleaseFor("10.0.0.1:8080")
+	ReleaseFor("10.0.0.1:8080")
+	if SweepRoom() != 29 || Releases() != rel+1 {
+		t.Errorf("after the release: room %d (want 29), releases %d (want %d)", SweepRoom(), Releases(), rel+1)
+	}
+}

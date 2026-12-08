@@ -15,11 +15,12 @@ type reserves struct {
 	origins map[string][]string // key -> the origins its web work runs under
 	keys    map[string][]string // origin -> the keys it is the mapping of
 	fresh   []string            // keys set aside or given origins since TakeFresh
+	given   int64               // holds ended by ReleaseFor
 }
 
 func (r *reserves) clear() {
 	r.mu.Lock()
-	r.share, r.origins, r.keys, r.fresh = nil, nil, nil, nil
+	r.share, r.origins, r.keys, r.fresh, r.given = nil, nil, nil, nil, 0
 	r.mu.Unlock()
 }
 
@@ -107,6 +108,7 @@ func (p *Policy) ReleaseFor(key string) {
 		return
 	}
 	delete(p.resv.share, key)
+	p.resv.given++
 	var rest int64
 	for _, n := range p.resv.share {
 		rest += n
@@ -119,9 +121,18 @@ func (p *Policy) ReleaseFor(key string) {
 	}
 }
 
+// Releases counts the holds ReleaseFor has ended: a sweep a reserve stopped
+// may have room again once it has grown.
+func (p *Policy) Releases() int64 {
+	p.resv.mu.Lock()
+	defer p.resv.mu.Unlock()
+	return p.resv.given
+}
+
 func ReserveFor(key string, n int64)          { Current().ReserveFor(key, n) }
 func MapsUnder(key string, origins ...string) { Current().MapsUnder(key, origins...) }
 func ReserveOrigins(key string) []string      { return Current().ReserveOrigins(key) }
 func ReserveKeys(origin string) []string      { return Current().ReserveKeys(origin) }
 func TakeFresh() []string                     { return Current().TakeFresh() }
 func ReleaseFor(key string)                   { Current().ReleaseFor(key) }
+func Releases() int64                         { return Current().Releases() }

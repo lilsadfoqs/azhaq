@@ -42,7 +42,7 @@ func (c *Collector) scanUDPOnce(ctx context.Context, host, ip string) (portscan.
 	}
 	ports, _ := inScope(host, ip, c.UDPPorts) // UDP ports are held to -allow HOST:PORT as TCP ones are
 	if len(ports) > 0 {
-		s.rep, s.err = c.Scanner.ScanUDPFrom(ctx, host, ip, ports, c.Prior[ip].UDP)
+		s.rep, s.err = c.Scanner.ScanUDPFrom(ctx, host, ip, ports, c.priorUDP(ip))
 	}
 	if s.err != nil {
 		recordStops(ip, s.rep.Stopped)

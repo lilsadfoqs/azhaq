@@ -38,9 +38,9 @@ type Config struct {
 
 // Apply sets c's knobs from cfg.
 func (c *Collector) Apply(cfg Config) {
-	c.Prior = cfg.Prior
+	c.Prior, c.ownPrior = cfg.Prior, false
 	c.WebCost = cfg.WebCost
-	c.Swept, c.sweptIP = cfg.Swept, sweptAddrs(cfg.Swept)
+	c.Swept, c.sweptIP, c.ownSwept = cfg.Swept, sweptAddrs(cfg.Swept), false
 	s := c.Scanner
 	s.Timeout, s.Retries, s.Workers = cfg.Timeout, cfg.Retries, cfg.Workers
 	s.Order, s.Seed, s.Threshold, s.Detect, s.Unnamed = cfg.Order, cfg.Seed, cfg.Threshold, cfg.Detect, cfg.Unnamed

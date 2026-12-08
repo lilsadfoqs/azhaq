@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -206,6 +207,106 @@ func TestBudgetGivesBackTheReserveOfAMappedService(t *testing.T) {
 	// Held back for the services, the sweep would stop 60 short of the budget.
 	if egress.Sent() < budget-10 {
 		t.Errorf("%d of %d requests were sent: the reserve of the mapped services was not given back to the sweep", egress.Sent(), budget)
+	}
+}
+
+// On one CPU the sweep outruns the mapping of the services it found: here the
+// services answer only once the sweep has stopped at the budget less their
+// reserve. What they give back is spent by the sweep run again, from the
+// port it stopped at, and the budget is never passed.
+func TestBudgetSpentByASweepWhoseReserveCameBackAfterItStopped(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	fetch.Reset()
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	const addr = "127.61.0.3"
+	const budget = 300
+	// The sweep has stopped when what it sent and the reserve fill the budget.
+	stopped := func() bool { return egress.Sent()+egress.Reserved() >= budget }
+	var sawStop atomic.Bool // a service answered after the sweep stopped
+	var webs []int
+	for i := 0; i < 2; i++ {
+		l, err := net.Listen("tcp", addr+":0")
+		if err != nil {
+			t.Skip(err)
+		}
+		srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			for end := time.Now().Add(20 * time.Second); !stopped() && time.Now().Before(end); {
+				time.Sleep(2 * time.Millisecond)
+			}
+			if stopped() {
+				sawStop.Store(true)
+			}
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<title>lab</title>"))
+		})}
+		go srv.Serve(l)
+		t.Cleanup(func() { _ = srv.Close() })
+		webs = append(webs, l.Addr().(*net.TCPAddr).Port)
+	}
+	var ports []int
+	for p := 20000; len(ports) < 10; p++ {
+		ports = append(ports, p)
+	}
+	ports = append(ports, webs...)
+	for p := 30000; len(ports) < 600; p++ {
+		ports = append(ports, p)
+	}
+
+	cat := catalog.New()
+	pc := portcol.New(nil, ports, 300)
+	pc.Scanner.Detect = portscan.DetectAll
+	pc.Scanner.Banner = 50 * time.Millisecond
+	pc.Apply(portcol.Config{WebCost: 30, Detect: portscan.DetectAll})
+	cat.MustRegister(pc)
+	cat.MustRegister(&pathscol.Collector{Client: http.DefaultClient, Wordlist: []string{"a", "b"}})
+	httpcol.Register(cat, http.DefaultClient)
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	_ = st.BeginRun("r", 3, 0)
+	egress.SetMaxRequests(budget)
+	eng := &engine.Engine{Cat: cat, Store: st}
+	rules := scope.Rules{Allow: []string{addr + "/32"}}.Compile()
+	seed := types.Seed{Type: types.TypePrefix, Keys: map[string]string{"prefix": addr + "/32"}}
+	if err := eng.RunLocal(context.Background(), []types.Seed{seed}, engine.Budgets{MaxDepth: 3, Scope: rules, Active: map[string]bool{"ports": true}}); err != nil {
+		t.Fatal(err)
+	}
+	if !sawStop.Load() {
+		t.Fatal("the sweep never reached the budget less the reserve before the services answered")
+	}
+	if sent := egress.Sent(); sent > budget {
+		t.Errorf("%d requests were sent, over the budget of %d", sent, budget)
+	}
+	if egress.Reserved() != 0 {
+		t.Errorf("%d requests are still held for 2 services that were mapped", egress.Reserved())
+	}
+	if sent := egress.Sent(); sent < budget-10 {
+		t.Errorf("%d of %d requests were sent: the sweep did not take up the reserve given back after it stopped", sent, budget)
+	}
+	// The run again goes on from the port the first stopped at: the ports the
+	// kept rows say were asked grow past the first run's, to nearly every
+	// connect sent (the rest are the web mapping and host discovery). Begun
+	// afresh it would ask the same first ports again, and the count would not.
+	obs, err := st.Observations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, partials := 0, 0
+	for _, o := range obs {
+		row, err := portscan.ParseRow(o.Payload)
+		if o.Kind == "ports" && err == nil && row.Partial {
+			partials++
+			asked = max(asked, row.Scanned)
+		}
+	}
+	if partials < 2 {
+		t.Errorf("%d partial rows were kept, want the first run's and the run again's", partials)
+	}
+	if asked < budget-30 {
+		t.Errorf("the rows say %d ports were asked of %d connects: the run again asked ports the first had asked", asked, budget)
 	}
 }
 

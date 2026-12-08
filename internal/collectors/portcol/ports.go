@@ -108,6 +108,8 @@ type Collector struct {
 	// those the run had finished are not asked again (azhaq resume).
 	Swept   map[string]Sweep
 	sweptIP map[string]bool
+	// ownPrior and ownSwept say learn has copied the map Apply was given.
+	ownPrior, ownSwept bool
 }
 
 type scan struct {
@@ -258,6 +260,14 @@ func (c *Collector) portsOf(host string) []int {
 }
 
 func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Observation) error) (types.RunMeta, error) {
+	if c.WebCost > 0 {
+		// Only a scan the reserve can stop is run again in the run.
+		keep := emit
+		emit = func(o types.Observation) error {
+			c.learn(o)
+			return keep(o)
+		}
+	}
 	if seed.Type == types.TypePrefix {
 		return c.runPrefix(ctx, seed, emit)
 	}
@@ -352,7 +362,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		ports, outScope := inScope(host, ip, ports)
 		// A scan an earlier run stopped asks only the ports it had not.
 		all := ports
-		prior, resumed := c.Prior[ip]
+		prior, resumed := c.priorOf(ip)
 		if resumed {
 			ports = without(ports, prior.Asked)
 		}
