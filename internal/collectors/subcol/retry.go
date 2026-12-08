@@ -16,6 +16,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/answer"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
+	"github.com/lilsadfoqs/azhaq/internal/ledger"
 )
 
 // A source that answers 429 or a 5xx that says busy (500, 502, 503, 504 and
@@ -108,7 +109,11 @@ type retryTransport struct {
 
 func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	th, _ := req.Context().Value(throttleKey{}).(*throttle)
+	first := ledger.AttemptOf(req.Context()) // a caller's own retry may have made this one a later try already
 	for attempt := 0; ; attempt++ {
+		if attempt > 0 {
+			req = req.WithContext(ledger.WithAttempt(req.Context(), first+attempt)) // the ledger line says it is sent again
+		}
 		if th != nil {
 			th.requests.Add(1)
 		}

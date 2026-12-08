@@ -44,6 +44,28 @@ func PurposeOf(ctx context.Context) string {
 	return p
 }
 
+type attemptKey struct{}
+
+// WithAttempt marks ctx as the n-th try of a request that is sent again (n
+// from 2): the line of the request says so. A try 1 or less is left unmarked.
+func WithAttempt(ctx context.Context, n int) context.Context {
+	if n < 2 {
+		return ctx
+	}
+	return context.WithValue(ctx, attemptKey{}, n)
+}
+
+// AttemptOf is the try ctx says it is (see WithAttempt): 1 for none.
+func AttemptOf(ctx context.Context) int { return max(attemptOf(ctx), 1) }
+
+func attemptOf(ctx context.Context) int {
+	if ctx == nil {
+		return 0
+	}
+	n, _ := ctx.Value(attemptKey{}).(int)
+	return n
+}
+
 // purposeFor is what a request to a target of kind (http, chrome, tcp, udp)
 // sent by collector was for. A mark on ctx wins; without one, only a
 // collector that fetches what a crawl reads is told apart by the URL, and

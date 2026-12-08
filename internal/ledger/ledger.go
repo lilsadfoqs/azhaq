@@ -47,6 +47,14 @@ type Entry struct {
 	Rule      string    `json:"rule,omitempty"`  // the scope rule that allowed it
 	Collector string    `json:"collector,omitempty"`
 	Purpose   string    `json:"purpose,omitempty"` // what a request to a target was for: pages, scripts, controls, description checks…
+	// Conn: whether an http line's request opened a connection (ConnNew) or
+	// went on one already open (ConnReused). Through a -proxy it is the
+	// connection to the proxy. Empty when the transport did not say, and in a
+	// ledger from before it.
+	Conn string `json:"conn,omitempty"`
+	// Attempt: 2, 3, … for a request sent again after it got no answer or a
+	// 429/503; empty for the first try, and in a ledger from before it.
+	Attempt int `json:"attempt,omitempty"`
 	// NotSent: the transport failed before any byte of the request left (the
 	// -proxy could not be reached). The line says it was tried; no count of
 	// requests sent holds it.
@@ -54,6 +62,12 @@ type Entry struct {
 	Prev    string `json:"prev,omitempty"`
 	Hash    string `json:"hash,omitempty"`
 }
+
+// What Conn says about an http line.
+const (
+	ConnNew    = "new"    // the request opened a connection
+	ConnReused = "reused" // the request went on a connection an earlier one opened
+)
 
 // BytesPerConnect is what the ledger holds for one port connect, for the
 // plan's size estimate: the mean length of the tcp lines (newline included) of
@@ -123,7 +137,7 @@ func appendPlain(b []byte, e Entry) ([]byte, bool) {
 	if y := e.Time.Year(); y < 0 || y > 9999 {
 		return nil, false
 	}
-	for _, s := range [...]string{e.Kind, e.Class, e.Method, e.Proto, e.Target, e.Host, e.VHost, e.Body, e.Sent, e.Rule, e.Collector, e.Purpose, e.Prev, e.Hash} {
+	for _, s := range [...]string{e.Kind, e.Class, e.Method, e.Proto, e.Target, e.Host, e.VHost, e.Body, e.Sent, e.Rule, e.Collector, e.Purpose, e.Conn, e.Prev, e.Hash} {
 		if !plain(s) {
 			return nil, false
 		}
@@ -149,8 +163,11 @@ func appendPlain(b []byte, e Entry) ([]byte, bool) {
 			b = append(append(b, val...), '"')
 		}
 	}
-	for _, f := range [...]struct{ name, val string }{{"host", e.Host}, {"vhost", e.VHost}, {"body", e.Body}, {"sent", e.Sent}, {"rule", e.Rule}, {"collector", e.Collector}, {"purpose", e.Purpose}} {
+	for _, f := range [...]struct{ name, val string }{{"host", e.Host}, {"vhost", e.VHost}, {"body", e.Body}, {"sent", e.Sent}, {"rule", e.Rule}, {"collector", e.Collector}, {"purpose", e.Purpose}, {"conn", e.Conn}} {
 		str(f.name, f.val)
+	}
+	if e.Attempt != 0 {
+		b = strconv.AppendInt(append(b, `,"attempt":`...), int64(e.Attempt), 10)
 	}
 	if e.NotSent {
 		b = append(b, `,"not_sent":true`...)

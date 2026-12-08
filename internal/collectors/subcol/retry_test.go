@@ -5,11 +5,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/projectdiscovery/subfinder/v2/pkg/subscraping"
 	"github.com/projectdiscovery/subfinder/v2/pkg/subscraping/sources/subdomaincenter"
 )
@@ -321,6 +324,53 @@ func TestSubdomainCenterBusyAnswerIsRetriedAndQuoted(t *testing.T) {
 		names, err := pd(func() subscraping.Source { return &subdomaincenter.Source{} }, 0).collect(ctx, "hackerone.com", nil, sess)
 		if len(names) != c.names || (c.why == "") != (err == nil) || (err != nil && err.Error() != c.why) {
 			t.Errorf("%s: %d names, error %v after %d requests", c.name, len(names), err, n.Load())
+		}
+	}
+}
+
+// A request the retry transport sends again after a 429 is a line of its own
+// in the ledger, and the line says which try it is: the first has no attempt,
+// the others 2 and 3. Under a caller that is itself on its 2nd try, the
+// transport's tries go on from there.
+func TestRetryOf429MarksTheAttemptOnItsLedgerLine(t *testing.T) {
+	fastPauses(t)
+	for _, tc := range []struct {
+		from int
+		want []int
+	}{{0, []int{0, 2, 3}}, {2, []int{2, 3, 4}}} {
+		l, err := ledger.Open(filepath.Join(t.TempDir(), "l.jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ledger.Use(l)
+		var n atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if n.Add(1) <= 2 {
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			io.WriteString(w, "ok")
+		}))
+		cl := &http.Client{Transport: &retryTransport{next: ledger.WrapAs(ledger.ClassSource, http.DefaultTransport.(*http.Transport).Clone())}}
+		ctx := withThrottle(context.Background(), &throttle{})
+		if tc.from > 0 {
+			ctx = ledger.WithAttempt(ctx, tc.from)
+		}
+		req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL, nil)
+		resp, err := cl.Do(req)
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("%v %v", resp, err)
+		}
+		resp.Body.Close()
+		srv.Close()
+		ledger.Use(nil)
+		l.Close()
+		var got []int
+		if err := ledger.Read(l.Path(), func(e ledger.Entry) error { got = append(got, e.Attempt); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("from try %d: attempts %v, want %v", tc.from, got, tc.want)
 		}
 	}
 }

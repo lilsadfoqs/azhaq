@@ -20,6 +20,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/lilsadfoqs/azhaq/internal/egress"
+	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/limit"
 	"github.com/lilsadfoqs/azhaq/internal/neterr"
 )
@@ -309,7 +310,7 @@ func attempt(ctx, rctx context.Context, c *http.Client, method, raw string, sent
 		if len(sent) > 0 {
 			rd = bytes.NewReader(sent)
 		}
-		req, err := http.NewRequestWithContext(rctx, method, raw, rd)
+		req, err := http.NewRequestWithContext(ledger.WithAttempt(rctx, try+1), method, raw, rd) // the ledger line says which try it is
 		if err != nil {
 			egress.Refund()
 			return nil, nil, false, nil, err

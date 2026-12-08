@@ -87,7 +87,11 @@ func Sent(class string) int64 { return counter(class).Load() }
 func HTTP(req *http.Request) { HTTPAs(ClassTarget, req) }
 
 // HTTPAs is HTTP for a request of another class.
-func HTTPAs(class string, req *http.Request) {
+func HTTPAs(class string, req *http.Request) { httpAs(class, req, "") }
+
+// httpAs records req with conn (ConnNew, ConnReused or "": the transport did
+// not say).
+func httpAs(class string, req *http.Request, conn string) {
 	if req == nil || req.URL == nil {
 		return
 	}
@@ -118,7 +122,7 @@ func HTTPAs(class string, req *http.Request) {
 		target = req.URL.Scheme + "://" + req.URL.Host + "/…"
 	}
 	e := Entry{Kind: "http", Class: class, Method: method, Target: target, Host: host, VHost: vhost,
-		Body: bodySum(req), Collector: collectorOf(req.Context())}
+		Body: bodySum(req), Collector: collectorOf(req.Context()), Conn: conn, Attempt: attemptOf(req.Context())}
 	switch class {
 	case ClassTarget:
 		e.Rule, e.Purpose = l.rule(host), purpose
@@ -408,12 +412,12 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, neterr.ErrNotRepeated
 	}
 	var lv leaving
-	record := func() {
+	record := func(conn string) {
 		lv.mu.Lock()
 		defer lv.mu.Unlock()
 		if !lv.recorded && !lv.done {
 			lv.recorded = true
-			HTTPAs(class, req)
+			httpAs(class, req, conn)
 		}
 	}
 	// finish ends the call: a request nothing says left is given back.
@@ -426,9 +430,22 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}
 	for try := 0; ; try++ {
-		var reused, skipped, answered, reached atomic.Bool
+		var reused, skipped, answered, reached, gotConn, connected atomic.Bool
+		// conn is what the line says of the connection the request used: the
+		// one GotConn handed over, or a new one when a dial got through but the
+		// handshake failed. A refused connect opened none: no mark.
+		conn := func() string {
+			switch {
+			case gotConn.Load() && reused.Load():
+				return ConnReused
+			case gotConn.Load() || connected.Load():
+				return ConnNew
+			}
+			return ""
+		}
 		trace := &httptrace.ClientTrace{
 			GotConn: func(info httptrace.GotConnInfo) {
+				gotConn.Store(true)
 				reused.Store(info.Reused)
 				if info.Reused && t.Dead != nil && info.Conn != nil && t.Dead(info.Conn) {
 					// Closed under the pool: nothing is written to it.
@@ -439,15 +456,17 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			ConnectDone: func(_, _ string, err error) {
 				if err != nil {
 					reached.Store(true) // a SYN left and nothing answered it
+				} else {
+					connected.Store(true)
 				}
 			},
-			TLSHandshakeStart: func() { reached.Store(true) }, // a ClientHello leaves
+			TLSHandshakeStart: func() { reached.Store(true); connected.Store(true) }, // a ClientHello leaves
 			WroteRequest: func(info httptrace.WroteRequestInfo) {
 				// The write was made. One that failed because the other end reset the
 				// connection was still tried; one that failed because a stop closed
 				// the connection may have left nothing at all.
 				if (info.Err == nil || req.Context().Err() == nil) && !skipped.Load() {
-					record() // the first live connection: later ones are a replay of it
+					record(conn()) // the first live connection: later ones are a replay of it
 				}
 			},
 			GotFirstResponseByte: func() { answered.Store(true) },
@@ -498,7 +517,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			}
 			lv.mu.Unlock()
 		case resp != nil || (err != nil && (reached.Load() || req.Context().Err() == nil && !errors.Is(err, neterr.ErrKilled))):
-			record()
+			record(conn())
 		}
 		finish()
 		if resp != nil && resp.Request == sent {

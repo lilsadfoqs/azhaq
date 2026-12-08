@@ -16,6 +16,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/answer"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
+	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
 )
 
@@ -234,7 +235,7 @@ func (g *getter) open(ctx context.Context, raw string) (io.ReadCloser, error) {
 			}
 		}
 		g.last = time.Now()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+		req, err := http.NewRequestWithContext(ledger.WithAttempt(ctx, attempt+1), http.MethodGet, raw, nil)
 		if err != nil {
 			return nil, err
 		}
