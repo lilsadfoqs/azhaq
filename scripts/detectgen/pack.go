@@ -129,25 +129,26 @@ func dslReadsAnswer(m detect.Matcher) bool {
 // plainRaw rewrites a raw block that only says "GET /path" with a Host line
 // into the path block it stands for. Any other raw request is left as it is
 // (and is not compiled).
-func plainRaw(b map[string]any) {
+func plainRaw(_ *template, b map[string]any) string {
 	reqs, _ := b["raw"].([]any)
 	if len(reqs) == 0 {
-		return
+		return ""
 	}
 	var paths []any
 	for _, r := range reqs {
 		lines := strings.Split(strings.TrimSpace(fmt.Sprint(r)), "\n")
 		if len(lines) != 2 || !strings.HasPrefix(strings.TrimSpace(lines[1]), "Host:") {
-			return
+			return ""
 		}
 		f := strings.Fields(lines[0])
 		if len(f) != 3 || f[0] != "GET" || f[2] != "HTTP/1.1" || !strings.HasPrefix(f[1], "/") {
-			return
+			return ""
 		}
 		paths = append(paths, "{{BaseURL}}"+f[1])
 	}
 	delete(b, "raw")
 	b["path"] = paths
+	return ""
 }
 
 func compilePack(src string, ids []packID) (*packResult, error) {

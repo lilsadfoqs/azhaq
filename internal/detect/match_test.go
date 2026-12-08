@@ -467,3 +467,20 @@ func TestExtractorPicksTheVersionShapedValue(t *testing.T) {
 		}
 	}
 }
+
+// A regex that captures a lone dot gives no version: the product is still
+// named, and a real version after the copyright is kept.
+func TestExtractorDropsACaptureOfPunctuationOnly(t *testing.T) {
+	idx := testIndex(t, Unit{ID: "glpi", Product: "GLPI", Matchers: []Matcher{word("glpi-marker")}, Extractors: []Extractor{
+		{Type: "regex", Vals: []string{`GLPI.*?([\d.|\d]+).copyright`}, Group: 1},
+	}})
+	for _, c := range []struct{ page, extracted, version string }{
+		{"glpi-marker GLPI . copyright 2015", "", ""},
+		{"glpi-marker GLPI 10.0.7 copyright 2015", "10.0.7", "10.0.7"},
+	} {
+		hits := idx.match(resp(c.page))
+		if len(hits) != 1 || hits[0].Product != "GLPI" || hits[0].Extracted != c.extracted || hits[0].Version != c.version {
+			t.Errorf("%q: %+v, want GLPI extracted %q version %q", c.page, hits, c.extracted, c.version)
+		}
+	}
+}
