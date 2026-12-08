@@ -85,7 +85,7 @@ The map has one row per entity, best first: the target's own pages and APIs, the
 | `role` (URLs) | What the URL is: `app` (a front page), `auth` (401), `forbidden` (403), `api`, `page`, `script`, `asset`, `sourcemap`, `manifest`, `client-route`, `websocket`. |
 | `role` (names) | The status of a name: `live`, `sibling`, `unresolved`, `dead` or `wildcard`. [CONCEPTS](../CONCEPTS.md#names) defines them. |
 | `names` (ports) | The names that point to the port's address, sorted; the row's key is the address. |
-| `proof` | Why the row is as it is, in one line: `status=401 …`, `guard=canActivate`. |
+| `proof` | Why the row is as it is, in one line: `status=401 …`, `guard=canActivate`. A name's or address's `status` and `title` are one answer of a port the row lists in `open`, and `on :8008` names that port (`on https:8443` when the scheme is not the port's usual one): of a port its newest answer, of the ports the one with the lowest status class (a page before a redirect before an error), then the lowest port. A port that is not listed, or that nothing answered, gives no `status` or `title`. |
 | `first_seen` | When the workspace first saw the entity. |
 | `guard` | What a client route's router checks before it draws the view. See [Client routes](#client-routes). |
 | `protocol`, `namespace` | `protocol` is `socket.io` for a socket.io endpoint; `namespace` is its namespace, when the app names one. See [WebSockets](#websockets). |

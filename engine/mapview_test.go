@@ -381,3 +381,70 @@ func TestMapSaysALikelyHoneypot(t *testing.T) {
 		t.Errorf("real: %q", got)
 	}
 }
+
+// A host's status and title come from one listener the row lists as open,
+// and the proof names its port: a listener that has closed, or another
+// application on a port, is not read.
+func TestMapHostProofNamesTheListenerItCameFrom(t *testing.T) {
+	ents := []types.Entity{{ID: "h", Type: types.TypeHostname, Key: "app.example.com"}}
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	web := func(raw, title string, status int, when time.Time) types.StoredObservation {
+		return types.StoredObservation{EntityID: "h", Observation: types.Observation{Collector: "azhaq-http", Kind: "application", ObservedAt: when, Payload: json.RawMessage(
+			fmt.Sprintf(`{"url":%q,"status":%d,"title":%q}`, raw, status, title))}}
+	}
+	scan := func(when time.Time, ports string) types.StoredObservation {
+		return types.StoredObservation{EntityID: "h", Observation: types.Observation{Collector: "azhaq-ports", Kind: "ports", ObservedAt: when,
+			Payload: json.RawMessage(`{"ip":"127.0.0.1","open":[` + ports + `]}`)}}
+	}
+	proof := func(obs ...types.StoredObservation) string {
+		got := engine.BuildMap(ents, nil, obs, nil, false)
+		if len(got) != 1 {
+			t.Fatalf("rows %+v", got)
+		}
+		return got[0].Proof
+	}
+	one := web("http://app.example.com:8007/", "first app", 200, at)
+	two := web("http://app.example.com:8008/", "welcome", 302, at.Add(time.Second))
+
+	if p := proof(scan(at, "8007,8008"), one, two); !strings.Contains(p, "status=200 title=first app on :8007 ") || !strings.Contains(p, "open=[8007 8008]") {
+		t.Errorf("two listeners, the lowest port: %q", p)
+	}
+	// 8007 closed and mapped again: the scan lists 8008, the old answer stays in the store.
+	p := proof(scan(at, "8007,8008"), one, two, scan(at.Add(time.Hour), "8008"))
+	if want := "status=302 title=welcome on :8008 open=[8008]"; p != want {
+		t.Errorf("after the close: %q, want %q", p, want)
+	}
+	if strings.Contains(p, "first app") || strings.Contains(p, "200") {
+		t.Errorf("the closed listener's answer is shown: %q", p)
+	}
+	// An open port nothing answered shows no status or title at all.
+	if p := proof(scan(at, "9000"), one); p != "open=[9000]" {
+		t.Errorf("no listed port answered: %q", p)
+	}
+	// The newest answer of a port wins; the scheme is named when it is not the port's usual one.
+	newer := web("http://app.example.com:8008/", "changed", 200, at.Add(time.Minute))
+	if p := proof(scan(at, "8008"), two, newer); !strings.Contains(p, "status=200 title=changed on :8008 ") {
+		t.Errorf("newest answer: %q", p)
+	}
+	tls := web("https://app.example.com:8443/", "secure", 200, at)
+	if p := proof(scan(at, "8443"), tls); !strings.Contains(p, "title=secure on https:8443 ") {
+		t.Errorf("scheme: %q", p)
+	}
+	std := web("https://app.example.com/", "home", 200, at)
+	if p := proof(scan(at, "443"), std); !strings.Contains(p, "title=home on :443 ") {
+		t.Errorf("https on 443: %q", p)
+	}
+	// A redirect on 80 does not hide the page on 443: a page before a redirect before an error.
+	redirect := web("http://app.example.com/", "", 301, at)
+	denied := web("http://app.example.com:8080/", "Forbidden", 403, at)
+	if p := proof(scan(at, "80,443,8080"), redirect, std, denied); !strings.Contains(p, "status=200 title=home on :443 ") {
+		t.Errorf("a page before a redirect: %q", p)
+	}
+	if p := proof(scan(at, "80,8080"), redirect, denied); !strings.Contains(p, "status=301 on :80 ") {
+		t.Errorf("a redirect before an error: %q", p)
+	}
+	// With no scan to list the ports, the answer is still named.
+	if p := proof(two); p != "status=302 title=welcome on :8008" {
+		t.Errorf("no ports listed: %q", p)
+	}
+}
