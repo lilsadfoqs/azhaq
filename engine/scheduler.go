@@ -161,8 +161,10 @@ type scheduler struct {
 	planned []store.Task
 	done    []string
 	stopped []store.Stopped
-	held    []task // work that contacts targets, kept back once the budget is spent
-	retry   []task // work the budget stopped before, cheapest first: one at a time
+	held    []task           // work that contacts targets, kept back once the budget is spent
+	retry   []task           // work the budget stopped before, cheapest first: one at a time
+	regain  []regain         // port sweeps a reserve stopped: run again once it is given back
+	began   map[string]int64 // port sweeps running: the reserves given back when each began
 
 	// Tasks of collectors that ask with the session but not through the URLs
 	// asked again (Info.Redo), by work id, until a later good check proves
@@ -910,7 +912,7 @@ func (s *scheduler) release() {
 
 func (s *scheduler) dispatch(ctx context.Context) {
 	for s.inflight-s.remote < s.b.Parallel {
-		if s.startBatch(ctx) {
+		if s.startBatch(ctx) || s.startRegain(ctx) {
 			continue
 		}
 		t, ok := s.next()
@@ -986,6 +988,7 @@ func (s *scheduler) next() (task, bool) {
 
 func (s *scheduler) start(ctx context.Context, t task) {
 	s.inflight++
+	s.noteStarted(t)
 	s.flightStart(t)
 	s.noteStretch(t)
 	item := types.WorkItem{ID: workID(t.col, t.seed), Collector: t.col, Seed: t.seed}
@@ -1110,6 +1113,7 @@ func (s *scheduler) handle(f finished) {
 			if s.e.Store != nil {
 				s.stopped = append(s.stopped, store.Stopped{ID: workID(t.col, t.seed), Used: meta.Requests})
 			}
+			s.noteCapped(t)
 		case meta.Status == types.StatusCancelled:
 			// Not done, nor what waits on it: azhaq resume runs them.
 		case meta.Drop:
@@ -1119,6 +1123,7 @@ func (s *scheduler) handle(f finished) {
 			s.finish(t)
 			s.unpark(t)
 		}
+		delete(s.began, workID(t.col, t.seed))
 		s.flightEnd(t)
 		s.endStretch(t, meta)
 		if err != nil && meta.Status != types.StatusCancelled {

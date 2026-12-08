@@ -87,7 +87,7 @@ func (c *Collector) runPrefix(ctx context.Context, seed types.Seed, emit func(ty
 		addrs = append(addrs, a)
 	}
 	// A block a limit stopped goes on with the addresses it had not finished.
-	sweep := c.Swept[pf.String()]
+	sweep := c.sweptOf(pf.String())
 	swept := map[int]bool{}
 	for _, n := range sweep.Done {
 		swept[n] = true
@@ -240,7 +240,7 @@ func (c *Collector) runPrefix(ctx context.Context, seed types.Seed, emit func(ty
 			}
 			ports, outScope := inScope(ip, ip, ports)
 			all := ports
-			prior, resumed := c.Prior[ip]
+			prior, resumed := c.priorOf(ip)
 			if resumed {
 				ports = without(ports, prior.Asked)
 			}

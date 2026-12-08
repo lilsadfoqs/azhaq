@@ -280,6 +280,17 @@ func (p *Policy) TakeSweep() error {
 	}
 }
 
+// SweepRoom is how many connects a sweep may still send: the budget left,
+// less what the reserve holds. Without a budget nothing refuses a sweep, and
+// it is 0.
+func (p *Policy) SweepRoom() int64 {
+	m := p.maxReq.Load()
+	if m <= 0 {
+		return 0
+	}
+	return max(0, m-p.sent.Load()-p.reserve.Load())
+}
+
 // Refund gives back one request counted with Take or Spend that was not
 // sent after all (the page closed while it waited for the pace).
 func (p *Policy) Refund() {
@@ -352,6 +363,7 @@ func Pace(ctx context.Context) error                     { return Current().Pace
 func PaceN(ctx context.Context, n int) error             { return Current().PaceN(ctx, n) }
 func Take() error                                        { return Current().Take() }
 func TakeSweep() error                                   { return Current().TakeSweep() }
+func SweepRoom() int64                                   { return Current().SweepRoom() }
 func Reserve(n int64)                                    { Current().Reserve(n) }
 func Reserved() int64                                    { return Current().Reserved() }
 func Refund()                                            { Current().Refund() }
