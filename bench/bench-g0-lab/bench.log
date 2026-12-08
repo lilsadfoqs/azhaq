@@ -1,0 +1,178 @@
+=== parts/bench-p1.log
+go: downloading go.yaml.in/yaml/v3 v3.0.5
+go: downloading github.com/hdm/jarm-go v0.0.8
+go: downloading github.com/mfonda/simhash v0.0.0-20151007195837-79f94a1100d6
+go: downloading github.com/microcosm-cc/bluemonday v1.0.27
+go: downloading github.com/happyhackingspace/dit v0.0.33
+go: downloading github.com/aymerick/douceur v0.2.0
+go: downloading github.com/gorilla/css v1.0.1
+go: downloading github.com/PuerkitoBio/goquery v1.13.0
+go: downloading github.com/andybalholm/cascadia v1.3.4
+bench: building azhaq
+bench: polite: brute
+bench: polite: brute took 61s
+
+polite (HTTP 5/s, DNS 10/s, ports 100/s): DNS brute force (azqlab.lan)  azhaq  dnsx  shared  azhaq time  dnsx time
+310 words                                                               9      9     9       30.2s 51MB  30.5s 43MB
+
+checks
+  PASS  [polite] dns brute force: results ≥ the reference's, confirmed by the lab resolver, asked directly by the bench (A, AAAA or CNAME)  (azhaq 9, reference 9; old bar: 9 of 9 = 100%; azhaq [api.azqlab.lan app.azqlab.lan dev.azqlab.lan mail.azqlab.lan ns1.azqlab.lan ns2.azqlab.lan staging.azqlab.lan vpn.azqlab.lan www.azqlab.lan], dnsx [api.azqlab.lan app.azqlab.lan dev.azqlab.lan mail.azqlab.lan ns1.azqlab.lan ns2.azqlab.lan staging.azqlab.lan vpn.azqlab.lan www.azqlab.lan]; 310 words on azqlab.lan; time ×0.99 of the reference, memory ×1.17 of the reference (51 MB against 43 MB) | azhaq dns -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/brute/words-polite.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/brute/resolvers.txt -silent -dns-rate 10 vs dnsx -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/brute/words-polite.txt -r 127.0.0.1:38588 -silent -rl 10)
+  PASS  [polite] dns brute force: time ≤ 1.05× the reference's  (azhaq 30.2s, reference 30.5s (the median of 3 below 20 s, one run above) | azhaq dns -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/brute/words-polite.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/brute/resolvers.txt -silent -dns-rate 10 vs dnsx -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/brute/words-polite.txt -r 127.0.0.1:38588 -silent -rl 10)
+
+2 of 2 checks pass
+
+record bench/history/2026-12-08T190633-17acc8b5.json
+=== parts/bench-p2.log
+go: downloading go.yaml.in/yaml/v3 v3.0.5
+go: downloading github.com/hdm/jarm-go v0.0.8
+go: downloading github.com/mfonda/simhash v0.0.0-20151007195837-79f94a1100d6
+go: downloading github.com/microcosm-cc/bluemonday v1.0.27
+go: downloading github.com/happyhackingspace/dit v0.0.33
+go: downloading github.com/aymerick/douceur v0.2.0
+go: downloading github.com/gorilla/css v1.0.1
+go: downloading github.com/PuerkitoBio/goquery v1.13.0
+go: downloading github.com/andybalholm/cascadia v1.3.4
+bench: building azhaq
+bench: polite: dns
+bench: polite: dns took 21s
+
+polite (HTTP 5/s, DNS 10/s, ports 100/s): dns record types  azhaq  dnsx  azhaq time  dnsx time  queries azhaq/dnsx
+32 names                                                    12     12    3.0s 49MB   3.5s 45MB  289 / 523
+
+checks
+  PASS  [polite] dns record types: results ≥ the reference's, confirmed by the zone the bench serves (a name and type it holds)  (azhaq 12, reference 12; 32 names, 9 types; queries received azhaq 289, dnsx 523; time ×0.87 of the reference, memory ×1.10 of the reference (49 MB against 45 MB) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa -rl 10 vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -r 127.0.0.1:56248 -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa -rl 10)
+  PASS  [polite] dns record types: time ≤ 1.05× the reference's  (azhaq 3.0s, reference 3.5s (the median of 3 below 20 s, one run above) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa -rl 10 vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -r 127.0.0.1:56248 -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa -rl 10)
+  PASS  [polite] dns record types: azhaq's JSON values equal dnsx's  (0 differences [])
+  PASS  [polite] dns record types: queries per second at the server within the rate, or no more than dnsx's at the same setting  (most in one second: azhaq 91, dnsx 180 (rate 10 per second; 289 and 523 queries))
+  PASS  [polite] dns -ptr: results ≥ the reference's, confirmed by the zone's PTR records  (azhaq 2, reference 2; azhaq [app.bench.lan www.bench.lan], dnsx [app.bench.lan www.bench.lan]; time ×0.06 of the reference, memory ×1.09 of the reference (48 MB against 44 MB) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -ptr -json -silent vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -r 127.0.0.1:56248 -ptr -json -silent)
+  PASS  [polite] dns -ptr: time ≤ 1.05× the reference's  (azhaq 0.0s, reference 0.5s (the median of 3 below 20 s, one run above) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -ptr -json -silent vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -r 127.0.0.1:56248 -ptr -json -silent)
+
+6 of 6 checks pass
+
+record bench/history/2026-12-08T190554-17acc8b5.json
+=== parts/bench-p3.log
+go: downloading go.yaml.in/yaml/v3 v3.0.5
+go: downloading github.com/hdm/jarm-go v0.0.8
+go: downloading github.com/mfonda/simhash v0.0.0-20151007195837-79f94a1100d6
+go: downloading github.com/microcosm-cc/bluemonday v1.0.27
+go: downloading github.com/happyhackingspace/dit v0.0.33
+go: downloading github.com/aymerick/douceur v0.2.0
+go: downloading github.com/PuerkitoBio/goquery v1.13.0
+go: downloading github.com/gorilla/css v1.0.1
+go: downloading github.com/andybalholm/cascadia v1.3.4
+bench: building azhaq
+bench: default: brute
+bench: default: brute took 5s
+
+default flags: DNS brute force (azqlab.lan)  azhaq            dnsx           shared  azhaq time  dnsx time
+5000 words                                   9                9              9       0.2s 55MB   0.8s 58MB
+wildcard zone, 50 words, 3 real              3 found, 0 fake  50 unfiltered                      
+
+checks
+  PASS  [default] dns brute force: results ≥ the reference's, confirmed by the lab resolver, asked directly by the bench (A, AAAA or CNAME)  (azhaq 9, reference 9; old bar: 9 of 9 = 100%; azhaq [api.azqlab.lan app.azqlab.lan dev.azqlab.lan mail.azqlab.lan ns1.azqlab.lan ns2.azqlab.lan staging.azqlab.lan vpn.azqlab.lan www.azqlab.lan], dnsx [api.azqlab.lan app.azqlab.lan dev.azqlab.lan mail.azqlab.lan ns1.azqlab.lan ns2.azqlab.lan staging.azqlab.lan vpn.azqlab.lan www.azqlab.lan]; 5000 words on azqlab.lan; time ×0.32 of the reference, memory ×0.94 of the reference (55 MB against 58 MB) | azhaq dns -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/subdomains-top1million-5000.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/brute/resolvers.txt -silent vs dnsx -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/subdomains-top1million-5000.txt -r 127.0.0.1:34813 -silent)
+  PASS  [default] dns brute force: time ≤ 1.05× the reference's  (azhaq 0.2s, reference 0.8s (the median of 3 below 20 s, one run above) | azhaq dns -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/subdomains-top1million-5000.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/brute/resolvers.txt -silent vs dnsx -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/subdomains-top1million-5000.txt -r 127.0.0.1:34813 -silent)
+  PASS  [default] wildcard zone: no fake hosts  (3 of 3 real names found, 0 fake (dnsx without wildcard filtering reports 50))
+
+3 of 3 checks pass
+
+record bench/history/2026-12-08T190532-17acc8b5.json
+=== parts/bench-p4.log
+go: downloading go.yaml.in/yaml/v3 v3.0.5
+go: downloading github.com/hdm/jarm-go v0.0.8
+go: downloading github.com/mfonda/simhash v0.0.0-20151007195837-79f94a1100d6
+go: downloading github.com/microcosm-cc/bluemonday v1.0.27
+go: downloading github.com/happyhackingspace/dit v0.0.33
+go: downloading github.com/aymerick/douceur v0.2.0
+go: downloading github.com/PuerkitoBio/goquery v1.13.0
+go: downloading github.com/gorilla/css v1.0.1
+go: downloading github.com/andybalholm/cascadia v1.3.4
+bench: building azhaq
+bench: default: dns
+bench: default: dns took 4s
+
+default flags: dns record types  azhaq  dnsx  azhaq time  dnsx time  queries azhaq/dnsx
+32 names                         12     12    0.0s 50MB   0.6s 44MB  289 / 523
+
+checks
+  PASS  [default] dns record types: results ≥ the reference's, confirmed by the zone the bench serves (a name and type it holds)  (azhaq 12, reference 12; 32 names, 9 types; queries received azhaq 289, dnsx 523; time ×0.06 of the reference, memory ×1.14 of the reference (50 MB against 44 MB) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -r 127.0.0.1:48519 -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa)
+  PASS  [default] dns record types: time ≤ 1.05× the reference's  (azhaq 0.0s, reference 0.6s (the median of 3 below 20 s, one run above) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -r 127.0.0.1:48519 -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa)
+  PASS  [default] dns record types: azhaq's JSON values equal dnsx's  (0 differences [])
+  PASS  [default] dns -ptr: results ≥ the reference's, confirmed by the zone's PTR records  (azhaq 2, reference 2; azhaq [app.bench.lan www.bench.lan], dnsx [app.bench.lan www.bench.lan]; time ×0.03 of the reference, memory ×1.11 of the reference (48 MB against 43 MB) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -ptr -json -silent vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -r 127.0.0.1:48519 -ptr -json -silent)
+  PASS  [default] dns -ptr: time ≤ 1.05× the reference's  (azhaq 0.0s, reference 0.6s (the median of 3 below 20 s, one run above) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -ptr -json -silent vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -r 127.0.0.1:48519 -ptr -json -silent)
+
+5 of 5 checks pass
+
+record bench/history/2026-12-08T190533-17acc8b5.json
+=== parts/bench-p5.log
+go: downloading go.yaml.in/yaml/v3 v3.0.5
+go: downloading github.com/hdm/jarm-go v0.0.8
+go: downloading github.com/mfonda/simhash v0.0.0-20151007195837-79f94a1100d6
+go: downloading github.com/microcosm-cc/bluemonday v1.0.27
+go: downloading github.com/happyhackingspace/dit v0.0.33
+go: downloading github.com/aymerick/douceur v0.2.0
+go: downloading github.com/gorilla/css v1.0.1
+go: downloading github.com/PuerkitoBio/goquery v1.13.0
+go: downloading github.com/andybalholm/cascadia v1.3.4
+bench: building azhaq
+bench: once: lab took 1s
+
+checks
+  PASS  lab: ports -pu finds the DNS lab's UDP port open  (azhaq ports -host 127.0.0.1 -p none -pu top,41278: 1 rows)
+  PASS  lab: subs -w -live gives the names with an address or a CNAME, as dnsx -a -cname lists them  (10 names resolve at the lab, azhaq printed 10; missing [], extra []; azhaq subs -d azqlab.lan -w WORDS -resolvers LAB -live)
+  PASS  lab: subs -live marks a name with a CNAME and no address as cname_only, and no other  (names wrongly marked or unmarked: []; azhaq subs -d azqlab.lan -w WORDS -resolvers LAB -live -json)
+  PASS  lab: a wildcard subzone gives only its real name  (azhaq dns -d wild.azqlab.lan -w WORDS: [real.wild.azqlab.lan] (the lab answers 5 for every label; only real.wild differs))
+  PASS  lab: run -domain -passive names the dangling CNAMEs (assets, docs, old-shop)  (takeover candidates named: [assets docs old-shop]; exit 0)
+
+5 of 5 checks pass
+
+record bench/history/2026-12-08T190534-17acc8b5.json
+=== join
+go: downloading go.yaml.in/yaml/v3 v3.0.5
+go: downloading github.com/hdm/jarm-go v0.0.8
+go: downloading github.com/mfonda/simhash v0.0.0-20151007195837-79f94a1100d6
+go: downloading github.com/microcosm-cc/bluemonday v1.0.27
+go: downloading github.com/happyhackingspace/dit v0.0.33
+go: downloading github.com/aymerick/douceur v0.2.0
+go: downloading github.com/gorilla/css v1.0.1
+go: downloading github.com/PuerkitoBio/goquery v1.13.0
+go: downloading github.com/andybalholm/cascadia v1.3.4
+
+default flags: DNS brute force (azqlab.lan)  azhaq            dnsx           shared  azhaq time  dnsx time
+5000 words                                   9                9              9       0.2s 55MB   0.8s 58MB
+wildcard zone, 50 words, 3 real              3 found, 0 fake  50 unfiltered                      
+
+default flags: dns record types  azhaq  dnsx  azhaq time  dnsx time  queries azhaq/dnsx
+32 names                         12     12    0.0s 50MB   0.6s 44MB  289 / 523
+
+polite (HTTP 5/s, DNS 10/s, ports 100/s): DNS brute force (azqlab.lan)  azhaq  dnsx  shared  azhaq time  dnsx time
+310 words                                                               9      9     9       30.2s 51MB  30.5s 43MB
+
+polite (HTTP 5/s, DNS 10/s, ports 100/s): dns record types  azhaq  dnsx  azhaq time  dnsx time  queries azhaq/dnsx
+32 names                                                    12     12    3.0s 49MB   3.5s 45MB  289 / 523
+
+checks
+  PASS  [default] dns brute force: results ≥ the reference's, confirmed by the lab resolver, asked directly by the bench (A, AAAA or CNAME)  (azhaq 9, reference 9; old bar: 9 of 9 = 100%; azhaq [api.azqlab.lan app.azqlab.lan dev.azqlab.lan mail.azqlab.lan ns1.azqlab.lan ns2.azqlab.lan staging.azqlab.lan vpn.azqlab.lan www.azqlab.lan], dnsx [api.azqlab.lan app.azqlab.lan dev.azqlab.lan mail.azqlab.lan ns1.azqlab.lan ns2.azqlab.lan staging.azqlab.lan vpn.azqlab.lan www.azqlab.lan]; 5000 words on azqlab.lan; time ×0.32 of the reference, memory ×0.94 of the reference (55 MB against 58 MB) | azhaq dns -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/subdomains-top1million-5000.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/brute/resolvers.txt -silent vs dnsx -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/subdomains-top1million-5000.txt -r 127.0.0.1:34813 -silent)
+  PASS  [default] dns brute force: time ≤ 1.05× the reference's  (azhaq 0.2s, reference 0.8s (the median of 3 below 20 s, one run above) | azhaq dns -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/subdomains-top1million-5000.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/brute/resolvers.txt -silent vs dnsx -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/subdomains-top1million-5000.txt -r 127.0.0.1:34813 -silent)
+  PASS  [default] wildcard zone: no fake hosts  (3 of 3 real names found, 0 fake (dnsx without wildcard filtering reports 50))
+  PASS  [default] dns record types: results ≥ the reference's, confirmed by the zone the bench serves (a name and type it holds)  (azhaq 12, reference 12; 32 names, 9 types; queries received azhaq 289, dnsx 523; time ×0.06 of the reference, memory ×1.14 of the reference (50 MB against 44 MB) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -r 127.0.0.1:48519 -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa)
+  PASS  [default] dns record types: time ≤ 1.05× the reference's  (azhaq 0.0s, reference 0.6s (the median of 3 below 20 s, one run above) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -r 127.0.0.1:48519 -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa)
+  PASS  [default] dns record types: azhaq's JSON values equal dnsx's  (0 differences [])
+  PASS  [default] dns -ptr: results ≥ the reference's, confirmed by the zone's PTR records  (azhaq 2, reference 2; azhaq [app.bench.lan www.bench.lan], dnsx [app.bench.lan www.bench.lan]; time ×0.03 of the reference, memory ×1.11 of the reference (48 MB against 43 MB) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -ptr -json -silent vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -r 127.0.0.1:48519 -ptr -json -silent)
+  PASS  [default] dns -ptr: time ≤ 1.05× the reference's  (azhaq 0.0s, reference 0.6s (the median of 3 below 20 s, one run above) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -ptr -json -silent vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -r 127.0.0.1:48519 -ptr -json -silent)
+  PASS  [polite] dns brute force: results ≥ the reference's, confirmed by the lab resolver, asked directly by the bench (A, AAAA or CNAME)  (azhaq 9, reference 9; old bar: 9 of 9 = 100%; azhaq [api.azqlab.lan app.azqlab.lan dev.azqlab.lan mail.azqlab.lan ns1.azqlab.lan ns2.azqlab.lan staging.azqlab.lan vpn.azqlab.lan www.azqlab.lan], dnsx [api.azqlab.lan app.azqlab.lan dev.azqlab.lan mail.azqlab.lan ns1.azqlab.lan ns2.azqlab.lan staging.azqlab.lan vpn.azqlab.lan www.azqlab.lan]; 310 words on azqlab.lan; time ×0.99 of the reference, memory ×1.17 of the reference (51 MB against 43 MB) | azhaq dns -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/brute/words-polite.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/brute/resolvers.txt -silent -dns-rate 10 vs dnsx -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/brute/words-polite.txt -r 127.0.0.1:38588 -silent -rl 10)
+  PASS  [polite] dns brute force: time ≤ 1.05× the reference's  (azhaq 30.2s, reference 30.5s (the median of 3 below 20 s, one run above) | azhaq dns -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/brute/words-polite.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/brute/resolvers.txt -silent -dns-rate 10 vs dnsx -d azqlab.lan -w /home/runner/work/azhaq/azhaq/bench/.work/brute/words-polite.txt -r 127.0.0.1:38588 -silent -rl 10)
+  PASS  [polite] dns record types: results ≥ the reference's, confirmed by the zone the bench serves (a name and type it holds)  (azhaq 12, reference 12; 32 names, 9 types; queries received azhaq 289, dnsx 523; time ×0.87 of the reference, memory ×1.10 of the reference (49 MB against 45 MB) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa -rl 10 vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -r 127.0.0.1:56248 -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa -rl 10)
+  PASS  [polite] dns record types: time ≤ 1.05× the reference's  (azhaq 3.0s, reference 3.5s (the median of 3 below 20 s, one run above) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa -rl 10 vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/names.txt -r 127.0.0.1:56248 -json -silent -a -aaaa -cname -mx -ns -txt -srv -caa -soa -rl 10)
+  PASS  [polite] dns record types: azhaq's JSON values equal dnsx's  (0 differences [])
+  PASS  [polite] dns record types: queries per second at the server within the rate, or no more than dnsx's at the same setting  (most in one second: azhaq 91, dnsx 180 (rate 10 per second; 289 and 523 queries))
+  PASS  [polite] dns -ptr: results ≥ the reference's, confirmed by the zone's PTR records  (azhaq 2, reference 2; azhaq [app.bench.lan www.bench.lan], dnsx [app.bench.lan www.bench.lan]; time ×0.06 of the reference, memory ×1.09 of the reference (48 MB against 44 MB) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -ptr -json -silent vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -r 127.0.0.1:56248 -ptr -json -silent)
+  PASS  [polite] dns -ptr: time ≤ 1.05× the reference's  (azhaq 0.0s, reference 0.5s (the median of 3 below 20 s, one run above) | azhaq dns -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -resolvers /home/runner/work/azhaq/azhaq/bench/.work/dns/resolvers.txt -ptr -json -silent vs dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/dns/ips.txt -r 127.0.0.1:56248 -ptr -json -silent)
+  PASS  lab: ports -pu finds the DNS lab's UDP port open  (azhaq ports -host 127.0.0.1 -p none -pu top,41278: 1 rows)
+  PASS  lab: subs -w -live gives the names with an address or a CNAME, as dnsx -a -cname lists them  (10 names resolve at the lab, azhaq printed 10; missing [], extra []; azhaq subs -d azqlab.lan -w WORDS -resolvers LAB -live)
+  PASS  lab: subs -live marks a name with a CNAME and no address as cname_only, and no other  (names wrongly marked or unmarked: []; azhaq subs -d azqlab.lan -w WORDS -resolvers LAB -live -json)
+  PASS  lab: a wildcard subzone gives only its real name  (azhaq dns -d wild.azqlab.lan -w WORDS: [real.wild.azqlab.lan] (the lab answers 5 for every label; only real.wild differs))
+  PASS  lab: run -domain -passive names the dangling CNAMEs (assets, docs, old-shop)  (takeover candidates named: [assets docs old-shop]; exit 0)
+
+21 of 21 checks pass
+
+record bench/joined/2026-12-08T190449-17acc8b5.json (joined from 5)
