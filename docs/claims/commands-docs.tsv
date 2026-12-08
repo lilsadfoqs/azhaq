@@ -1,0 +1,1 @@
+docs.flags-take-no-topic	docs/commands/docs.md	`-flags` and `-flags-into` take no topic and are not used together. A name that is no topic or command is a usage error, exit 2.	test:cmd/azhaq:TestDocsFlagsTakeNoTopicAndAnUnknownNameIsAUsageError

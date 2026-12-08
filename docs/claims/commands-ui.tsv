@@ -1,0 +1,8 @@
+ui.it-sends-nothing-to-any-target	docs/commands/ui.md	It sends nothing to any target.	test:cmd/azhaq:TestUISendsNothingToAnyTarget
+ui.the-csp-lets-the-browser-load-only-its-own	docs/commands/ui.md	- The page's `Content-Security-Policy` lets the browser load only its own	test:cmd/azhaq:TestUINothingExternalInThePage
+ui.listen-takes-a-loopback-address-only	docs/commands/ui.md	- `-listen` takes a loopback address only	test:cmd/azhaq:TestUIRefusesANonLoopbackAddress,TestUIRefusesOtherHostsAndPaths
+ui.a-red-node-holds-a-finding	docs/commands/ui.md	- A red node holds a finding	test:cmd/azhaq:TestUIMarksFindingsLeadsAndHints
+ui.a-yellow-dot-is-a-map-hint	docs/commands/ui.md	- A yellow dot is a map hint	test:cmd/azhaq:TestUIMarksFindingsLeadsAndHints
+ui.a-dashed-outline-is-third-party-only	docs/commands/ui.md	- A dashed outline is an entity seen through third-party sources only.	test:cmd/azhaq:TestUIMarksPassiveOnlyEntities
+ui.every-number-is-a-count-of-the-run	docs/commands/ui.md	Every number on the page is a count of the run's summary, workspace or ledger.	test:cmd/azhaq:TestUIGraphAndLedgerAreTheRunsOwn
+ui.not-recorded-is-said	docs/commands/ui.md	A number the run did not record is said to be not recorded.	test:cmd/azhaq:TestRunsSaysNotRecorded

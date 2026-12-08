@@ -1,0 +1,3 @@
+asn.nothing-is-sent-to-the-addresses-of-the-as	docs/commands/asn.md	Nothing is sent to the addresses of the AS: the prefixes are listed, not	test:cmd/azhaq:TestASNAsksRIPEstatOnlyListsEachPrefixOnceAndAnyFailureIsExit3
+asn.silent-prints-the-prefixes-only	docs/commands/asn.md	`-silent` prints the prefixes only, with no progress.	test:cmd/azhaq:TestASNAsksRIPEstatOnlyListsEachPrefixOnceAndAnyFailureIsExit3
+asn.any-failure-exits-3	docs/commands/asn.md	Any failure exits 3 here: a prefix or an address has no answer to tell from a	test:cmd/azhaq:TestASNAsksRIPEstatOnlyListsEachPrefixOnceAndAnyFailureIsExit3

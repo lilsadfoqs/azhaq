@@ -1,0 +1,51 @@
+@cover docs/MCP.md#What is fixed when the server starts
+@cover docs/MCP.md#What the tools do not start
+@cover docs/MCP.md#Workspaces, ledger and kill switch
+@cover docs/MCP.md#Arguments, progress and cancelling
+docs-mcp.held-intro	docs/MCP.md	No tool argument can widen or change them	test:cmd/azhaq:TestMCPScopeHoldsAfterInitialize,TestMCPHeldRunOptionsReachTheCommands;test:internal/contract:TestMCPHoldsWhatItWasStartedWith
+docs-mcp.out-of-scope-skipped	docs/MCP.md	Targets outside the scope are skipped and listed in the summary.	test:cmd/azhaq:TestMCPProtocol,TestMCPScopeHoldsAfterInitialize
+docs-mcp.deny-path	docs/MCP.md	Paths a `-deny-path` rule matches are never requested by any tool, and are listed as skipped.	test:internal/contract:TestMCPHoldsWhatItWasStartedWith;test:engine:TestEveryFoundGetIsRequestedAndDenyPathIsListed
+docs-mcp.no-path-rule	docs/MCP.md	azhaq's one name rule is the decided exception: `azhaq_map` asks every GET it finds in scope except one whose own path, query or API operation declares a state change	test:cmd/azhaq:TestMCPHeldStateChangingFlag,TestFoundStateChangingGETsAreHeldBack,TestCrawlHoldsAGetWhoseQueryNamesAnAction;test:internal/contract:TestMCPHoldsWhatItWasStartedWith
+docs-mcp.subdomain-outside	docs/MCP.md	A subdomain lookup for a domain outside the scope is refused	test:cmd/azhaq:TestMCPProtocol,TestMCPScopeHoldsAfterInitialize
+docs-mcp.budget-spent	docs/MCP.md	Once the budget is spent, every tool that sends requests refuses.	test:cmd/azhaq:TestMCPProtocol,TestMCPConcurrentCallsShareTheBudget,TestRegressSAF09MCPPortsHonourTheBudget
+docs-mcp.status-in-flight	docs/MCP.md	`used` counts the requests of the calls that ended: a call still running adds its own when it ends.	test:cmd/azhaq:TestMCPStatusListsTheCallsInFlight
+docs-mcp.status-in-flight-list	docs/MCP.md	A call waiting for its turn is not listed: it has been handed nothing.	test:cmd/azhaq:TestMCPStatusListsTheCallsInFlight
+docs-mcp.chrome-sandbox	docs/MCP.md	Chrome is not run without its sandbox	test:cmd/azhaq:TestMCPHoldsChromeNoSandbox,TestChromeIsNotRunWithoutItsSandboxUnlessAllowed
+docs-mcp.resolvers-sources	docs/MCP.md	`-resolvers`, `-sources`, `-skip` and `-no-takeover` are held for every call that takes them	test:cmd/azhaq:TestMCPHeldRunOptionsReachTheCommands,TestMCPMapHeldToResolversAndNoSources,TestMCPResumeKeepsTheHeldOptions
+docs-mcp.sources-none	docs/MCP.md	it asks no third party at all (sources `none`	test:cmd/azhaq:TestMCPMapHeldToResolversAndNoSources,TestMCPNewToolsListedBoundedAndAnnotated,TestMCPHeldRunOptionsReachTheCommands
+docs-mcp.locked-down-default	docs/MCP.md	The server is locked down by default	test:cmd/azhaq:TestMCPNewToolsListedBoundedAndAnnotated,TestMCPHeldRunOptionsReachTheCommands,TestMCPMapHeldToResolversAndNoSources
+docs-mcp.no-history-default	docs/MCP.md	reads or writes no name history, unless the server was started with	test:cmd/azhaq:TestMCPNewToolsListedBoundedAndAnnotated,TestMCPHeldRunOptionsReachTheCommands
+docs-mcp.flags-listed	docs/MCP.md	Every flag is described on the [`azhaq mcp` page]	test:cmd/azhaq:TestDocsNameOnlyFlagsThatExist,TestEveryCommandHasAPage
+docs-mcp.needs-a-scope	docs/MCP.md	Without `-allow` or `-scope` the server does not start (exit 2), unless `-unlocked` says so.	test:cmd/azhaq:TestMCPNeedsAScope
+docs-mcp.unlocked-ports	docs/MCP.md	Then any target a tool is given may be touched, and port scans are refused.	test:internal/contract:TestMCPUnlockedRefusesPortScansAndNoToolTakesWhatItLeavesOut
+docs-mcp.allow-port	docs/MCP.md	An `-allow HOST:PORT` holds the tools to that port of the host	test:cmd/azhaq:TestProbeAllowWithAPortRefusesAnotherPort,TestPortsAllowWithAPortScansThatPortOnly
+docs-mcp.left-out-writes	docs/MCP.md	A client-chosen request body or method beyond what a tool declares	test:internal/contract:TestNoMCPToolThatSendsTakesWhatTheToolsLeaveOut,TestMCPUnlockedRefusesPortScansAndNoToolTakesWhatItLeavesOut
+docs-mcp.declared-writes	docs/MCP.md	The writes a tool does send are the ones its own description names	test:cmd/azhaq:TestMCPNewToolsListedBoundedAndAnnotated,TestMCPNewToolsUnderLockBudgetAndLedger;test:internal/contract:TestNoMCPToolThatSendsTakesWhatTheToolsLeaveOut
+docs-mcp.left-out-permutations	docs/MCP.md	`azhaq_dns_brute` guesses the call's words only	test:cmd/azhaq:TestMCPNewToolsUnderLockBudgetAndLedger;test:internal/contract:TestNoMCPToolThatSendsTakesWhatTheToolsLeaveOut
+docs-mcp.workspace-targets-kept	docs/MCP.md	It is kept only while the run it started can be resumed.	test:internal/contract:TestMCPKillFileStopsTheWorkspaceAndResumeGoesOn
+docs-mcp.kill-file	docs/MCP.md	While it exists, a call that uses the workspace sends nothing more and ends stopped	test:internal/contract:TestMCPKillFileStopsTheWorkspaceAndResumeGoesOn,TestTheKillFileStopsTheRunAndResumeGoesOn
+docs-mcp.server-ledger	docs/MCP.md	The calls that name no workspace have a ledger of the server's	test:cmd/azhaq:TestMCPStatelessToolsWriteTheServerLedger,TestMCPServerLedgerHasOneWriterAtATime;test:internal/contract:TestMCPLedgersHoldEveryRequestTheToolsSent
+docs-mcp.no-argument-turns-off	docs/MCP.md	No tool argument turns any of them off.	test:internal/contract:TestMCPHoldsWhatItWasStartedWith;test:cmd/azhaq:TestMCPArgumentTypesOverRPC
+docs-mcp.refused-jsonrpc	docs/MCP.md	These are refused with a JSON-RPC error (`-32602`), not dropped or guessed:	test:cmd/azhaq:TestMCPArgumentTypesOverRPC,TestMCPProtocol
+docs-mcp.refused-unknown	docs/MCP.md	an argument the schema does not name;	test:cmd/azhaq:TestMCPArgumentTypes
+docs-mcp.refused-wrong-type	docs/MCP.md	a value of the wrong type, such as a string where a list goes or a role that is not an object;	test:cmd/azhaq:TestMCPArgumentTypes,TestMCPStringForList
+docs-mcp.check-any-depth	docs/MCP.md	The check applies at any depth.	test:cmd/azhaq:TestMCPArgumentTypes
+docs-mcp.progress	docs/MCP.md	Calls send progress notifications when the client gives a `progressToken`	test:cmd/azhaq:TestMCPCancelAndProgress
+docs-mcp.client-cannot-add-deny-path	docs/MCP.md	A client cannot add one per call.	test:internal/contract:TestMCPHoldsWhatItWasStartedWith
+docs-mcp.default-sources	docs/MCP.md	Without `-resolvers` a map asks the default public resolvers	test:cmd/azhaq:TestPlanRequests,TestPlanSourcesNoneListsNoThirdParty,TestMCPMapHeldToResolversAndNoSources
+docs-mcp.state-besides-deny-path	docs/MCP.md	Besides that, the `-deny-path` rules set when the server starts are the only thing that keeps a URL out.	test:cmd/azhaq:TestMCPHeldStateChangingFlag;test:internal/contract:TestMCPHoldsWhatItWasStartedWith
+docs-mcp.state-client-cannot-lift	docs/MCP.md	A client cannot lift the exception either.	test:cmd/azhaq:TestMCPHeldStateChangingFlag
+docs-mcp.target-held	docs/MCP.md	A target a call names is held back the same way, because the client named it, not the person who started the server	test:cmd/azhaq:TestMCPPlanAndWireAgreeOnStateChangingGET,TestMCPDoesNotSendTheGETsItHoldsBack
+docs-mcp.map-held-kinds	docs/MCP.md	a link, a script's route, an API operation or a GET form's action like that is held back and listed as skipped	test:cmd/azhaq:TestMCPDoesNotSendTheGETsItHoldsBack,TestFoundStateChangingGETsAreHeldBack,TestCrawlHoldsAGetWhoseQueryNamesAnAction
+docs-mcp.dirs-builtin-held	docs/MCP.md	A word that declares a state change by its own path or query (logout, reset, delete, `?action=stop` and the like) is held back and listed as skipped, whether it is a word of the built-in list or of the `words` the call gives	test:cmd/azhaq:TestMCPDoesNotSendTheGETsItHoldsBack,TestDirsHoldsStateChangingWordsOfTheBuiltinListAndOfYours
+docs-mcp.tool-descriptions-held	docs/MCP.md	`azhaq_dirs` holds back the words of any list the same way, the client's `words` included	test:cmd/azhaq:TestMCPToolDescriptionsSayWhatIsHeldBack,TestMCPDoesNotSendTheGETsItHoldsBack
+docs-mcp.target-planned-held	docs/MCP.md	A target whose own path or query declares one is listed as held back	test:cmd/azhaq:TestMCPPlanAndWireAgreeOnStateChangingGET
+docs-mcp.graphql-needs-allow-writes	docs/MCP.md	`graphql` on `azhaq_map` or `azhaq_plan` (the introspection POST) send requests that may change data	test:cmd/azhaq:TestMCPRefusesGraphQLWithoutAllowWrites
+docs-mcp.login-one-post	docs/MCP.md	The one POST a call may send without `-allow-writes` is the sign-in `login` names	test:cmd/azhaq:TestMCPToolDescriptionsSayWhatGraphQLAndLoginSend
+docs-mcp.graphql-refused	docs/MCP.md	A server started without `-allow-writes` refuses the call before anything is sent, here and in `azhaq_plan`.	test:cmd/azhaq:TestMCPRefusesGraphQLWithoutAllowWrites
+docs-mcp.login-no-write-flag	docs/MCP.md	the one POST a call may send without `-allow-writes`, the page's sign-in	test:cmd/azhaq:TestMCPToolDescriptionsSayWhatGraphQLAndLoginSend
+docs-mcp.proxy-held	docs/MCP.md	It is fixed at start like `-resolvers`: no tool argument sets it, every tool that sends requests to targets gets it	test:cmd/azhaq:TestMCPProxyCarriesToolRequestsToALoopbackTarget,TestMCPStatusShowsTheProxy
+docs-mcp.proxy-shown	docs/MCP.md	`azhaq_status` and `azhaq_scope` show it, without a password	test:cmd/azhaq:TestMCPStatusShowsTheProxy
+docs-mcp.proxy-chrome	docs/MCP.md	`-chrome-proxy` sets another proxy for Chrome's own connections	test:cmd/azhaq:TestMCPTakesTheProxyFlagsOfRun
+docs-mcp.proxy-http-tcp	docs/MCP.md	`azhaq_ports` and `azhaq_dns` are refused before anything is sent while the server's `-proxy` is not a `socks5://` one	test:cmd/azhaq:TestMCPProxyOptionsPerCommand,TestMCPStatusShowsTheProxy
+docs-mcp.proxy-dns-resolvers	docs/MCP.md	DNS that a map sends goes to the `-resolvers`, not through the proxy	test:cmd/azhaq:TestMCPHeldRunOptionsReachTheCommands

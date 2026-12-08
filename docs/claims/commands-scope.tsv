@@ -1,0 +1,3 @@
+scope.several-programs-exit-1	docs/commands/scope.md	A list of several with no `-program` is an error, exit 1.	test:cmd/azhaq:TestScopeCommandExitCodes,TestMissingArgumentsExitUsage;test:internal/scopefile:TestProgramLists
+scope.prints-how-a-run-reads-it	docs/commands/scope.md	Prints how a run would read it: the allow and deny rules, the domains to enumerate, the targets to probe, and the entries that cannot be used.	test:cmd/azhaq:TestScopeCommandPrintsHowARunWouldReadIt
+scope.exit-codes	docs/commands/scope.md	Without `-scope`, and with a platform and no `-program`, the command exits 2. A scope with no in-scope web target (`no in-scope web targets found`) is an error, exit 1.	test:cmd/azhaq:TestScopeCommandExitCodes,TestMissingArgumentsExitUsage

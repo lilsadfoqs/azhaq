@@ -1,0 +1,3 @@
+worker.deny-path	docs/commands/worker.md	A URL a `-deny-path` rule keeps out is never sent	test:cmd/azhaq:TestWorkerHoldsDenyPathAndReportsIt
+worker.session	docs/commands/worker.md	In a signed-in run it reports a 401, a redirect to the sign-in page or a cleared session cookie	test:engine:TestWorkersSessionEndsAndIsRenewed,TestWorkersSessionLostIsNotRenewed;test:cmd/azhaq:TestWorkersSessionGivenByCookieEndsTheRun
+worker.cookie-not-renewed	docs/commands/worker.md	A session given with `-cookie` or `-header` cannot be renewed: the run ends its signed-in work with a failure, exit 3.	test:engine:TestWorkersSessionLostIsNotRenewed;test:cmd/azhaq:TestWorkersSessionGivenByCookieEndsTheRun

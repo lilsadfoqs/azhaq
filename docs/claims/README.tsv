@@ -1,0 +1,71 @@
+readme.first-map	README.md	A name, an address or a URL with its scheme is the whole command	test:cmd/azhaq:TestGuidedRunMakesTheSameMapAsTheExplicitRun,TestAWordThatIsATargetStartsTheGuidedRun,TestATopPortsScanNamesTheUnaskedRange
+readme.drop-in	README.md	with their flags and JSON field names	test:cmd/azhaq:TestMigratingCoversTheTools,TestDocsNameOnlyFlagsThatExist;bench:drop-in: azhaq probe reads stdin and writes httpx's JSON fields
+readme.maps-and-compares	README.md	It maps the routes an app's JavaScript calls and compares what each of your accounts may read and write	bench:juice-shop: ≥ 90% of the server routes its frontend calls;bench:roles: Juice Shop anonymous → user
+readme.scope-budget-ledger	README.md	It holds every request to a scope and a budget, and records what it sent	bench:scope: no request leaves the program's scope;bench:summary = ledger = what arrived;test:internal/egress:TestTargetClientRefusesWhatLeavesTheScope;test:internal/contract:TestWireIsLedgerIsSummary
+readme.how-chokepoint	README.md	Every request and connection goes through one chokepoint that holds the scope, the request budget and the pace	test:cmd/azhaq:TestEgressContractNamesEveryCommand;test:internal/contract:TestWireIsLedgerIsSummary;bench:summary = ledger = what arrived
+readme.one-workspace	README.md	Everything lands in one SQLite workspace you can query, export and diff	bench:identical runs diff empty;bench:export: targets and HTML report;test:cmd/azhaq:TestEveryCommandHasAPage
+readme.permute	README.md	resolves variations of the names found	test:cmd/azhaq:TestRunPermutesTheNamesTheBruteForceFound;test:internal/collectors/brutecol:TestPermute
+readme.interact	README.md	Chrome clicks the buttons and menus of an app that draws its pages in the browser	test:internal/browser:TestInteractClicksAndSendsNoWrite;test:cmd/azhaq:TestInteractAddsToTheCrawlWhenAClickLeavesTheScope
+readme.help-json	README.md	`azhaq help -json` describes every flag for a program to read	test:cmd/azhaq:TestHelpAllHoldsEveryFlag,TestHelpJSONMarksHiddenFlagsAndCommands
+readme.docs-offline	README.md	`azhaq docs` prints an overview and the documentation offline	test:cmd/azhaq:TestDocsOverview,TestDocsPrintsACommandPage
+readme.install	README.md	installs the latest release for Linux or macOS (amd64 or arm64)	test:cmd/azhaq:TestInstallScriptOffline;file:scripts/install.sh
+readme.install-checksum	README.md	Nothing is written when the checksum does not match	test:cmd/azhaq:TestInstallScriptOffline;file:scripts/install_offline_test.sh
+readme.install-no-cosign	README.md	Without cosign, it installs after the checksum check	test:cmd/azhaq:TestInstallScriptOffline;file:scripts/install_offline_test.sh
+readme.install-require-signature	README.md	refuses that: the script stops before downloading anything when cosign is missing	test:cmd/azhaq:TestInstallScriptOffline;file:scripts/install_offline_test.sh
+readme.install-cosign-path	README.md	names the cosign to use. The script stops if it is not an executable	test:cmd/azhaq:TestInstallScriptOffline;file:scripts/install_offline_test.sh
+readme.install-tools	README.md	It names every missing tool before it downloads anything	test:cmd/azhaq:TestInstallScriptOffline;file:scripts/install_offline_test.sh
+readme.advice	README.md	Only scan systems you are allowed to test.	note:advice to the reader, not a behaviour of the tool
+readme.juice-example	README.md	The rows and counts are an example, not a measurement	test:bench:TestJuiceShopImageIsPinnedTheSameEverywhere
+readme.roles-cells	README.md	Each column is one role's answer as `status:size`	test:cmd/azhaq:TestRolesTableCellsReadAsTheREADMESays
+readme.coverage-catchall	README.md	it answered with the page every unknown path gets	test:cmd/azhaq:TestDocsListTheCodesValues;test:internal/fetch:TestCatchAllSPA
+readme.coverage-error	README.md	`error`: no answer.	test:cmd/azhaq:TestDocsListTheCodesValues
+readme.coverage-gone	README.md	`gone`: 404 or 410.	test:cmd/azhaq:TestDocsListTheCodesValues,TestRunDirsRowsAreNotCappedWhenNoLimitWasHit
+readme.coverage-hint	README.md	`hint`: known, not proven by a GET.	test:cmd/azhaq:TestDocsListTheCodesValues;test:engine:TestScriptRoutesAreNotGone
+readme.coverage-skipped	README.md	not requested, because a `-deny-path` rule of yours keeps its path out	test:engine:TestEveryFoundGetIsRequestedAndDenyPathIsListed
+readme.coverage-capped	README.md	not requested, because a limit ran out	test:engine:TestMaxItemsMarksCapped;test:cmd/azhaq:TestContractRequestBudgetResumesToTheSameMap
+readme.evidence-suffix	README.md	A row that no request answered ends with how it is known	test:cmd/azhaq:TestEvidenceInRowJSONAndExports;test:engine:TestEvidenceLevelOrder
+readme.output-contract	README.md	Every command prints results on stdout and a summary on stderr	test:cmd/azhaq:TestContractSettleKeepsTheInvariants,TestContractInvariantsOnDemo,TestMissingArgumentsExitUsage
+readme.migrating	README.md	Every tool's own command lines, flag by flag, are in	test:cmd/azhaq:TestMigratingCoversTheTools
+readme.scope-control	README.md	No request to a target goes to a host outside the [scope]	bench:scope: no request leaves the program's scope;bench:scope: no request leaves the program's scope with Chrome;test:internal/fetch:TestScopeStopsRequestsAndRedirects,TestSameSiteScope;test:internal/browser:TestScope
+readme.kill-switch	README.md	no request, connection or query starts after it exists	test:internal/egress:TestKillFileStopsSpendAndTake,TestEverySendLooksForTheKillFileItself,TestPortDialerStopsAtTheKillFile,TestDNSExchangeStopsAtTheKillFile
+readme.ledger	README.md	Every request and connection of a run with a workspace is recorded in a hash-chained file that a seal closes	bench:summary = ledger = what arrived;test:cmd/azhaq:TestLedgerCommandVerify,TestLedgerCommandVerifySealCatchesARechainedForgery;test:internal/contract:TestWireIsLedgerIsSummary
+readme.sends-get	README.md	every request azhaq sends to a target on purpose is a GET	test:engine:TestEveryFoundGetIsRequestedAndDenyPathIsListed;test:cmd/azhaq:TestPlanSendsNameWhatIsPlanned,TestDocsStateWhatTheGETPromiseIs
+readme.sessions	README.md	A signed-in run checks its session as it goes	test:engine:TestMapSignsInAgainWhenALinkEndsTheSession,TestMapStopsWhenACookieSessionEnds,TestMapSurvivesASilentLogout
+readme.sessions-cookie	README.md	a `-cookie` run stops with a failure and exit 3 at the check that finds it	test:cmd/azhaq:TestCookieRunStopsAtTheRequestThatEndedItsSession;test:engine:TestMapStopsWhenACookieSessionEnds
+readme.kinds-of-request	README.md	Pages, scripts, API descriptions, GET forms and 51 built-in path checks are GETs	test:cmd/azhaq:TestDocsCountTheBuiltInPathsAsThePlanDoes,TestPlanSendsNameWhatIsPlanned
+readme.passive	README.md	`-passive` sends nothing to the targets	test:engine:TestPassiveSkipsHTTP;test:cmd/azhaq:TestRunDemoPassive;test:internal/contract:TestDocumentedPromisesAreKept
+readme.mcp-fixed	README.md	are fixed at start, and no tool argument can widen them	test:cmd/azhaq:TestMCPHeldRunOptionsReachTheCommands,TestMCPMapAndResume,TestMCPRefusesHostHeaders
+readme.mcp-schema	README.md	An argument the schema does not take is refused	test:cmd/azhaq:TestMCPProtocol
+readme.mcp-unlocked	README.md	Without `-allow` or `-scope` the server does not start	test:cmd/azhaq:TestMCPProtocol
+readme.bench-passive	README.md	Public, passive lookups only	note:says what the bench asks of third parties, and the bench sections it names run only those
+readme.bench-both-profiles	README.md	Every comparison runs twice, as a reviewer runs it	bench:results ≥ the reference's;bench:time ≤ 1.05× the reference's
+readme.bench-win-rule	README.md	a row is a win only when azhaq has at least the reference's results in at most 1.05 times its time	bench:results ≥ the reference's;bench:time ≤ 1.05× the reference's
+readme.bench-truth	README.md	The Juice Shop truth is the 77 routes its server defines that its frontend calls	bench:juice-shop: ≥ 90% of the server routes its frontend calls
+readme.bench-two-rows	README.md	Each app has two route rows	test:bench:TestKnownRoutesRowNamesTheAppBuild,TestCrawlTruthSplit
+readme.bench-vampi	README.md	VAmPI's routes are in its OpenAPI document, which a crawler never reaches	bench:vampi: paths from /openapi.json
+readme.bench-table	README.md	writes the table above from the newest record in `bench/history`	test:bench:TestReadmeBlockCarriesTheLabelTheDriftCheckReads;bench:README's 'Latest run (date, vX)'
+readme.bench-latest	README.md	Latest run (	test:bench:TestReadmeBlockCarriesTheLabelTheDriftCheckReads;bench:README's 'Latest run (date, vX)'
+readme.docs-pointer-troubleshooting	README.md	a URL that is `hint`, a thin map, exit 3, exit 4, the kill file, Chrome	test:cmd/azhaq:TestDocLinksLeadToHeadings
+readme.docs-pointer-architecture	README.md	every collector, how the engine works, limitations	test:cmd/azhaq:TestDocLinksLeadToHeadings
+readme.juice-routes	README.md	azhaq finds 70 of the 77 routes	bench:juice-shop: ≥ 90% of the server routes its frontend calls;test:bench:TestKnownRoutesRowNamesTheAppBuild
+readme.adds-what-the-chain-does-not	README.md	It adds what that chain does not do.	note:introduces the three sentences after it, each proved on its own row
+readme.install-script-folder	README.md	The script is in the repository's `scripts` folder, not at its root.	file:scripts/install.sh
+readme.summary-counts-by-kind	README.md	The summary also counts the rows by kind	test:internal/contract:TestRunCountsAddUpToTheRows;test:cmd/azhaq:TestContractInvariantsOnDemo
+readme.roles-never-asked	README.md	A `-` is a role that was never asked.	test:cmd/azhaq:TestRolesTableCellsReadAsTheREADMESays
+readme.exit-codes	README.md	Exit codes: `0` complete (a run that did its job exits 0 with the failures it names, counted in `failures`; `-strict-exit` makes any failure exit 3), `1` error, `2` usage (nothing sent), `3` the run's own job failed or is incomplete, `4` stopped by a limit or the kill file.	test:internal/contract:TestExitCodeFollowsTheOutcome;test:cmd/azhaq:TestMissingArgumentsExitUsage,TestExitRule
+readme.scope-stays-on-the-site	README.md	Without a scope, requests stay on the site.	test:internal/contract:TestDocumentedPromisesAreKept
+readme.write-gates	README.md	A write means a method other than GET, HEAD or OPTIONS: POST, PUT, PATCH, DELETE, POST forms, a page's own writes in Chrome and role write replays go only with their flags.	test:internal/contract:TestEveryWriteWaitsForItsFlag,TestWireIsLedgerIsSummary;test:cmd/azhaq:TestCrawlWithoutSubmitFormsSendsNoPost,TestPlanChromeWrites;test:internal/collectors/rendercol:TestRenderWrites
+readme.guesses-on-request	README.md	Guesses, UDP and wordlists go out only when you ask, and so do the ports of a name or a URL.	test:internal/contract:TestGuessesAndProbesGoOutOnlyWhenAsked
+readme.mcp-deny-path	README.md	`azhaq_map` asks every GET it finds in scope that does not name a state change (those are held back unless the server was started with `-send-state-changing`), and only the `-deny-path` rules set when the server starts keep another URL out: a client cannot add one per call.	test:internal/contract:TestMCPHoldsWhatItWasStartedWith;test:cmd/azhaq:TestMCPHeldStateChangingFlag
+readme.bench-record	README.md	The record, with every check and the commands, is `bench/history/*.json`.	file:bench/history
+readme.bench-polite-list	README.md	The polite path and fuzz sweeps send a short list, not 4,747 words, because at 5 requests per second that is 16 minutes a tool and app.	note:the reason for a bench setting, whose lists and rate the bench README states and the bench runs
+readme.juice-measured-number	README.md	The number measured for the pinned build	bench:juice-shop: ≥ 90% of the server routes its frontend calls;test:bench:TestKnownRoutesRowNamesTheAppBuild
+readme.get-can-change-data	README.md	A GET can change data or end a session, and azhaq asks it	test:engine:TestEveryFoundGetIsRequestedAndDenyPathIsListed
+readme.deny-path-any-collector	README.md	`-deny-path REGEX` does, for any collector and Chrome.	test:cmd/azhaq:TestDenyPathHoldsInRunDirsAndFuzz;test:internal/fetch:TestDenyPathKeepsAPathOut;test:internal/collectors/dirscol:TestSweepDenyPathHoldsAWordBackAndListsIt;test:internal/egress:TestTargetClientStopsAtTheKillFileAndDenyPath;test:internal/browser:TestRefusedPageGivesItsCountBack
+readme.port-connect-head	README.md	A port (`-ports`) gets a TCP connect, and one that says nothing also a `HEAD /`.	test:internal/portscan:TestIdentifySilentPorts,TestSilentToHeadIsAskedOneGet
+readme.range-default-ports	README.md	A range or an address among the targets is asked its ports too (`-ports default`; `-ports none` asks none).	test:cmd/azhaq:TestPlanShowsBothPassesOfTheDefaultScan
+readme.plan-and-ledger-list	README.md	`azhaq plan` lists the kinds of request and the seeds, and the ledger lists every URL sent.	test:cmd/azhaq:TestPlanSendsNameWhatIsPlanned;test:internal/contract:TestWireIsLedgerIsSummary
+readme.state-held	README.md	it is held back, listed as skipped, and `-send-state-changing` sends it	test:cmd/azhaq:TestFoundStateChangingGETsAreHeldBack,TestSendStateChangingSendsThemAndSaysSentOnlyForLedgerLines
+readme.state-target-sent	README.md	A target you give is always sent.	test:cmd/azhaq:TestGivenStateChangingTargetIsSent
+readme.start-page	README.md	walks the four first jobs in order	test:cmd/azhaq:TestStartPageIsPrintedAndHoldsItsWords,TestStartPageCommandsRun,TestREADMELinksTheStartPageInItsFirstScreen
+readme.sessions-cookie-window	README.md	and otherwise within 50 requests or 10 s, whichever comes first, or at the start of the next stage that sends many requests (`-session-every N` sets the requests)	test:internal/fetch:TestStageCheckStopsASweepAfterAQuietLogout,TestTimeCheckRunsAtTheNextRequestAfterTheWindow,TestFailureCountsTheRequestThatRevealedTheEnd;test:cmd/azhaq:TestCookieRunCountsTheGETThatRevealedTheEnd,TestRunSessionEveryChecksMoreOften

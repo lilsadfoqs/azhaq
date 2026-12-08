@@ -1,0 +1,3 @@
+new.db-required	docs/commands/new.md	Opens the workspace given with `-db`, which is required: without it the command exits 2.	test:cmd/azhaq:TestMissingArgumentsExitUsage
+new.newest-run	docs/commands/new.md	Leaves out what the newest run no longer saw: a page removed since is not new.	test:cmd/azhaq:TestNewLeavesOutWhatTheNewestRunDidNotSeeCatchAllsAndAssets
+new.leaves-out-catchall-assets	docs/commands/new.md	Leaves out URLs that answer with the catch-all page, and scripts, assets and source maps, whether the run read them as such or their address says so.	test:cmd/azhaq:TestNewLeavesOutWhatTheNewestRunDidNotSeeCatchAllsAndAssets
