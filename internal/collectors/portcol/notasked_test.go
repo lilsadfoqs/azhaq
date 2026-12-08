@@ -2,6 +2,7 @@ package portcol
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/lilsadfoqs/azhaq/types"
@@ -40,5 +41,30 @@ func TestNotAskedCountsWhatTheStoppedRowsLeft(t *testing.T) {
 	addrs, ports = NotAsked([]types.StoredObservation{stored(map[string]any{"ip": "10.0.0.1", "partial": true, "asked_ports": "1-3,8080"})}, 10)
 	if addrs != 1 || ports != 6 {
 		t.Errorf("a row with asked_ports: %d addresses, %d ports; want 1, 6", addrs, ports)
+	}
+}
+
+// The text a stop leaves in `stopped` and the count of not_asked are one count:
+// an address of the block the stop never reached is one that is neither listed
+// finished (a denied one is, though it was never asked) nor has a row, and
+// whatever the summary names adds up to what NotAsked says.
+func TestCutNoteAndNotAskedAreOneCount(t *testing.T) {
+	obs := []types.StoredObservation{
+		// Pass 1 reached .1 (30 ports left) and .2 (its first pass done: parked for pass 2).
+		stored(map[string]any{"ip": "10.0.0.1", "partial": true, "prefix": "10.0.0.0/29", "pass": 1, "ports_left": 30}),
+		stored(map[string]any{"ip": "10.0.0.2", "partial": true, "checkpoint": true, "prefix": "10.0.0.0/29", "pass": 2, "ports_left": 1000}),
+		// .3 is denied: finished by place 4, with no row. .4 has no place and no row.
+		stored(map[string]any{"range": true, "stopped": true, "prefix": "10.0.0.0/29", "addresses": 2, "addresses_of": 8, "swept": "4", "pass": 1}),
+	}
+	// Places 1 and 2 have rows, 4 is finished: 5 of 8 are not reached.
+	addrs, ports := NotAsked(obs, 100)
+	if wantA, wantP := 2+5, 30+1000+5*100; addrs != wantA || ports != wantP {
+		t.Errorf("not asked: %d addresses, %d ports; want %d, %d", addrs, ports, wantA, wantP)
+	}
+	note := CutNote(obs, 100)
+	for _, want := range []string{"1 address with ports left and 5 addresses of the range not reached (530 ports not asked)", "pass 2 of 2", "1 address with ports left (1000 ports not asked)", "1530 ports not asked in all"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("the note lacks %q: %s", want, note)
+		}
 	}
 }
