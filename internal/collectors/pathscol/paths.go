@@ -362,7 +362,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 					})
 					payload, _ := json.Marshal(map[string]any{"url": raw, "path": "/" + path, "status": res.Status, "detected": rows})
 					mu.Lock()
-					if emit(types.Observation{Collector: Name, Source: raw, Kind: DetectedKind, Payload: payload, Confidence: 0.9, ObservedAt: time.Now().UTC()}) == nil {
+					if emit(types.Observation{Collector: Name, Source: raw, Kind: DetectedKind, Payload: payload, Confidence: 0.9, ObservedAt: time.Now().UTC(), Keep: g.settled(ctx, client, res)}) == nil {
 						meta.EmitCount++
 					}
 					mu.Unlock()
@@ -419,6 +419,9 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		}
 		payload, _ := json.Marshal(row)
 		named := c.namedBy(reqURL, own)
+		// Judged by every control, the answer is kept when a limit stops the task: a
+		// resume does not ask it again, and the rows are there for the map.
+		keep := g.settled(ctx, client, res)
 		mu.Lock()
 		defer mu.Unlock()
 		if err := emit(types.Observation{
@@ -428,6 +431,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 			Payload:    payload,
 			Confidence: 0.75,
 			ObservedAt: time.Now().UTC(),
+			Keep:       keep,
 		}); err != nil {
 			return false
 		}
@@ -435,7 +439,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		if named != nil {
 			// The page the guard kept, read by the rules a page of azhaq-http gets: no request.
 			np, _ := json.Marshal(named)
-			if emit(types.Observation{Collector: Name, Source: raw, Kind: DetectedKind, Payload: np, Confidence: 0.9, ObservedAt: time.Now().UTC()}) == nil {
+			if emit(types.Observation{Collector: Name, Source: raw, Kind: DetectedKind, Payload: np, Confidence: 0.9, ObservedAt: time.Now().UTC(), Keep: keep}) == nil {
 				meta.EmitCount++
 			}
 		}
@@ -450,7 +454,9 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 				c.hintURL(raw, loc, &meta, emit)
 			}
 			for _, x := range skipped {
-				if emit(webextract.RejectedObs(Name, target, x, webextract.ReasonWildcard, "robots", "")) == nil {
+				rej := webextract.RejectedObs(Name, target, x, webextract.ReasonWildcard, "robots", "")
+				rej.Keep = keep
+				if emit(rej) == nil {
 					meta.EmitCount++
 				}
 			}
@@ -481,6 +487,11 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		if targetOf(path) != raw {
 			planned++
 		}
+	}
+	if egress.MaxRequests() > 0 && planned > 0 {
+		// Under a cap the checks in flight can spend what is left before the first
+		// answer asks for its controls, and no answer is then judged, or kept.
+		g.calibrate(ctx, client)
 	}
 	if len(descs) > 0 {
 		wg.Add(1)
@@ -563,8 +574,9 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	mu.Lock()
 	if n := g.sent.Load(); len(dropped) > 0 || n > 0 {
 		// What the guard did: the control requests it sent, and each answer it dropped, by reason.
+		// Counts only, so it is kept when a limit stops the task; a resume's row replaces it.
 		payload, _ := json.Marshal(map[string]any{"origin": origin, "controls": n, "dropped": dropped})
-		if err := emit(types.Observation{Collector: Name, Source: raw, Kind: GuardKind, Payload: payload, Confidence: 1, ObservedAt: time.Now().UTC()}); err == nil {
+		if err := emit(types.Observation{Collector: Name, Source: raw, Kind: GuardKind, Payload: payload, Confidence: 1, ObservedAt: time.Now().UTC(), Keep: true}); err == nil {
 			meta.EmitCount++
 		}
 	}
@@ -586,7 +598,9 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 			done["refused"] = refused
 		}
 		payload, _ := json.Marshal(done)
-		if err := emit(types.Observation{Collector: Name, Source: raw, Kind: SweepKind, Payload: payload, Confidence: 1, ObservedAt: time.Now().UTC()}); err == nil {
+		// Written at once: a limit that stops the task leaves how far the sweep got
+		// (the checks refused are in refused), and a resume's own record replaces it.
+		if err := emit(types.Observation{Collector: Name, Source: raw, Kind: SweepKind, Payload: payload, Confidence: 1, ObservedAt: time.Now().UTC(), Keep: true}); err == nil {
 			meta.EmitCount++
 		}
 	}

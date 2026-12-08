@@ -416,6 +416,17 @@ func MatchesReference(ctx context.Context, c *http.Client, res Result) (bool, *C
 	return true, b.control()
 }
 
+// CatchAllJudged says CatchAll reached a verdict for res: its directory's
+// control answered. A control a budget refused leaves res unjudged, so a
+// caller does not keep what it cannot tell from the catch-all page.
+func CatchAllJudged(ctx context.Context, c *http.Client, res Result) bool {
+	if res.Status == 0 {
+		return false
+	}
+	_, judged, _ := catchAllVerdict(ctx, c, res)
+	return judged
+}
+
 // catchAllVerdict says whether res is the catch-all page, and whether that
 // was judged: an answer whose control failed (refused by a budget, no
 // answer) is no verdict, and says nothing of its directory.

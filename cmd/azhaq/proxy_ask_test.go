@@ -107,21 +107,22 @@ func TestProxyAskIsCountedLikeATargetRequest(t *testing.T) {
 		args func(target, led string) []string
 		cmd  func([]string) error
 		max  int
+		root bool // the path sweep asks the site's root as a control first under a cap: another GET /
 	}{
 		{"params -max-requests 1", func(target, led string) []string {
 			return []string{"-u", target + "/users/v1/name1", "-w", wlist(t, "id", "q", "page"), "-max-requests", "1", "-ledger", led, "-json"}
-		}, cmdParams, 1},
+		}, cmdParams, 1, false},
 		{"params -max-requests 5", func(target, led string) []string {
 			return []string{"-u", target + "/users/v1/name1", "-w", wlist(t, "id", "q", "page"), "-max-requests", "5", "-ledger", led, "-json"}
-		}, cmdParams, 5},
+		}, cmdParams, 5, false},
 		{"run -max-requests 9", func(target, led string) []string {
 			return []string{"-url", target + "/app", "-db", filepath.Join(t.TempDir(), "w.db"), "-depth", "0", "-no-favicon",
 				"-max-requests", "9", "-ledger", led, "-json"}
-		}, cmdRun, 9},
+		}, cmdRun, 9, true},
 		{"run", func(target, led string) []string {
 			return []string{"-url", target + "/app", "-db", filepath.Join(t.TempDir(), "w.db"), "-depth", "0", "-no-favicon", "-no-paths",
 				"-ledger", led, "-json"}
-		}, cmdRun, 0},
+		}, cmdRun, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			egress.Reset()
@@ -146,7 +147,11 @@ func TestProxyAskIsCountedLikeATargetRequest(t *testing.T) {
 					t.Errorf("asks %d, proxy lines %d, notes %q: with the budget spent the proxy is not asked, and the run says so", px.asks(), proxy, notes)
 				}
 			default:
-				if px.asks() != 1 || proxy != 1 || !strings.Contains(notes, "1 request to the -proxy itself") {
+				want := 1
+				if tc.root {
+					want++
+				}
+				if px.asks() != want || proxy != 1 || !strings.Contains(notes, "1 request to the -proxy itself") {
 					t.Errorf("asks %d, proxy lines %d, notes %q: want one ask, in the ledger and named", px.asks(), proxy, notes)
 				}
 			}
