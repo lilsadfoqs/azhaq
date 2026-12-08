@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -461,5 +462,140 @@ func TestACancelledRequestIsNeitherListedNorCounted(t *testing.T) {
 	}
 	if got := lines(); len(got) != 1 || Sent() != 1 || hits.Load() != 1 {
 		t.Fatalf("lines %v, counted %d, server saw %d: want 1 each", got, Sent(), hits.Load())
+	}
+}
+
+// getDrained reads the body to its end: only then is the connection back in
+// the pool when the next request looks for one, so none is dialed beside it.
+func getDrained(c *http.Client, raw string) error {
+	resp, err := c.Get(raw)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, err = io.Copy(io.Discard, resp.Body)
+	return err
+}
+
+// An http line says whether its request opened a connection: 20 requests on
+// one kept-alive connection and 5 that each open their own are 6 new
+// connections and 19 reused ones, on 25 request lines.
+func TestHTTPLinesSayWhetherTheirRequestOpenedAConnection(t *testing.T) {
+	Reset()
+	defer Reset()
+	path := filepath.Join(t.TempDir(), "l.jsonl")
+	l, err := ledger.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger.Use(l)
+	defer ledger.Use(nil)
+	var conns atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
+	srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+	keep, fresh := TargetClient(TargetOptions{}), TargetClient(TargetOptions{NoReuse: true})
+	for i := 0; i < 20; i++ {
+		if err := getDrained(keep, fmt.Sprintf("%s/keep/%d", srv.URL, i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 5; i++ {
+		if err := getDrained(fresh, fmt.Sprintf("%s/fresh/%d", srv.URL, i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.Close()
+	lines, byConn := 0, map[string]int{}
+	if err := ledger.Read(path, func(e ledger.Entry) error {
+		lines++
+		byConn[e.Conn]++
+		if e.Attempt != 0 {
+			t.Errorf("a first try carries no attempt: %+v", e)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if lines != 25 || byConn[ledger.ConnNew] != 6 || byConn[ledger.ConnReused] != 19 || byConn[""] != 0 {
+		t.Errorf("%d request lines, connections %v: want 25, 6 new and 19 reused", lines, byConn)
+	}
+	if conns.Load() != 6 {
+		t.Errorf("the server saw %d connections, the ledger says 6", conns.Load())
+	}
+}
+
+// Through a -proxy the field is about the connection to the proxy: two
+// requests to targets on one kept-alive connection to it are one new and one
+// reused, whatever the target.
+func TestHTTPLinesThroughAProxyNameTheConnectionToTheProxy(t *testing.T) {
+	Reset()
+	defer Reset()
+	path := filepath.Join(t.TempDir(), "l.jsonl")
+	l, err := ledger.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger.Use(l)
+	defer ledger.Use(nil)
+	var conns atomic.Int32
+	proxy := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") }))
+	proxy.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	proxy.Start()
+	defer proxy.Close()
+	pu, _ := url.Parse(proxy.URL)
+	c := TargetClient(TargetOptions{Proxy: pu})
+	for _, target := range []string{"http://127.0.0.1:9/a", "http://127.0.0.1:10/b"} {
+		if err := getDrained(c, target); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l.Close()
+	var got []string
+	if err := ledger.Read(path, func(e ledger.Entry) error { got = append(got, e.Conn); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(got, ",") != "new,reused" || conns.Load() != 1 {
+		t.Errorf("lines say %v, the proxy saw %d connections: want new,reused and 1", got, conns.Load())
+	}
+}
+
+// A connect that is refused opened no connection: its line, which says it
+// was tried, carries no conn. A new connection whose request goes on does.
+func TestARefusedConnectHasNoConnMark(t *testing.T) {
+	Reset()
+	defer Reset()
+	path := filepath.Join(t.TempDir(), "l.jsonl")
+	l, err := ledger.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger.Use(l)
+	defer ledger.Use(nil)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close() // nobody listens: the connect is refused
+	if err := getDrained(TargetClient(TargetOptions{}), "http://"+addr+"/"); err == nil {
+		t.Fatal("a closed port answered")
+	}
+	l.Close()
+	var got []string
+	if err := ledger.Read(path, func(e ledger.Entry) error { got = append(got, e.Kind+":"+e.Conn); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "http:" {
+		t.Errorf("lines %v, want one http line with no conn", got)
 	}
 }

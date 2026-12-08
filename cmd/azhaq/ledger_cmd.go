@@ -194,9 +194,16 @@ func sortedByCount(m map[string]int) []string {
 
 func ledgerCSV(path string) error {
 	w := csv.NewWriter(os.Stdout)
-	_ = w.Write([]string{"seq", "time", "class", "kind", "method", "target", "host", "rule", "collector", "hash", "proto", "not_sent"})
+	_ = w.Write([]string{"seq", "time", "class", "kind", "method", "target", "host", "rule", "collector", "hash", "proto", "not_sent", "purpose", "vhost", "body", "attempt", "conn"})
 	err := ledger.Read(path, func(e ledger.Entry) error {
-		return w.Write([]string{strconv.FormatInt(e.Seq, 10), e.Time.Format(time.RFC3339Nano), entryClass(e), e.Kind, e.Method, e.Target, e.Host, e.Rule, e.Collector, e.Hash, e.Proto, strconv.FormatBool(e.NotSent)})
+		// Only a request sent is tried more than once. A ledger from before the
+		// field did not mark retries, so its lines read 1.
+		attempt := ""
+		if e.Kind == "http" && !e.NotSent {
+			attempt = strconv.Itoa(max(e.Attempt, 1))
+		}
+		return w.Write([]string{strconv.FormatInt(e.Seq, 10), e.Time.Format(time.RFC3339Nano), entryClass(e), e.Kind, e.Method, e.Target, e.Host, e.Rule, e.Collector, e.Hash, e.Proto, strconv.FormatBool(e.NotSent),
+			e.Purpose, e.VHost, e.Body, attempt, e.Conn})
 	})
 	w.Flush()
 	if err != nil {

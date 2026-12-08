@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/lilsadfoqs/azhaq/internal/guard"
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
+	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"io"
 	"net/http"
 	"net/url"
@@ -565,7 +566,7 @@ func crtshJSON(ctx context.Context, domain string, sess *subscraping.Session) ([
 	}
 	var err error
 	for attempt, wait := 0, crtshRetryWait; attempt < crtshAttempts; attempt, wait = attempt+1, wait*2 {
-		if err = getJSON(withOwnRetries(ctx), sess, "crtsh", u, nil, &rows); err == nil || !retry(err) {
+		if err = getJSON(ledger.WithAttempt(withOwnRetries(ctx), attempt+1), sess, "crtsh", u, nil, &rows); err == nil || !retry(err) {
 			break
 		}
 		// crt.sh is often down for a while: a few retries, as many as the

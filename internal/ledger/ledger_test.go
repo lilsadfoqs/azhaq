@@ -3,6 +3,8 @@ package ledger
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -402,7 +404,7 @@ func TestMarshalIsJSONMarshal(t *testing.T) {
 	for ti, tm := range times {
 		for i, a := range strs {
 			for j, b := range strs {
-				e := Entry{Seq: int64(i*100 + j), Time: tm, Kind: "probe", Class: a, Method: b, Proto: strs[(i*3+j)%len(strs)], Target: strs[(i+j)%len(strs)], Host: b, VHost: a, Body: strs[(ti+j)%len(strs)], Sent: strs[(ti+i)%len(strs)], Rule: a, Collector: b, Prev: a, Hash: b}
+				e := Entry{Seq: int64(i*100 + j), Time: tm, Kind: "probe", Class: a, Method: b, Proto: strs[(i*3+j)%len(strs)], Target: strs[(i+j)%len(strs)], Host: b, VHost: a, Body: strs[(ti+j)%len(strs)], Sent: strs[(ti+i)%len(strs)], Rule: a, Collector: b, Purpose: strs[(i+2*j)%len(strs)], Conn: strs[(i+3*j)%len(strs)], Attempt: (i + j) % 4, Prev: a, Hash: b}
 				want, err := json.Marshal(e)
 				if err != nil {
 					t.Fatal(err)
@@ -415,7 +417,7 @@ func TestMarshalIsJSONMarshal(t *testing.T) {
 		}
 	}
 	for _, e := range []Entry{{}, {Seq: -1, Kind: "seal"}, {Seq: 1 << 62, Time: base, Kind: "http", Target: "x"},
-		{Seq: 3, Time: base, Kind: "http", Class: "target", Method: "GET", Target: "http://a.test/", Purpose: "pages", NotSent: true, Prev: "p", Hash: "h"}} {
+		{Seq: 3, Time: base, Kind: "http", Class: "target", Method: "GET", Target: "http://a.test/", Purpose: "pages", Conn: ConnNew, Attempt: 2, NotSent: true, Prev: "p", Hash: "h"}} {
 		want, _ := json.Marshal(e)
 		if got := marshal(e); !bytes.Equal(got, want) {
 			t.Errorf("entry %+v:\n got %s\nwant %s", e, got, want)
@@ -501,5 +503,84 @@ func TestPTRLineCarriesTheRuleOfItsAddress(t *testing.T) {
 	want := []string{"5.0.77.127.in-addr.arpa 127.77.0.0/24", "9.0.77.127.in-addr.arpa "}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+// A ledger written before conn and attempt existed has lines without them,
+// hashed over exactly those bytes (written out here, not made by Entry): it
+// verifies, and reads with neither set.
+func TestALedgerFromBeforeConnAndAttemptStillVerifies(t *testing.T) {
+	line := func(prev, fields string) (string, string) {
+		if prev != "" {
+			fields += `,"prev":"` + prev + `"`
+		}
+		raw := "{" + fields + "}"
+		sum := sha256.Sum256([]byte(prev + raw))
+		h := hex.EncodeToString(sum[:])
+		return raw[:len(raw)-1] + `,"hash":"` + h + `"}` + "\n", h
+	}
+	l1, h1 := line("", `"seq":1,"time":"2026-11-01T10:00:00Z","kind":"http","class":"target","method":"GET","target":"http://127.0.0.1:1/","host":"127.0.0.1","purpose":"pages"`)
+	l2, _ := line(h1, `"seq":2,"time":"2026-11-01T10:00:01Z","kind":"seal","target":""`)
+	path := filepath.Join(t.TempDir(), "old.jsonl")
+	if err := os.WriteFile(path, []byte(l1+l2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Verify(path)
+	if err != nil || c.Entries != 1 || c.Seals != 1 || c.Unsealed != 0 {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if err := Read(path, func(e Entry) error {
+		if e.Conn != "" || e.Attempt != 0 {
+			t.Errorf("an old line has neither: %+v", e)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// conn and attempt are inside the hash: changing either on a line breaks the
+// chain at it.
+func TestConnAndAttemptAreInTheHash(t *testing.T) {
+	for _, edit := range []struct{ from, to string }{{`"conn":"new"`, `"conn":"reused"`}, {`"attempt":2`, `"attempt":1`}} {
+		l, path := open(t)
+		l.Record(Entry{Kind: "http", Method: "GET", Target: "http://127.0.0.1:1/", Conn: ConnNew, Attempt: 2})
+		l.Close()
+		raw, _ := os.ReadFile(path)
+		if !strings.Contains(string(raw), edit.from) {
+			t.Fatalf("no %s in %s", edit.from, raw)
+		}
+		if err := os.WriteFile(path, []byte(strings.Replace(string(raw), edit.from, edit.to, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := Verify(path); err == nil || c.BadLine != 1 {
+			t.Errorf("editing %s went unnoticed: %+v %v", edit.from, c, err)
+		}
+	}
+}
+
+// A request made with WithAttempt carries its number, a first try none.
+func TestAttemptComesFromTheRequestContext(t *testing.T) {
+	l, path := open(t)
+	Use(l)
+	defer Use(nil)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	c := &http.Client{Transport: Wrap(srv.Client().Transport)}
+	for try := 0; try < 3; try++ {
+		req, _ := http.NewRequestWithContext(WithAttempt(context.Background(), try+1), "GET", srv.URL+"/x", nil)
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+	l.Close()
+	var got []int
+	if err := Read(path, func(e Entry) error { got = append(got, e.Attempt); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []int{0, 2, 3}) {
+		t.Errorf("attempts %v, want [0 2 3]", got)
 	}
 }

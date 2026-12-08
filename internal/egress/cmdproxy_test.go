@@ -125,6 +125,15 @@ func TestCmdProxyTunnelsConnectAndListsIt(t *testing.T) {
 	if len(got) != 1 || got[0] != "CONNECT 127.0.0.1:"+su.Port()+" role-cmd:bob" {
 		t.Errorf("ledger %q", got)
 	}
+	// The tunnel's line is not also a connection mark.
+	if err := ledger.Read(path, func(e ledger.Entry) error {
+		if e.Conn != "" || e.Attempt != 0 {
+			t.Errorf("a CONNECT line has no conn or attempt: %+v", e)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if !errors.Is(cp.Refused(), neterr.ErrOutOfScope) || !strings.Contains(cp.Refused().Error(), "CONNECT 127.0.0.1:"+ou.Port()) {
 		t.Errorf("refusal %v", cp.Refused())
 	}

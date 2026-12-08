@@ -144,7 +144,7 @@ func (c *Client) Do(ctx context.Context, build func() (*http.Request, error), ac
 		}
 		c.attempts = try
 		var retryAfter time.Duration
-		res, last, retryAfter = c.once(ctx, req, accept)
+		res, last, retryAfter = c.once(ledger.WithAttempt(ctx, try), req, accept)
 		if last == nil {
 			return res, nil
 		}

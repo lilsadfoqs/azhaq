@@ -51,7 +51,34 @@ The text lists the counts by `class`, `kind`, `method`, `host` and `rule`, with 
 
 ### -csv
 
-One row per line, with the columns `seq`, `time`, `class`, `kind`, `method`, `target`, `host`, `rule`, `collector`, `hash` and `proto`.
+One row per line, with the columns `seq`, `time`, `class`, `kind`, `method`, `target`, `host`, `rule`, `collector`, `hash`, `proto`, `not_sent`, `purpose`, `vhost`, `body`, `attempt` and `conn`. The last five are for comparing a run with a proxy's log; they follow the others, which keep their places.
+
+| Column | Meaning |
+| --- | --- |
+| `purpose` | What the request was for: `pages`, `scripts`, `controls`, `description checks`, and the like. |
+| `vhost` | The `Host` header sent, when it is not the URL's. |
+| `body` | The start of the sha256 of the request body, when it has one. |
+| `attempt` | On an `http` line that was sent: 1 for the first try, 2, 3, … for a request sent again. Empty on the other kinds and on a `not_sent` line. A ledger written before the field read 1 on every `http` line, since it did not mark retries. |
+| `conn` | On an `http` line: `new` or `reused`, see [connections](#connections-and-requests-sent-again). Empty when a line does not say, and in a ledger written before the field. |
+
+To compare a run with the log of the proxy it went through, join the two on method and URL. The proxy's log here is one `METHOD URL`, a tab and the status per line:
+
+```
+azhaq ledger -csv app.db.ledger.jsonl > sent.csv
+python3 -c '
+import csv
+for r in csv.DictReader(open("sent.csv")):
+    if r["class"] == "target" and r["kind"] == "http":
+        print(r["method"] + " " + r["target"], r["seq"], r["attempt"], sep="\t")
+' | sort > azhaq.tsv
+sort proxy.tsv > proxy.sorted      # "GET http://example.com/a<TAB>200"
+join -t "$(printf '\t')" azhaq.tsv proxy.sorted        # method and URL, seq, attempt, the proxy's status
+join -t "$(printf '\t')" -v1 azhaq.tsv proxy.sorted    # sent by the run, never seen by the proxy
+```
+
+The `csv` module reads a target that holds a comma, as a query often does.
+
+The `-proxy`'s own ask for its identity is a line of class `proxy`, left out by `r["class"] == "target"`; a proxy that logs it logs it as a request to itself. A request sent again is two lines with the same method and URL, told apart by `attempt`: the proxy's log has both when the first try reached it, and `join` pairs each with each (2 lines and 2 lines make 4 rows for that URL).
 
 ## Summary and exit codes
 
@@ -79,6 +106,18 @@ Each line has a class: `target` (a host the run was pointed at), `source` (a thi
 A line says the request or connection left. One cancelled before it did (by `-timeout`, the kill file or Ctrl-C) has no line and is not in the summary's `requests`. [OUTPUT](../OUTPUT.md#what-a-line-means) says what leaving means for each kind.
 
 Every request Chrome sends to a target is a `chrome` line, and Chrome sends none to a host outside the scope: a request it is not let send has no line and is counted as `blocked` in the summary's `browser_requests`. A command that a role runs with `-role-cmd` is in the ledger the same way (see [roles](roles.md)), unless it runs with `-role-cmd-direct` or makes a request without honouring the proxy variables.
+
+### Connections and requests sent again
+
+- Each `http` line says in `conn` whether its request opened a connection (`new`) or went on one an earlier request opened (`reused`). The line count stays the number of requests, and the `new` lines are the connections the HTTP transport opened for them: 20 requests on one kept-alive connection and 5 that each open their own are 25 lines, 6 of them `new`. The count is exact except at these edges:
+  - A request that went on a kept-alive connection the server had dropped, and that the transport sent again on a new connection, has one line and says `reused`; the new connection has no `new` line.
+  - A connection the transport dials and no request ends up using (it does so when a request waits for a pooled connection that frees up first) is on no line.
+  - A request that went through the fallback client for an old TLS server is one line, and the fallback's connection is not marked.
+  - A connect that is refused opened no connection: the line, which says the request was tried, has no `conn`. A connect that got through but whose TLS handshake failed says `new`.
+- Through a `-proxy` the connection is the one to the proxy: `new` when the request opened a connection to the proxy, `reused` when it went on one already open, whatever the target is. For an `https` target through a proxy, a `new` line is a new tunnel.
+- A `CONNECT` a forward proxy of the run was asked for is its own line with no `conn`: it is not counted a second time.
+- `attempt` is 2, 3, … on the line of a request that the run sent again (`-retry`, `-retries`, after a `429` or `503` with `-backoff`, and the retries of a subdomain, URL-archive or parameter-search source, a crt.sh query or a notification); a first try has none in the file. The request that Go's transport replays on a new connection after a pooled one turned out closed is the same request: it keeps one line and no `attempt`.
+- `conn` and `attempt` are fields on the line, inside the hash like the others: `-verify` still checks the chain and the seal. A ledger written before them has neither and verifies; an azhaq from before them cannot verify a ledger that has them.
 
 ### Sending a probe again
 

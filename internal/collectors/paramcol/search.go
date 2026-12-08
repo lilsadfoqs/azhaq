@@ -23,6 +23,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
+	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/neterr"
 	"github.com/lilsadfoqs/azhaq/types"
 )
@@ -696,8 +697,9 @@ func (s *search) ask(q []pair, quiet bool) (answer, bool) { return s.askAt(s.bas
 // askAt is ask for the page at base: the search's own URL, or that URL with
 // its query changed.
 func (s *search) askAt(base *url.URL, q []pair, quiet bool) (answer, bool) {
+	tries := 0 // requests this ask has sent: a later one is the same request again
 	for attempt := 0; ; attempt++ {
-		a, wait, ok := s.once(base, q, quiet)
+		a, wait, ok := s.once(base, q, quiet, &tries)
 		if wait == 0 {
 			return a, ok
 		}
@@ -752,7 +754,7 @@ func (s *search) lose(quiet bool, err error) {
 
 // once sends one request. wait is not zero when the page limited it: the
 // time its Retry-After asks for, or 1 ns.
-func (s *search) once(base *url.URL, q []pair, quiet bool) (a answer, wait time.Duration, ok bool) {
+func (s *search) once(base *url.URL, q []pair, quiet bool, tries *int) (a answer, wait time.Duration, ok bool) {
 	select {
 	case s.sem <- struct{}{}:
 		defer func() { <-s.sem }()
@@ -804,7 +806,8 @@ func (s *search) once(base *url.URL, q []pair, quiet bool) (a answer, wait time.
 		}
 		s.requests.Add(1)
 		sent = req
-		rctx, cancel := context.WithTimeout(s.ctx, timeout)
+		*tries++
+		rctx, cancel := context.WithTimeout(ledger.WithAttempt(s.ctx, *tries), timeout)
 		resp, err = s.c.Client.Do(req.WithContext(rctx))
 		if err == nil {
 			var cut bool
