@@ -148,8 +148,8 @@ func hexFixture(t *testing.T, name string) []byte {
 	return raw
 }
 
-// What a service answers is labelled by what it says: proved for an answer
-// that came with no credential, declined (no label) for one that asks for it
+// What a service answers is labelled by what it says: proved for a read that
+// came with no credential, handshake for an opening that did, declined (no label) for one that asks for it
 // and states no version; a read ranks info: it showed a version or a banner.
 func TestProbeChecksLabelTheAnswers(t *testing.T) {
 	const declined = ""
@@ -161,20 +161,20 @@ func TestProbeChecksLabelTheAnswers(t *testing.T) {
 		version  string
 	}{
 		{"zookeeper", []byte("Zookeeper version: 3.9.2-abc, built on 2024\nLatency min/avg/max: 0/0/0\n"), Proved, "info", ""},
-		{"postgresql", hexFixture(t, "postgres"), Proved, "info", ""},
-		{"smb", hexFixture(t, "smb"), Proved, "info", ""},
+		{"postgresql", hexFixture(t, "postgres"), Handshake, "info", ""},
+		{"smb", hexFixture(t, "smb"), Handshake, "info", ""},
 		{"ldap", hexFixture(t, "ldap"), Proved, "info", ""},
-		{"amqp", hexFixture(t, "amqp"), Proved, "info", "3.13.7"},
-		{"mqtt", []byte{0x20, 2, 0, 0}, Proved, "info", ""},
+		{"amqp", hexFixture(t, "amqp"), Handshake, "info", "3.13.7"},
+		{"mqtt", []byte{0x20, 2, 0, 0}, Handshake, "info", ""},
 		{"mqtt", []byte{0x20, 2, 0, 5}, declined, "", ""},
-		{"stomp", []byte("CONNECTED\nversion:1.2\nserver:ActiveMQ/5.18.3\n\n\x00"), Proved, "info", "5.18.3"},
+		{"stomp", []byte("CONNECTED\nversion:1.2\nserver:ActiveMQ/5.18.3\n\n\x00"), Handshake, "info", "5.18.3"},
 		{"stomp", []byte("ERROR\nmessage:Authentication failed\n\n\x00"), declined, "", ""},
-		{"socks5", []byte{5, 0}, Proved, "info", ""},
+		{"socks5", []byte{5, 0}, Handshake, "info", ""},
 		{"socks5", []byte{5, 0xff}, declined, "", ""},
-		{"jdwp", []byte("JDWP-Handshake"), Proved, "info", ""},
-		{"rtsp", []byte("RTSP/1.0 200 OK\r\nCSeq: 1\r\nPublic: OPTIONS, DESCRIBE\r\n\r\n"), Proved, "info", ""},
+		{"jdwp", []byte("JDWP-Handshake"), Handshake, "info", ""},
+		{"rtsp", []byte("RTSP/1.0 200 OK\r\nCSeq: 1\r\nPublic: OPTIONS, DESCRIBE\r\n\r\n"), Handshake, "info", ""},
 		{"rtsp", []byte("RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\n\r\n"), declined, "", ""},
-		{"sip", []byte("SIP/2.0 200 OK\r\nServer: Asterisk PBX 20.5.0\r\n\r\n"), Proved, "info", ""},
+		{"sip", []byte("SIP/2.0 200 OK\r\nServer: Asterisk PBX 20.5.0\r\n\r\n"), Handshake, "info", ""},
 		{"sip", []byte("SIP/2.0 401 Unauthorized\r\n\r\n"), declined, "", ""},
 	} {
 		f := listen(t, func([]byte) []byte { return tt.answer })

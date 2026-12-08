@@ -292,8 +292,8 @@ func TestHandshakeChecksAreTheirOwnKind(t *testing.T) {
 	} {
 		f := listen(t, func([]byte) []byte { return tt.answer })
 		r := runOne(t, advisory.Service{Service: tt.service}, f)
-		if r.Kind != "unauthenticated-handshake" || r.Label != Proved || r.Severity != "info" {
-			t.Errorf("%s: %+v, want an unauthenticated-handshake, proved, info", tt.service, r)
+		if r.Kind != "unauthenticated-handshake" || r.Label != Handshake || r.Severity != "info" {
+			t.Errorf("%s: %+v, want an unauthenticated-handshake, handshake, info", tt.service, r)
 		}
 	}
 }

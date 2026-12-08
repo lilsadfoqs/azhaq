@@ -104,11 +104,13 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 	if failed > 0 {
 		failures = append(failures, engine.Failure{Collector: "azhaq-verify", Error: "a verification read got no answer", Count: failed, Retryable: true})
 	}
-	var proved, versionRead, versionOnly, conditional int
+	var proved, handshake, versionRead, versionOnly, conditional int
 	for _, r := range results {
 		switch r.Label {
 		case verify.Proved:
 			proved++
+		case verify.Handshake:
+			handshake++
 		case verify.VersionRead:
 			versionRead++
 		case verify.VersionOnly:
@@ -117,8 +119,8 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 			conditional++
 		}
 	}
-	note = fmt.Sprintf("verify: %d results (%d proved, %d version-read, %d version-only, %d conditional) from the enumerated read-only checks; each result is a stored verify row and a line of the output, carries the exact request sent and an excerpt of the answer, and proved names that read only, never exploitability",
-		len(results), proved, versionRead, versionOnly, conditional)
+	note = fmt.Sprintf("verify: %d results (%d proved, %d handshake, %d version-read, %d version-only, %d conditional) from the enumerated read-only checks; each result is a stored verify row and a line of the output, carries the exact request sent and an excerpt of the answer, and proved names that read only, never exploitability",
+		len(results), proved, handshake, versionRead, versionOnly, conditional)
 	if p := run.plain; p.answered > 0 {
 		note += fmt.Sprintf("; plain reads: %d answered, %d proved, %d not open (401 or 403)", p.answered, p.proved, p.notOpen)
 	}
@@ -252,6 +254,11 @@ func verifyResultsOf(obs []types.StoredObservation) []verify.Result {
 				// now named.
 				r.Label = verify.VersionRead
 				r.Severity = verify.SeverityOf(r)
+			}
+			if r.Kind == verify.KindUnauthenticatedHandshake && r.Label == verify.Proved {
+				// Stored before handshake was a label: an opening that read no
+				// data, as it is now named.
+				r.Label = verify.Handshake
 			}
 			out = append(out, r)
 		}
