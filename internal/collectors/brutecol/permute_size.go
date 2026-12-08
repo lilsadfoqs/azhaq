@@ -1,8 +1,10 @@
 package brutecol
 
 import (
+	"encoding/json"
 	"sync"
 
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
 	"github.com/lilsadfoqs/azhaq/types"
 )
@@ -48,12 +50,13 @@ var progress struct {
 	mu          sync.Mutex
 	asked, held map[string]bool
 	ran         map[string]bool // the names Permute varied
+	before      map[string]bool // the names the stopped run a resume continues asked
 }
 
 // ResetPermuteProgress forgets what the last run settled.
 func ResetPermuteProgress() {
 	progress.mu.Lock()
-	progress.asked, progress.held, progress.ran = map[string]bool{}, map[string]bool{}, map[string]bool{}
+	progress.asked, progress.held, progress.ran, progress.before = map[string]bool{}, map[string]bool{}, map[string]bool{}, nil
 	progress.mu.Unlock()
 }
 
@@ -87,6 +90,44 @@ func settle(name string, held bool) {
 	}
 }
 
+// askedInRun says the stopped run a resume continues asked n.
+func askedInRun(n string) bool {
+	progress.mu.Lock()
+	defer progress.mu.Unlock()
+	return progress.before[n]
+}
+
+// ResumePermuteProgress takes the variation names the stored run asked (the
+// AskedKey lists of its Permute observations), so that a resume counts them
+// with its own and does not ask them again.
+func ResumePermuteProgress(obs []types.StoredObservation) {
+	progress.mu.Lock()
+	defer progress.mu.Unlock()
+	if progress.asked == nil {
+		progress.asked, progress.held, progress.ran = map[string]bool{}, map[string]bool{}, map[string]bool{}
+	}
+	progress.before = map[string]bool{}
+	for _, o := range obs {
+		if o.Collector != PermuteName {
+			continue
+		}
+		var p struct {
+			Asked []string `json:"asked"`
+		}
+		if json.Unmarshal(o.Payload, &p) == nil {
+			for _, n := range p.Asked {
+				progress.asked[n], progress.before[n] = true, true
+			}
+		}
+	}
+}
+
+// heldOut says the scope holds n out: this process held it, or the scope
+// does, as it did in the stopped run a resume continues (progress.mu held).
+func heldOut(n string) bool {
+	return progress.held[n] || (egress.HasScope() && !egress.Allows(n))
+}
+
 // PermuteProgress is how many permutation names were asked, and how many
 // there are in all: those asked and the ones the names in open still make.
 func PermuteProgress(open []string) (asked, total int) {
@@ -94,7 +135,7 @@ func PermuteProgress(open []string) (asked, total int) {
 	defer progress.mu.Unlock()
 	left := 0
 	for _, n := range PermuteNames(open) {
-		if !progress.asked[n] && !progress.held[n] {
+		if !progress.asked[n] && !heldOut(n) {
 			left++
 		}
 	}
@@ -114,7 +155,7 @@ func PermuteHeldOut(hosts []string) int {
 	defer progress.mu.Unlock()
 	n := 0
 	for _, name := range PermuteNames(hosts) {
-		if progress.held[name] && !progress.asked[name] {
+		if heldOut(name) && !progress.asked[name] {
 			n++
 		}
 	}

@@ -333,7 +333,7 @@ func (p *Permute) Run(ctx context.Context, seed types.Seed, emit func(types.Obse
 		if limit > 0 && len(names) >= limit {
 			break
 		}
-		if n == host || p.tried[n] {
+		if n == host || p.tried[n] || askedInRun(n) {
 			continue
 		}
 		if egress.HasScope() && !egress.Allows(n) {
@@ -352,10 +352,16 @@ func (p *Permute) Run(ctx context.Context, seed types.Seed, emit func(types.Obse
 	if len(names) == 0 && held == 0 && over == 0 {
 		return types.RunMeta{Status: types.StatusOK}, nil
 	}
-	// A name the stop cut before its answer is not asked: it is left.
+	// A name the stop cut before its answer is not asked: it is left. The
+	// payload keeps the names asked, so a resume counts and skips them.
+	var mu sync.Mutex
+	asked := map[string]bool{}
 	each := func(a dnsr.Answer) {
 		if ctx.Err() == nil || a.Status != dnsr.StatusFailed {
 			settle(a.Name, false)
+			mu.Lock()
+			asked[a.Name] = true
+			mu.Unlock()
 		}
 	}
 	answers, wildHits := resolveFound(dnsr.WithEach(ctx, each), p.Pool, p.Wild, domain, names, p.Workers)
@@ -368,8 +374,11 @@ func (p *Permute) Run(ctx context.Context, seed types.Seed, emit func(types.Obse
 		payload[HeldOutKey] = held
 	}
 	if over > 0 {
-		payload[HeldKey], payload[AskedKey] = over, names
+		payload[HeldKey] = over
 	}
+	mu.Lock()
+	payload[AskedKey] = slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !asked[n] })
+	mu.Unlock()
 	meta, err := report(ctx, emit, PermuteName, host, payload, found)
 	meta = capped(meta, err, over)
 	for _, h := range meta.NextHints {

@@ -1164,6 +1164,11 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	// cap is for the names looked up, and never cuts a wordlist.
 	guessBudget = brutecol.NewBudget(*maxNames)
 	brutecol.ResetPermuteProgress()
+	if *resumeRun != "" {
+		if obs, err := st.ObservationsOf([]string{brutecol.PermuteName}, nil); err == nil {
+			brutecol.ResumePermuteProgress(obs) // what the stopped run asked counts, and is not asked again
+		}
+	}
 	if guessBudget != nil && *resumeRun != "" {
 		if obs, err := st.Observations(); err == nil {
 			guessBudget.AskedBefore(brutecol.Asked(obs)) // the stopped run's guesses: resume asks the rest
