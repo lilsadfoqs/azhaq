@@ -516,6 +516,13 @@ func flagToken(a string) (string, bool) {
 	return n, true
 }
 
+// printResumeHelp is resume's page: it has no flags of its own, the run's are
+// read back from the database.
+func printResumeHelp(w io.Writer) {
+	c, _ := lookup("resume")
+	fmt.Fprintf(w, "azhaq resume: %s\n\nusage: azhaq resume %s\n\nThe run's flags are read back from the database; flags given here are added and win.\n", c.summary, c.usage)
+}
+
 // flagsOf returns a command's flag set without running it.
 func flagsOf(name string) *flag.FlagSet {
 	c, ok := lookup(name)
@@ -697,7 +704,7 @@ func cmdHelp(args []string) error {
 		switch a {
 		case "-json", "--json":
 			asJSON = true
-		case "-h", "--help":
+		case "-h", "-help", "--h", "--help":
 		default:
 			names = append(names, a)
 		}
@@ -734,8 +741,7 @@ func cmdHelp(args []string) error {
 		return usagef("no command %q; azhaq help lists them", names[0])
 	}
 	if names[0] == "resume" {
-		c, _ := lookup("resume")
-		fmt.Printf("azhaq resume: %s\n\nusage: azhaq resume %s\n\nThe run's flags are read back from the database; flags given here are added and win.\n", c.summary, c.usage)
+		printResumeHelp(os.Stdout)
 		return nil
 	}
 	printHelp(os.Stdout, names[0], flagsOf(names[0]), all || (len(names) > 1 && names[1] == "all"))
