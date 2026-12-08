@@ -78,6 +78,8 @@ Each line has a class: `target` (a host the run was pointed at), `source` (a thi
 
 A line says the request or connection left. One cancelled before it did (by `-timeout`, the kill file or Ctrl-C) has no line and is not in the summary's `requests`. [OUTPUT](../OUTPUT.md#what-a-line-means) says what leaving means for each kind.
 
+Every request Chrome sends to a target is a `chrome` line, and Chrome sends none to a host outside the scope: a request it is not let send has no line and is counted as `blocked` in the summary's `browser_requests`. A command that a role runs with `-role-cmd` is in the ledger the same way (see [roles](roles.md)), unless it runs with `-role-cmd-direct` or makes a request without honouring the proxy variables.
+
 ### Sending a probe again
 
 - A `probe` line holds the bytes the identification wrote to a connection, in hex, in `sent`. `body` is the start of their sha256, so the two agree: `echo SENT | xxd -r -p | sha256sum` starts with `body`.

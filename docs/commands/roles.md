@@ -233,7 +233,7 @@ On a cookie-session app, the visitor sent to `/login` makes a page `signed-in on
 - A refused request fails the role's sign-in with that reason, whatever the command then did, and a budget refusal ends the command with exit 4.
 - Requests are counted in `requests`: the ledger, the summary and what the target saw agree.
 - A request the command makes without honouring the proxy variables, with a raw socket or a tool that ignores them, is not azhaq's: it stays outside the ledger and the scope. A command that makes such requests leaves the ledger incomplete by that much.
-- `-role-cmd-direct` runs the commands with no proxy, as `roles` did before: for a command that cannot use one. Its own requests are then neither held to the scope nor in the ledger, and the summary says so.
+- `-role-cmd-direct` runs the commands with no proxy, as `roles` did before: for a command that cannot use one. Its own requests are then neither held to the scope nor in the ledger, and `plan` and the summary say so.
 - The summary has one line for each role command that ran, naming whether it ran through the proxy and how many requests it sent, as `role bob: its -role-cmd ran through azhaq's loopback proxy (HTTP_PROXY, HTTPS_PROXY): 2 requests in 2 runs`. `plan` names the commands that would run through it. It runs none, so it cannot count their requests.
 - What the command prints is still held to the scope (see below).
 - `-role-cmd` is not offered over MCP.
