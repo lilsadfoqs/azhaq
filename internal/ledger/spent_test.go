@@ -49,3 +49,25 @@ func TestAccountCountsWithoutALedger(t *testing.T) {
 		t.Errorf("the stage is %q after it ended", Stage())
 	}
 }
+
+// The requests a worker sent and the ones Chrome sent are in the account as
+// requests; no HTTP connection is counted for either.
+func TestWorkerAndChromeRequestsHaveNoHTTPConnections(t *testing.T) {
+	Use(nil)
+	then := Account()
+	Remote(3)
+	Chrome(WithCollector(context.Background(), "azhaq-shots"), "GET", "http://192.0.2.1/")
+	var reqs, conns int64
+	for k, n := range Account() {
+		if d := n - then[k]; d > 0 && k.Class == ClassTarget {
+			if k.Kind == KindHTTPConn {
+				conns += d
+			} else {
+				reqs += d
+			}
+		}
+	}
+	if reqs != 4 || conns != 0 {
+		t.Errorf("%d requests and %d HTTP connections, want 4 and 0", reqs, conns)
+	}
+}

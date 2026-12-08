@@ -10,6 +10,11 @@ import (
 // summary can say which stage spent the requests of a run that keeps no
 // ledger.
 
+// KindHTTPConn is the account's count of the http requests to targets that
+// opened a connection (conn new). It is not a request: the account's requests
+// are the other kinds.
+const KindHTTPConn = "http-conn"
+
 // SpentKey is one line of the account: the class an entry was sent to (see
 // ClassTarget), its kind (http, tcp, udp, dns, chrome), the collector that
 // sent it, the stage the command was in (SetStage), "" when it names none, and
@@ -27,7 +32,7 @@ func spend(class, kind, collector, purpose string, n int64) {
 		purpose = ""
 	}
 	k := SpentKey{class, kind, collector, Stage(), purpose}
-	if class == ClassTarget {
+	if class == ClassTarget && kind != KindHTTPConn { // the connection note follows its request's line: not a sender of its own
 		last.Store(&k) // the sender of the request that spent the budget is the last
 	}
 	if v, ok := spentBy.Load(k); ok {

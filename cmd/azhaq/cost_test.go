@@ -237,7 +237,7 @@ func TestRunSummaryTextHasTheCostByStage(t *testing.T) {
 	srv := juiceShaped(&hits)
 	defer srv.Close()
 	_, errOut, _ := cli(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-db", filepath.Join(t.TempDir(), "w.db"), "-ledger", "off")
-	m := regexp.MustCompile(`cost: web: sent (\d+) requests \(estimated at least (\d+) requests and what the answers lead to; no ceiling \(-max-requests sets one\)\)`).FindStringSubmatch(errOut)
+	m := regexp.MustCompile(`cost: web: sent (\d+) requests(?: \(\d+ HTTP connections? opened\))? \(estimated at least (\d+) requests and what the answers lead to; no ceiling \(-max-requests sets one\)\)`).FindStringSubmatch(errOut)
 	if m == nil || m[2] != strconv.Itoa(26+productChecks()+exposureChecks()) {
 		t.Fatalf("the summary does not set the estimate beside what was sent:\n%s", errOut)
 	}

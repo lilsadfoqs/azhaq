@@ -63,7 +63,7 @@ func TestLinesNameWhatTheirRequestsWereFor(t *testing.T) {
 	}
 	acc := map[string]int64{}
 	for k, n := range Account() {
-		if d := n - then[k]; d > 0 && k.Class == ClassTarget {
+		if d := n - then[k]; d > 0 && k.Class == ClassTarget && k.Kind != KindHTTPConn {
 			acc[k.Purpose] += d
 		}
 	}

@@ -231,6 +231,7 @@ type Ledger struct {
 	opened  int64         // lines the file held when it was opened
 	tally   map[Kind3]int // lines recorded since, by class, kind and collector
 	notSent int           // not_sent lines recorded since: tried, never left
+	newConn int           // http lines to targets recorded since that opened a connection (conn new)
 
 	tail    []Entry         // what follows the last seal when the file was opened
 	held    map[string]bool // writes of the run that was killed: method, target and body
@@ -543,6 +544,9 @@ func (l *Ledger) add(e Entry) {
 		l.notSent++
 	} else if e.Kind != KindSeal {
 		l.tally[Kind3{e.Class, e.Kind, e.Collector}]++
+		if e.Kind == "http" && e.Class == ClassTarget && e.Conn == ConnNew {
+			l.newConn++
+		}
 	}
 	if e.NotSent {
 		return
@@ -635,6 +639,14 @@ func (l *Ledger) NotSent() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.notSent
+}
+
+// NewConns is how many http lines to targets this ledger recorded since it was
+// opened say conn new: the HTTP connections that carried a request.
+func (l *Ledger) NewConns() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.newConn
 }
 
 // Last is the hash of the last line written: after Close, the seal's.

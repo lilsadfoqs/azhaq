@@ -50,11 +50,12 @@ type report struct {
 	// run counts the findings output of its workspace; hunt, the rows it printed.
 	Tiers       *tierCounts      `json:"tiers,omitempty"`
 	Seconds     float64          `json:"seconds"`
-	Requests    int64            `json:"requests"`              // sent to targets, connections and datagrams included
-	Connections int64            `json:"connections,omitempty"` // of requests: the TCP connections
-	Datagrams   int64            `json:"datagrams,omitempty"`   // of requests: the UDP datagrams
-	Probes      int64            `json:"probes,omitempty"`      // written on a connection, one ledger line each; not in requests
-	DNSQueries  int64            `json:"dns_queries,omitempty"` // sent to resolvers, retries and wildcard probes included; the ledger's dns lines
+	Requests    int64            `json:"requests"`                   // sent to targets, connections and datagrams included
+	Connections int64            `json:"connections,omitempty"`      // of requests: the connects of ports, TLS reads and login checks (tcp lines), not the web client's
+	HTTPConns   int64            `json:"http_connections,omitempty"` // http lines to targets that opened a connection (conn new); in requests, not in connections
+	Datagrams   int64            `json:"datagrams,omitempty"`        // of requests: the UDP datagrams
+	Probes      int64            `json:"probes,omitempty"`           // written on a connection, one ledger line each; not in requests
+	DNSQueries  int64            `json:"dns_queries,omitempty"`      // sent to resolvers, retries and wildcard probes included; the ledger's dns lines
 	DB          string           `json:"db,omitempty"`
 	RunID       string           `json:"run_id,omitempty"`
 	Unreachable []string         `json:"unreachable,omitempty"`
@@ -312,7 +313,11 @@ func (r *report) print(w io.Writer) {
 		head = append(head, r.NotAsked.line())
 	}
 	if r.Requests > 0 {
-		head = append(head, fmt.Sprintf("%d requests", r.Requests))
+		n := fmt.Sprintf("%d requests", r.Requests)
+		if r.HTTPConns > 0 {
+			n += " (" + nOf(int(r.HTTPConns), "HTTP connection", "HTTP connections") + " opened)"
+		}
+		head = append(head, n)
 	}
 	if r.Probes > 0 {
 		head = append(head, fmt.Sprintf("%d probes (not in the requests)", r.Probes))
