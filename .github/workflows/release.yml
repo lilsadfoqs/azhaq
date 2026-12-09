@@ -49,11 +49,17 @@ jobs:
         with:
           syft-version: v1.54.0
       - uses: sigstore/cosign-installer@v3
+      # The notes start from the previous release, not from the newest tag on
+      # the commit before: that is a CI run's (bench-*, gate-*, parity-*), and
+      # the list then held the release commit alone. CHANGELOG.md's section of
+      # this version heads them.
+      - name: release notes
+        run: bash .github/ci/release-notes.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" "$RUNNER_TEMP/notes.md" >> "$GITHUB_ENV"
       - uses: goreleaser/goreleaser-action@v7
         with:
           distribution: goreleaser
           version: v2.18.3
-          args: release --clean
+          args: release --clean --release-header ${{ runner.temp }}/notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # The published linux/amd64 archive, downloaded and cosign-checked by
