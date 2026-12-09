@@ -40,6 +40,16 @@ plan.ceiling-max-requests	docs/commands/plan.md	`-max-requests` is the ceiling o
 plan.ceiling-open	docs/commands/plan.md	Where nothing bounds a stage (a crawl	test:cmd/azhaq:TestCeilingFromMaxRequests,TestCeilingOpenWhenTargetsAreFound
 plan.ceiling-found-targets	docs/commands/plan.md	A domain, an organisation or an AS number among the targets	test:cmd/azhaq:TestCeilingOpenWhenTargetsAreFound
 plan.ceiling-no-dns	docs/commands/plan.md	DNS queries have no ceiling	test:cmd/azhaq:TestCeilingDNSHasNone
+plan.expected-range	docs/commands/plan.md	also has `expected_range`: what the run is likely to send	test:cmd/azhaq:TestExpectedRangeHoldsWhatTheFixturesSend,TestExpectedRangeSaysWhereItComesFrom
+plan.expected-range-no-cap	docs/commands/plan.md	It is an estimate shown to you and **caps nothing**: `-max-requests` stays the only ceiling	test:cmd/azhaq:TestExpectedRangeSetsNoCeiling
+plan.expected-range-measured	docs/commands/plan.md	The last is measured: 9 on the Juice Shop-shaped fixture (7 routes and 2 scripts), 3 on the DVWA-shaped one and 0 on VAmPI's	test:cmd/azhaq:TestExpectedRangeMeasuredNumbersAreWhatTheFixturesShow
+plan.expected-range-parts	docs/commands/plan.md	`parts` lists each thing a run does for an answer	test:cmd/azhaq:TestExpectedRangeSaysWhereItComesFrom
+plan.expected-range-web	docs/commands/plan.md	`web`: the guesses of an API description at the root	test:cmd/azhaq:TestExpectedRangeHoldsWhatTheFixturesSend,TestExpectedRangeMeasuredNumbersAreWhatTheFixturesShow
+plan.expected-range-name	docs/commands/plan.md	For a name, which the floor counts as its page only, the range adds the path sweep of the web service it answers with.	test:cmd/azhaq:TestExpectedRangeAddsTheSweepOfAName
+plan.expected-range-verify	docs/commands/plan.md	`verify`: for each web service, the most requests any one product of the catalog is asked	test:cmd/azhaq:TestExpectedRangeHoldsWhatTheFixturesSend
+plan.expected-range-other	docs/commands/plan.md	`other`: with a session	test:cmd/azhaq:TestExpectedRangeHoldsWhatTheFixturesSend
+plan.expected-range-advisories	docs/commands/plan.md	It does not count the read of each distinct path the advisories of a confirmed product name	test:cmd/azhaq:TestExpectedRangeHoldsWhatTheFixturesSend
+plan.expected-range-retries	docs/commands/plan.md	The range does not count requests sent again.	test:cmd/azhaq:TestExpectedRangeHoldsWhatTheFixturesSend
 plan.target-as-written	docs/commands/plan.md	`plan` takes a target as written, as `azhaq TARGET` does	test:cmd/azhaq:TestPlanTakesATargetAsWritten
 plan.dns-line-names-resolvers	docs/commands/plan.md	`sends` has a line `DNS queries to …` that names the resolvers the run asks	test:cmd/azhaq:TestPlanNamesTheResolversAndTheReverseQueries
 plan.dns-line-default-holds-reverse	docs/commands/plan.md	Without `-resolvers` it says that the reverse name of a loopback, private or link-local address is kept off the default resolvers and asked of the system's resolver instead.	test:cmd/azhaq:TestPlanNamesTheResolversAndTheReverseQueries

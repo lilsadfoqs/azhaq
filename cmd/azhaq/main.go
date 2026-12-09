@@ -1349,6 +1349,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		send.dirsHeld = dirscol.HeldWords(opts.Dirs.Words, opts.Dirs.Extensions)
 	}
 	send.proxyAsk = asksProxy(*proxyFlag)
+	send.session, send.sessionEvery = fetch.HasSession(), *sessionEvery
 	send.verify = verifyFl.on
 	send.verifyLogins = verifyLoginsFl.on
 	send.advisories = advisoryPlan(advFlags)

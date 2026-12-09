@@ -179,6 +179,11 @@ var specWords = []string{"openapi.json", "openapi.yaml", "swagger.json", "swagge
 // maxBases bounds the API bases swept per origin.
 const maxBases = 8
 
+// BaseGuesses is how many guesses of an API description the sweep of one API
+// base asks, and the most bases it sweeps on an origin: what the pages' API
+// prefixes can add to the sweep of the root.
+func BaseGuesses() (perBase, bases int) { return len(specWords), maxBases }
+
 var versionSeg = lazyre.New(`^v\d+(\.\d+)?$`)
 
 // apiBase is the base of the API a path is under (/api/, /api/v2/,

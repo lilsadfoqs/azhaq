@@ -71,6 +71,10 @@ const (
 	maxEnders   = 8 // times the search for a request that ends the session may sign in again
 )
 
+// SessionProbes is the most JSON answers measured, each with the session and
+// without it, to find the check page when the start gave none.
+const SessionProbes = maxProbes
+
 type sessionGuard struct {
 	s Session
 

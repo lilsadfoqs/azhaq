@@ -210,6 +210,9 @@ type sendLimits struct {
 	dirsDepth     int    // -dirs-depth
 	paramsWrites  bool   // -params-writes
 	advisories    string // what the run matches the services it confirms with (see advisoryPlan)
+	// What the expected range of a stage is counted with (see cost_range.go).
+	session      bool // -cookie, -header or a token header gives the run a session to check
+	sessionEvery int  // -session-every
 }
 
 // planSends are the lines on what a run sends besides the GET requests for

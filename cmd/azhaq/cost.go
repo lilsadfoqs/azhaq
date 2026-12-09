@@ -98,7 +98,10 @@ type costStage struct {
 	AtMostBy  string `json:"at_most_by,omitempty"`
 	AtMostOwn *int64 `json:"at_most_without_cap,omitempty"` // with AtMostBy: the stage's own ceiling, above the cap
 	NoCeiling string `json:"no_ceiling,omitempty"`
-	ceil      ceiling
+	// Expected is what a stage with no ceiling is likely to send, from what a
+	// run does for each answer. It is shown, and caps nothing.
+	Expected *expectedRange `json:"expected_range,omitempty"`
+	ceil     ceiling
 }
 
 // costCollector is the same for one collector of a stage.
@@ -727,6 +730,9 @@ func estimateCost(seeds []types.Seed, planned [][]string, runs func(string) bool
 			e.add("azhaq-params", amount{}, "pages searched, up to -params-per-host a host, each asked in batches of the wordlist")
 		}
 	}
+	if env.verify {
+		e.add("azhaq-verify", amount{}, "-verify reads of each service the run confirms: the products and services are named by the run")
+	}
 	if env.verifyLogins {
 		// The products are named by the run, so only its shape is known here.
 		e.add("azhaq-verify-logins", amount{}, "-verify-logins asks each catalog product a run names: 3 requests per sign-in pair (no credential, a wrong one, the pair), and each MySQL or MariaDB service one connect for its empty-user login, each FTP service one for its anonymous login")
@@ -742,7 +748,55 @@ func estimateCost(seeds []types.Seed, planned [][]string, runs func(string) bool
 	if env.proxyAsk {
 		e.addProxyAsk()
 	}
-	return e.result()
+	if env.session || env.login != "" {
+		e.put("other", "", amount{}, "the checks that the session still holds, sent while the run goes: how many depends on the requests it sends")
+	}
+	out := e.result()
+	rc := rangeCounts{services: int64(len(webOrigins(pages, sweepSeen))), names: int64(hostPages), httpRuns: runs("azhaq-http") && len(pages)+hostPages > 0,
+		descRoot: int64(descs), sweepsRun: runs("azhaq-paths") && (len(sweeps) > 0 || hostPages > 0)}
+	rc.swept = int64(len(sweepSeen))
+	if hostPages > 0 && runs("azhaq-paths") {
+		rc.sweepName, rc.descName = sweepOfName(env)
+		rc.swept += int64(hostPages)
+	}
+	for _, st := range out.Stages {
+		if st.Estimate != nil {
+			rc.totalFloor += st.Estimate.Requests
+		}
+	}
+	rangesOf(&out, rc, env)
+	return out
+}
+
+// webOrigins are the web services the run is given as URLs: the origins of
+// the pages asked and of the sweeps.
+func webOrigins(pages, swept map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for u := range pages {
+		out[originOf(u)] = true
+	}
+	for o := range swept {
+		out[o] = true
+	}
+	return out
+}
+
+// sweepOfName is what the sweep asks of the web service a name answers: its
+// locations beyond the page, and the guesses of an API description. A name's
+// services are not known before the run, so it is counted as the sweep of
+// one origin is.
+func sweepOfName(env costEnv) (locs, descs int64) {
+	const one = "https://name.invalid/"
+	l, g := pathscol.Sweep(one, env.pathList)
+	if extra := append(slices.Clone(env.productWords), env.exposureWords...); len(extra) > 0 {
+		more, named := pathscol.Sweep(one, extra)
+		l = append(append(l, more...), named...)
+	}
+	seen := map[string]bool{}
+	for _, u := range l {
+		seen[u] = true
+	}
+	return int64(len(seen)), int64(len(g))
 }
 
 // addProxyAsk counts the one request to the -proxy itself, for its own answer,
@@ -857,7 +911,7 @@ func printEstimate(w io.Writer, lead string, est costEstimate) {
 		if len(by) > 0 {
 			line += " (" + strings.Join(by, ", ") + ")"
 		}
-		line += ceilingWord(st.AtMost, st.AtMostBy, st.AtMostOwn, st.NoCeiling, st.NotCounted, est.cap)
+		line += ceilingWord(st.AtMost, st.AtMostBy, st.AtMostOwn, st.NoCeiling, st.NotCounted, est.cap) + expectedWord(st.Expected)
 		if st.NotCounted != "" {
 			line += "; not counted: " + st.NotCounted
 		}
@@ -917,6 +971,14 @@ func ceilingWordIn(at *int64, by string, own *int64, no, counted string, cap int
 		return "; no ceiling" + hint
 	}
 	return "; no ceiling: " + no + hint
+}
+
+// expectedWord says a stage's expected range beside its ceiling.
+func expectedWord(r *expectedRange) string {
+	if r == nil {
+		return ""
+	}
+	return "; " + r.text()
 }
 
 // commas writes n with a comma between each three digits.
@@ -1181,7 +1243,7 @@ func (c *costReport) lines() []string {
 		}
 		line := fmt.Sprintf("%s: sent %s", st.Stage, act)
 		if st.Estimate != nil {
-			line += fmt.Sprintf(" (estimated %s%s%s%s)", atLeastPrefix(st.AtLeast), st.Estimate, map[bool]string{true: " and what the answers lead to"}[st.AtLeast], ceilingWordIn(st.AtMost, st.AtMostBy, st.AtMostOwn, st.NoCeiling, st.NotCounted, c.cap, true))
+			line += fmt.Sprintf(" (estimated %s%s%s%s)", atLeastPrefix(st.AtLeast), st.Estimate, map[bool]string{true: " and what the answers lead to"}[st.AtLeast], ceilingWordIn(st.AtMost, st.AtMostBy, st.AtMostOwn, st.NoCeiling, st.NotCounted, c.cap, true)+expectedWord(st.Expected))
 		}
 		out = append(out, line)
 	}
