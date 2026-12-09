@@ -1,5 +1,110 @@
 # Changelog
 
+## v0.30.0
+
+### Added
+
+- **More services named on their ports,** each from what it volunteers or from one read-only first message, with no "?" once read. Every request is a connect of the port's allowance, paced and in the ledger.
+  - rsync, BGP, AJP, epmd, IPP, LPD, ident and PPTP. rlogin and rsh only from an error line they send unasked, since their first message carries user names.
+  - msrpc (the bind to the endpoint mapper, read for its answer), rpcbind over TCP, nfs, mountd (from the rpcbind list of the same address), iscsi (one discovery login, no authentication) and ndmp.
+  - WebLogic T3, IIOP, RocketMQ, Dubbo, ClickHouse, Riak and Hadoop IPC. ClickHouse's native hello, which carries a user name and a password, is never sent.
+  - A port that matches one of 11 honeypot signatures is named "likely honeypot: NAME" and carries a `honeypot` field in `-json` and `-csv`. It is left out of advisory matching and of every `-verify` check. The check is one request, out of the port's allowance, and does not run on a port named only by its number, on a TLS port, or with `-detect none`.
+  - The default port set grows from 1,075 to 1,093 ports, so `-p default` asks the usual ports of these services.
+- **`-verify` reads more, with no credential and one request each.**
+  - Redis `INFO keyspace` (databases and entry counts, never a key or a value) and Kafka `Metadata` (topic names).
+  - An SMTP `EHLO`, the authentication plugin in a MySQL or TiDB greeting, and one fixed read each of Beanstalkd, ADB, Checkmk, Cisco Smart Install, ClamAV and Ganglia.
+  - The Docker daemon's `/version` on port 2375.
+  - A Nexus's anonymous repository list (`/service/rest/v1/repositories`): the evidence names the count, the formats and the repository names, never a URL.
+  - The 15 plain web reads (OpenTSDB's `/api/config` and `/api/stats`, Elasticsearch, etcd and 12 more) run under `-verify` alone, one GET each. `azhaq plan` lists every request.
+  - A result of kind `unauthenticated-handshake` is labelled `handshake`, never `proved`, since it read no data.
+  - A Nexus plain read that is refused is counted in the verify note (answered, proved, not open).
+- **`-verify-logins` tries two more sign-ins,** each one request of the budget through the scope, the pace and the ledger.
+  - A plain FTP service gets `USER anonymous` and, on a 331, `PASS azhaq`. A 230 gets one `PWD` and a `QUIT`: no listing, no data connection.
+  - A MySQL or MariaDB listener gets one handshake response with an empty user, no password and no database. An OK packet is a proved result and the connection closes at once, with no query.
+  - A refusal is counted in the summary as tried, with its code. `plan` lists both.
+- **Template path packs, asked by default in each web service's path sweep.** One GET per distinct path and web origin, with no payload or body.
+  - Configuration, credential and secret files, backups and database dumps, version-control metadata, and development and CI files: 400 paths from 216 published templates.
+  - Debug and status pages, logs and stack traces, API descriptions, unauthenticated API reads and directory listings: 151 more templates, 662 exposure paths per web service in all.
+  - A hit needs the template's own words, patterns or expressions on the body or headers. It is an `exposed-file` finding labelled `proved`, named by the template's id and name, with an excerpt that keeps out secret values, URL passwords, private keys, hashes and the name part of an email address. `hunt` lists it with a `curl` line.
+  - `plan` counts the checks. `-max-requests`, the pace, `-deny-path` and the kill file hold as for any sweep.
+  - 22 more raw template blocks that only read a plain path compile into product checks: the sweep asks 9 more paths (1,272, from 1,263). The README gives the counts: 1,272 product checks and 662 exposure checks per web service.
+- **A guard for the path sweep against a wildcard answer.** An answer is compared with the origin's reference answer for a path that cannot exist, with the root page and with login and not-found pages that name the path. Each dropped answer is counted under a reason in the summary's `path_checks` and in a note. The guard sends at most 2 control requests per web service, once an answer could be a hit; `plan` states them. Product checks go through it too: a host that gives one body to every path no longer names a product.
+- **A product is named from any stored page of a host.** A header, title or generator on a crawled login page or a path check's answer is read as the root page is. The proof names the page. A path check's answer the guard kept is stored as a `detected` row, with no request added. A JSON root that states its own product and version (an Elasticsearch node's `version.number`) is named too, so `run -url` finds its advisories.
+- **`plan` states more of what a run will do.**
+  - A scope block (`scope` in `-json`) lists each `-allow`, `-deny` and `-deny-path` rule as given, and what it opens: a domain and its names, one host, a host on one port, or a range with its address count. `run` prints the same as `scope:` lines on stderr before its first request.
+  - The pace line ends with the pace of the queries to the resolvers, which `-rate` does not set: "resolver queries: unpaced, N in flight" or "`-dns-rate` N a second to each resolver". The `limits` in `-json` carry it as `resolver-pace`.
+  - The web, shots, verify and other stages get an `expected_range` beside the floor, in the plan and in the run summary. Each part says where its number comes from: counted from the code, or measured on the Juice Shop-, VAmPI- and DVWA-shaped fixtures. It caps nothing; `-max-requests` stays the only ceiling. Requests sent again are named as not in the range.
+  - `plan` lists each kind of DNS lookup a run would send and what the scope holds.
+- **`http_connections`** in the summary (text and JSON) and in the cost line: how many requests opened an HTTP connection. They are in `requests` and not in `connections`, which still counts the connects and handshakes azhaq makes itself. The cost's actual has it per stage.
+- **The ports summary says the connect rate it achieved** (mean, peak, lowest, windows and the pace's back-offs), beside the pace the plan states. It is `connect_rate` in the JSON and is counted from the ledger's own `tcp` lines, in one-second windows.
+- **The ledger says which connection a request used and which try it was.**
+  - An `http` line has `conn` (`new` or `reused`) and, on a request sent again, `attempt` (2, 3, ...). A `tcp` line is still not written per connection, so counts do not change. Both fields are in the line's hash and are left out when empty, so a ledger written before them still verifies.
+  - `ledger -csv` appends `purpose`, `vhost`, `body`, `attempt` and `conn` after the existing columns, which keep their places. `attempt` is 1 on a sent `http` line that is not a retry. `docs/commands/ledger.md` shows a join of the CSV with a proxy's log.
+- **`stored` in `query`'s summary** is the stored rows its filters match, the number a command's summary gives for the same rows when URL templates fold them. `ledger -summary` gives `requests` and `probes`. `docs/OUTPUT.md` says what each count of `run`, `crawl`, `dirs`, `params`, `subs`, `urls` and `ports` is of.
+- **27 more takeover providers** from the public lists, each with its documented "nothing here" page: Agile CRM, Airee.ru, Anima, AnnounceKit, Gemfury, GitBook, HatenaBlog, Help Juice, Helprace, JetBrains YouTrack, LaunchRock, Strikingly, SurveySparrow, Uberflip, UptimeRobot, Worksites, Wix, Aha!, Canny, Cargo, Framer, GetResponse, Read the Docs, Short.io, SmartJobBoard, Softr and Wishpond.
+  - A page beside a CNAME to the provider is verified; a page only the provider shows, with no CNAME, is a candidate. A page that matches but is not conclusive no longer stops the search of the other rows.
+- **Two pages answer a question in one place.** `docs/CONCEPTS.md` has a State-changing requests section (what is held back, the words that declare a change, what is not held back, and the two flags that change it). `docs/OUTPUT.md` has one exit-code table that says when `complete`, `degraded`, `sources_complete` and exit 0 to 4 are true and what to do.
+
+### Changed
+
+- **`-retry` defaults to 1 for `run`, `crawl`, `plan` and `quickstart`.** A request that timed out waiting for headers, or was reset, by a host that had answered before is asked once more. A run may send one more request for each request that timed out.
+  - `-retry 0` turns it off; `-retry N` asks N more times.
+  - A request that may write (any method but GET, HEAD or OPTIONS) is asked again only when `-retry` was given.
+  - A dead host still costs one attempt a request. A second timeout is the failure. The origin breaker counts requests that failed after their retries, so "5 in a row" still means 5 requests.
+  - The second try is a ledger line with `attempt` 2 and counts in `requests` and `requests_by_purpose`. `plan`'s `not_in_range` names the retries with their bound.
+  - `probe`, `dirs`, `shots`, `params`, `ports`, `subs` and `urls` keep their own behaviour and ask once.
+- **`-verify` reads are sent while the sweep goes on.** A listener is read the moment a scan row names its service, and a web product's GET the moment a row names it, by one worker that shares the run's scope, budget, pace, kill file and ledger. The results and ledger lines are the same; only their order differs. Reads are queued data stores and brokers first, then consoles, then the rest. The progress line names the first proved finding and the time it took. `-verify-logins` and the advisory results stay after the stages.
+- **The 15 plain web reads moved from `-verify-logins` to `-verify`.** Each is one GET with no credential. Before, each was sent twice, the second time with a wrong credential. A result is an `unauthenticated-read` ranked `info`, no longer an `unauthenticated-bypass` ranked `high`; stored rows of the old kind stay readable. `-verify-logins` sends sign-in attempts only.
+- **A given `-rate` or `-port-rate` is held.**
+  - Each bucket of a rate you give is now 4% of a second (a batch or one request at the least). Before, a tenth of a second of connects went at once, so the first second of the ledger held 10% over the rate (549 at 500). No second holds more than the larger of 5% and one over the rate.
+  - This covers the scanner's rate, `run`'s `-rate` for web requests, `-host-rate`, and the per-host `-rate` of `dirs` and `params`. The adaptive pace's bucket is 4% of a second too.
+  - Every connect of a scan counts against the adaptive pace and the `-host-rate` ceiling, the probes of an open port included. Through `-port-proxy` the stated pace is the fixed 1500/s.
+- **`-passive` with a flag that asks the targets is a usage error** (exit 2, nothing sent, no Chrome started), for `run` and `plan`. The flags are `-screenshots`, `-browser`, `-probe`, `-fill-forms`, `-submit-forms`, `-path-climb`, `-known-files`, `-paths`, `-dirs`, `-params`, `-ports`, `-ports-on`, `-ports-udp`, `-login`, `-graphql`, `-verify`, `-verify-logins` and `-advisories-confirm`. A value of `none` (`-ports none`) asks nothing. A line that gave `-passive` with `-ports`, `-dirs` or `-params` to leave the web stages out now stops: give the flag without `-passive`, or use its own command. The drop-in commands keep their own `-passive`.
+- **`resume -h`, `-help`, `--h` and `--help` print the page `azhaq help resume` prints and exit 0.** Before, they exited 2. With no `-db` and no help flag, `resume` still exits 2. `help` takes `-help` as it takes `-h`.
+- **`run` costs about half the CPU per request on a shop-shaped app.** On a single-page app with megabyte scripts, 2.5 ms of CPU a request became about 1.2 ms (2.48 ms before and 1.23 ms after on the cleanest pair; the after figure was 0.43 to 0.50 of the before figure in every round, with 2,061 requests a run both times). The script readers read only the bytes a match can be made of, and the router, the earlier-error read and a few allocations were fixed. The rows, observations and ledger of a run are the same. A workspace that cannot be written opens without a new index and is given it at a later open.
+- **Every DNS question and every redirect hop is held to the scope.**
+  - The check is where a question is sent. Before, a name server's name under `-axfr`, the Team Cymru names of `-asn` and a CNAME followed by a trace were asked outside `-allow`, with no rule on the ledger line.
+  - A held question is not sent and returns the status `held`. The summary counts each kind in `lookups_held` (`names`, `reverse_names`, `cname_targets`, `wildcard_zones`, `redirects`) and a note names the first few. Every `dns` line carries the rule of the name it is about, `-proxy` included.
+  - Names asked for a name in scope (the name servers of a zone in scope, the Team Cymru names) are asked under its rule. The resolver itself is not checked.
+- **`-urls-timeout` is the time of each Wayback page,** retries included, not of the whole source. The Wayback Machine is read by pages of 10 index blocks (up to 30,000 rows) after asking how many pages there are. A large domain stays complete by default and the run is bounded by `-timeout`. A page that fails after its retries is skipped; three in a row, or a page past `-urls-timeout`, end the reading, and the source says "4 of 5 pages read; page 2 failed: ...", exit 3. Derived domains keep their 15 s for the whole source.
+- **A session is checked at the start of every `roles` stage.** The controls and the write replay ask each signed-in role's canary first, whatever `-canary-every` says (0 still means no checks at all). That is 2 more requests for 2 roles at the writes and 2 at the controls. A session found gone is renewed; one that does not come back sends nothing in that stage. The summary names the role, the stage and how many requests, controls or writes were left out, and the command exits 3.
+- **`roles` refuses a ledger it cannot open,** as `run` and `fuzz` do: exit 3 before any request, naming the file, with `-role-cmd` helpers' requests included. A ledger that fails during the run halts every send and exits 3, not 4. A kill file seen during the replay still gives exit 4.
+- **Two runs on one `-ledger` file keep one valid chain.** Each write takes an exclusive file lock and reads the tail again when the file grew. A ledger that fails halts every send and the run exits 3 with the file and the error. A file that cannot be locked is refused before any request, with a hint to use a local disk.
+- **A path sweep under `-max-requests` asks its two controls first,** so the checks in flight cannot spend the budget before the first answer is checked. A resume's `path_checks` counts are its own, not added to the run it continues.
+- **`change-password`, `changepassword` and `change_password` are state-changing words,** and are held back and listed under skipped. The bare word `change` is not one (it names `/changelog`). `/.well-known/change-password` is exempt.
+- **`-strict-exit` names itself.** A run that exits 3 only because of `-strict-exit` says so in a note.
+- **The summary's head line says what is in its requests** (connects, UDP datagrams, HTTP connections opened) and counts one as "1 request". The ledger note calls its first part "web requests".
+
+### Fixed
+
+- `ports`:
+  - A name with several addresses asks pass 1 of every address before pass 2 of any. Under `-max-requests` the later addresses could be left unasked while the first was asked twice. The first-pass count is held from the moment a task starts, so another task's second pass cannot slip in between.
+  - A cap that stops a name keeps a checkpoint row for each address it had finished, so `resume` asks nothing it asked. On a loopback test, 43,942 repeated connects before.
+  - `addresses_open`, `stopped` and `not_asked` come from one count of the stored rows. After a stop in pass 2, `addresses_open` said 0 beside open ports. An address kept out by `-deny` is no longer counted as not asked.
+  - A port sweep that a cap stopped while the budget had room runs again once a reserve is given back, from the port it stopped at. With `-max-requests 300` and two services, 252 were sent before.
+  - A UDP-only scan no longer says "no port answered among the 0 asked; `-p default` adds 193 service ports".
+  - A telnet daemon is named on any port. A login prompt, or banner text before the options, left the port unnamed. A port silent to the whole HEAD is sent one 3-byte `IAC DO SUPPRESS-GO-AHEAD`, on the same connection.
+- `run`:
+  - A read cut at the same length twice says "cut at N of M bytes, twice", is repeatable and not retryable, and is left out of `-retry-failed` and the resume hint. The summary counts it in `repeatable`.
+  - What a `-dirs` sweep already asked is no longer counted as left past `-depth`. The depth note counts the URLs whose rows are capped and offers a `resume -depth N` that asks them. `-probe` fixes the depth, so its note offers no resume.
+  - A cap inside the path sweep no longer loses its answers: the summary said "its sweep left no record". The answers its guard checked with every control, its record and the guard's counts are kept, and a resume asks only the checks not yet asked.
+  - A host row's status and title come from one web answer on a port the row lists as open, and the proof names it (`title=... on :8008`). Before, they could be the answer of another listener.
+  - Progress `ends_by` names `-max-names` and `-max-time` when they are the limit nearest.
+  - A request refused for the scope is marked blocked in the page's log at once, so a page read in between no longer says `unloaded` and names the pace instead of the blocked hosts.
+  - `resume`'s `-permute` note counts the names asked in the whole run, so a name that two varied names make is not asked again.
+- `roles` and sessions:
+  - A check page that still answered as before no longer hides pages below it that redirect to the sign-in page. Pages that answered 200 with the session are kept as check pages too, and when the check holds but an answer redirected to sign-in (or was a 401), the run signs in again or stops with the session failure.
+  - A row's proof says `auth=cookie` only when the session was accepted for that answer. A 401 or a redirect to sign-in, at any hop, says `auth=refused`, so `hunt` still reads the route as one that wants a session.
+  - `roles` starts from a clean request policy. A `-role-cmd` sign-in in a process that ran another command first was held to that command's `-max-requests`, and every request was refused as over budget.
+  - A control that the budget or the kill file refused is no longer counted as sent.
+- `detect` and advisories:
+  - Product names lose the words of the check ("Nexus Repository Manager (NRM) Instance Detection Template" is "Nexus Repository Manager"), so the row, the finding and the advisory lookup carry the product and the index matches. 16 names change.
+  - A `-dev`, `-rc`, `-alpha`, `-beta` or `-snapshot` tail in a version header is kept ("PHP/8.1.0-dev" is no longer cut to 8.1.0). 547 rules are widened; other tails (`-ubuntu4`) are not taken.
+  - A listener named by product alone, with no version read, gets a run note, so its missing advisory is not taken for none.
+- `dns`: a CNAME to a `.fly.dev` name that does not resolve stays a `dangling-dns` record and is no longer checked as a takeover. The sources do not show such a name as claimable.
+- `params`: names found for a URL given with a query reach its map row. The map lists a path's found names on every row of that path.
+- `plan`: a collector that asks nothing says so. `azhaq-prefix` (arithmetic on the prefix) read as a third-party request that `-sources none` did not stop; the `dns` and PTR collectors say they ask the run's resolvers.
+
 ## v0.29.0
 
 ### Added
