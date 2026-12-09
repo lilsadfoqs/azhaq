@@ -32,6 +32,7 @@ func TestEveryFoundGetIsRequestedAndDenyPathIsListed(t *testing.T) {
 	}{{"no rule", nil}, {"deny-path", []string{`^/(createdb|logout)$`}}} {
 		t.Run(tc.name, func(t *testing.T) {
 			fetch.Reset()
+			t.Cleanup(fetch.Reset)
 			var mu sync.Mutex
 			asked := map[string]bool{}
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

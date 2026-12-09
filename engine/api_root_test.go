@@ -30,6 +30,7 @@ func TestRootSeedReadsAnAPIDescriptionAtDepthOne(t *testing.T) {
 	for _, depth := range []int{1, 2, 4} {
 		t.Run(fmt.Sprint("depth ", depth), func(t *testing.T) {
 			fetch.Reset()
+			t.Cleanup(fetch.Reset)
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
 				case "/":
@@ -106,6 +107,7 @@ func graphqlLab(t *testing.T, refuse func(w http.ResponseWriter)) (*httptest.Ser
 func mapGraphQL(t *testing.T, srv *httptest.Server, active bool, depth int) engine.MapEntry {
 	t.Helper()
 	fetch.Reset()
+	t.Cleanup(fetch.Reset)
 	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)

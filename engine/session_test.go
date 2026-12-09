@@ -18,6 +18,7 @@ import (
 
 func TestCookieReachesDashboard(t *testing.T) {
 	fetch.Reset()
+	t.Cleanup(fetch.Reset)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`<title>Home</title>`))
@@ -34,6 +35,7 @@ func TestCookieReachesDashboard(t *testing.T) {
 
 	run := func(withCookie bool) bool {
 		fetch.Reset()
+		t.Cleanup(fetch.Reset)
 		if withCookie {
 			h := make(http.Header)
 			h.Set("Cookie", "session=test")

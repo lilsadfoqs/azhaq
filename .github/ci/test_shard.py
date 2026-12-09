@@ -102,6 +102,11 @@ class RunArgs(unittest.TestCase):
             ["go", "test", "-race", "-json", "-count=1", "-run", "^(T1|T2)$", "./a"],
         )
 
+    def test_a_shuffled_package_gets_a_seed(self):
+        self.assertEqual(shard.run_args(["engine"]), ["go", "test", "-race", "-json", "-shuffle=on", "./engine"])
+        self.assertEqual(shard.run_args(["engine"], ["T1"])[4:6], ["-shuffle=on", "-run"])
+        self.assertNotIn("-shuffle=on", shard.run_args(["engine", "a"]))
+
     def test_batches_cut_by_time_in_name_order(self):
         times = {"p": {"A": 15, "B": 10, "C": 30, "D": 1}}
         self.assertEqual(shard.batches("p", ["D", "C", "B", "A"], times, limit=20),

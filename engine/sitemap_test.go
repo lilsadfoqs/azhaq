@@ -20,6 +20,7 @@ import (
 
 func TestSitemapAndParams(t *testing.T) {
 	fetch.Reset()
+	t.Cleanup(fetch.Reset)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {

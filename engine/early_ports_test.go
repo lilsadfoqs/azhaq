@@ -27,6 +27,7 @@ import (
 // while most of the connects are still to be made.
 func TestRangeWebPortIsProbedWhileTheSweepRuns(t *testing.T) {
 	fetch.Reset()
+	t.Cleanup(fetch.Reset)
 	egress.Reset()
 	l, err := net.Listen("tcp", "127.0.0.2:0")
 	if err != nil {
