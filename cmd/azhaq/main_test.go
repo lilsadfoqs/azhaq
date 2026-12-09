@@ -51,6 +51,10 @@ func captureBoth(t *testing.T, fn func() error) (string, string, error) {
 	// process-wide policy (a spent budget, a scope, a pace) would reach the
 	// next test, where a process of its own would start clean.
 	t.Cleanup(func() { egress.Reset(); fetch.Reset() })
+	// main starts each command not strict; a flag a command read must not reach the next test.
+	was := strictExit
+	strictExit = false
+	defer func() { strictExit = was }()
 	var errOut string
 	out, err := captureStdout(t, func() error {
 		r, w, perr := os.Pipe()

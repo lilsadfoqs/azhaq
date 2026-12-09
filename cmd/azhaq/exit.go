@@ -24,6 +24,9 @@ var strictExit bool
 // strictExitUsage is the help of -strict-exit, the same for every command that has it.
 const strictExitUsage = "exit 3 for any failure, a target among many included (azhaq docs output: Exit codes says what exits 3 without it)"
 
+// strictExitNote is the note of a run that exits 3 only because of -strict-exit.
+const strictExitNote = "-strict-exit: exit 3 because a failure is listed, though the run did its job and its results are usable; without the flag this run exits 0"
+
 // jobCollectors is the collector whose failure on a URL is that URL failing, for
 // the commands whose job is something done to a page, not reaching it.
 var jobCollectors = map[string]string{"params": "azhaq-params", "dirs": "azhaq-dirs", "shots": "azhaq-shots"}

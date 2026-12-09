@@ -22,6 +22,7 @@ docs-output.exit-3-short-results	docs/OUTPUT.md	**A note says the results are sh
 docs-output.exit-3-nothing-countable	docs/OUTPUT.md	**The command was given nothing it can count.**	test:internal/contract:TestExitCodeFollowsTheOutcome;test:cmd/azhaq:TestExitRule
 docs-output.exit-3-failures-count	docs/OUTPUT.md	`failures` is the sum of `count` over `failed`, plus each `unreachable` target no entry of `failed` names	test:internal/contract:TestExitCodeFollowsTheOutcome;test:cmd/azhaq:TestExitRule,TestProbeFailureRows
 docs-output.exit-3-strict-exit	docs/OUTPUT.md	`-strict-exit` restores the rule before 0.15 for one release: any failure exits 3, a target among many included.	test:internal/contract:TestExitCodeFollowsTheOutcome;test:cmd/azhaq:TestExitRule,TestSubsSummaryLineSaysWhatTheExitCodeMeans,TestContractFailOnErrors,TestFuzzExitRule
+docs-output.exit-3-strict-exit-note	docs/OUTPUT.md	A run that exits 3 only because of the flag says so in a note.	test:cmd/azhaq:TestExitThreeAlwaysSaysWhy
 docs-output.exit-3-fail-on-errors	docs/OUTPUT.md	`-fail-on-errors` is the same flag.	test:cmd/azhaq:TestSubsSummaryLineSaysWhatTheExitCodeMeans,TestContractFailOnErrors
 docs-output.exit-3-partial-source	docs/OUTPUT.md	`partial` and `fanout` failures are failures of a target like any other	test:cmd/azhaq:TestCrtshFailureIsPartialAndExits0,TestExitRule
 docs-output.exit-3-note-count	docs/OUTPUT.md	A count in a note cannot name each one, so these are not "done with failures".	test:internal/contract:TestExitCodeFollowsTheOutcome;test:cmd/azhaq:TestExitRule

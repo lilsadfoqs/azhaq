@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -188,5 +189,59 @@ func TestAnInternalErrorComesBeforeTheExitRule(t *testing.T) {
 	})
 	if r.Exit != exitError {
 		t.Errorf("a limit with an internal error: exit %d, want 1", r.Exit)
+	}
+}
+
+// An exit 3 always has its reason in the summary: the one only -strict-exit
+// makes names the flag in a note, and the one the rule makes needs no such
+// note (its reason is a note, an own failure, or every target failed).
+func TestExitThreeAlwaysSaysWhy(t *testing.T) {
+	oneOfFour := func(r *report) {
+		r.units(4, 3)
+		r.Unreachable = []string{"http://b/", "http://c/"}
+		r.Failed = []engine.Failure{fail("azhaq-http", "timeout", "http://b/"), fail("azhaq-http", "connection refused", "http://c/"),
+			fail("azhaq-dns", "no such host", "d.invalid")}
+	}
+	if r := exitOf(t, false, oneOfFour); r.Exit != exitOK || slices.Contains(r.Notes, strictExitNote) {
+		t.Errorf("one target answered: exit %d, notes %v, want 0 and no -strict-exit note", r.Exit, r.Notes)
+	}
+	r := exitOf(t, true, oneOfFour)
+	if r.Exit != exitPartial || !slices.Contains(r.Notes, strictExitNote) {
+		t.Errorf("-strict-exit: exit %d, notes %v, want 3 and the note that says the flag did it", r.Exit, r.Notes)
+	}
+	r.settle() // a second settle does not say it twice
+	if n := strings.Count(strings.Join(r.Notes, "\n"), strictExitNote); n != 1 {
+		t.Errorf("-strict-exit note %d times, want once", n)
+	}
+	// The rule's own 3 is not the flag's: no note blames it.
+	r = exitOf(t, true, func(r *report) {
+		r.units(2, 2)
+		r.Unreachable = []string{"http://a/", "http://b/"}
+		r.Failed = []engine.Failure{fail("azhaq-http", "connection refused", "http://a/", "http://b/")}
+	})
+	if r.Exit != exitPartial || slices.Contains(r.Notes, strictExitNote) {
+		t.Errorf("every target failed under -strict-exit: exit %d, notes %v, want 3 without the flag's note", r.Exit, r.Notes)
+	}
+}
+
+// A command that read -strict-exit leaves nothing behind for the next one:
+// main starts each command not strict, and captureBoth does the same.
+func TestCaptureBothDoesNotLeakStrictExit(t *testing.T) {
+	was := strictExit
+	t.Cleanup(func() { strictExit = was })
+	strictExit = true
+	var inside bool
+	_, _, _ = captureBoth(t, func() error {
+		inside = strictExit
+		strictExit = true // what parsing -strict-exit does
+		return nil
+	})
+	if inside || strictExit != true {
+		t.Errorf("strictExit was %v inside the command and %v after: want false inside, and the caller's value back", inside, strictExit)
+	}
+	strictExit = false
+	_, _, _ = captureBoth(t, func() error { strictExit = true; return nil })
+	if strictExit {
+		t.Error("-strict-exit read by one command reached the next")
 	}
 }
