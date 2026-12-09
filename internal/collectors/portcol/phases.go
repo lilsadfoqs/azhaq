@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/portscan"
@@ -89,9 +90,11 @@ type nameScan struct {
 	sent     *handed
 	meta     types.RunMeta
 	later    []*addrScan // first pass done, second to come, claim held
+	todo     int         // addresses of the name whose row is still to be written
 }
 
 func (n *nameScan) run(ctx context.Context, ips []string) (types.RunMeta, error) {
+	n.todo = len(ips)
 	// The task counts as asking its first pass until its last address has had it.
 	hold := n.c.enterPass1(ctx)
 	defer hold()
@@ -286,6 +289,15 @@ func (n *nameScan) row(ctx context.Context, a *addrScan) (over bool, meta types.
 	}
 	if len(n.unrouted) > 0 {
 		row[unroutedKey] = n.unrouted
+	}
+	if n.todo--; n.todo > 0 {
+		// A later address may stop the task, which drops the rows it holds but the
+		// kept ones: this one keeps that it asked every port, so azhaq resume does
+		// not ask them again.
+		done := maps.Clone(row)
+		c.markPartial(done, ports)
+		done[CheckpointKey] = true
+		n.keep(done)
 	}
 	raw, _ := json.Marshal(row)
 	if err := n.emit(types.Observation{
