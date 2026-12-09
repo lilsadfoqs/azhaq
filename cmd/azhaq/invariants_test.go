@@ -112,6 +112,9 @@ func checkFailureRule(t *testing.T, what string, rep report, code int) {
 func checkSummaryOf(t *testing.T, stderr string, err error) {
 	t.Helper()
 	if rep, ok := lastSummary(stderr); ok && rep.Type == "summary" {
+		if rep.Stopped != "" {
+			t.Logf("%s stopped: %s", rep.Command, rep.Stopped) // shown when the test fails: the cause of an exit 4
+		}
 		checkFailureRule(t, rep.Command, rep, exitCode(err))
 	}
 }

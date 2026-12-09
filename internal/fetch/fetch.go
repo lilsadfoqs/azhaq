@@ -194,6 +194,11 @@ var Retries int
 // has for it, each a timeout long.
 var OriginTrips = 5
 
+// OriginTripsForTests, when above zero, is what Reset restores OriginTrips
+// to instead of 5. Only tests set it: a run against a loopback service under
+// load must not take a slow answer for a dead origin.
+var OriginTripsForTests int
+
 var (
 	originMu sync.Mutex
 	origins  = map[string]*origin{} // scheme://host:port → how it has been answering
@@ -230,6 +235,9 @@ func Reset() {
 	RandomAgent = false
 	ReadLimit = 0
 	OriginTrips = 5
+	if OriginTripsForTests > 0 {
+		OriginTrips = OriginTripsForTests
+	}
 	Retries = 0
 	TLSMin = tls.VersionTLS12
 	SNI = ""
