@@ -121,7 +121,7 @@ func benchFuzz(apps []string) *fuzzRow {
 			name := "fuzz " + filepath.Base(strings.TrimSuffix(strings.TrimPrefix(app, "http://"), "/")) + " " + lg.name
 			barOne(name, leg.AzhaqOK, leg.FfufOK, leg.AzhaqSecs, leg.FfufSecs, "a request that is not the app's catch-all answer",
 				cmds, fmt.Sprintf("%s; hits azhaq %d, ffuf %d, shared %d; %d words; %s; ffuf only %v%s", share(leg.Shared, leg.FfufHits), leg.AzhaqHits,
-					leg.FfufHits, leg.Shared, n, ratios(leg.AzhaqSecs, leg.FfufSecs, leg.memPair), clipList(leg.FfufOnly, 5), azErr(am))+heldNote(leg.Held)+downNote(appRestarts-downs0))
+					leg.FfufHits, leg.Shared, n, ratios(leg.AzhaqSecs, leg.FfufSecs, leg.memPair), clipList(leg.FfufOnly, 5), azErr(am))+heldNote(leg.Held)+downNote(appRestarts-downs0)+"; "+runsNote(am, fm, "azhaq", "ffuf"))
 			if leg.ReportEqual != nil {
 				addCheck("fuzz "+app+": the JSON report equals ffuf's (duration dropped)", *leg.ReportEqual, "%s", leg.ReportProblem)
 			}

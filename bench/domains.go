@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"os"
 	"path/filepath"
 	"sort"
@@ -128,7 +129,10 @@ func benchDomain(d string) domainRow {
 	row := domainRow{Domain: d, Profile: prof}
 
 	// azhaq subs -live: the passive sources and the DNS check, one command.
-	aa := []string{"subs", "-d", d, "-live", "-json", "-silent", "-resolvers", resFile}
+	// The ledger names every name azhaq asked, for the reference's time below.
+	led := filepath.Join(dir, d+"-"+prof+".ledger.jsonl")
+	os.Remove(led)
+	aa := []string{"subs", "-d", d, "-live", "-json", "-silent", "-resolvers", resFile, "-ledger", led}
 	if polite() {
 		aa = append(aa, "-dns-rate", politeDNS)
 	}
@@ -175,7 +179,29 @@ func benchDomain(d string) domainRow {
 		dx[strings.ToLower(strings.Fields(n)[0])] = true
 	}
 	row.SubfinderLive = len(dx)
-	refSecs := sm.Seconds + dm.Seconds
+	// The time is compared on the same DNS work: dnsx is given every name
+	// either side asked, subfinder's and azhaq's. Asked on subfinder's names
+	// alone, the reference's time followed what one third-party source gave
+	// subfinder that minute: 19 names and 2 s, or 517 names and 52 s, while
+	// azhaq asked the 594 it was given either way. The results stay
+	// subfinder | dnsx's own.
+	asked := askedNames(led, d)
+	same := map[string]bool{}
+	for n := range sub {
+		same[n] = true
+	}
+	for _, n := range asked {
+		same[n] = true
+	}
+	refSecs, sameNote := sm.Seconds+dm.Seconds, "dnsx on subfinder's names, the same names azhaq asked"
+	if len(same) > len(sub) {
+		sl := filepath.Join(dir, d+"-"+prof+"-same.txt")
+		must(os.WriteFile(sl, []byte(strings.Join(sortedKeys(same), "\n")+"\n"), 0o644))
+		sd := append([]string{"-l", sl}, da[2:]...)
+		_, sdm := run(d, 30*time.Minute, dir, ref("dnsx"), sd...)
+		refSecs = sm.Seconds + sdm.Seconds
+		sameNote = fmt.Sprintf("time against subfinder %.0fs + dnsx %.0fs on the %d names either side asked (azhaq %d, subfinder %d)", sm.Seconds, sdm.Seconds, len(same), len(asked), len(sub))
+	}
 
 	// Which of the names each tool calls live resolve at another resolver.
 	claimed := map[string]bool{}
@@ -224,8 +250,8 @@ func benchDomain(d string) domainRow {
 	}
 	cmds := cmdLine(azhaq, aa...) + " vs " + cmdLine("subfinder", sa...) + " | " + cmdLine("dnsx", da...)
 	barOne("subs -live "+d, azOK, refOK, ar.seconds, refSecs, "a name resolving at 9.9.9.9 or 208.67.222.222 (A, AAAA or CNAME)", cmds,
-		fmt.Sprintf("%s; azhaq printed %d, subfinder %d names, dnsx %d live; azhaq %d, reference %d confirmed, both %d; subfinder %.0fs + dnsx %.0fs; %s%s",
-			share(row.SharedLive, refOK), len(az), len(sub), len(dx), azOK, refOK, row.SharedLive, sm.Seconds, dm.Seconds, ratios(ar.seconds, refSecs, row.memPair), azErr(runMeasureOf(ar))))
+		fmt.Sprintf("%s; azhaq printed %d, subfinder %d names, dnsx %d live; azhaq %d, reference %d confirmed, both %d; subfinder %.0fs + dnsx %.0fs; %s; %s%s",
+			share(row.SharedLive, refOK), len(az), len(sub), len(dx), azOK, refOK, row.SharedLive, sm.Seconds, dm.Seconds, sameNote, ratios(ar.seconds, refSecs, row.memPair), azErr(runMeasureOf(ar))))
 	// -source-timeout under a second bounds every source, the sampled one too.
 	tr := azRun(d, 2*time.Minute, dir, "subs", "-d", d, "-source-timeout", "800ms", "-no-history", "-json", "-silent")
 	addCheck("subs "+d+": -source-timeout 800ms ends the run within 4 s (every source is held to it)", tr.seconds <= 4,
@@ -396,4 +422,18 @@ func runOut(name string, args ...string) ([]byte, error) {
 		return out, fmt.Errorf("%s", m.Error)
 	}
 	return out, nil
+}
+
+// askedNames is every name under d that a ledger's DNS lines asked, once each.
+func askedNames(path, d string) []string {
+	seen := map[string]bool{}
+	if err := ledger.Read(path, func(e ledger.Entry) error {
+		if n := strings.ToLower(strings.TrimSuffix(e.Host, ".")); e.Kind == "dns" && inDomain(n, d) {
+			seen[n] = true
+		}
+		return nil
+	}); err != nil {
+		logf("domains: ledger %s: %v", path, err)
+	}
+	return sortedKeys(seen)
 }
