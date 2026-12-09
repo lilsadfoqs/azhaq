@@ -1,0 +1,950 @@
+{
+  "date": "2026-12-09T06:43:32Z",
+  "commit": "3218b566",
+  "version": "azhaq 0.29.1-0.20261209063655-3218b566b4f7+dirty\nadvisory index 2026-11-16 (52995 records)\n  CISA Known Exploited Vulnerabilities catalogue, 2026-11-13\n  NVD CVE records, feed 2.0 (with CPE configurations), 2026-11-15",
+  "go": "go1.27.4",
+  "tools": [
+    {
+      "name": "katana",
+      "version": "1.8.0"
+    },
+    {
+      "name": "subfinder",
+      "version": "2.17.0"
+    },
+    {
+      "name": "httpx",
+      "version": "1.12.0"
+    },
+    {
+      "name": "dnsx",
+      "version": "1.3.1"
+    },
+    {
+      "name": "naabu",
+      "version": "2.6.1"
+    },
+    {
+      "name": "gau",
+      "version": "2.2.4"
+    },
+    {
+      "name": "ffuf",
+      "version": "2.3.0"
+    },
+    {
+      "name": "alterx",
+      "version": "0.1.0"
+    },
+    {
+      "name": "gowitness",
+      "version": "3.2.2"
+    },
+    {
+      "name": "jsluice",
+      "version": "v0.0.0-20240110145140-0ddfab153e06"
+    },
+    {
+      "name": "notify",
+      "version": "v1.0.7"
+    }
+  ],
+  "profile": "both",
+  "apps": [
+    {
+      "name": "juice-shop",
+      "url": "http://127.0.0.1:3101/",
+      "azhaq": {
+        "routes": 103,
+        "truth": 70,
+        "truth_of": 77,
+        "shell": 0,
+        "seconds": 31.073911453,
+        "rss_mb": 224.6640625
+      },
+      "katana": {
+        "routes": 5,
+        "truth": 1,
+        "truth_of": 77,
+        "shell": 3,
+        "seconds": 16.028699598,
+        "rss_mb": 1415.46875
+      },
+      "jsluice": {
+        "routes": 0,
+        "truth_of": 77,
+        "shell": 0,
+        "seconds": 1.505709333,
+        "rss_mb": 157.46484375
+      },
+      "katana_jsluice": {
+        "routes": 5,
+        "truth": 1,
+        "truth_of": 77,
+        "shell": 3,
+        "seconds": 17.534408930999998,
+        "rss_mb": 1415.46875
+      },
+      "bundle_grep": {
+        "routes": 101,
+        "truth": 37,
+        "truth_of": 77,
+        "shell": 0,
+        "seconds": 0,
+        "rss_mb": 0
+      },
+      "crawl": {
+        "routes": 60,
+        "truth": 53,
+        "truth_of": 77,
+        "shell": 0,
+        "styles": 1,
+        "seconds": 3.167094045,
+        "rss_mb": 188.09765625,
+        "requests": 81,
+        "request_routes": 60
+      },
+      "crawl_katana": {
+        "routes": 5,
+        "truth": 1,
+        "truth_of": 77,
+        "shell": 0,
+        "styles": 1,
+        "seconds": 14.894489826000001,
+        "rss_mb": 1516.81640625,
+        "requests": 39,
+        "request_routes": 5
+      },
+      "ffuf": {
+        "words": 51,
+        "azhaq_hits": 3,
+        "ffuf_hits": 4,
+        "shared": 3,
+        "azhaq_shell": 0,
+        "ffuf_shell": 0,
+        "seconds": 0.38344268
+      },
+      "roles": {
+        "rows": 41,
+        "expected": [
+          "/api/Users",
+          "/rest/user/authentication-details"
+        ],
+        "found": [
+          "/api/Users",
+          "/rest/user/authentication-details"
+        ],
+        "seconds": 59.214914102,
+        "chrome_rows": 43,
+        "chrome_found": [
+          "/api/Users",
+          "/rest/user/authentication-details"
+        ],
+        "chrome_seconds": 65.842464423,
+        "chrome_error": "exit status 3 {\"type\":\"summary\",\"command\":\"roles\",\"version\":\"0.29.1-0.20261209063655-3218b566b4f7+dirty\",\"complete\":false,\"exit\":3,\"results\":43,\"counts\":{\"anyone reads sensitive fields\":2,\"anyone reads the same object, signed in or not\":4,\"different fields per role\":1,\"same answer for a session that did not find it\":2,\"signed-in only\":32,\"status differs\":2},\"seconds\":65.806,\"requests\":4445,\"http_connections\":286,\"db\":\"bench/.work/apps/roles-login-065228\",\"failures\":7,\"failed\":[{\"collector\":\"azhaq-http\",\"error\":\"timeout\",\"retryable\":true,\"count\":3,\"targets\":[\"http://127.0.0.1:3101/rest/products/search\",\"http://127.0.0.1:3101/rest/captcha\",\"http://127.0.0.1:3101/api/Challenges\"]},{\"collector\":\"azhaq-http\",\"error\":\"timeout\",\"retryable\":true,\"count\":4,\"targets\":[\"http://127.0.0.1:3101/api/Addresss\",\"http://127.0.0.1:3101/rest/user/authentication-details\",\"http://127.0.0.1:3101/profile\",\"http://127.0.0.1:3101/rest/memories\"]}],\"skipped\":[{\"target\":\"http://127.0.0.1:3101/rest/user/change-password\",\"reason\":\"a GET whose own name declares a state change (the word \\\"change_password\\\"); -send-state-changing sends it\"},{\"target\":\"http://127.0.0.1:3101/file-upload\",\"reason\":\"a GET whose own name declares a state change (the word \\\"upload\\\"); -send-state-changing sends it\"},{\"target\":\"http://127.0.0.1:3101/rest/user/reset-password\",\"reason\":\"a GET whose own name declares a state change (the word \\\"reset\\\"); -send-state-changing sends it\"},{\"target\":\"POST http://127.0.0.1:3101/socket.io/\",\"reason\":\"a page's script would send a write\"}],\"notes\":[\"http://127.0.0.1:3101 answered 3 URLs with the page it gives a path that cannot exist (coverage catchall): a 200 there does not show that a route exists; an address may serve another site than its name does, so ask it with the name (-H 'Host: NAME')\",\"path checks: 43 skipped (an API description was already found)\",\"path checks on http://127.0.0.1:3101: 21 answers dropped, they say nothing of their path: the answer is the host's answer for a path that cannot exist (20); the answer is the host's answer for a path that cannot exist in its directory (1)\",\"folded by what the run's requests measured: 3 catchall, 558 beyond-depth (561 rows are counted in 2 lines of the output; -all-rows lists every row; the summary's folds name the control each catch-all answer matched)\",\"advisories: no version was read for 2 listeners named by product alone (OWASP Juice Shop on 127.0.0.1:3101, Swagger UI on 127.0.0.1:3101): no advisory could be matched to them, which does not say they have none\",\"Chrome ran with its sandbox\",\"Chrome's own services reached for 3 connections outside the scope (fonts.googleapis.com, fonts.gstatic.com); all were refused, none was sent\",\"session check: no page showed the session live (http://127.0.0.1:3101/#/search, http://127.0.0.1:3101/ answered the same with it and without it), so the run looks for a JSON answer that tells, asks again the pages that answered 200 with the session when a 401, a 403 or a redirect answers, tests a 401 by signing in again, and notices a response that clears the session cookie\",\"http://127.0.0.1:3101 answered 4 URLs with the page it gives a path that cannot exist (coverage catchall): a 200 there does not show that a route exists; an address may serve another site than its name does, so ask it with the name (-H 'Host: NAME')\",\"folded by what the run's requests measured: 4 catchall, 559 beyond-depth (563 rows are counted in 2 lines of the output; -all-rows lists every row; the summary's folds name the control each catch-all answer matched)\",\"96 more endpoints compared and not listed (46 no role reads it, 32 same for every role, 13 anyone reads the same object, signed in or not, 5 different data per role); -all lists them\",\"ledger: 4445 recorded in bench/.work/apps/roles-login-065228/roles.ledger.jsonl: 4445 to targets (4445 web requests, 0 connections), sealed 2ecb146221b309654a420fd3dfbc9ba38b689bc39aceef1edc192c3389905334 (azhaq ledger -verify bench/.work/apps/roles-login-065228/roles.ledger.jsonl -seal 2ecb146221b309654a420fd3dfbc9ba38b689bc39aceef1edc192c3389905334; the seal alone proves no line was later removed and the rest re-chained)\",\"GET http://127.0.0.1:3101/rest/2fa/setup may change state (the word \\\"setup\\\" in its path); found, and no request for it was sent in this run\",\"3 GETs declare a state change by their own name (found on the way, or a word of a wordlist) and were held back, not sent (listed as skipped): -send-state-changing sends them\"],\"next\":[\"azhaq roles show -dir bench/.work/apps/roles-login-065228 URL   (a listed row's answers side by side, with curl lines)\"],\"cost\":{\"estimate\":{\"requests\":3923},\"estimate_at_least\":true,\"no_ceiling\":\"each URL a role's run reaches, asked of the roles whose run did not; one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart; the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; the sign-in page's scripts, styles and images; a sign-in again each time a session ends; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\",\"actual\":{\"requests\":4445,\"http_connections\":286},\"stages\":[{\"stage\":\"sign-in\",\"estimate\":{\"requests\":3},\"estimate_at_least\":true,\"not_counted\":\"the sign-in page's scripts, styles and images; a sign-in again each time a session ends\",\"actual\":{\"requests\":55},\"no_ceiling\":\"the sign-in page's scripts, styles and images; a sign-in again each time a session ends\"},{\"stage\":\"role maps\",\"estimate\":{\"requests\":3920},\"estimate_at_least\":true,\"not_counted\":\"the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\",\"actual\":{\"requests\":4243,\"http_connections\":139},\"collectors\":[{\"collector\":\"other\",\"actual\":{\"requests\":12,\"http_connections\":10}},{\"collector\":\"azhaq-http\",\"estimate\":{\"requests\":2},\"actual\":{\"requests\":180,\"http_connections\":63}},{\"collector\":\"azhaq-js\",\"actual\":{\"requests\":60,\"http_connections\":4}},{\"collector\":\"azhaq-openapi\",\"actual\":{\"requests\":18,\"http_connections\":5}},{\"collector\":\"azhaq-paths\",\"estimate\":{\"requests\":3918},\"actual\":{\"requests\":3973,\"http_connections\":57}}],\"no_ceiling\":\"the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\"},{\"stage\":\"replay\",\"estimate\":{},\"estimate_at_least\":true,\"not_counted\":\"each URL a role's run reaches, asked of the roles whose run did not\",\"actual\":{\"requests\":147,\"http_connections\":147},\"no_ceiling\":\"each URL a role's run reaches, asked of the roles whose run did not\"},{\"stage\":\"controls\",\"estimate\":{},\"estimate_at_least\":true,\"not_counted\":\"one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart\",\"no_ceiling\":\"one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart\"}]},\"browser_requests\":{\"sent\":57,\"answered\":54,\"unanswered\":3,\"blocked\":6},\"wrote\":[\"bench/.work/apps/roles-login-065228/roles.ledger.jsonl\"]}"
+      },
+      "browser": {
+        "azhaq": {
+          "routes": 104,
+          "truth": 70,
+          "truth_of": 77,
+          "shell": 0,
+          "seconds": 32.917290341,
+          "rss_mb": 225.75390625
+        },
+        "katana": {
+          "routes": 31,
+          "truth": 7,
+          "truth_of": 77,
+          "shell": 4,
+          "seconds": 9.34728757,
+          "rss_mb": 83.16796875
+        },
+        "limit_seconds": 300
+      },
+      "run_cpu": {
+        "target": "http://127.0.0.1:3101/",
+        "runs": 5,
+        "azhaq_cpu_seconds": 8.531482,
+        "katana_cpu_seconds": 8.274405,
+        "azhaq_seconds": 29.717018299,
+        "katana_seconds": 15.047864763
+      }
+    },
+    {
+      "name": "vampi",
+      "url": "http://127.0.0.1:5102/",
+      "azhaq": {
+        "routes": 13,
+        "truth": 12,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 3.384446021,
+        "rss_mb": 176.92578125
+      },
+      "katana": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 10.587296403,
+        "rss_mb": 49.26953125
+      },
+      "jsluice": {
+        "routes": 0,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 0,
+        "rss_mb": 0
+      },
+      "katana_jsluice": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 10.587296403,
+        "rss_mb": 49.26953125
+      },
+      "bundle_grep": {
+        "routes": 0,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 0,
+        "rss_mb": 0
+      },
+      "crawl": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 0.632008942,
+        "rss_mb": 169.17578125,
+        "requests": 1,
+        "request_routes": 1
+      },
+      "crawl_katana": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 10.583088271,
+        "rss_mb": 49.3828125,
+        "requests": 1,
+        "request_routes": 1
+      }
+    },
+    {
+      "name": "ginandjuice.shop",
+      "url": "https://ginandjuice.shop/",
+      "azhaq": {
+        "routes": 37,
+        "truth": 3,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 417.45148888,
+        "rss_mb": 241.8828125
+      },
+      "katana": {
+        "routes": 14,
+        "truth": 2,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 20.788710208,
+        "rss_mb": 737.94921875
+      },
+      "jsluice": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 0.325852966,
+        "rss_mb": 49.37890625
+      },
+      "katana_jsluice": {
+        "routes": 14,
+        "truth": 2,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 21.114563174,
+        "rss_mb": 737.94921875
+      },
+      "bundle_grep": {
+        "routes": 3,
+        "truth": 1,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 0,
+        "rss_mb": 0
+      },
+      "crawl": {
+        "routes": 11,
+        "truth": 2,
+        "truth_of": 3,
+        "shell": 0,
+        "styles": 4,
+        "seconds": 13.007395752,
+        "rss_mb": 179.953125
+      },
+      "crawl_katana": {
+        "routes": 14,
+        "truth": 2,
+        "truth_of": 3,
+        "shell": 0,
+        "styles": 4,
+        "seconds": 20.825579581,
+        "rss_mb": 732.49609375
+      }
+    }
+  ],
+  "polite": {
+    "apps": [
+      {
+        "name": "juice-shop",
+        "url": "http://127.0.0.1:3101/",
+        "azhaq": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "katana": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "jsluice": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "katana_jsluice": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "bundle_grep": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "profile": "polite",
+        "crawl": {
+          "routes": 60,
+          "truth": 53,
+          "truth_of": 77,
+          "shell": 0,
+          "styles": 1,
+          "seconds": 16.513651012,
+          "rss_mb": 180.44921875
+        },
+        "crawl_katana": {
+          "routes": 5,
+          "truth": 1,
+          "truth_of": 77,
+          "shell": 0,
+          "styles": 1,
+          "seconds": 16.603549619,
+          "rss_mb": 1435.75
+        }
+      },
+      {
+        "name": "vampi",
+        "url": "http://127.0.0.1:5102/",
+        "azhaq": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "katana": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "jsluice": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "katana_jsluice": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "bundle_grep": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "profile": "polite",
+        "crawl": {
+          "routes": 1,
+          "truth": 1,
+          "truth_of": 12,
+          "shell": 0,
+          "seconds": 0.466548837,
+          "rss_mb": 169.390625
+        },
+        "crawl_katana": {
+          "routes": 1,
+          "truth": 1,
+          "truth_of": 12,
+          "shell": 0,
+          "seconds": 10.547966223,
+          "rss_mb": 49.15234375
+        }
+      },
+      {
+        "name": "ginandjuice.shop",
+        "url": "https://ginandjuice.shop/",
+        "azhaq": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "katana": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "jsluice": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "katana_jsluice": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "bundle_grep": {
+          "routes": 0,
+          "shell": 0,
+          "seconds": 0,
+          "rss_mb": 0
+        },
+        "profile": "polite",
+        "crawl": {
+          "routes": 11,
+          "truth": 2,
+          "truth_of": 3,
+          "shell": 0,
+          "styles": 4,
+          "seconds": 12.730615078,
+          "rss_mb": 185.8515625
+        },
+        "crawl_katana": {
+          "routes": 14,
+          "truth": 2,
+          "truth_of": 3,
+          "shell": 0,
+          "styles": 4,
+          "seconds": 20.69352556,
+          "rss_mb": 732.33984375
+        }
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "[default] juice-shop: ≥ 90% of the server routes its frontend calls",
+      "pass": true,
+      "detail": "azhaq 70/77, katana 1/77, jsluice 0/77"
+    },
+    {
+      "name": "[default] juice-shop: no catch-all page reported as visited",
+      "pass": true,
+      "detail": "0 visited URLs return the SPA index"
+    },
+    {
+      "name": "[default] crawl juice-shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)",
+      "pass": true,
+      "detail": "azhaq 53, reference 1; routes found azhaq 60, katana 5; stylesheets listed azhaq 1, katana 1; known 53 and 1 of 77; time ×0.21 of the reference, memory ×0.12 of the reference (188 MB against 1517 MB) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] crawl juice-shop: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 3.2s, reference 14.9s (the median of 3 below 20 s, one run above) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] crawl juice-shop: requests per route found ≤ katana's",
+      "pass": true,
+      "detail": "azhaq 81 requests for 60 routes (1.35 a route), katana 39 for 5 (7.80) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] juice-shop run: CPU ≤ katana -jc -jsl's",
+      "pass": false,
+      "detail": "azhaq 8.53 CPU s in 29.7 s, katana 8.27 CPU s in 15.0 s (1.03×, the median of 5 runs in turn) | azhaq run -url http://127.0.0.1:3101/ -db /home/runner/work/azhaq/azhaq/bench/.work/runcpu1776878279/cpu.db -quiet vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] roles: Juice Shop anonymous → user",
+      "pass": true,
+      "detail": "41 endpoints differ; 401 → 200 on 2/2 of /api/Users, /rest/user/authentication-details"
+    },
+    {
+      "name": "[default] roles: Juice Shop anonymous → user, signed in with Chrome",
+      "pass": true,
+      "detail": "43 endpoints differ; 401 → 200 on 2/2 (with a token: 41 endpoints) exit status 3 {\"type\":\"summary\",\"command\":\"roles\",\"version\":\"0.29.1-0.20261209063655-3218b566b4f7+dirty\",\"complete\":false,\"exit\":3,\"results\":43,\"counts\":{\"anyone reads sensitive fields\":2,\"anyone reads the same object, signed in or not\":4,\"different fields per role\":1,\"same answer for a session that did not find it\":2,\"signed-in only\":32,\"status differs\":2},\"seconds\":65.806,\"requests\":4445,\"http_connections\":286,\"db\":\"bench/.work/apps/roles-login-065228\",\"failures\":7,\"failed\":[{\"collector\":\"azhaq-http\",\"error\":\"timeout\",\"retryable\":true,\"count\":3,\"targets\":[\"http://127.0.0.1:3101/rest/products/search\",\"http://127.0.0.1:3101/rest/captcha\",\"http://127.0.0.1:3101/api/Challenges\"]},{\"collector\":\"azhaq-http\",\"error\":\"timeout\",\"retryable\":true,\"count\":4,\"targets\":[\"http://127.0.0.1:3101/api/Addresss\",\"http://127.0.0.1:3101/rest/user/authentication-details\",\"http://127.0.0.1:3101/profile\",\"http://127.0.0.1:3101/rest/memories\"]}],\"skipped\":[{\"target\":\"http://127.0.0.1:3101/rest/user/change-password\",\"reason\":\"a GET whose own name declares a state change (the word \\\"change_password\\\"); -send-state-changing sends it\"},{\"target\":\"http://127.0.0.1:3101/file-upload\",\"reason\":\"a GET whose own name declares a state change (the word \\\"upload\\\"); -send-state-changing sends it\"},{\"target\":\"http://127.0.0.1:3101/rest/user/reset-password\",\"reason\":\"a GET whose own name declares a state change (the word \\\"reset\\\"); -send-state-changing sends it\"},{\"target\":\"POST http://127.0.0.1:3101/socket.io/\",\"reason\":\"a page's script would send a write\"}],\"notes\":[\"http://127.0.0.1:3101 answered 3 URLs with the page it gives a path that cannot exist (coverage catchall): a 200 there does not show that a route exists; an address may serve another site than its name does, so ask it with the name (-H 'Host: NAME')\",\"path checks: 43 skipped (an API description was already found)\",\"path checks on http://127.0.0.1:3101: 21 answers dropped, they say nothing of their path: the answer is the host's answer for a path that cannot exist (20); the answer is the host's answer for a path that cannot exist in its directory (1)\",\"folded by what the run's requests measured: 3 catchall, 558 beyond-depth (561 rows are counted in 2 lines of the output; -all-rows lists every row; the summary's folds name the control each catch-all answer matched)\",\"advisories: no version was read for 2 listeners named by product alone (OWASP Juice Shop on 127.0.0.1:3101, Swagger UI on 127.0.0.1:3101): no advisory could be matched to them, which does not say they have none\",\"Chrome ran with its sandbox\",\"Chrome's own services reached for 3 connections outside the scope (fonts.googleapis.com, fonts.gstatic.com); all were refused, none was sent\",\"session check: no page showed the session live (http://127.0.0.1:3101/#/search, http://127.0.0.1:3101/ answered the same with it and without it), so the run looks for a JSON answer that tells, asks again the pages that answered 200 with the session when a 401, a 403 or a redirect answers, tests a 401 by signing in again, and notices a response that clears the session cookie\",\"http://127.0.0.1:3101 answered 4 URLs with the page it gives a path that cannot exist (coverage catchall): a 200 there does not show that a route exists; an address may serve another site than its name does, so ask it with the name (-H 'Host: NAME')\",\"folded by what the run's requests measured: 4 catchall, 559 beyond-depth (563 rows are counted in 2 lines of the output; -all-rows lists every row; the summary's folds name the control each catch-all answer matched)\",\"96 more endpoints compared and not listed (46 no role reads it, 32 same for every role, 13 anyone reads the same object, signed in or not, 5 different data per role); -all lists them\",\"ledger: 4445 recorded in bench/.work/apps/roles-login-065228/roles.ledger.jsonl: 4445 to targets (4445 web requests, 0 connections), sealed 2ecb146221b309654a420fd3dfbc9ba38b689bc39aceef1edc192c3389905334 (azhaq ledger -verify bench/.work/apps/roles-login-065228/roles.ledger.jsonl -seal 2ecb146221b309654a420fd3dfbc9ba38b689bc39aceef1edc192c3389905334; the seal alone proves no line was later removed and the rest re-chained)\",\"GET http://127.0.0.1:3101/rest/2fa/setup may change state (the word \\\"setup\\\" in its path); found, and no request for it was sent in this run\",\"3 GETs declare a state change by their own name (found on the way, or a word of a wordlist) and were held back, not sent (listed as skipped): -send-state-changing sends them\"],\"next\":[\"azhaq roles show -dir bench/.work/apps/roles-login-065228 URL   (a listed row's answers side by side, with curl lines)\"],\"cost\":{\"estimate\":{\"requests\":3923},\"estimate_at_least\":true,\"no_ceiling\":\"each URL a role's run reaches, asked of the roles whose run did not; one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart; the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; the sign-in page's scripts, styles and images; a sign-in again each time a session ends; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\",\"actual\":{\"requests\":4445,\"http_connections\":286},\"stages\":[{\"stage\":\"sign-in\",\"estimate\":{\"requests\":3},\"estimate_at_least\":true,\"not_counted\":\"the sign-in page's scripts, styles and images; a sign-in again each time a session ends\",\"actual\":{\"requests\":55},\"no_ceiling\":\"the sign-in page's scripts, styles and images; a sign-in again each time a session ends\"},{\"stage\":\"role maps\",\"estimate\":{\"requests\":3920},\"estimate_at_least\":true,\"not_counted\":\"the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\",\"actual\":{\"requests\":4243,\"http_connections\":139},\"collectors\":[{\"collector\":\"other\",\"actual\":{\"requests\":12,\"http_connections\":10}},{\"collector\":\"azhaq-http\",\"estimate\":{\"requests\":2},\"actual\":{\"requests\":180,\"http_connections\":63}},{\"collector\":\"azhaq-js\",\"actual\":{\"requests\":60,\"http_connections\":4}},{\"collector\":\"azhaq-openapi\",\"actual\":{\"requests\":18,\"http_connections\":5}},{\"collector\":\"azhaq-paths\",\"estimate\":{\"requests\":3918},\"actual\":{\"requests\":3973,\"http_connections\":57}}],\"no_ceiling\":\"the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\"},{\"stage\":\"replay\",\"estimate\":{},\"estimate_at_least\":true,\"not_counted\":\"each URL a role's run reaches, asked of the roles whose run did not\",\"actual\":{\"requests\":147,\"http_connections\":147},\"no_ceiling\":\"each URL a role's run reaches, asked of the roles whose run did not\"},{\"stage\":\"controls\",\"estimate\":{},\"estimate_at_least\":true,\"not_counted\":\"one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart\",\"no_ceiling\":\"one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart\"}]},\"browser_requests\":{\"sent\":57,\"answered\":54,\"unanswered\":3,\"blocked\":6},\"wrote\":[\"bench/.work/apps/roles-login-065228/roles.ledger.jsonl\"]}"
+    },
+    {
+      "name": "[default] juice-shop: -browser finds the known routes katana -headless finds",
+      "pass": true,
+      "detail": "azhaq -browser 70/77 in 33s, katana -headless 7/77 in 9s"
+    },
+    {
+      "name": "[default] identical runs diff empty",
+      "pass": false,
+      "detail": "added=0 removed=0 observations=1; azhaq-http application http://127.0.0.1:3101/api/Deliverys: final_url: old=\"http://127.0.0.1:3101/api/Feedbacks\" new=\"http://127.0.0.1:3101/api/Deliverys\"; hops: old=[{\"status\":200,\"url\":\"http://127.0.0.1:3101/api/Feedbacks\"}] new=[{\"status\":200,\"url\":\"http://127.0.0.1:3101/api/Deliverys\"}]; json_items: old=8 new=3; url: old=\"http://127.0.0.1:3101/api/Feedbacks\" new=\"http://127.0.0.1:3101/api/Deliverys\""
+    },
+    {
+      "name": "[default] crawl vampi: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)",
+      "pass": true,
+      "detail": "azhaq 1, reference 1; routes found azhaq 1, katana 1; stylesheets listed azhaq 0, katana 0; known 1 and 1 of 12; time ×0.06 of the reference, memory ×3.43 of the reference (169 MB against 49 MB) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] crawl vampi: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 0.6s, reference 10.6s (the median of 3 below 20 s, one run above) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] crawl vampi: requests per route found ≤ katana's",
+      "pass": true,
+      "detail": "azhaq 1 requests for 1 routes (1.00 a route), katana 1 for 1 (1.00) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] vampi: paths from /openapi.json",
+      "pass": true,
+      "detail": "azhaq 12/12, katana 1/12"
+    },
+    {
+      "name": "[default] diff across different seeds is labelled",
+      "pass": true,
+      "detail": "seeds_differ=true"
+    },
+    {
+      "name": "[default] crawl ginandjuice.shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)",
+      "pass": true,
+      "detail": "azhaq 2, reference 2; routes found azhaq 11, katana 14; stylesheets listed azhaq 4, katana 4; known 2 and 2 of 3; time ×0.62 of the reference, memory ×0.25 of the reference (180 MB against 732 MB) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    },
+    {
+      "name": "[default] crawl ginandjuice.shop: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 13.0s, reference 20.8s (the median of 3 below 20 s, one run above) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    },
+    {
+      "name": "[default] ginandjuice: page scripts parsed",
+      "pass": true,
+      "detail": "4/4 page scripts, 3/3 routes only in page scripts or script-driven forms"
+    },
+    {
+      "name": "[default] ginandjuice: product and blog pages are one template each",
+      "pass": true,
+      "detail": "map lines: product 1, blog post 1"
+    },
+    {
+      "name": "[default] known routes ≥ katana ∪ jsluice on every app",
+      "pass": true,
+      "detail": "juice-shop 70/77 vs 1, vampi 12/12 vs 1, ginandjuice.shop 3/3 vs 2"
+    },
+    {
+      "name": "[default] no catch-all page reported as visited on any app",
+      "pass": true,
+      "detail": "3 apps"
+    },
+    {
+      "name": "[polite] crawl juice-shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)",
+      "pass": true,
+      "detail": "azhaq 53, reference 1; routes found azhaq 60, katana 5; stylesheets listed azhaq 1, katana 1; known 53 and 1 of 77; time ×0.99 of the reference, memory ×0.13 of the reference (180 MB against 1436 MB) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints -rate 5 vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    },
+    {
+      "name": "[polite] crawl juice-shop: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 16.5s, reference 16.6s (the median of 3 below 20 s, one run above) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints -rate 5 vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    },
+    {
+      "name": "[polite] crawl vampi: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)",
+      "pass": true,
+      "detail": "azhaq 1, reference 1; routes found azhaq 1, katana 1; stylesheets listed azhaq 0, katana 0; known 1 and 1 of 12; time ×0.04 of the reference, memory ×3.45 of the reference (169 MB against 49 MB) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints -rate 5 vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    },
+    {
+      "name": "[polite] crawl vampi: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 0.5s, reference 10.5s (the median of 3 below 20 s, one run above) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints -rate 5 vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    },
+    {
+      "name": "[polite] crawl ginandjuice.shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)",
+      "pass": true,
+      "detail": "azhaq 2, reference 2; routes found azhaq 11, katana 14; stylesheets listed azhaq 4, katana 4; known 2 and 2 of 3; time ×0.62 of the reference, memory ×0.25 of the reference (186 MB against 732 MB) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    },
+    {
+      "name": "[polite] crawl ginandjuice.shop: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 12.7s, reference 20.7s (the median of 3 below 20 s, one run above) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    }
+  ],
+  "runs": [
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 31.073911453,
+      "rss_mb": 224.6640625,
+      "anon_mb": 179.3046875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 28.923444232,
+      "rss_mb": 218.74609375,
+      "anon_mb": 173.9140625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 16.028699598,
+      "rss_mb": 1415.46875,
+      "anon_mb": 1380.24609375,
+      "profile": "default"
+    },
+    {
+      "tool": "jsluice",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.505709333,
+      "rss_mb": 157.46484375,
+      "anon_mb": 149.31640625,
+      "profile": "default"
+    },
+    {
+      "tool": "ffuf",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 0.38344268,
+      "rss_mb": 14.51171875,
+      "anon_mb": 6.0546875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 3.338528922,
+      "rss_mb": 181.2265625,
+      "anon_mb": 136.7109375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 3.136246995,
+      "rss_mb": 188.09765625,
+      "anon_mb": 143.58984375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 3.167094045,
+      "rss_mb": 206.9140625,
+      "anon_mb": 162.3125,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 14.848621747,
+      "rss_mb": 1437.8125,
+      "anon_mb": 1402.5234375,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 15.060813011,
+      "rss_mb": 1659.4375,
+      "anon_mb": 1624.3984375,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 14.894489826000001,
+      "rss_mb": 1516.81640625,
+      "anon_mb": 1481.83984375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "roles",
+      "seconds": 59.214914102,
+      "rss_mb": 229.91015625,
+      "anon_mb": 185.28125,
+      "error": "exit status 3 {\"type\":\"summary\",\"command\":\"roles\",\"version\":\"0.29.1-0.20261209063655-3218b566b4f7+dirty\",\"complete\":false,\"exit\":3,\"results\":41,\"counts\":{\"anyone reads sensitive fields\":2,\"anyone reads the same object, signed in or not\":4,\"same answer for a session that did not find it\":2,\"signed-in only\":32,\"status differs\":1},\"seconds\":59.179,\"requests\":4390,\"http_connections\":310,\"db\":\"bench/.work/apps/roles-065129\",\"failures\":4,\"failed\":[{\"collector\":\"azhaq-http\",\"error\":\"timeout\",\"retryable\":true,\"count\":3,\"targets\":[\"http://127.0.0.1:3101/rest/products/search\",\"http://127.0.0.1:3101/rest/captcha\",\"http://127.0.0.1:3101/api/Challenges\"]},{\"collector\":\"azhaq-http\",\"error\":\"timeout\",\"retryable\":true,\"count\":1,\"targets\":[\"http://127.0.0.1:3101/api/Complaints\"]}],\"skipped\":[{\"target\":\"http://127.0.0.1:3101/rest/user/change-password\",\"reason\":\"a GET whose own name declares a state change (the word \\\"change_password\\\"); -send-state-changing sends it\"},{\"target\":\"http://127.0.0.1:3101/file-upload\",\"reason\":\"a GET whose own name declares a state change (the word \\\"upload\\\"); -send-state-changing sends it\"},{\"target\":\"http://127.0.0.1:3101/rest/user/reset-password\",\"reason\":\"a GET whose own name declares a state change (the word \\\"reset\\\"); -send-state-changing sends it\"}],\"notes\":[\"http://127.0.0.1:3101 answered 3 URLs with the page it gives a path that cannot exist (coverage catchall): a 200 there does not show that a route exists; an address may serve another site than its name does, so ask it with the name (-H 'Host: NAME')\",\"path checks: 43 skipped (an API description was already found)\",\"path checks on http://127.0.0.1:3101: 21 answers dropped, they say nothing of their path: the answer is the host's answer for a path that cannot exist (20); the answer is the host's answer for a path that cannot exist in its directory (1)\",\"folded by what the run's requests measured: 3 catchall, 558 beyond-depth (561 rows are counted in 2 lines of the output; -all-rows lists every row; the summary's folds name the control each catch-all answer matched)\",\"advisories: no version was read for 2 listeners named by product alone (OWASP Juice Shop on 127.0.0.1:3101, Swagger UI on 127.0.0.1:3101): no advisory could be matched to them, which does not say they have none\",\"session check: no page showed the session live (http://127.0.0.1:3101/ answered the same with it and without it), so the run looks for a JSON answer that tells, asks again the pages that answered 200 with the session when a 401, a 403 or a redirect answers, tests a 401 by signing in again, and notices a response that clears the session cookie\",\"http://127.0.0.1:3101 answered 4 URLs with the page it gives a path that cannot exist (coverage catchall): a 200 there does not show that a route exists; an address may serve another site than its name does, so ask it with the name (-H 'Host: NAME')\",\"folded by what the run's requests measured: 4 catchall, 559 beyond-depth (563 rows are counted in 2 lines of the output; -all-rows lists every row; the summary's folds name the control each catch-all answer matched)\",\"98 more endpoints compared and not listed (47 no role reads it, 33 same for every role, 13 anyone reads the same object, signed in or not, 5 different data per role); -all lists them\",\"ledger: 4390 recorded in bench/.work/apps/roles-065129/roles.ledger.jsonl: 4390 to targets (4390 web requests, 0 connections), sealed 86d8ce2bbc330f9f1e28ddcaecb083f766fb7350844988933ab700953aaa580d (azhaq ledger -verify bench/.work/apps/roles-065129/roles.ledger.jsonl -seal 86d8ce2bbc330f9f1e28ddcaecb083f766fb7350844988933ab700953aaa580d; the seal alone proves no line was later removed and the rest re-chained)\",\"GET http://127.0.0.1:3101/rest/2fa/setup may change state (the word \\\"setup\\\" in its path); found, and no request for it was sent in this run\",\"3 GETs declare a state change by their own name (found on the way, or a word of a wordlist) and were held back, not sent (listed as skipped): -send-state-changing sends them\"],\"next\":[\"azhaq roles show -dir bench/.work/apps/roles-065129 URL   (a listed row's answers side by side, with curl lines)\"],\"cost\":{\"estimate\":{\"requests\":3920},\"estimate_at_least\":true,\"no_ceiling\":\"each URL a role's run reaches, asked of the roles whose run did not; one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart; the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\",\"actual\":{\"requests\":4390,\"http_connections\":310},\"stages\":[{\"stage\":\"role maps\",\"estimate\":{\"requests\":3920},\"estimate_at_least\":true,\"not_counted\":\"the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\",\"actual\":{\"requests\":4246,\"http_connections\":166},\"collectors\":[{\"collector\":\"other\",\"actual\":{\"requests\":3,\"http_connections\":3}},{\"collector\":\"azhaq-http\",\"estimate\":{\"requests\":2},\"actual\":{\"requests\":189,\"http_connections\":93}},{\"collector\":\"azhaq-js\",\"actual\":{\"requests\":60,\"http_connections\":4}},{\"collector\":\"azhaq-openapi\",\"actual\":{\"requests\":17,\"http_connections\":5}},{\"collector\":\"azhaq-paths\",\"estimate\":{\"requests\":3918},\"actual\":{\"requests\":3977,\"http_connections\":61}}],\"no_ceiling\":\"the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\"},{\"stage\":\"replay\",\"estimate\":{},\"estimate_at_least\":true,\"not_counted\":\"each URL a role's run reaches, asked of the roles whose run did not\",\"actual\":{\"requests\":144,\"http_connections\":144},\"no_ceiling\":\"each URL a role's run reaches, asked of the roles whose run did not\"},{\"stage\":\"controls\",\"estimate\":{},\"estimate_at_least\":true,\"not_counted\":\"one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart\",\"no_ceiling\":\"one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart\"}]},\"wrote\":[\"bench/.work/apps/roles-065129/roles.ledger.jsonl\"]}",
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "roles-login",
+      "seconds": 65.842464423,
+      "rss_mb": 220.94921875,
+      "anon_mb": 176.31640625,
+      "error": "exit status 3 {\"type\":\"summary\",\"command\":\"roles\",\"version\":\"0.29.1-0.20261209063655-3218b566b4f7+dirty\",\"complete\":false,\"exit\":3,\"results\":43,\"counts\":{\"anyone reads sensitive fields\":2,\"anyone reads the same object, signed in or not\":4,\"different fields per role\":1,\"same answer for a session that did not find it\":2,\"signed-in only\":32,\"status differs\":2},\"seconds\":65.806,\"requests\":4445,\"http_connections\":286,\"db\":\"bench/.work/apps/roles-login-065228\",\"failures\":7,\"failed\":[{\"collector\":\"azhaq-http\",\"error\":\"timeout\",\"retryable\":true,\"count\":3,\"targets\":[\"http://127.0.0.1:3101/rest/products/search\",\"http://127.0.0.1:3101/rest/captcha\",\"http://127.0.0.1:3101/api/Challenges\"]},{\"collector\":\"azhaq-http\",\"error\":\"timeout\",\"retryable\":true,\"count\":4,\"targets\":[\"http://127.0.0.1:3101/api/Addresss\",\"http://127.0.0.1:3101/rest/user/authentication-details\",\"http://127.0.0.1:3101/profile\",\"http://127.0.0.1:3101/rest/memories\"]}],\"skipped\":[{\"target\":\"http://127.0.0.1:3101/rest/user/change-password\",\"reason\":\"a GET whose own name declares a state change (the word \\\"change_password\\\"); -send-state-changing sends it\"},{\"target\":\"http://127.0.0.1:3101/file-upload\",\"reason\":\"a GET whose own name declares a state change (the word \\\"upload\\\"); -send-state-changing sends it\"},{\"target\":\"http://127.0.0.1:3101/rest/user/reset-password\",\"reason\":\"a GET whose own name declares a state change (the word \\\"reset\\\"); -send-state-changing sends it\"},{\"target\":\"POST http://127.0.0.1:3101/socket.io/\",\"reason\":\"a page's script would send a write\"}],\"notes\":[\"http://127.0.0.1:3101 answered 3 URLs with the page it gives a path that cannot exist (coverage catchall): a 200 there does not show that a route exists; an address may serve another site than its name does, so ask it with the name (-H 'Host: NAME')\",\"path checks: 43 skipped (an API description was already found)\",\"path checks on http://127.0.0.1:3101: 21 answers dropped, they say nothing of their path: the answer is the host's answer for a path that cannot exist (20); the answer is the host's answer for a path that cannot exist in its directory (1)\",\"folded by what the run's requests measured: 3 catchall, 558 beyond-depth (561 rows are counted in 2 lines of the output; -all-rows lists every row; the summary's folds name the control each catch-all answer matched)\",\"advisories: no version was read for 2 listeners named by product alone (OWASP Juice Shop on 127.0.0.1:3101, Swagger UI on 127.0.0.1:3101): no advisory could be matched to them, which does not say they have none\",\"Chrome ran with its sandbox\",\"Chrome's own services reached for 3 connections outside the scope (fonts.googleapis.com, fonts.gstatic.com); all were refused, none was sent\",\"session check: no page showed the session live (http://127.0.0.1:3101/#/search, http://127.0.0.1:3101/ answered the same with it and without it), so the run looks for a JSON answer that tells, asks again the pages that answered 200 with the session when a 401, a 403 or a redirect answers, tests a 401 by signing in again, and notices a response that clears the session cookie\",\"http://127.0.0.1:3101 answered 4 URLs with the page it gives a path that cannot exist (coverage catchall): a 200 there does not show that a route exists; an address may serve another site than its name does, so ask it with the name (-H 'Host: NAME')\",\"folded by what the run's requests measured: 4 catchall, 559 beyond-depth (563 rows are counted in 2 lines of the output; -all-rows lists every row; the summary's folds name the control each catch-all answer matched)\",\"96 more endpoints compared and not listed (46 no role reads it, 32 same for every role, 13 anyone reads the same object, signed in or not, 5 different data per role); -all lists them\",\"ledger: 4445 recorded in bench/.work/apps/roles-login-065228/roles.ledger.jsonl: 4445 to targets (4445 web requests, 0 connections), sealed 2ecb146221b309654a420fd3dfbc9ba38b689bc39aceef1edc192c3389905334 (azhaq ledger -verify bench/.work/apps/roles-login-065228/roles.ledger.jsonl -seal 2ecb146221b309654a420fd3dfbc9ba38b689bc39aceef1edc192c3389905334; the seal alone proves no line was later removed and the rest re-chained)\",\"GET http://127.0.0.1:3101/rest/2fa/setup may change state (the word \\\"setup\\\" in its path); found, and no request for it was sent in this run\",\"3 GETs declare a state change by their own name (found on the way, or a word of a wordlist) and were held back, not sent (listed as skipped): -send-state-changing sends them\"],\"next\":[\"azhaq roles show -dir bench/.work/apps/roles-login-065228 URL   (a listed row's answers side by side, with curl lines)\"],\"cost\":{\"estimate\":{\"requests\":3923},\"estimate_at_least\":true,\"no_ceiling\":\"each URL a role's run reaches, asked of the roles whose run did not; one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart; the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; the sign-in page's scripts, styles and images; a sign-in again each time a session ends; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\",\"actual\":{\"requests\":4445,\"http_connections\":286},\"stages\":[{\"stage\":\"sign-in\",\"estimate\":{\"requests\":3},\"estimate_at_least\":true,\"not_counted\":\"the sign-in page's scripts, styles and images; a sign-in again each time a session ends\",\"actual\":{\"requests\":55},\"no_ceiling\":\"the sign-in page's scripts, styles and images; a sign-in again each time a session ends\"},{\"stage\":\"role maps\",\"estimate\":{\"requests\":3920},\"estimate_at_least\":true,\"not_counted\":\"the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\",\"actual\":{\"requests\":4243,\"http_connections\":139},\"collectors\":[{\"collector\":\"other\",\"actual\":{\"requests\":12,\"http_connections\":10}},{\"collector\":\"azhaq-http\",\"estimate\":{\"requests\":2},\"actual\":{\"requests\":180,\"http_connections\":63}},{\"collector\":\"azhaq-js\",\"actual\":{\"requests\":60,\"http_connections\":4}},{\"collector\":\"azhaq-openapi\",\"actual\":{\"requests\":18,\"http_connections\":5}},{\"collector\":\"azhaq-paths\",\"estimate\":{\"requests\":3918},\"actual\":{\"requests\":3973,\"http_connections\":57}}],\"no_ceiling\":\"the documentation paths under each API prefix the pages name; up to 2 control requests to each web service, which the sweep sends once an answer could be a hit, to tell a path that exists from the page every path gets; the 26 guesses of an API description, which stop at the first found; what its pages, scripts and archived URLs lead to, and the control requests that tell a catch-all answer from a page\"},{\"stage\":\"replay\",\"estimate\":{},\"estimate_at_least\":true,\"not_counted\":\"each URL a role's run reaches, asked of the roles whose run did not\",\"actual\":{\"requests\":147,\"http_connections\":147},\"no_ceiling\":\"each URL a role's run reaches, asked of the roles whose run did not\"},{\"stage\":\"controls\",\"estimate\":{},\"estimate_at_least\":true,\"not_counted\":\"one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart\",\"no_ceiling\":\"one request with a made-up identifier for each cross read the replay finds; for a role signed in with Chrome and with no check, a request with and one without the session for each page the sign-in loaded, until one tells the session apart\"}]},\"browser_requests\":{\"sent\":57,\"answered\":54,\"unanswered\":3,\"blocked\":6},\"wrote\":[\"bench/.work/apps/roles-login-065228/roles.ledger.jsonl\"]}",
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 32.917290341,
+      "rss_mb": 225.75390625,
+      "anon_mb": 181.12109375,
+      "error": "exit status 4   exit 4: stopped by a limit with work left",
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 9.34728757,
+      "rss_mb": 83.16796875,
+      "anon_mb": 46.26171875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 3.384446021,
+      "rss_mb": 176.92578125,
+      "anon_mb": 131.78515625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.587296403,
+      "rss_mb": 49.26953125,
+      "anon_mb": 15.29296875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.649671095,
+      "rss_mb": 169.17578125,
+      "anon_mb": 124.2109375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.632008942,
+      "rss_mb": 169.73828125,
+      "anon_mb": 124.77734375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.628137409,
+      "rss_mb": 168.93359375,
+      "anon_mb": 123.96875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.583088271,
+      "rss_mb": 49.1171875,
+      "anon_mb": 15.26171875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.567680777,
+      "rss_mb": 49.52734375,
+      "anon_mb": 15.3046875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.588379723,
+      "rss_mb": 49.3828125,
+      "anon_mb": 14.90625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 417.45148888,
+      "rss_mb": 241.8828125,
+      "anon_mb": 194.3984375,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 20.788710208,
+      "rss_mb": 737.94921875,
+      "anon_mb": 702.3515625,
+      "profile": "default"
+    },
+    {
+      "tool": "jsluice",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 0.325852966,
+      "rss_mb": 49.37890625,
+      "anon_mb": 41.48828125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 13.007395752,
+      "rss_mb": 179.953125,
+      "anon_mb": 133.44140625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 20.825579581,
+      "rss_mb": 732.49609375,
+      "anon_mb": 696.9609375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 16.684050218,
+      "rss_mb": 180.44921875,
+      "anon_mb": 135.9375,
+      "profile": "polite"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 16.513651012,
+      "rss_mb": 188.0859375,
+      "anon_mb": 143.578125,
+      "profile": "polite"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 16.512204261,
+      "rss_mb": 179.734375,
+      "anon_mb": 135.22265625,
+      "profile": "polite"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 16.610626116,
+      "rss_mb": 1668.81640625,
+      "anon_mb": 1633.83984375,
+      "profile": "polite"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 16.599362094,
+      "rss_mb": 1174.625,
+      "anon_mb": 1139.3984375,
+      "profile": "polite"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 16.603549619,
+      "rss_mb": 1435.75,
+      "anon_mb": 1400.77734375,
+      "profile": "polite"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.474849822,
+      "rss_mb": 169.6171875,
+      "anon_mb": 124.6484375,
+      "profile": "polite"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.466548837,
+      "rss_mb": 169.26171875,
+      "anon_mb": 124.29296875,
+      "profile": "polite"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.459873806,
+      "rss_mb": 169.390625,
+      "anon_mb": 124.42578125,
+      "profile": "polite"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.547966223,
+      "rss_mb": 49.15234375,
+      "anon_mb": 15.296875,
+      "profile": "polite"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.543424911,
+      "rss_mb": 49.26171875,
+      "anon_mb": 15.2265625,
+      "profile": "polite"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.548661339,
+      "rss_mb": 49.03125,
+      "anon_mb": 15.1171875,
+      "profile": "polite"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 12.730615078,
+      "rss_mb": 185.8515625,
+      "anon_mb": 139.1875,
+      "profile": "polite"
+    },
+    {
+      "tool": "katana",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 20.69352556,
+      "rss_mb": 732.33984375,
+      "anon_mb": 696.7421875,
+      "profile": "polite"
+    }
+  ],
+  "units": [
+    {
+      "name": "default:apps",
+      "checks": 21,
+      "runs": 28
+    },
+    {
+      "name": "polite:apps",
+      "checks": 6,
+      "runs": 14
+    }
+  ]
+}
