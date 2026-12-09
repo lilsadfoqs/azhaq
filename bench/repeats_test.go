@@ -2,13 +2,13 @@ package main
 
 import "testing"
 
-// A short run takes more runs before its median is the measure: a check of
-// two sub-second times on one build passed and failed by one slow run.
+// A run below a minute takes more runs before its median is the measure:
+// checks of one build passed and failed by one slow run.
 func TestShortRunsTakeMoreRuns(t *testing.T) {
 	for _, c := range []struct {
 		first float64
 		want  int
-	}{{0.12, 9}, {0.99, 9}, {1, 5}, {5.7, 5}, {19.9, 5}, {slowRun, 1}, {120, 1}} {
+	}{{0.12, 9}, {0.99, 9}, {1, 9}, {5.7, 9}, {19.9, 9}, {slowRun, 3}, {36, 3}, {longRun, 1}, {120, 1}} {
 		if got := repeats(c.first); got != c.want {
 			t.Errorf("repeats(%v) = %d, want %d", c.first, got, c.want)
 		}
