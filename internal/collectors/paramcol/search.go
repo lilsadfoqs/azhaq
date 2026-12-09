@@ -1465,10 +1465,19 @@ func (s *search) process(ck *chunk, group []string, v verdict, inferred bool) {
 	s.halves(ck, group, &v)
 }
 
+// manyFound says the group found so many names that its halves hold names
+// too: from here narrowing them side by side is worth the requests.
+func (ck *chunk) manyFound() bool {
+	ck.mu.Lock()
+	defer ck.mu.Unlock()
+	return len(ck.found) >= parallelFound
+}
+
 // parallelHalves is the group size from which the halves go side by side;
 // unpaced is the rate that means no pace.
 const (
 	parallelHalves = 4
+	parallelFound  = 3
 	unpaced        = 1e6
 )
 
@@ -1482,10 +1491,12 @@ const (
 func (s *search) halves(ck *chunk, group []string, v *verdict) {
 	half := len(group) / 2
 	first, second := group[:half], group[half:]
-	if len(group) >= parallelHalves && s.c.Opts.Rate >= unpaced {
-		// With no pace to keep, big halves are asked at the same time: the
-		// time it takes is the depth, not the count. (With a pace, requests
-		// are the cost, and the second half is inferred.)
+	if len(group) >= parallelHalves && s.c.Opts.Rate >= unpaced && ck.manyFound() {
+		// A group that already holds several names has names in both halves:
+		// asked at the same time, the time it takes is the depth, not the
+		// count. Before that the second half is inferred, as with a pace: one
+		// request a level, not two, which is what a page that reads one name
+		// of a thousand costs.
 		var wg sync.WaitGroup
 		wg.Add(1)
 		go func() {
