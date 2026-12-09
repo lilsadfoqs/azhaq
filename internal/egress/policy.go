@@ -63,6 +63,8 @@ type Policy struct {
 	only        bool                // the resolver is the only one: a name it cannot answer is not looked up elsewhere
 	pins        map[string][]string // name → address, for a name the resolver has no answer for
 
+	heldQ heldTally // lookups the scope kept from being sent, by kind
+
 	maxReq atomic.Int64
 	sent   atomic.Int64
 	dnsq   atomic.Int64 // DNS queries sent to resolvers: the dns lines the ledger records
@@ -144,6 +146,7 @@ func (p *Policy) Reset() {
 	p.px.reset()
 	p.targetPorts = nil
 	p.word, p.asked, p.holding = nil, nil, false
+	p.heldQ.clear()
 	p.sentKeys.Clear()
 	p.declared.Clear()
 	p.nDeclared.Store(0)

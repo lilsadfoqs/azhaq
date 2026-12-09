@@ -6,6 +6,7 @@ package asncol
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/lilsadfoqs/azhaq/internal/guard"
 	"io"
@@ -25,6 +26,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/dnsr"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
+	"github.com/lilsadfoqs/azhaq/internal/neterr"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
 	"github.com/lilsadfoqs/azhaq/types"
 )
@@ -300,6 +302,9 @@ func (r *PTR) RunBatch(ctx context.Context, seeds []types.Seed, emit func(types.
 					}
 				}
 				m, err = r.Pool.Query(ctx, rev, dns.TypePTR)
+				if errors.Is(err, neterr.ErrOutOfScope) {
+					return // held by the scope: asking again changes nothing
+				}
 				if err == nil && m.Rcode != dns.RcodeServerFailure {
 					break
 				}

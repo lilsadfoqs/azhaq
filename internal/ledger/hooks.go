@@ -36,6 +36,15 @@ func WithRule(ctx context.Context, rule string) context.Context {
 	return context.WithValue(ctx, ruleKey{}, rule)
 }
 
+type aboutKey struct{}
+
+// WithAbout marks ctx: the DNS questions made with it are about this name or
+// address, and the scope rule on the line is the one that allowed it (a
+// service asked for the AS of a target's address).
+func WithAbout(ctx context.Context, subject string) context.Context {
+	return context.WithValue(ctx, aboutKey{}, subject)
+}
+
 type opaqueKey struct{}
 
 // WithOpaqueTarget marks ctx so that the requests made with it are
@@ -329,6 +338,9 @@ func DNS(ctx context.Context, name, qtype, server string) error {
 	rule := l.rule(name)
 	if ip, ok := normalize.ReverseAddr(name); ok {
 		rule = l.rule(ip.String())
+	}
+	if about, _ := ctx.Value(aboutKey{}).(string); about != "" {
+		rule = l.rule(about)
 	}
 	if why, _ := ctx.Value(ruleKey{}).(string); why != "" {
 		rule = why

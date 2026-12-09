@@ -18,6 +18,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/dnsr"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
+	"github.com/lilsadfoqs/azhaq/scope"
 )
 
 // dnsLab is a zone with every record type, a reverse zone and a zone
@@ -26,6 +27,19 @@ type dnsLab struct {
 	addr   string
 	asked  atomic.Int64
 	qtypes sync.Map // the types asked, uint16 → true
+	names  sync.Map // the questions asked, "TYPE name" → true
+}
+
+// askedAbout lists the questions asked whose name ends with suffix.
+func (lab *dnsLab) askedAbout(suffix string) []string {
+	var out []string
+	lab.names.Range(func(k, _ any) bool {
+		if strings.HasSuffix(k.(string), suffix) {
+			out = append(out, k.(string))
+		}
+		return true
+	})
+	return out
 }
 
 func nowMs() int64 { return time.Now().UnixMilli() }
@@ -78,6 +92,7 @@ func (lab *dnsLab) handle(w dns.ResponseWriter, r *dns.Msg) {
 	q := r.Question[0]
 	lab.qtypes.Store(q.Qtype, true)
 	name := strings.ToLower(q.Name)
+	lab.names.Store(dns.TypeToString[q.Qtype]+" "+strings.TrimSuffix(name, "."), true)
 	m := new(dns.Msg)
 	m.SetReply(r)
 	if q.Qtype == dns.TypeAXFR {
@@ -102,9 +117,18 @@ func (lab *dnsLab) handle(w dns.ResponseWriter, r *dns.Msg) {
 		return
 	}
 	if strings.HasSuffix(name, ".in-addr.arpa.") {
+		labZoneMu.RLock()
+		recs, named := labZone[name]
+		labZoneMu.RUnlock()
 		if name == "7.2.0.192.in-addr.arpa." {
 			rr, _ := dns.NewRR(name + " 60 IN PTR www.lab.zz.")
 			m.Answer = append(m.Answer, rr)
+		} else if named { // a test's reverse name: its PTR record
+			for _, rec := range recs {
+				if rr, err := dns.NewRR(name + " 60 IN " + rec); err == nil {
+					m.Answer = append(m.Answer, rr)
+				}
+			}
 		} else {
 			m.Rcode = dns.RcodeNameError
 		}
@@ -139,6 +163,9 @@ func (lab *dnsLab) handle(w dns.ResponseWriter, r *dns.Msg) {
 				m.Answer = append(m.Answer, rr)
 			}
 			if c, ok := rr.(*dns.CNAME); ok && q.Qtype == dns.TypeA {
+				if strings.HasSuffix(c.Target, ".gone-co.com.") {
+					m.Rcode = dns.RcodeNameError // a dangling CNAME: the target does not exist
+				}
 				labZoneMu.RLock()
 				target := labZone[c.Target]
 				labZoneMu.RUnlock()
@@ -832,6 +859,74 @@ func TestDNSTransferStaysInTheScopeByAddress(t *testing.T) {
 	dnsOut(t, "-d", "lab.zz", "-r", lab.addr, "-axfr", "-j", "-timeout", "300ms")
 	if accepted.Load() == before {
 		t.Errorf("without a scope the zone's name server was not asked")
+	}
+}
+
+// A zone in scope whose name server is on another domain: the server's name
+// is asked under the zone's rule, and the transfer goes to its address only
+// when -allow holds the address.
+func TestDNSAsksTheNameOfAZonesNameServerOnAnotherDomain(t *testing.T) {
+	t.Chdir(t.TempDir())
+	lab := startLab(t)
+	addLabNames(t, map[string][]string{
+		"xfr.example.com.":  {"A 127.0.0.1", "NS ns1.dnshost.test."},
+		"ns1.dnshost.test.": {"A 127.0.0.1"},
+	})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var accepted atomic.Int64
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			accepted.Add(1)
+			c.Close()
+		}
+	}()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	old := axfrPort
+	axfrPort = port
+	t.Cleanup(func() { axfrPort = old })
+
+	// The zone alone: the server's name is asked, its address is not contacted.
+	_, rep, _ := dnsOut(t, "-d", "xfr.example.com", "-r", lab.addr, "-axfr", "-j", "-timeout", "300ms", "-allow", "example.com", "-ledger", "a.jsonl")
+	if got := lab.askedAbout("ns1.dnshost.test"); len(got) == 0 {
+		t.Errorf("the name of the zone's name server was not asked")
+	}
+	if accepted.Load() != 0 {
+		t.Fatalf("the name server was contacted %d times at an address outside the scope", accepted.Load())
+	}
+	if n := strings.Join(rep.Notes, "\n"); !strings.Contains(n, "-axfr xfr.example.com: name servers outside the scope not asked: ns1.dnshost.test (127.0.0.1)") {
+		t.Errorf("the skipped server is not said: %v", rep.Notes)
+	}
+	if out := outsideLines(t, "a.jsonl", scope.Rules{Allow: []string{"example.com"}}); len(out) != 0 {
+		t.Errorf("ledger lines outside the allowlist, or with no rule:\n%s", strings.Join(out, "\n"))
+	}
+	// The zone and the server's address: the transfer is tried.
+	dnsOut(t, "-d", "xfr.example.com", "-r", lab.addr, "-axfr", "-j", "-timeout", "300ms", "-allow", "example.com", "-allow", "127.0.0.1:"+port)
+	if accepted.Load() == 0 {
+		t.Errorf("the transfer was not tried with the zone and the server's address allowed")
+	}
+}
+
+// -hc asks the resolvers given for a fixed name: it is not a lookup about a
+// target, so a scope flag does not hold it. A resolver that answers is ok and
+// one that does not says why it failed, not that the name is outside the scope.
+func TestDNSHealthCheckIsNotHeldToTheScope(t *testing.T) {
+	t.Chdir(t.TempDir())
+	lab := startLab(t)
+	ls, _, code := dnsOut(t, "-hc", "-r", lab.addr, "-allow", "foo.test", "-j", "-timeout", "300ms")
+	if code != exitOK || len(ls) != 1 || !strings.Contains(ls[0], `"ok":true`) {
+		t.Errorf("-hc -allow against a resolver that answers: exit %d, %v", code, ls)
+	}
+	ls, _, code = dnsOut(t, "-hc", "-r", "127.0.0.1:9", "-allow", "foo.test", "-j", "-timeout", "300ms")
+	if code != exitPartial || len(ls) != 1 || !strings.Contains(ls[0], `"ok":false`) || strings.Contains(ls[0], "scope") {
+		t.Errorf("-hc -allow against a closed port: exit %d, %v: want the true error", code, ls)
 	}
 }
 

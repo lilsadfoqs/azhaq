@@ -14,6 +14,7 @@ import (
 
 	"github.com/miekg/dns"
 
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 )
 
@@ -564,7 +565,9 @@ func TestRegisteredDoesNotAskOutsideTheScope(t *testing.T) {
 	var asked []string
 	var mu sync.Mutex
 	p := spyPool(&asked, &mu)
-	p.Outside = func(d string) bool { return d != "example.org" }
+	egress.Reset()
+	defer egress.Reset()
+	egress.SetScope(func(d string) bool { return d == "example.org" })
 	ctx := context.Background()
 	if reg, ok := p.Registered(ctx, "example.org"); reg || !ok {
 		t.Fatalf("a domain inside the scope: registered %v asked %v, want asked and NXDOMAIN", reg, ok)
@@ -593,7 +596,9 @@ func TestWildcardProbeSkipsZonesOutsideTheScope(t *testing.T) {
 	var asked []string
 	var mu sync.Mutex
 	p := spyPool(&asked, &mu)
-	p.Outside = func(d string) bool { return d == "example.com" }
+	egress.Reset()
+	defer egress.Reset()
+	egress.SetScope(func(d string) bool { return d != "example.com" })
 	NewWildcards(p).Match(context.Background(), "a.app.example.com", "example.com", Answer{A: []string{"192.0.2.9"}})
 	var inside, outside int
 	for _, q := range asked {

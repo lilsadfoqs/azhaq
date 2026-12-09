@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 )
 
 // RootServers are asked first by Trace.
@@ -36,6 +38,9 @@ func (p *Pool) Trace(ctx context.Context, host string, qtype uint16, max int) *C
 	name := dns.Fqdn(host)
 	asked := map[string]bool{}
 	for step := 0; step < max && ctx.Err() == nil; step++ {
+		if egress.CheckDNS(ctx, name, qtype) != nil {
+			return chain // a CNAME followed to a name outside the scope is not asked about
+		}
 		var m *dns.Msg
 		var from string
 		for _, s := range servers {
@@ -71,7 +76,8 @@ func (p *Pool) Trace(ctx context.Context, host string, qtype uint16, max int) *C
 				d.AllRecords = append(d.AllRecords, rr.String())
 				next = append(next, glue[strings.ToLower(ns.Ns)]...)
 				if len(glue[strings.ToLower(ns.Ns)]) == 0 {
-					if a := p.Resolve(ctx, ns.Ns); len(a.A) > 0 {
+					// The server's name serves the zone traced, which the scope allowed above.
+					if a := p.Resolve(egress.Asking(ctx, "", name), ns.Ns); len(a.A) > 0 {
 						next = append(next, net.JoinHostPort(a.A[0], port))
 					}
 				}

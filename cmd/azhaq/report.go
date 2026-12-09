@@ -176,6 +176,11 @@ type report struct {
 	// asks them. It is the first line of the text summary too.
 	NotAsked *notAsked `json:"not_asked,omitempty"`
 
+	// LookupsHeld counts the lookups the scope kept from being sent, by kind:
+	// names, reverse_names, cname_targets, wildcard_zones and redirects. A kind
+	// that held none is absent, and so is the field when none was held.
+	LookupsHeld map[string]int `json:"lookups_held,omitempty"`
+
 	// AddressesScanned and AddressesOpen are run -ports: the distinct addresses
 	// the port scan asked, and those it found a port open on. counts.addresses
 	// is another count, the address rows the map holds.
@@ -210,6 +215,7 @@ func (r *report) settle() {
 		r.SourcesComplete = &ok
 	}
 	r.DNSQueries = egress.DNSTotal() - r.dnsFrom
+	r.noteHeldLookups()
 	r.BrowserRequests = browserRequestsSince(r.spentFrom, r.chromeAt)
 	r.failUnrecordedSweeps()
 	r.Notes = onceEach(r.Notes)
@@ -1097,4 +1103,38 @@ func scriptCapStop(obs []types.StoredObservation) string {
 		page = fmt.Sprintf("%d pages", pages)
 	}
 	return fmt.Sprintf("-max-scripts %d reached on %s, left unread: %s (a larger -max-scripts reads them)", perPage, page, strings.Join(what, ", "))
+}
+
+// heldKeys names each kind of lookup the scope holds in lookups_held.
+var heldKeys = map[string]string{egress.HeldName: "names", egress.HeldReverse: "reverse_names", egress.HeldTarget: "cname_targets",
+	egress.HeldZone: "wildcard_zones", egress.HeldRedirect: "redirects"}
+
+// noteHeldLookups fills lookups_held from what the scope held, and says the
+// kinds no other note says: a name, a reverse name and a redirect hop. The
+// CNAME targets and the wildcard zones have notes of their own (dnsr).
+func (r *report) noteHeldLookups() {
+	counts, samples := egress.Held()
+	r.LookupsHeld = nil
+	for _, kind := range egress.HeldKinds {
+		n := counts[kind]
+		if n == 0 {
+			continue
+		}
+		if r.LookupsHeld == nil {
+			r.LookupsHeld = map[string]int{}
+		}
+		r.LookupsHeld[heldKeys[kind]] = n
+		at := strings.Join(samples[kind], ", ")
+		switch kind {
+		case egress.HeldName:
+			r.Notes = append(r.Notes, fmt.Sprintf("not asked: %s about names outside the scope (%s): a name outside -allow or -scope is never looked up, a record's target included (the name servers of a name in scope are); add it to -allow to ask it",
+				plural(n, "question"), at))
+		case egress.HeldReverse:
+			r.Notes = append(r.Notes, fmt.Sprintf("not asked: %s about the reverse name of an address outside the scope (%s): add the address to -allow to ask it",
+				plural(n, "question"), at))
+		case egress.HeldRedirect:
+			r.Notes = append(r.Notes, fmt.Sprintf("not followed: %s to a host outside the scope (%s): the redirect is recorded with its Location and the host is not requested or looked up; add the host to -allow to follow it",
+				plural(n, "redirect"), at))
+		}
+	}
 }

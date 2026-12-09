@@ -85,6 +85,7 @@ type runPlan struct {
 	ExposureFirst []string          `json:"exposure_first,omitempty"`
 	Limits        map[string]string `json:"limits"`
 	Sends         []string          `json:"sends"`
+	Lookups       []planLookup      `json:"lookups"`    // each kind of lookup the run would send, and which of them the scope holds
 	Advisories    string            `json:"advisories"` // the advisory index the run matches with: "advisory index DATE (N records)", or off
 	Requests      planRequests      `json:"requests"`
 	Estimate      costEstimate      `json:"estimate"`       // what the run would send, by stage
@@ -178,6 +179,8 @@ type sendLimits struct {
 	axfr         bool     // -axfr: plan the zone transfers of dns -axfr too
 	verify       bool     // -verify: the enumerated read-only verification checks
 	verifyLogins bool     // -verify-logins: published default logins
+	noTakeover   bool     // -no-takeover: no question about a CNAME target's domain
+	noFollow     bool     // -no-follow: a redirect is recorded, not followed
 	resolvers    []string // the resolvers named (-resolvers)
 	dnsRate      float64  // -dns-rate: queries a second to each resolver; 0: no pace
 	paramsN      int      // names of -params
@@ -324,6 +327,14 @@ func planSends(b engine.Budgets, send sendLimits) (gets, others []string) {
 func buildPlan(cat *catalog.Catalog, seeds []types.Seed, b engine.Budgets, paths []string, limits map[string]string, send sendLimits, rep *report) runPlan {
 	p := planFor(cat, seeds, b, paths, limits, send, rep)
 	p.Advisories = send.advisories
+	service := types.Seed{Type: types.TypeURL, Keys: map[string]string{"url": "https://service.invalid/"}}
+	follows := false
+	for _, name := range redirectFollowers {
+		if col, ok := cat.Get(name); ok && b.Allows(col, service) {
+			follows = true
+		}
+	}
+	p.Lookups = planLookups(seeds, b, send, follows)
 	if line := planDNS(seeds, b, send); line != "" {
 		p.Sends = append(p.Sends, line)
 	}
@@ -334,6 +345,65 @@ func buildPlan(cat *catalog.Catalog, seeds []types.Seed, b engine.Budgets, paths
 		p.Sends = append([]string{"-sources none: no third party is asked (no subdomain source, archive, RDAP, RIPEstat or search engine); only the resolvers and the targets get requests"}, p.Sends...)
 	}
 	return p
+}
+
+// planLookup is one kind of lookup the run would send: what is asked, and
+// which of it the scope holds.
+type planLookup struct {
+	Kind string `json:"kind"` // resolver questions, wildcard probes, PTR of ranges, CNAME-target checks, redirects followed
+	Asks string `json:"asks"`
+	Held string `json:"held"`
+}
+
+// redirectFollowers are the collectors that request a web service through
+// fetch, which follows a redirect and holds each hop to the scope.
+var redirectFollowers = []string{"azhaq-http", "azhaq-crawl", "azhaq-js", "azhaq-paths", "azhaq-vhost", "azhaq-dirs", "azhaq-params", "azhaq-openapi", "azhaq-graphql", "azhaq-graphql-schema", "azhaq-render"}
+
+// planLookups lists each kind of lookup the run would send and says which of
+// them the scope holds: with a scope, a name, an address or a redirect target
+// outside it is never sent, and the summary counts each kind held. follows says whether a collector that follows redirects runs.
+func planLookups(seeds []types.Seed, b engine.Budgets, send sendLimits, follows bool) []planLookup {
+	scoped := !b.Scope.Empty()
+	held := func(what, field string) string {
+		if !scoped {
+			return "none: no -allow or -scope is given, so nothing is outside a scope (a run with an active technique takes the targets as its scope)"
+		}
+		return "yes: a " + what + " outside -allow and -scope, or inside -deny, is not sent, and the summary counts them (lookups_held." + field + ")"
+	}
+	out := []planLookup{}
+	names := !b.Skip["azhaq-dns"]
+	reverse := false
+	if !b.Skip[asncol.PTRName] {
+		for _, s := range seeds {
+			reverse = reverse || s.Type == types.TypePrefix || s.Type == types.TypeASN
+		}
+	}
+	if names {
+		out = append(out, planLookup{Kind: "resolver questions",
+			Asks: "A and AAAA for each name found, and MX, TXT and NS for a registrable domain, to the resolvers; the resolver itself is not held, only the name asked",
+			Held: held("name, a record's target included (the name servers of a name in scope are asked),", "names")})
+	}
+	if names {
+		out = append(out, planLookup{Kind: "wildcard probes",
+			Asks: "two random labels under the parent zone of a name found, to tell a wildcard from a real name",
+			Held: held("zone", "wildcard_zones")})
+	}
+	if reverse {
+		out = append(out, planLookup{Kind: "PTR of ranges",
+			Asks: "the reverse name of each address that answers in a range or an AS",
+			Held: held("address", "reverse_names")})
+	}
+	if names && !send.noTakeover {
+		out = append(out, planLookup{Kind: "CNAME-target checks",
+			Asks: "the SOA of the registrable domain of a CNAME target that does not exist (-no-takeover turns it off)",
+			Held: held("domain", "cname_targets")})
+	}
+	if follows && !b.Passive && !send.noFollow {
+		out = append(out, planLookup{Kind: "redirects followed",
+			Asks: "each redirect of a page the run requests, to a host of the same site (-no-follow records the Location and asks nothing)",
+			Held: held("host", "redirects")})
+	}
+	return out
 }
 
 // planDNS names the resolvers the run asks and what it asks them: the names
@@ -696,6 +766,9 @@ func printPlanText(w io.Writer, p runPlan) {
 	}
 	for _, s := range p.Sends {
 		fmt.Fprintf(w, "sends: %s\n", s)
+	}
+	for _, l := range p.Lookups {
+		fmt.Fprintf(w, "lookups: %s: %s; the scope holds them: %s\n", l.Kind, l.Asks, l.Held)
 	}
 	if p.PortsLeftOut != nil {
 		fmt.Fprintf(w, "ports left out: %s\n", p.PortsLeftOut.line("-ports", p.portsSpec))
