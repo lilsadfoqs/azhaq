@@ -53,6 +53,7 @@ plan.permute-later	docs/commands/plan.md	The names the sources and `-dns-brute` 
 plan.permute-upper-bound	docs/commands/plan.md	The size is an upper bound (`upper_bound` is `true`	test:cmd/azhaq:TestPermuteSizeLeavesOutANameThatDoesNotResolve
 plan.ports-left-out	docs/commands/plan.md	the service ports `-ports default` asks that the set leaves out	test:cmd/azhaq:TestPlanNamesTheServicePortsANarrowSetLeavesOut
 plan.pace-line-adaptive	docs/commands/plan.md	The connects of a run with no `-rate` or `-port-rate` read `adaptive from 1500/s up to 20000/s`	test:cmd/azhaq:TestPlanSaysThePaceOfEachStage,TestStagePacesSaysAdaptiveOnlyWhenNoneIsGiven
+plan.pace-line-resolver	docs/commands/plan.md	it reads `resolver queries: unpaced, 128 in flight; -rate does not pace resolver queries`	test:cmd/azhaq:TestPlanSaysTheResolverPace,TestPlanResolverInFlightIsWhatARunKeeps
 plan.time-line-adaptive	docs/commands/plan.md	16,776,960 connects (a /24 at every port) take about 3.1 h at 1500/s and at least 14 min at 20000/s	test:cmd/azhaq:TestPlanSaysHowLongTheConnectsTakeAtThePace
 plan.scope-lists-rules	docs/commands/plan.md	`scope` lists every `-allow` and `-deny` rule (a program's `-scope` rules included) as given, and says what it covers.	test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen,TestPlanSaysTheTargetsAreTheScopeWithoutAllow;test:scope:TestDescribe
 plan.scope-kinds	docs/commands/plan.md	- `kind` is `domain`	test:scope:TestDescribe

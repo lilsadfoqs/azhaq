@@ -17,6 +17,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/catalog"
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/internal/collectors/asncol"
+	"github.com/lilsadfoqs/azhaq/internal/collectors/dnscol"
 	"github.com/lilsadfoqs/azhaq/internal/collectors/gqlcol"
 	"github.com/lilsadfoqs/azhaq/internal/collectors/pathscol"
 	"github.com/lilsadfoqs/azhaq/internal/collectors/portcol"
@@ -406,6 +407,18 @@ func planLookups(seeds []types.Seed, b engine.Budgets, send sendLimits, follows 
 	return out
 }
 
+// resolverPace says how the queries to the resolvers are paced. -rate does
+// not pace them: only -dns-rate does, and with none they are held back by the
+// queries in flight alone. The count is the one the run's own DNS collector
+// and the guesses of subs -live start from, with the same pool.
+func resolverPace(send sendLimits) string {
+	if send.dnsRate > 0 {
+		return fmt.Sprintf("-dns-rate %g a second to each resolver", send.dnsRate)
+	}
+	pool := dnsr.New(dnsr.Options{Resolvers: send.resolvers})
+	return fmt.Sprintf("unpaced, %d in flight; -rate does not pace resolver queries", pool.Window(dnscol.New(pool).Workers))
+}
+
 // planDNS names the resolvers the run asks and what it asks them: the names
 // it finds, and, for a range or an AS, the reverse names of its addresses.
 func planDNS(seeds []types.Seed, b engine.Budgets, send sendLimits) string {
@@ -488,6 +501,9 @@ func planTransfers(seeds []types.Seed, b engine.Budgets, resolvers []string) []p
 
 func planFor(cat *catalog.Catalog, seeds []types.Seed, b engine.Budgets, paths []string, limits map[string]string, send sendLimits, rep *report) runPlan {
 	p := runPlan{Collectors: map[string]string{}, Limits: limits, Skipped: slices.Clone(rep.Skipped)}
+	if p.Limits != nil {
+		p.Limits["resolver-pace"] = resolverPace(send)
+	}
 	p.StateChanging = stateChangesOfSeeds(seeds, b.Scope, send.holdGiven)
 	p.PortsLeftOut, p.portsSpec = send.portsLeft, send.portsSpec
 	p.Requests = planRequests{Sources: map[string]int{}, Cap: send.max, scoped: !b.Scope.Empty()}
@@ -758,8 +774,12 @@ func printPlanText(w io.Writer, p runPlan) {
 	}
 	fmt.Fprintf(w, "limits: %s\n", strings.Join(lim, ", "))
 	if p.Limits["connects-pace"] != "" {
-		fmt.Fprintf(w, "pace: requests %s, connects %s, datagrams %s, DNS queries to the targets' name servers %s\n",
+		fmt.Fprintf(w, "pace: requests %s, connects %s, datagrams %s, DNS queries to the targets' name servers %s",
 			p.Limits["requests-pace"], p.Limits["connects-pace"], p.Limits["datagrams-pace"], p.Limits["dns-pace"])
+		if r := p.Limits["resolver-pace"]; r != "" {
+			fmt.Fprintf(w, ", resolver queries: %s", r)
+		}
+		fmt.Fprintln(w)
 		if line := connectTime(p.Estimate.Total.Connects, p.Limits["connects-pace"]); line != "" && !onlyLoopback(p.Targets) {
 			fmt.Fprintln(w, line)
 		}
