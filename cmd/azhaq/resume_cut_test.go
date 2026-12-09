@@ -33,7 +33,7 @@ func runCutLab(t *testing.T, url string) (string, report) {
 	t.Helper()
 	t.Chdir(t.TempDir())
 	db := filepath.Join(t.TempDir(), "c.db")
-	flags := []string{"-allow", "127.0.0.1", "-sources", "none", "-no-takeover", "-no-paths", "-no-favicon", "-no-tech", "-db", db, "-ledger", "off", "-json"}
+	flags := []string{"-allow", "127.0.0.1", "-sources", "none", "-no-takeover", "-no-paths", "-no-favicon", "-no-tech", "-db", db, "-ledger", "off", "-retry", "0", "-json"}
 	_, errOut, err := captureBoth(t, func() error { return run(append([]string{"run", "-url", url + "/"}, flags...)) })
 	rep := lastReport(t, errOut)
 	if exitCode(err) != exitOK || len(rep.Failed) != 1 || !rep.Failed[0].Retryable || rep.Repeatable != 0 || rep.Failures != 1 {

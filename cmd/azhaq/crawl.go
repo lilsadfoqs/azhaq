@@ -135,7 +135,7 @@ func cmdCrawl(args []string) error {
 		rep.Notes = append(rep.Notes, "-sweep covers the scope's ranges, as on run; the built-in paths are -builtin-paths")
 	}
 	// The application only: no subdomain, archive or certificate fan-out.
-	run := []string{"-skip", "azhaq-subdomains,azhaq-urls,azhaq-rdap,azhaq-tls", "-no-favicon", "-backoff", "-retry=1", "-cookie-jar"}
+	run := []string{"-skip", "azhaq-subdomains,azhaq-urls,azhaq-rdap,azhaq-tls", "-no-favicon", "-backoff", "-cookie-jar"}
 	if len(targets) > 0 {
 		run = append(run, "-list", path) // -sweep alone: the scope's ranges are the targets
 	}

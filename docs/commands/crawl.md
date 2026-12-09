@@ -278,7 +278,7 @@ These filters limit what is printed, not what is crawled.
 | `-rl` | float |  | requests, port connects, UDP datagrams and DNS queries to the targets' name servers per second, over all hosts (0: no pace) |
 | `-delay` | duration |  | pause before each uncached fetch |
 | `-backoff` | bool |  | when a host answers 429 or 503, wait (1 s doubling to 30 s, or its Retry-After) and ask again, up to 3 times; the summary says which hosts did |
-| `-retry` | int |  | ask again this many times when a host that answered before gives no answer (a timeout, a reset) |
+| `-retry` | int | `1` | ask again this many times (default 1; 0 turns it off) when a host that answered before gives no answer (a timeout, a reset); a request that may change data (a method other than GET, HEAD, OPTIONS) is asked again only when you give -retry |
 | `-host-rate` | float |  | requests per second to each host, besides -rate over all (0: none) |
 | `-hrl` | int |  | requests per second to each host (katana's -hrl) |
 | `-host-parallel` | int |  | requests in flight per host (default 10, as katana) |
