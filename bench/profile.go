@@ -361,3 +361,8 @@ func downNote(n int) string {
 	}
 	return fmt.Sprintf("; THE APP WENT DOWN %d time(s) DURING THIS SWEEP AND WAS STARTED AGAIN: read the row as unreliable", n)
 }
+
+// runsNote is the seconds of every timed run of a pair, in turn.
+func runsNote(a, b runMeasure, aName, bName string) string {
+	return fmt.Sprintf("runs %s %s, %s %s", aName, runsText(a.Samples), bName, runsText(b.Samples))
+}
