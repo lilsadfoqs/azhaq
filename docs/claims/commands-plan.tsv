@@ -26,7 +26,6 @@ plan.cap	docs/commands/plan.md	`cap` is set by `cap_by`	test:cmd/azhaq:TestPlanR
 plan.sources-none	docs/commands/plan.md	With `-sources none` no collector that asks a third party is in the plan	test:cmd/azhaq:TestPlanSourcesNoneListsNoThirdParty
 plan.state-changing	docs/commands/plan.md	The requests among the targets that may change state	test:cmd/azhaq:TestPlanNamesStateChangingGETBeforeAnyRequest,TestStateChangesOfOperationsReadTheNameNotProse,TestRunNamesStateChangingGETsAndDenyKeepsThemOut
 plan.state-changing-informs	docs/commands/plan.md	The list informs and withholds nothing	test:cmd/azhaq:TestPlanNamesStateChangingGETBeforeAnyRequest,TestRunNamesStateChangingGETsAndDenyKeepsThemOut,TestMCPPlanAndWireAgreeOnStateChangingGET
-plan.state-changing-change-password	docs/commands/plan.md	change_password, and the others listed under [State-changing requests]	test:internal/statechange:TestChangePasswordIsAPhrase;test:cmd/azhaq:TestGivenURLOfEachStateChangingPathIsSent
 plan.every-collector-flag	docs/commands/plan.md	Every flag of `run` that asks for a collector is named here or under the active techniques.	test:cmd/azhaq:TestPlanListsEveryCollectorFlag
 plan.found-domains-scope	docs/commands/plan.md	Without a scope, they are asked about within `-depth`.	test:cmd/azhaq:TestPlanRequests
 plan.names-known-by-asking	docs/commands/plan.md	How many names resolve and answer is known only by asking.	test:cmd/azhaq:TestPlanRequests

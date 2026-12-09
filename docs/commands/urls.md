@@ -189,7 +189,7 @@ A static file is listed, not dropped. `counts` has `static files listed`, the nu
 | `-live-rate` | float | `10` | with -live, requests a second to the live site |
 | `-live-max` | int |  | with -live, check at most N URLs, spread evenly over the sorted list; the rest are listed unchecked and counted (0: every URL) |
 | `-live-proxy` | string |  | with -live, send the requests through this proxy (http://, https:// or socks5://; default: $HTTP_PROXY, $HTTPS_PROXY, except for loopback targets) |
-| `-send-state-changing` | bool |  | with -live, also ask the URLs whose own path or query declares a state change (create, delete, reset, logout, ...); by default an archived /logout is not asked, and is counted as not asked (state-changing) |
+| `-send-state-changing` | bool |  | with -live, also ask the archived URLs that are held back because their own name declares a state change, which are counted as not asked (state-changing); azhaq docs concepts says which (State-changing requests) |
 
 **Pace and limits**
 

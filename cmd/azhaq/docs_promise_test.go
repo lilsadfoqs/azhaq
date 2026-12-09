@@ -1,10 +1,14 @@
 package main
 
 import (
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/lilsadfoqs/azhaq/internal/statechange"
 )
 
 // The promise about GET is stated once, in CONCEPTS, and the pages that talk
@@ -105,6 +109,40 @@ func TestRolesTableCellsReadAsTheREADMESays(t *testing.T) {
 	for _, want := range []string{"as `status:size`", "`200:refused`", "A `-` is a role that was never asked"} {
 		if !strings.Contains(readme, want) {
 			t.Errorf("the README's roles example does not say %q", want)
+		}
+	}
+}
+
+// The state-change holdback is stated once, in CONCEPTS: no other page lists
+// its words, and a line of another page that names the flag or says a request
+// declares a state change links to the section.
+func TestDocsStateTheHoldbackOnce(t *testing.T) {
+	files := []string{"../../README.md"}
+	more, _ := filepath.Glob("../../docs/*.md")
+	files = append(files, more...)
+	files = append(files, commandPages()...)
+	word := regexp.MustCompile(`[a-z_]+`)
+	says := regexp.MustCompile(`send-state-changing\x60? sends?|declares? a state change|names? a state change`)
+	for _, f := range files {
+		if filepath.Base(f) == "CONCEPTS.md" || filepath.Base(f) == "ARCHITECTURE.md" {
+			continue
+		}
+		for i, line := range strings.Split(stripFences(readDoc(t, f)), "\n") {
+			named := map[string]bool{}
+			for _, w := range word.FindAllString(strings.ToLower(line), -1) {
+				if slices.Contains(statechange.Verbs, w) {
+					named[w] = true
+				}
+			}
+			if len(named) >= 5 {
+				t.Errorf("%s:%d names %d of the words that declare a state change: link to CONCEPTS.md#state-changing-requests instead of listing them", f, i+1, len(named))
+			}
+			if strings.HasPrefix(line, "|") || !says.MatchString(line) {
+				continue // a flag table row is the flag's own help line
+			}
+			if !strings.Contains(line, "CONCEPTS.md#state-changing-requests") {
+				t.Errorf("%s:%d says what the holdback covers without linking to CONCEPTS.md#state-changing-requests: %.100s", f, i+1, line)
+			}
 		}
 	}
 }

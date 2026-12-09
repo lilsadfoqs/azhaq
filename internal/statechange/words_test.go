@@ -197,32 +197,28 @@ func TestOperationIDsUseTheList(t *testing.T) {
 	}
 }
 
-// The documented list is the code's: run.md names every word, and the pages
-// say a GET outside the list is sent.
+// The documented list is the code's: CONCEPTS names every word and says
+// a GET outside the list is sent.
 func TestDocsNameEveryWord(t *testing.T) {
-	run, err := os.ReadFile(filepath.Join("..", "..", "docs", "commands", "run.md"))
+	concepts, err := os.ReadFile(filepath.Join("..", "..", "docs", "CONCEPTS.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	section := string(run)
+	section := string(concepts)
 	if i := strings.Index(section, "### State-changing requests"); i >= 0 {
 		section = section[i:]
 		if j := strings.Index(section[5:], "\n### "); j >= 0 {
 			section = section[:j+5]
 		}
+	} else {
+		t.Fatal("docs/CONCEPTS.md has no State-changing requests section")
 	}
 	for _, w := range append(append([]string{}, Verbs...), ActionVerbs...) {
 		if !strings.Contains(section, w) {
-			t.Errorf("docs/commands/run.md does not name %q among the state-changing words", w)
+			t.Errorf("docs/CONCEPTS.md does not name %q among the state-changing words", w)
 		}
 	}
-	concepts, err := os.ReadFile(filepath.Join("..", "..", "docs", "CONCEPTS.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, text := range map[string]string{"docs/commands/run.md": section, "docs/CONCEPTS.md": string(concepts)} {
-		if !strings.Contains(text, "A GET whose name is outside the list is sent") {
-			t.Errorf("%s does not say a GET outside the list is sent", name)
-		}
+	if !strings.Contains(section, "A GET whose name is outside the list is sent") {
+		t.Error("docs/CONCEPTS.md does not say a GET outside the list is sent")
 	}
 }

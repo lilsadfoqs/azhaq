@@ -23,6 +23,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
+	"github.com/lilsadfoqs/azhaq/internal/statechange"
 	"github.com/lilsadfoqs/azhaq/scope"
 )
 
@@ -551,5 +552,35 @@ func TestKillFileStopsWhatChromeStillHasToSend(t *testing.T) {
 	}
 	if images == 0 || images >= 10 {
 		t.Errorf("Chrome sent %d of 10 images: the kill file made as the first was asked did not stop the rest", images)
+	}
+}
+
+// A request Chrome makes for a page it loads is held as a found GET is: one
+// whose own path declares a state change is never sent, and one that declares
+// nothing, and the page itself, are.
+func TestChromeDoesNotSendAGetThatDeclaresAStateChange(t *testing.T) {
+	b := startChrome(t)
+	own := newRecorder(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<html><body><img src="/avatar/1"><img src="/users/delete/1"></body></html>`)
+			return
+		}
+		w.Header().Set("Content-Type", "image/gif")
+	})
+	defer own.Close()
+	egress.Reset()
+	defer egress.Reset()
+	egress.SetStateWords(statechange.OfURL, nil, true)
+	egress.SetScope(func(h string) bool { return h == "127.0.0.1" })
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	_, _ = b.Load(ctx, own.URL+"/", true) // a screenshot: the images are fetched
+	got := own.got()
+	if !slices.Contains(got, "/avatar/1") {
+		t.Errorf("an image that declares nothing was not sent: %v", got)
+	}
+	if slices.Contains(got, "/users/delete/1") {
+		t.Errorf("an image whose path declares a state change was sent: %v", got)
 	}
 }

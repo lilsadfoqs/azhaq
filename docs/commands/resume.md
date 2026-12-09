@@ -58,7 +58,7 @@ A request that failed is a finished task, so a plain `resume` does not ask it ag
 - A list a command writes for its own run (the targets of `-u`, `params` words) is copied next to the workspace, as `DB.input-HASH.txt`, and the stored flags name the copy: the temporary list is gone when the command ends, and `resume` reads the copy.
 - `-resolvers` given as a list (`-resolvers 1.1.1.1,8.8.8.8:53`) is stored as that list, in `ports` as in `run`, `dirs` and `probe`, so a stopped run is resumed with the resolvers it was started with and no flag repeated. Given as a file, it is stored as the resolvers the file holds, so moving, editing or deleting the file leaves a resume as it was.
 - A `-list` file is also copied into the workspace. If the file is gone or changed, the run continues the copy, and a note says so.
-- `-all-gets` and `-get-words` are dropped from a run an older azhaq stored, with a line on stderr (`-json` leaves it out): a GET found on the way whose own path or API operation declares a state change is held back unless `-send-state-changing` is given, and every other GET found in scope is requested.
+- `-all-gets` and `-get-words` are dropped from a run an older azhaq stored, with a line on stderr (`-json` leaves it out): a GET found on the way is held back when it declares a state change ([State-changing requests](../CONCEPTS.md#state-changing-requests)), and every other GET found in scope is requested.
 
 ## Flags
 
