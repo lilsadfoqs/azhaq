@@ -85,12 +85,12 @@ func TestGroupMakesOneLeadOfAServicesAdvisories(t *testing.T) {
 	}
 	// The line is one, with the counts and the top advisory.
 	line := g.Line()
-	for _, want := range []string{"advisory: Apache httpd 2.4.49 on h:80: 82 affected, 5 conditional, 3 not affected (12 on KEV; highest CVSS 9.9); top CVE-2021-0011 is affected", "known exploited (CISA KEV)"} {
+	for _, want := range []string{"advisory: Apache httpd 2.4.49 on h:80: 82 version-only, 5 conditional, 3 not affected (12 on KEV; highest CVSS 9.9); top CVE-2021-0011 is version-only", "known exploited (CISA KEV)"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("line %q lacks %q", line, want)
 		}
 	}
-	if brief := g.Brief(); brief != "Apache httpd 2.4.49: 82 affected, 5 conditional, 3 not affected (12 on KEV; highest CVSS 9.9), top CVE-2021-0011 (KEV, 7.1)" {
+	if brief := g.Brief(); brief != "Apache httpd 2.4.49: 82 version-only, 5 conditional, 3 not affected (12 on KEV; highest CVSS 9.9), top CVE-2021-0011 (KEV, 7.1)" {
 		t.Errorf("brief %q", brief)
 	}
 	// The list expands to the leads Match made, none lost.

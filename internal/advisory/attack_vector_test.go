@@ -114,7 +114,7 @@ func TestLineNamesTheTopAndCountsTheRestByLabel(t *testing.T) {
 	}
 	line := g.Line()
 	// KEV first, then the score: CVE-2021-0001, then 0000 and 0002; 47 others by label.
-	for _, want := range []string{"top CVE-2021-0001 ", "; then CVE-2021-0000 (affected, CVSS 9.0), CVE-2021-0002 (affected, CVSS 8.8) and 47 more: 32 affected, 10 conditional, 5 not affected"} {
+	for _, want := range []string{"top CVE-2021-0001 ", "; then CVE-2021-0000 (version-only, CVSS 9.0), CVE-2021-0002 (version-only, CVSS 8.8) and 47 more: 32 version-only, 10 conditional, 5 not affected"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("line %q lacks %q", line, want)
 		}
@@ -123,7 +123,7 @@ func TestLineNamesTheTopAndCountsTheRestByLabel(t *testing.T) {
 		t.Errorf("a fourth advisory is named: %q", line)
 	}
 	top, more, rest := g.Fold(advisory.TopAdvisories)
-	if len(top) != 3 || more != 47 || rest != "32 affected, 10 conditional, 5 not affected" {
+	if len(top) != 3 || more != 47 || rest != "32 version-only, 10 conditional, 5 not affected" {
 		t.Errorf("fold %v %d %q", top, more, rest)
 	}
 	// A service with few advisories has nothing to fold.

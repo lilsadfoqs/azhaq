@@ -118,7 +118,7 @@ func TestGroupMakesOneLeadOfAListenerAndProduct(t *testing.T) {
 	if len(g.Advisories) != 2 || g.Counts[LabelAffected] != 2 || g.Counts[LabelConditional] != 0 {
 		t.Errorf("advisories %+v counts %v, want CVE-1 once as affected and CVE-2", g.Advisories, g.Counts)
 	}
-	if line := g.Line(); !strings.Contains(line, "on app.test:80 (also 10.0.0.5): 2 affected") {
+	if line := g.Line(); !strings.Contains(line, "on app.test:80 (also 10.0.0.5): 2 version-only") {
 		t.Errorf("line %q does not name the other host strings", line)
 	}
 }
@@ -144,7 +144,7 @@ func TestDistinctCountsAnAdvisoryOnceOnAListener(t *testing.T) {
 func TestRangeOnlyLeadSaysNothingWasChecked(t *testing.T) {
 	ls := []Lead{leadOf("CVE-1", LabelAffected, "h", "", 80, "nginx"), leadOf("CVE-2", LabelAffected, "h", "", 80, "nginx")}
 	g := Group(ls)[0]
-	if line := g.Line(); !strings.Contains(line, "2 affected") || !strings.Contains(line, "; range match only, no precondition checked") {
+	if line := g.Line(); !strings.Contains(line, "2 version-only") || !strings.Contains(line, "; range match only, no precondition checked") {
 		t.Errorf("line %q", line)
 	}
 	g.Confidence = Observed

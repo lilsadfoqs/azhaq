@@ -94,7 +94,7 @@ func TestAdvisoryLeadIsOnePerListenerAndProduct(t *testing.T) {
 // products of the listener and is one.
 func TestAdvisoryNoteCountsDistinctAdvisories(t *testing.T) {
 	_, note, _ := runListenerStage(t)
-	want := "2 leads, one for each of 2 confirmed products on 1 listeners, holding 6 distinct advisories (5 affected, 0 not affected, 1 conditional;"
+	want := "2 leads, one for each of 2 confirmed products on 1 listeners, holding 6 distinct advisories (5 version-only, 1 conditional, 0 not affected;"
 	if !strings.Contains(note, want) {
 		t.Errorf("note %q lacks %q", note, want)
 	}
