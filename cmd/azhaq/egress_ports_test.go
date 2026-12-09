@@ -68,7 +68,7 @@ func TestRunPortsSummaryReconcilesWithLedger(t *testing.T) {
 			t.Errorf("a note says the counts differ: %s", n)
 		}
 	}
-	detail := fmt.Sprintf(": %d to targets (%d requests, %d connections), sealed ", targets, targets-conns, conns)
+	detail := fmt.Sprintf(": %d to targets (%d web requests, %d connections), sealed ", targets, targets-conns, conns)
 	if !found || !strings.Contains(strings.Join(rep.Notes, "\n"), detail) {
 		t.Errorf("no note starts %q and holds %q: %q", want, detail, rep.Notes)
 	}
@@ -97,7 +97,7 @@ func TestLedgerNoteNamesTheClasses(t *testing.T) {
 	got := strings.Join(rep.Notes, "\n")
 	for _, want := range []string{
 		"ledger: 217 recorded in ",
-		": 214 to targets (210 requests, 4 connections), 2 to third-party sources, 1 DNS query, sealed ",
+		": 214 to targets (210 web requests, 4 connections), 2 to third-party sources, 1 DNS query, sealed ",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no note says %q:\n%s", want, got)
@@ -119,7 +119,7 @@ func TestLedgerNoteNamesTheClasses(t *testing.T) {
 	rep2 := &report{Requests: 1}
 	r2.close(rep2)
 	got = strings.Join(rep2.Notes, "\n")
-	if !strings.Contains(got, "ledger: 1 recorded in ") || !strings.Contains(got, ": 1 to targets (1 request, 0 connections), sealed ") || !strings.Contains(got, " holds 220 lines in all, the lines of the runs before this one included") {
+	if !strings.Contains(got, "ledger: 1 recorded in ") || !strings.Contains(got, ": 1 to targets (1 web request, 0 connections), sealed ") || !strings.Contains(got, " holds 220 lines in all, the lines of the runs before this one included") {
 		t.Errorf("the second run's note: %s", got)
 	}
 	if rep2.settle(); len(rep2.problems) > 0 {
@@ -148,7 +148,7 @@ func TestLedgerNoteDoesNotReadTheFileAgain(t *testing.T) {
 	rep := &report{Requests: 31}
 	r.close(rep)
 	got := strings.Join(rep.Notes, "\n")
-	if !strings.Contains(got, "ledger: 31 recorded in ") || !strings.Contains(got, ": 31 to targets (1 request, 30 connections), sealed ") {
+	if !strings.Contains(got, "ledger: 31 recorded in ") || !strings.Contains(got, ": 31 to targets (1 web request, 30 connections), sealed ") {
 		t.Errorf("the note without the file: %s", got)
 	}
 	if strings.Contains(got, "not counted") || strings.Contains(got, "the summary counts") {

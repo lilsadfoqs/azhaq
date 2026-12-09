@@ -114,6 +114,9 @@ func ledgerSummary(path string, asJSON bool) error {
 	byRule := map[string]int{}
 	var first, last time.Time
 	n, notSent := 0, 0
+	// requests is the run summaries' `requests`: the lines to targets and to the -proxy, less the
+	// probes, which are written on a connection that has a line of its own.
+	requests, probes := 0, 0
 	err := ledger.Read(path, func(e ledger.Entry) error {
 		n++
 		if e.NotSent {
@@ -121,6 +124,12 @@ func ledgerSummary(path string, asJSON bool) error {
 			return nil
 		}
 		byClass[entryClass(e)]++
+		switch c := entryClass(e); {
+		case c == ledger.ClassTarget && e.Kind == ledger.KindProbe:
+			probes++
+		case c == ledger.ClassTarget || c == ledger.ClassProxy:
+			requests++
+		}
 		byKind[e.Kind]++
 		byHost[e.Host]++
 		if e.Method != "" {
@@ -140,7 +149,7 @@ func ledgerSummary(path string, asJSON bool) error {
 	}
 	if asJSON {
 		raw, _ := json.Marshal(map[string]any{"file": path, "entries": n, "not_sent": notSent, "first": first, "last": last,
-			"classes": byClass, "kinds": byKind, "hosts": byHost, "methods": byMethod, "rules": byRule})
+			"requests": requests, "probes": probes, "classes": byClass, "kinds": byKind, "hosts": byHost, "methods": byMethod, "rules": byRule})
 		fmt.Println(string(raw))
 		return nil
 	}
@@ -163,6 +172,12 @@ func ledgerSummary(path string, asJSON bool) error {
 				name = "(none)"
 			}
 			fmt.Printf("    %-8d %s\n", g.m[k], name)
+			if g.title == "by class" && k == ledger.ClassTarget && probes > 0 {
+				fmt.Printf("             of them %d probes, written on a connection that has its own line\n", probes)
+			}
+		}
+		if g.title == "by class" {
+			fmt.Printf("  the summary's requests: %d (the lines to targets and to the -proxy, less the probes)\n", requests)
 		}
 	}
 	return nil

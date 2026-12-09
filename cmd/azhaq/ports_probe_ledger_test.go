@@ -76,7 +76,7 @@ func TestPortProbesAreInTheLedger(t *testing.T) {
 	if conns != 1 || probes != 1 {
 		t.Fatalf("%d connections and %d probes: the lab changed", conns, probes)
 	}
-	want := "1 to targets (0 requests, 1 connection, and 1 probe sent on those connections, not counted again)"
+	want := "1 to targets (0 web requests, 1 connection, and 1 probe sent on those connections, not counted again)"
 	if !strings.Contains(note, want) {
 		t.Errorf("the ledger note lacks %q: %q", want, note)
 	}

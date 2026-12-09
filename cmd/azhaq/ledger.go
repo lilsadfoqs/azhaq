@@ -354,7 +354,8 @@ func (r *runLedger) recorded(path string) (what string, targets, dnsLines int) {
 	targets = reqs + conns + datagrams
 	var parts []string
 	if targets > 0 {
-		counted := nOf(reqs, "request", "requests") + ", " + nOf(conns, "connection", "connections")
+		// "web": the summary's requests also hold the connections and datagrams beside them.
+		counted := nOf(reqs, "web request", "web requests") + ", " + nOf(conns, "connection", "connections")
 		if datagrams > 0 {
 			counted += ", " + nOf(datagrams, "UDP datagram", "UDP datagrams")
 		}

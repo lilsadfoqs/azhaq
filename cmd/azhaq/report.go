@@ -40,7 +40,7 @@ type report struct {
 	Exit            int                `json:"exit"`
 	Results         int                `json:"results"`
 	LeftOut         int                `json:"left_out,omitempty"` // run -no-catchall: stored rows left out of the output and of results
-	Stored          int                `json:"stored,omitempty"`   // run: the map rows the database holds, before templates fold; the counts add up to it
+	Stored          int                `json:"stored,omitempty"`   // run: the map rows the database holds, before templates fold; the counts add up to it. query: the stored rows its filters match
 	Folded          *int               `json:"folded,omitempty"`   // run: stored rows a printed row holds (templated URLs, dead names): results + folded + left_out = stored
 	Counts          map[string]int     `json:"counts,omitempty"`
 	Folds           []engine.FoldGroup `json:"folds,omitempty"` // run: the rows by fold class, with the control a catch-all answer was compared with
@@ -271,6 +271,27 @@ func (r *report) finish(asJSON, silent bool) error {
 	return r.err()
 }
 
+// requestsText is the head line's requests, with what is in them that is
+// not a web request: the connects and UDP datagrams (`connections`
+// and `datagrams`), and the HTTP connections the web requests opened.
+func (r *report) requestsText() string {
+	n := nOf(int(r.Requests), "request", "requests")
+	var in []string
+	if r.Connections > 0 {
+		in = append(in, nOf(int(r.Connections), "connect", "connects"))
+	}
+	if r.Datagrams > 0 {
+		in = append(in, nOf(int(r.Datagrams), "UDP datagram", "UDP datagrams"))
+	}
+	if r.HTTPConns > 0 {
+		in = append(in, nOf(int(r.HTTPConns), "HTTP connection", "HTTP connections")+" opened")
+	}
+	if len(in) > 0 {
+		n += " (" + strings.Join(in, ", ") + ")"
+	}
+	return n
+}
+
 func (r *report) print(w io.Writer) {
 	var head []string
 	what := r.what
@@ -278,6 +299,9 @@ func (r *report) print(w io.Writer) {
 		what = "results"
 	}
 	head = append(head, fmt.Sprintf("%d %s", r.Results, what))
+	if r.Command == "query" && r.Stored != r.Results {
+		head[0] += fmt.Sprintf(" (%s match, before templates fold and -limit cuts)", nOf(r.Stored, "stored row", "stored rows"))
+	}
 	if len(r.Counts) > 0 {
 		var parts []string
 		for _, k := range sortedCountKeys(r.Counts) {
@@ -313,11 +337,7 @@ func (r *report) print(w io.Writer) {
 		head = append(head, r.NotAsked.line())
 	}
 	if r.Requests > 0 {
-		n := fmt.Sprintf("%d requests", r.Requests)
-		if r.HTTPConns > 0 {
-			n += " (" + nOf(int(r.HTTPConns), "HTTP connection", "HTTP connections") + " opened)"
-		}
-		head = append(head, n)
+		head = append(head, r.requestsText())
 	}
 	if r.Probes > 0 {
 		head = append(head, fmt.Sprintf("%d probes (not in the requests)", r.Probes))

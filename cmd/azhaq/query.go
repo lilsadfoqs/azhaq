@@ -109,6 +109,13 @@ func cmdQuery(args []string) error {
 	}
 	var out []engine.MapEntry
 	matched := 0
+	// The stored rows the filters match, before templates fold and -limit cuts: the number
+	// the summaries of the commands that wrote them give for the same rows.
+	for _, r := range rows {
+		if keep(r) {
+			rep.Stored++
+		}
+	}
 	for _, r := range engine.GroupURLTemplates(rows) {
 		if !keep(r) {
 			continue

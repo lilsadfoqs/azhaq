@@ -84,6 +84,8 @@ A row that stands for several URLs (a template with a `count`) has none of them.
 
 `query` prints every row that matches, unless `-limit` says otherwise. The summary then says how many matched.
 
+`results` is the rows printed. `stored` is the stored rows the filters match: the same number as `results` unless URL templates fold several rows into one (a template row has a `count`) or `-limit` cuts the list. It is the number a command's summary gives for the same rows, so `run`'s `catchall` of 30 is `azhaq query -db FILE -type URL -coverage catchall` with `results` 1 and `stored` 30. The text summary says it when they differ: `16 rows (46 stored rows match, before templates fold and -limit cuts)`.
+
 The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.md#the-summary) and [exit codes](../OUTPUT.md#exit-codes).
 
 ## Flags
