@@ -716,7 +716,13 @@ func rowLines(rows []store.RowDiff, n int) []string {
 		if r.URL != "" {
 			head += " " + clip(r.URL, 200)
 		}
+		if r.OnEntity != "" {
+			head += " (stored on " + clip(r.OnEntity, 200) + ")"
+		}
 		if r.NoMatch {
+			if len(r.Older) > 0 {
+				head += " (the older run holds on it: " + clip(scrubCreds("", strings.Join(r.Older, ", ")), 300) + ")"
+			}
 			out = append(out, head+": the older run has no such row")
 			continue
 		}

@@ -20,9 +20,12 @@ type Diff struct {
 	// names, and values that are numbers. They are in neither Added nor Removed.
 	Paired int
 
-	// What Explain reads: the older run's rows and both runs' contexts.
+	// What Explain reads: the older run's rows, both runs' contexts, and each
+	// run's entity of a row.
 	oldObs []types.StoredObservation
 	oc, nc cmpCtx
+	oldEnt map[string]types.Entity
+	newEnt map[string]types.Entity
 }
 
 // Compare lists what the newer run has that the older lacks, and the
@@ -64,6 +67,13 @@ func Compare(old, neu *Store) (Diff, error) {
 	}
 	oc, nc := newCtx(oo, perVisit), newCtx(no, perVisit)
 	d.oldObs, d.oc, d.nc = oo, oc, nc
+	d.oldEnt, d.newEnt = make(map[string]types.Entity, len(oe)), make(map[string]types.Entity, len(ne))
+	for _, e := range oe {
+		d.oldEnt[e.ID] = e
+	}
+	for _, e := range ne {
+		d.newEnt[e.ID] = e
+	}
 	seen := map[string]bool{}
 	for _, o := range oo {
 		if comparable(o) {
