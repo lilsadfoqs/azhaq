@@ -311,7 +311,16 @@ func (s *Scanner) init() {
 		if s.Banner == 0 {
 			s.Banner = 1500 * time.Millisecond
 		}
-		s.limiter = limit.New(s.Rate, max(1, int(s.Rate/10)))
+		// A rate given is a ceiling in every second of the ledger: the bucket
+		// holds 4% of a second (a batch at least), not a tenth to spend at
+		// once. It is the same for the other rates a user gives, and it lets
+		// a stall of a few tens of ms be made up, so that a scan is not left
+		// under its rate.
+		burst := max(1, int(s.Rate/10))
+		if s.pacer == nil {
+			burst = max(s.batch(), int(s.Rate/25))
+		}
+		s.limiter = limit.New(s.Rate, burst)
 		s.pd = egress.NewPortDialer(s.Timeout, s.SourceIP, s.Proxy, s.ProxyAuth)
 		if waitAdapts {
 			s.pd.Adapt()
@@ -448,7 +457,11 @@ func (s *Scanner) again(try, silent, ports int) bool {
 // wait paces a connect. This machine's loopback is not paced unless a rate
 // was given, the scan's own or the run's -rate: no network to spare (a full
 // scan of 127.0.0.1 took 218 s at 300/s).
-func (s *Scanner) wait(ctx context.Context, ip string) error { return s.waitN(ctx, ip, 1) }
+//
+// Every connect counts against the pace the user's ceiling holds: the probes of
+// an open port and a second look go through the adaptive pace's bucket as the
+// connects of a pass do, not through a bucket of their own.
+func (s *Scanner) wait(ctx context.Context, ip string) error { return s.waitConnects(ctx, ip, 1) }
 
 // waitN paces n connects at once: one wake-up of the timer for all of them.
 // The run's -rate paces them too, as it does every request to a target, so
@@ -457,9 +470,8 @@ func (s *Scanner) waitN(ctx context.Context, ip string, n int) error {
 	return s.waitOn(ctx, s.limiter, ip, n)
 }
 
-// waitConnects is waitN for the connects of a pass: at the adaptive pace when
-// the scan has one. The probes of an open port and the datagrams keep
-// the start rate.
+// waitConnects is waitN for connects: at the adaptive pace when the scan has
+// one. The datagrams keep the start rate.
 func (s *Scanner) waitConnects(ctx context.Context, ip string, n int) error {
 	if s.pacer == nil {
 		return s.waitN(ctx, ip, n)

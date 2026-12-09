@@ -149,7 +149,7 @@ func New(client *http.Client, o Options) *Collector {
 		tr.MaxIdleConnsPerHost = max(o.Threads, 2)
 		tr.MaxIdleConns = 2 * max(o.Threads, 2)
 	})
-	return &Collector{Client: &c, Opts: o, limiter: limit.New(o.Rate, max(1, int(o.Rate/10))), needBody: o.Set.NeedBody() || o.KeepDir != ""}
+	return &Collector{Client: &c, Opts: o, limiter: limit.New(o.Rate, max(1, int(o.Rate/25))), needBody: o.Set.NeedBody() || o.KeepDir != ""}
 }
 
 // dirPath is the directory a URL path sweeps: the path with a slash at

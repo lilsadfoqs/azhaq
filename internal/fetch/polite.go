@@ -142,7 +142,7 @@ func beforeSend(ctx context.Context, raw string) error {
 	var lim *rate.Limiter
 	if hostRate > 0 {
 		if lim = hostPaces[h]; lim == nil {
-			lim = rate.NewLimiter(rate.Limit(hostRate), max(1, int(hostRate/5)))
+			lim = rate.NewLimiter(rate.Limit(hostRate), max(1, int(hostRate/25)))
 			hostPaces[h] = lim
 		}
 	}

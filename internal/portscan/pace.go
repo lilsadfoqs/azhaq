@@ -38,6 +38,14 @@ const (
 	paceTrust = 16
 )
 
+// backoffTotal is every back-off of any adaptive pace in this process: a run's
+// summary says how many its scans had (Backoffs, taken before and after).
+var backoffTotal atomic.Int64
+
+// Backoffs is how many times an adaptive connect pace has backed off in this
+// process so far.
+func Backoffs() int64 { return backoffTotal.Load() }
+
 // pacer moves the connect rate of a scan by what the answers say.
 //
 //	raise:    no loss, the round trip not grown, answers keep coming, and the
@@ -81,8 +89,9 @@ func newPacer(start, floor, ceil float64) *pacer {
 }
 
 // paceBurst is the connects the limiter lets through at once: a batch (32 at
-// most) must fit it.
-func paceBurst(rate float64) int { return max(int(rate/10), 32) }
+// most) must fit it, and a second of the ledger holds no more than 4% over the
+// rate, which a ceiling given (-host-rate) and AdaptiveCeiling are held to.
+func paceBurst(rate float64) int { return max(int(rate/25), 32) }
 
 // Rate is the pace now.
 func (p *pacer) Rate() float64 {
@@ -163,6 +172,7 @@ func (p *pacer) roll(now time.Time) {
 		p.thresh = p.rate
 		p.hold = now.Add(paceHold)
 		p.backoffs++
+		backoffTotal.Add(1)
 	case p.rate < p.ceil && ans >= max(16, n/8) && float64(n) >= 0.6*p.rate*dur.Seconds():
 		g := paceRise
 		if p.thresh > 0 && p.rate >= p.thresh {

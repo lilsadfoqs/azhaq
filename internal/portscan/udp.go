@@ -307,7 +307,7 @@ func (s *Scanner) udpPass(ctx context.Context, host, ip string, ports []int, pas
 			case <-time.After(gap):
 			}
 		}
-		if err := s.wait(ctx, ip); err != nil {
+		if err := s.waitN(ctx, ip, 1); err != nil {
 			stop = paceStop(err)
 			break
 		}

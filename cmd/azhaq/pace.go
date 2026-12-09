@@ -27,6 +27,14 @@ func portPace(rate, portRate float64) float64 {
 // connects are paced adaptively (hostRate, when given, is the ceiling it does
 // not rise over); the datagrams keep the start rate.
 func stagePaces(rate, portRate, minRate, hostRate float64) map[string]string {
+	return stagePacesVia(rate, portRate, minRate, hostRate, false)
+}
+
+// stagePacesVia is stagePaces for a run whose port connects go through a
+// SOCKS5 proxy (-port-proxy) or not: through one the round trip is the
+// proxy's, so with no rate the connects keep the start rate and are not
+// adaptive (portscan.Scanner.init).
+func stagePacesVia(rate, portRate, minRate, hostRate float64, proxied bool) map[string]string {
 	text := func(r float64) string { return fmt.Sprintf("%g/s", r) }
 	req, dns := "none", "none"
 	if rate > 0 {
@@ -45,6 +53,9 @@ func stagePaces(rate, portRate, minRate, hostRate float64) map[string]string {
 		}
 	case minRate > portscan.DefaultRate:
 		conn = text(minRate)
+	case proxied:
+		conn = text(portscan.DefaultRate) + ", 127.0.0.1 unpaced"
+		dgram = conn
 	default:
 		ceil := float64(portscan.AdaptiveCeiling)
 		if hostRate > 0 {
@@ -64,8 +75,8 @@ func stagePaces(rate, portRate, minRate, hostRate float64) map[string]string {
 	return map[string]string{"requests-pace": req, "connects-pace": conn, "datagrams-pace": dgram, "dns-pace": dns}
 }
 
-func paceLimits(l map[string]string, rate, portRate, minRate, hostRate float64) map[string]string {
-	for k, v := range stagePaces(rate, portRate, minRate, hostRate) {
+func paceLimits(l map[string]string, rate, portRate, minRate, hostRate float64, proxied bool) map[string]string {
+	for k, v := range stagePacesVia(rate, portRate, minRate, hostRate, proxied) {
 		l[k] = v
 	}
 	return l
