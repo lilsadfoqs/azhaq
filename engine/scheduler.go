@@ -93,6 +93,7 @@ func (e *Engine) RunLocal(ctx context.Context, seeds []types.Seed, b Budgets) er
 	s.flush()
 	s.loop(ctx)
 	s.flush()
+	s.dropAskedBeyond()
 	leftover := s.leftover()
 	e.setCaps(s.caps())
 	if len(leftover) > 0 && s.ran+s.names > 0 {
@@ -421,6 +422,36 @@ func (s *scheduler) add(raw types.Seed, depth int, hint bool) {
 		}
 		s.enqueue(t)
 	}
+}
+
+// dropAskedBeyond forgets the URLs found past -depth that a collector asked
+// on its own (a -dirs hit): their rows are visited, so a larger -depth has
+// nothing to ask of them, and they are neither counted nor left.
+func (s *scheduler) dropAskedBeyond() {
+	if s.e.Store == nil {
+		return
+	}
+	keys := map[string]bool{}
+	for _, seed := range s.beyond {
+		if seed.Type == types.TypeURL && !s.seen[seedKey(seed)] {
+			keys[seed.Key()] = true
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+	ents, err := s.e.Store.Entities()
+	if err != nil {
+		return
+	}
+	obs, err := s.e.Store.Observations()
+	if err != nil {
+		return
+	}
+	asked := askedURLs(ents, obs, keys)
+	s.beyond = slices.DeleteFunc(s.beyond, func(seed types.Seed) bool {
+		return seed.Type == types.TypeURL && asked[seed.Key()]
+	})
 }
 
 // pastDepth keeps a seed found past -depth for a larger one to ask, once

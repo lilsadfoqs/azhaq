@@ -359,6 +359,20 @@ func coverageOf(e types.Entity, obs []types.StoredObservation, leftover map[stri
 	if e.Type != types.TypeURL {
 		return ""
 	}
+	if c := askedCoverage(obs); c != "" {
+		return c
+	}
+	if leftover[e.Key] && runCapped {
+		return "capped"
+	}
+	return "hint"
+}
+
+// askedCoverage is what a URL's row says when some collector asked it
+// (visited, gone, catchall, error) or deliberately did not (skipped), and ""
+// when none did: only such a URL can be capped. The one rule of "asked", for
+// the map and for what the scheduler counts as left.
+func askedCoverage(obs []types.StoredObservation) string {
 	if sweptShell(obs) {
 		return "catchall" // the sweep's own answer was its directory's control's
 	}
@@ -381,10 +395,28 @@ func coverageOf(e types.Entity, obs []types.StoredObservation, leftover map[stri
 			return "skipped" // found, deliberately not requested
 		}
 	}
-	if leftover[e.Key] && runCapped {
-		return "capped"
+	return ""
+}
+
+// askedURLs are the URLs among keys (normalized) that the stored observations
+// show asked, by a fetch or a sweep: the map lists them as visited, not capped.
+func askedURLs(ents []types.Entity, obs []types.StoredObservation, keys map[string]bool) map[string]bool {
+	byEnt := map[string][]types.StoredObservation{}
+	for _, o := range obs {
+		byEnt[o.EntityID] = append(byEnt[o.EntityID], o)
 	}
-	return "hint"
+	probes := pathProbes(obs)
+	out := map[string]bool{}
+	for _, e := range ents {
+		if e.Type != types.TypeURL || !keys[e.Key] {
+			continue
+		}
+		rows := append(ownObs(e, byEnt[e.ID]), probes[e.Key]...)
+		if askedCoverage(rows) != "" {
+			out[e.Key] = true
+		}
+	}
+	return out
 }
 
 // ownObs drops child crawl/JS facts and payloads that describe another URL
