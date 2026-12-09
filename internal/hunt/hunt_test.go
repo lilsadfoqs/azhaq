@@ -127,6 +127,7 @@ func TestWritesNeedNoSession(t *testing.T) {
 	for name, r := range map[string]engine.MapEntry{
 		"refused without a session": urlRow("http://t.test/w", "auth", "visited", 401, post),
 		"a run that held a cookie":  urlRow("http://t.test/w", "page", "visited", 200, func(r *engine.MapEntry) { post(r); r.Proof = "status=200 auth=cookie" }),
+		"a cookie refused":          urlRow("http://t.test/w", "page", "visited", 302, func(r *engine.MapEntry) { post(r); r.Proof = "status=302 auth=refused" }),
 		"a description asks":        urlRow("http://t.test/w", "api", "visited", 200, func(r *engine.MapEntry) { post(r); r.Ops = []engine.Op{{Method: "POST", Auth: true}} }),
 	} {
 		if rows := build(r); has(find(rows, r.Entity.Key), "unauth-write") {

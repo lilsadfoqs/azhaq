@@ -123,6 +123,7 @@ type sessionGuard struct {
 	doubts   int              // checks such an answer has cost
 	pass     bool             // an answer that may be the end asked for a check (doubt)
 	covered  map[string]bool  // held answers a renewal already listed to be asked again
+	endAsked map[string]bool  // answers that looked like the end, whose kept pages were asked again (check page held)
 	wired    map[string]int64 // first hops whose doubt the wire already counted, with the session they met
 }
 
@@ -450,6 +451,17 @@ func LooksEnded(p Print, signIn string) bool {
 	return p.Status == http.StatusUnauthorized || isRedirect(p.Status) && signIn != "" && p.Loc == pathOf(signIn)
 }
 
+// AnswerEnded says an answer is one a live session does not get: a 401, or a
+// redirect, at any hop, to the run's sign-in page. The session check and the
+// rows read an answer by this one rule.
+func AnswerEnded(res Result) bool { return answerEnded(res, SignInPath()) }
+
+func answerEnded(res Result, signIn string) bool {
+	return res.Status == http.StatusUnauthorized || signIn != "" && slices.ContainsFunc(res.Hops, func(h Hop) bool {
+		return h.Location != "" && locPath(h.URL, h.Location) == pathOf(signIn)
+	})
+}
+
 // EndedAtStart is the first check when the sign-in's own answer says the
 // session ended at once: the page the sign-in ended on answered chrome
 // (a 2xx) in Chrome, and got moments later, with the session, the answer got
@@ -663,6 +675,15 @@ func (g *sessionGuard) verdict(ctx context.Context, endedBy, signal string, sent
 			return nil // not answered: nothing is judged from it
 		}
 		if p == want {
+			// The check page holds, but the answer that asked for the check
+			// looked like the end of the session: a page that answered 200 with
+			// the session and now answers a 401 or a redirect to the sign-in
+			// page is the measured end of it, for its part of the site.
+			if signal != "" && endedBy == "" {
+				if q, ok := g.flipped(ctx, signal, true); ok {
+					return g.lose(ctx, q, "", signal, sent)
+				}
+			}
 			g.mu.Lock()
 			g.asked, g.endedBy, g.sentAt = nil, "", nil
 			g.mu.Unlock()
@@ -671,7 +692,7 @@ func (g *sessionGuard) verdict(ctx context.Context, endedBy, signal string, sent
 		}
 		got = p
 	} else if endedBy == "" {
-		if p, ok := g.flipped(ctx, signal); ok {
+		if p, ok := g.flipped(ctx, signal, false); ok {
 			return g.lose(ctx, p, "", signal, sent)
 		}
 		return g.verify(ctx, sent)
@@ -812,6 +833,7 @@ func (g *sessionGuard) resume(ctx context.Context, what, endedBy string, unrecor
 	// answer, to a live session, is the one it gives. Nor is one found to end it.
 	redo := slices.DeleteFunc(g.asked, func(u string) bool { return u == endedBy || g.enders[u] })
 	g.asked, g.endedBy, g.sentAt = nil, "", nil
+	g.endAsked = nil // a new session: an answer that ends it is asked about afresh
 	g.redo = append(g.redo, redo...)
 	if from := g.good.Add(1) - 1; !g.stretchN || from < g.stretch {
 		g.stretch, g.stretchN = from, true
@@ -1093,9 +1115,7 @@ func sessionSaw(ctx context.Context, raw string, res Result) {
 		g.mu.Unlock()
 		g.notify("")
 	}
-	if res.Status == http.StatusUnauthorized || signIn != "" && slices.ContainsFunc(res.Hops, func(h Hop) bool {
-		return h.Location != "" && locPath(h.URL, h.Location) == pathOf(signIn)
-	}) {
+	if answerEnded(res, signIn) {
 		g.markEnd(raw)
 		g.due.Store(true)
 		g.suspect(raw, res)

@@ -985,8 +985,14 @@ func describe(reqURL, final string, res fetch.Result, title string, noTech, ever
 	if len(res.Hops) > 0 {
 		out["hops"] = res.Hops
 	}
+	// A cookie was sent: auth=cookie when the session took it, auth=refused
+	// when the answer is one a live session does not get (a 401, a redirect to
+	// the sign-in page), which says the route wants a session the run lacked.
 	if fetch.CurrentExtra().Get("Cookie") != "" {
 		out["auth"] = "cookie"
+		if fetch.AnswerEnded(res) {
+			out["auth"] = "refused"
+		}
 	}
 	return out
 }

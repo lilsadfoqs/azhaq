@@ -605,7 +605,7 @@ var writeMethods = map[string]bool{"POST": true, "PUT": true, "PATCH": true, "DE
 // that did not turn the plain request away.
 func (h *hunter) writes(c *cand, r engine.MapEntry, ok bool, st int) {
 	if st == 401 || st == 403 || strings.Contains(r.Proof, "auth=") {
-		return // the run held a session, or the route wants one
+		return // the run held a session (auth=cookie), or its answer sent it to sign in (auth=refused): the route wants one
 	}
 	guarded := map[string]bool{}
 	for _, o := range r.Ops {

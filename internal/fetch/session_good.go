@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 )
 
 // A run whose start page looks the same signed in and out has no check page.
@@ -16,6 +18,8 @@ import (
 // to another page) or a check is owed, asks some of them again. One that now
 // turns the visitor away (401, 403, a redirect to a page whose form takes a
 // password) was measured: the session ended, and that page is the check.
+// A run with a check page keeps goods too: the check page can hold while
+// the pages below it turn the visitor away (a session scoped to a path).
 const (
 	maxGoodSegs   = 64 // path segments that keep pages
 	goodsPerSeg   = 2  // pages kept per segment, the newest
@@ -42,10 +46,10 @@ func firstSeg(raw string) string {
 	return u.Host + "/" + p
 }
 
-// keepGood notes that raw answered 200 with the session, when no check page
-// is known. An answer that came after one that looked like the end is kept
-// too: it may have been in flight before it, and a page that answers anyone
-// never turns a visitor away, so it can only hold.
+// keepGood notes that raw answered 200 with the session. An answer that came
+// after one that looked like the end is kept too: it may have been in flight
+// before it, and a page that answers anyone never turns a visitor away, so it
+// can only hold.
 func (g *sessionGuard) keepGood(raw string, res Result) {
 	at := res.At
 	if at.IsZero() {
@@ -57,8 +61,8 @@ func (g *sessionGuard) keepGood(raw string, res Result) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.s.Check != "" || g.lost != nil {
-		return
+	if g.lost != nil || egress.Declares(raw) != "" {
+		return // a page whose URL declares a state change is never asked again
 	}
 	seg := firstSeg(raw)
 	n, segs := 0, map[string]bool{}
@@ -181,17 +185,41 @@ func turnsAway(ctx context.Context, p Print, loc string) bool {
 // When an answer asked for the check, up to maxGoodProbes pages are asked,
 // the ones under the answer's segment first; otherwise a single page, the
 // one asked again longest ago.
-func (g *sessionGuard) flipped(ctx context.Context, signal string) (got Print, ok bool) {
+//
+// ends: the check page held, and the kept pages are asked only because an
+// answer looked like the end of the session. A page turns the session away
+// there only by what the answer did (a 401, a redirect to the sign-in page),
+// not by a 403 or a redirect to a password form, which a page may give for
+// its own reasons. Each such answer is asked about once, and only as often as
+// worth allows, so a site whose many pages redirect to sign in costs a few
+// requests, not one round per page.
+func (g *sessionGuard) flipped(ctx context.Context, signal string, ends bool) (got Print, ok bool) {
 	g.mu.Lock()
 	doubt := g.pass
-	g.pass = false
-	if !doubt && signal != "" {
-		// A 401 or a redirect to the sign-in page: counted as a doubt is.
-		key := signal
-		if _, after, found := strings.Cut(signal, " answered "); found {
-			key = after
+	key := signal
+	if _, after, found := strings.Cut(signal, " answered "); found {
+		key = after
+	}
+	if ends {
+		if g.endAsked[signal] || len(g.endAsked) >= maxAsked || len(g.goods) == 0 {
+			g.mu.Unlock()
+			return Print{}, false
 		}
-		doubt = g.worth(key)
+		if g.endAsked == nil {
+			g.endAsked = map[string]bool{}
+		}
+		g.endAsked[signal] = true
+		if !g.worth(key) {
+			g.mu.Unlock()
+			return Print{}, false
+		}
+		doubt = true
+	} else {
+		g.pass = false
+		if !doubt && signal != "" {
+			// A 401 or a redirect to the sign-in page: counted as a doubt is.
+			doubt = g.worth(key)
+		}
 	}
 	cands := slices.Clone(g.goods)
 	around := firstSeg(g.endAns)
@@ -224,7 +252,7 @@ func (g *sessionGuard) flipped(ctx context.Context, signal string) (got Print, o
 		g.probeSeq++
 		c.probed = g.probeSeq
 		g.mu.Unlock()
-		if !turnsAway(ctx, p, loc) {
+		if ends && !LooksEnded(p, g.signIn()) || !ends && !turnsAway(ctx, p, loc) {
 			continue
 		}
 		g.mu.Lock()
