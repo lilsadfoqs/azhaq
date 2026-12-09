@@ -1,7 +1,6 @@
 package webextract
 
 import (
-	"regexp"
 	"strings"
 )
 
@@ -63,15 +62,11 @@ func (ev evaluator) assignedRHS(name string, pos int) (string, bool) {
 		return rhs, ok && !parameterDefault(ev.src, at, rhs)
 	}
 	start := max(0, pos-maxBodyReach)
-	re, err := regexp.Compile(`(?:^|[^\w$.]|this\.)` + regexp.QuoteMeta(field) + `\s*=([^=>])`)
-	if err != nil {
+	last, ok := lastAssignment(ev.src[start:pos], field)
+	if !ok {
 		return "", false
 	}
-	locs := re.FindAllStringSubmatchIndex(ev.src[start:pos], -1)
-	if len(locs) == 0 {
-		return "", false
-	}
-	at := start + locs[len(locs)-1][2]
+	at := start + last
 	rhs := topExpr(ev.src[at:])
 	return rhs, rhs != "" && !parameterDefault(ev.src, at, rhs)
 }

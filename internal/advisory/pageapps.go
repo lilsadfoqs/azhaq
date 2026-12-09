@@ -41,10 +41,11 @@ func detectedSource(d httprow.Detected) string {
 // product: the page it was asked of, and what named it (the detection
 // templates it matched, and the title, generator, realm, headers and
 // technologies of a path check's answer).
-func detectedRow(o types.StoredObservation) (page string, row httprow.Row, ok bool) {
+func detectedRow(o types.StoredObservation) (string, httprow.Row, bool) {
 	if o.Collector != "azhaq-paths" || o.Kind != "detected" {
-		return "", httprow.Row{}, false
+		return "", httprow.Row{}, false // before the row is declared: a named one goes to the heap at every call
 	}
+	var row httprow.Row
 	var p struct {
 		Path string `json:"path"`
 	}

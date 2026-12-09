@@ -366,9 +366,10 @@ type buildManifest struct {
 // clientViews are the views the app's router draws, by path, in the order
 // found.
 type clientViews struct {
-	order []string
-	guard map[string]string
-	at    sites
+	order  []string
+	guard  map[string]string
+	at     sites
+	params map[string]string // the first view of the form PATH/{x}, by its PATH
 }
 
 func (v *clientViews) add(path, guard string) {
@@ -380,6 +381,14 @@ func (v *clientViews) add(path, guard string) {
 	}
 	v.order = append(v.order, path)
 	v.guard[path] = guard
+	if k := strings.LastIndexByte(path, '/'); k >= 0 && strings.HasPrefix(path[k:], "/{") && strings.HasSuffix(path, "}") && len(path) > k+2 {
+		if v.params == nil {
+			v.params = map[string]string{}
+		}
+		if _, ok := v.params[path[:k]]; !ok {
+			v.params[path[:k]] = path
+		}
+	}
 }
 
 // match is the view a link to path opens: the view of that path, or one
@@ -389,12 +398,8 @@ func (v *clientViews) match(path string) (string, bool) {
 	if _, ok := v.guard[path]; ok {
 		return path, true
 	}
-	for _, p := range v.order {
-		if rest, ok := strings.CutPrefix(p, path+"/{"); ok && strings.HasSuffix(rest, "}") && !strings.Contains(rest, "/") {
-			return p, true
-		}
-	}
-	return "", false
+	p, ok := v.params[path]
+	return p, ok
 }
 
 // socket is a WebSocket endpoint as the map keys it: ws:// or wss://.

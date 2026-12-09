@@ -21,7 +21,41 @@ var payloadMarks = lazyRE(`(?i)` + strings.Join([]string{
 	`(?:^|[^a-z0-9_])\d+(?:[\s)]|/\*.*?\*/)*(?:and|or)(?:[\s(]|/\*.*?\*/)*\d+\s*=\s*\d+`,
 	`<\s*(script|svg|img|iframe)\b|\bjavascript:|[\s"'/]on(error|load|mouseover|focus)\s*=|\balert\(|\bprompt\(|document\.cookie`,
 	`\b(oast\.(live|fun|pro|me|site|online)|interact\.sh|interactsh|burpcollaborator\.net|oastify\.com|dnslog\.cn|ceye\.io|requestbin\.|pipedream\.net|canarytokens\.|xss\.ht)\b`,
-}, "|"))
+}, "|")).gated(maybePayload)
+
+// payloadTokens: each alternative of payloadMarks holds one of these, in
+// lower case, or one of the cases maybePayload reads below them.
+var payloadTokens = []string{"../", "..\\", "/etc/", "win.ini", "boot.ini", "/proc/self/", "$(", "`", "${", "#{", "{{", "<",
+	"union", "information_schema", "'", "sleep(", "benchmark(", "waitfor", "xp_cmdshell", "javascript:",
+	"onerror", "onload", "onmouseover", "onfocus", "alert(", "prompt(", "document.cookie",
+	"oast.", "interact.sh", "interactsh", "burpcollaborator.net", "oastify.com", "dnslog.cn", "ceye.io", "requestbin.", "pipedream.net", "canarytokens.", "xss.ht"}
+
+// maybePayload says a URL may hold a payload mark: a text with none of what
+// the marks are made of (most URLs) is not matched against them all. A
+// letter that lower-cases to another (the Kelvin sign) is not ASCII, and
+// such a text is matched.
+func maybePayload(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return true
+		}
+	}
+	low := strings.ToLower(s)
+	for _, t := range payloadTokens {
+		if strings.Contains(low, t) {
+			return true
+		}
+	}
+	// A shell command after ; | or &, and 1 or 1=1: the words are common.
+	for i := 0; i < len(low); i++ {
+		if c := low[i]; c == ';' || c == '|' || c == '&' {
+			if j := skipReSpace(low, i+1); j < len(low) && strings.IndexByte("cwnpisu", low[j]) >= 0 {
+				return true
+			}
+		}
+	}
+	return strings.Contains(low, "=") && (strings.Contains(low, "and") || strings.Contains(low, "or"))
+}
 
 // scannerMarks are the names scanners leave in a target's archive: the
 // files they ask for to prove an inclusion (acunetix_xsl_inclusion_test,

@@ -3,7 +3,9 @@ package webextract
 import (
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 )
@@ -21,12 +23,12 @@ var (
 		`|((\.{0,2}/)[a-zA-Z0-9\-_/\\%]+(?:/|\\)[a-zA-Z0-9\-_]{3,}(?:[\?|#][^"']+)?)` +
 		`|((\.{0,2})[a-zA-Z0-9\-_/\\%]{3,}/)` +
 		`)(?:"|'|\s)`)
-	katanaBody = lazyRE(`(?:(` +
-		`(?:[\.]{1,2}/[A-Za-z0-9\-_/\\?&@\.?=%]+)` +
-		`|(https?://[A-Za-z0-9_\-\.]+([\.]{0,2})?\/[A-Za-z0-9\-_/\\?&@\.?=%]+)` +
-		`|(/[A-Za-z0-9\-_/\\?&@\.%]+\.(aspx?|action|cfm|cgi|do|pl|css|x?html?|js(p|on)?|pdf|php5?|py|rss))` +
-		`|([A-Za-z0-9\-_?&@\.%]+/[A-Za-z0-9/\\\-_?&@\.%]+\.(aspx?|action|cfm|cgi|do|pl|css|x?html?|js(p|on)?|pdf|php5?|py|rss))` +
-		`))`)
+	katanaBody = lazyRE(`(?:(`+
+		`(?:[\.]{1,2}/[A-Za-z0-9\-_/\\?&@\.?=%]+)`+
+		`|(https?://[A-Za-z0-9_\-\.]+([\.]{0,2})?\/[A-Za-z0-9\-_/\\?&@\.?=%]+)`+
+		`|(/[A-Za-z0-9\-_/\\?&@\.%]+\.(aspx?|action|cfm|cgi|do|pl|css|x?html?|js(p|on)?|pdf|php5?|py|rss))`+
+		`|([A-Za-z0-9\-_?&@\.%]+/[A-Za-z0-9/\\\-_?&@\.%]+\.(aspx?|action|cfm|cgi|do|pl|css|x?html?|js(p|on)?|pdf|php5?|py|rss))`+
+		`))`).runs(`abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./\\?&@=%:`, hasSlash)
 )
 
 // Str is a string a script or a page names, and where.
@@ -36,15 +38,104 @@ type Str struct {
 }
 
 // ScriptStrings are the strings katana's script regex takes from a script.
-func ScriptStrings(script string) []Str { return findStrs(katanaScript, script) }
+func ScriptStrings(script string) []Str { return strsOf(scriptMatches(script), script) }
 
 // BodyStrings are the strings katana's body regex takes from any text.
-func BodyStrings(body string) []Str { return findStrs(katanaBody, body) }
+func BodyStrings(body string) []Str { return strsOf(katanaBody.findAll(body, -1), body) }
 
-func findStrs(re *lazyRegexp, s string) []Str {
+// scriptBytes are the bytes of the part of a katanaScript match that is not
+// a query tail: what a URL, a file name or a path is made of.
+var scriptBytes = func() (t [256]bool) {
+	for _, c := range "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./\\%:" {
+		t[c] = true
+	}
+	return
+}()
+
+var (
+	scriptAnchored     *regexp.Regexp
+	scriptAnchoredOnce sync.Once
+	// scriptExts end a match that has no slash in it (a bare file name).
+	scriptExts = []string{".asp", ".aspx", ".js", ".json", ".jsp", ".html", ".php", ".php5", ".action", ".do"}
+)
+
+func quoteByte(c byte) bool { return c == '"' || c == '\'' }
+
+// scriptMatches is katanaScript's FindAllStringSubmatchIndex. A match is a
+// delimiter (a quote or a space), a run of scriptBytes that a query tail
+// may follow, and a delimiter again; it begins where such a run does, and the
+// run holds a slash or ends in a file extension. So the pattern is tried
+// only at the runs that can begin one, on the text up to the delimiter that
+// closes it (up to the next quote, after a tail), with the matches in order
+// and none starting inside another.
+func scriptMatches(s string) [][]int {
+	anchored := func() *regexp.Regexp {
+		scriptAnchoredOnce.Do(func() { scriptAnchored = regexp.MustCompile(`^(?:` + katanaScript.src + `)`) })
+		return scriptAnchored
+	}
+	katanaScript.get()
+	if katanaScript.absent(s) {
+		return nil
+	}
+	var out [][]int
+	cursor := 0 // the first byte a match may start at
+	for i := 1; i < len(s); {
+		if !scriptBytes[s[i]] {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(s) && scriptBytes[s[j]] {
+			j++
+		}
+		run, open := s[i:j], i-1
+		i = j
+		if open < cursor || !(quoteByte(s[open]) || reSpace(s[open])) || j >= len(s) {
+			continue
+		}
+		if strings.IndexByte(run, '/') < 0 && strings.IndexByte(run, '\\') < 0 && !endsWithAny(run, scriptExts) {
+			continue
+		}
+		end := j + 1 // the delimiter after the run
+		switch c := s[j]; {
+		case c == '?' || c == '|' || c == '#':
+			// A tail runs to the next quote, which closes the match.
+			q := strings.IndexAny(s[j:], `"'`)
+			if q < 0 {
+				return katanaScript.get().FindAllStringSubmatchIndex(s, -1) // no quote left: the pattern, on the whole text
+			}
+			end = j + q + 1
+		case !quoteByte(c) && !reSpace(c):
+			continue
+		}
+		m := anchored().FindStringSubmatchIndex(s[open:end])
+		if m == nil {
+			continue
+		}
+		for k := range m {
+			if m[k] >= 0 {
+				m[k] += open
+			}
+		}
+		out = append(out, m)
+		cursor = m[1]
+	}
+	return out
+}
+
+func endsWithAny(s string, suffixes []string) bool {
+	for _, x := range suffixes {
+		if strings.HasSuffix(s, x) {
+			return true
+		}
+	}
+	return false
+}
+
+func strsOf(matches [][]int, s string) []Str {
 	var out []Str
 	seen := map[string]bool{}
-	for _, m := range re.get().FindAllStringSubmatchIndex(s, -1) {
+	for _, m := range matches {
 		if m[2] < 0 || seen[s[m[2]:m[3]]] {
 			continue
 		}
