@@ -252,6 +252,10 @@ func (r *report) settle() {
 		r.Exit = exitLimit
 	default:
 		r.Exit = r.decide()
+		if r.Exit == exitPartial && strictExit && !r.jobFailed() && !slices.Contains(r.Notes, strictExitNote) {
+			// The flag alone made it 3: the summary says so, so no exit 3 comes without its reason.
+			r.Notes = append(r.Notes, strictExitNote)
+		}
 	}
 	r.Complete = r.Exit == exitOK
 }
