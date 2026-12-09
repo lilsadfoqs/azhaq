@@ -23,13 +23,14 @@ func (p *Policy) SetMaxRequests(n int64) { p.maxReq.Store(n) }
 func (p *Policy) MaxRequests() int64 { return p.maxReq.Load() }
 
 // SetRate paces the requests to targets: perSecond over all hosts (-rate);
-// zero is no pace.
+// zero is no pace. The bucket holds 4% of a second, so no second of requests
+// is more than 5% over the rate.
 func (p *Policy) SetRate(perSecond float64) {
 	p.paceMu.Lock()
 	defer p.paceMu.Unlock()
 	p.pace, p.paceR = nil, 0
 	if perSecond > 0 {
-		p.pace, p.paceR = rate.NewLimiter(rate.Limit(perSecond), max(1, int(perSecond/5))), perSecond
+		p.pace, p.paceR = rate.NewLimiter(rate.Limit(perSecond), max(1, int(perSecond/25))), perSecond
 	}
 }
 

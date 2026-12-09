@@ -937,6 +937,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		_ = st.DropResponses(st.RunID())
 	}
 	egress.SetRate(*rateFlag)
+	rep.connectPace, rep.backoffsFrom = stagePacesVia(*rateFlag, *portRate, *portMinRate, *hostRate, *portProxy != "")["connects-pace"], portscan.Backoffs()
 	egress.SetMaxRequests(*maxRequests)
 	if *daily > 0 {
 		key := *program
@@ -1396,7 +1397,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			// taken off.
 			send.max, send.by = *daily, "-daily-requests; what today's runs spent is not counted"
 		}
-		plan := buildPlan(cat, seeds, budgets, paths, paceLimits(limitsOf(budgets, *maxRequests, *rateFlag, *timeout, *daily), *rateFlag, *portRate, *portMinRate, *hostRate), send, rep)
+		plan := buildPlan(cat, seeds, budgets, paths, paceLimits(limitsOf(budgets, *maxRequests, *rateFlag, *timeout, *daily), *rateFlag, *portRate, *portMinRate, *hostRate, *portProxy != ""), send, rep)
 		plan.Scope = fence
 		rep.Results, rep.what = len(plan.Targets), "targets"
 		if out.planInto != nil {
@@ -1583,7 +1584,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	var estimate *costEstimate
 	var portHosts []string // the names and addresses the port scan was planned on
 	if *resumeRun == "" {
-		pl := planFor(cat, seeds, budgets, paths, paceLimits(limitsOf(budgets, *maxRequests, *rateFlag, *timeout, *daily), *rateFlag, *portRate, *portMinRate, *hostRate), send, rep)
+		pl := planFor(cat, seeds, budgets, paths, paceLimits(limitsOf(budgets, *maxRequests, *rateFlag, *timeout, *daily), *rateFlag, *portRate, *portMinRate, *hostRate, *portProxy != ""), send, rep)
 		ep := pl.Estimate
 		estimate = &ep
 		for _, t := range pl.Targets {

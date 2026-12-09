@@ -190,3 +190,40 @@ func TestBatchOfTheAdaptivePaceFollowsItsCeiling(t *testing.T) {
 		}
 	}
 }
+
+// What the adaptive pace's bucket holds is within 5% of a second at the rates
+// a ceiling is set at, so a ceiling given (-host-rate) or the default one of
+// 20,000 holds in every second of the ledger to that much.
+func TestAdaptivePaceBurstIsUnderFivePercentOfASecond(t *testing.T) {
+	for _, r := range []float64{1500, 4000, 20000} {
+		if b := paceBurst(r); float64(b) > 0.05*r || b < 32 {
+			t.Errorf("rate %g: burst %d, want 32 to %g", r, b, 0.05*r)
+		}
+	}
+}
+
+// The back-offs the summary counts are those of the pace: none while the pace
+// ramps up on clean epochs (the same ramp a lossy path then cuts short), one
+// for the epoch that loses connects.
+func TestBackoffsCountedForTheSummary(t *testing.T) {
+	before := Backoffs()
+	c := newClocked(1500, 200, 20000)
+	c.clean(6)
+	if n := Backoffs() - before; n != 0 || c.Backoffs() != 0 {
+		t.Fatalf("%d back-offs counted on a ramp with no loss", n)
+	}
+	c.epoch(int(c.Rate()*0.11/10), time.Millisecond) // 10% of the connects time out
+	if n := Backoffs() - before; n != 1 || c.Backoffs() != 1 {
+		t.Errorf("%d back-offs counted for one epoch of loss, the pace's own count is %d", n, c.Backoffs())
+	}
+}
+
+// Through a SOCKS5 proxy the pace is fixed at the start rate: what the plan
+// and the summary state of such a scan (cmd/azhaq stagePacesVia).
+func TestProxiedScanKeepsTheStartRate(t *testing.T) {
+	s := &Scanner{Proxy: "127.0.0.1:1"}
+	s.init()
+	if s.pacer != nil || s.Rate != DefaultRate {
+		t.Errorf("pace %+v at %g through a proxy, want a fixed %d", s.pacer, s.Rate, DefaultRate)
+	}
+}

@@ -84,6 +84,9 @@ type report struct {
 	// Cost is what the run was estimated to send before it started, by
 	// stage, beside what each stage sent (see cost.go).
 	Cost *costReport `json:"cost,omitempty"`
+	// ConnectRate is how fast the port scan connected, counted in the ledger's
+	// tcp lines by one-second window, beside the pace the plan states.
+	ConnectRate *connectRate `json:"connect_rate,omitempty"`
 	// Advisories are the -advisories leads: one per stored advisory row,
 	// each with its advisory id and URL, its match label and, when a
 	// confirmation ran, its confidence. They are leads, not map rows:
@@ -114,6 +117,9 @@ type report struct {
 	spentFrom map[ledger.SpentKey]int64 // ledger.Account when it began: the cost is what it sent since
 
 	what string // the unit of Results: "names", "web services"
+
+	connectPace  string // the connect pace the plan states (stagePaces), for ConnectRate
+	backoffsFrom int64  // portscan.Backoffs when the command began: its back-offs are those since
 
 	// What the summary is audited against (audit.go): the rows the command
 	// emitted, the counts of rows it left out, the identities it states and the
@@ -443,6 +449,9 @@ func (r *report) print(w io.Writer) {
 	}
 	if b := r.BrowserRequests; b != nil {
 		fmt.Fprintf(w, "  %s\n", b.line())
+	}
+	if r.ConnectRate != nil {
+		fmt.Fprintf(w, "  %s\n", r.ConnectRate.line())
 	}
 	if len(r.Wrote) > 0 {
 		fmt.Fprintf(w, "  wrote: %s\n", strings.Join(r.Wrote, ", "))
