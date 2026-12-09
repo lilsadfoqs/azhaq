@@ -127,6 +127,8 @@ type Browser struct {
 	lost  atomic.Bool           // Chrome's paused requests are no longer heard of
 	broke atomic.Pointer[error] // the panic that ended one of the loops that hear of them
 
+	failedHook func(context.Context, *network.EventLoadingFailed) // tests: holds back a page log's hearing of a failure
+
 	closeMu sync.Mutex
 	closing bool
 	working sync.WaitGroup // requests being decided
