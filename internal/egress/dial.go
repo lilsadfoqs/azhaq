@@ -31,7 +31,7 @@ func DialTarget(ctx context.Context, network, addr string) (net.Conn, error) {
 // DialProxy connects to a proxy the user named (-proxy, -chrome-proxy):
 // not a target, so not held to the scope; the kill file still stops it.
 func DialProxy(ctx context.Context, network, addr string) (net.Conn, error) {
-	return dialThrough(ctx, network, addr)
+	return dialThrough(ledger.WithRule(ctx, "-proxy"), network, addr) // the lookup of its name says why it is asked
 }
 
 // dialThrough is the dial of a target's transport: the scope is checked
@@ -102,7 +102,13 @@ func dialResolvedWith(ctx context.Context, p *Policy, d *net.Dialer, network, ad
 	if err != nil || net.ParseIP(host) != nil {
 		return d.DialContext(ctx, network, addr)
 	}
-	ips := p.Resolve(ctx, host)
+	// The name is the URL's host, which the request check held to the scope, or
+	// the proxy the user named: the lookup is not judged again.
+	rctx := judged(ctx)
+	if px := p.TargetProxy(); px != nil && strings.EqualFold(px.Hostname(), host) {
+		rctx = ledger.WithRule(rctx, "-proxy")
+	}
+	ips := p.Resolve(rctx, host)
 	if len(ips) == 0 {
 		if p.resolverOnly() {
 			return dialLoopbackName(ctx, d, network, host, port)

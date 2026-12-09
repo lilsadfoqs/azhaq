@@ -20,6 +20,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/limit"
+	"github.com/lilsadfoqs/azhaq/internal/neterr"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
 )
 
@@ -38,6 +39,7 @@ const (
 	StatusNXDomain = "nxdomain" // the name does not exist
 	StatusReserved = "reserved" // special-use name (.test, .local, …); not queried
 	StatusFailed   = "failed"   // every resolver tried failed or timed out
+	StatusHeld     = "held"     // the name is outside the run's scope: not asked
 	// StatusBroken: every attempt, on two passes, was answered SERVFAIL,
 	// by two resolvers or more. They answered alike: the name's own DNS
 	// is broken (a lame delegation, dead name servers) for everyone. A
@@ -117,18 +119,9 @@ type Pool struct {
 	TraceRoots []string
 	TracePort  string
 
-	// Outside says whether a name is outside the run's scope; nil: the egress
-	// scope's. A name outside it is never asked: Registered and the wildcard
-	// probes count what they left out.
-	Outside func(domain string) bool
-
-	askMu     sync.Mutex
-	left      int      // registration questions left out: the domain is outside the scope
-	leftAt    []string // the first few of those domains
-	wildLeft  int      // wildcard zones not probed: outside the scope
-	wildLeftA []string // the first few of those zones
-	held      int      // reverse lookups of local addresses asked of the system's resolver, not the default ones
-	heldAt    []string // the first few of those names
+	askMu  sync.Mutex
+	held   int      // reverse lookups of local addresses asked of the system's resolver, not the default ones
+	heldAt []string // the first few of those names
 
 	heldAnswered int // of those, the ones the system's resolver answered
 
@@ -464,30 +457,24 @@ type onceKey struct{}
 // once marks ctx for one attempt a query.
 func once(ctx context.Context) context.Context { return context.WithValue(ctx, onceKey{}, true) }
 
-// outside says whether name is outside the run's scope (false when it has none).
-func (p *Pool) outside(name string) bool {
-	if p.Outside != nil {
-		return p.Outside(name)
-	}
-	return egress.HasScope() && !egress.Allows(name)
-}
-
 // Registered says whether a registrable domain exists in DNS: its SOA is
 // answered, or anything but NXDOMAIN is (a failure is taken as existing,
 // so nothing is called free that may not be). A domain outside the scope is
-// not asked: asked is false, registered true, and the question is counted.
+// not asked (the egress scope holds the question and counts it): asked is
+// false and registered true.
 func (p *Pool) Registered(ctx context.Context, domain string) (registered, asked bool) {
-	if p.outside(domain) {
-		p.askMu.Lock()
-		p.left++
-		if len(p.leftAt) < 3 && !slices.Contains(p.leftAt, domain) {
-			p.leftAt = append(p.leftAt, domain)
-		}
-		p.askMu.Unlock()
+	m, err := p.Query(egress.Asking(ctx, egress.HeldTarget, ""), domain, dns.TypeSOA)
+	if errors.Is(err, neterr.ErrOutOfScope) {
 		return true, false
 	}
-	m, err := p.Query(ctx, domain, dns.TypeSOA)
 	return err != nil || m.Rcode != dns.RcodeNameError, true
+}
+
+// heldNote is "not asked: N kind" lines' count and first names of a kind the
+// scope held, 0 when none.
+func heldNote(kind string) (n int, at string) {
+	counts, samples := egress.Held()
+	return counts[kind], strings.Join(samples[kind], ", ")
 }
 
 // TakeoverNote says how many CNAME targets the takeover check did not ask
@@ -495,44 +482,32 @@ func (p *Pool) Registered(ctx context.Context, domain string) (registered, asked
 // free domain from a taken one takes a question about it. off is the flag
 // that turns the check off.
 func (p *Pool) TakeoverNote(off string) string {
-	p.askMu.Lock()
-	defer p.askMu.Unlock()
-	if p.left == 0 {
+	n, at := heldNote(egress.HeldTarget)
+	if n == 0 {
 		return ""
 	}
 	s := "s"
-	if p.left == 1 {
+	if n == 1 {
 		s = ""
 	}
 	return fmt.Sprintf("not asked: %d CNAME target%s on a domain outside the scope (%s): the takeover check cannot tell a free domain from a taken one without asking, so no free-domain finding is made for it; add the domain to -allow to ask it, or %s turns the check off",
-		p.left, s, strings.Join(p.leftAt, ", "), off)
+		n, s, at, off)
 }
 
 // WildcardNote says how many zones were not probed for a wildcard because
 // they are outside the scope, "" when none: a name there that only a wildcard
 // answers is not told from a real one.
 func (p *Pool) WildcardNote() string {
-	p.askMu.Lock()
-	defer p.askMu.Unlock()
-	if p.wildLeft == 0 {
+	n, at := heldNote(egress.HeldZone)
+	if n == 0 {
 		return ""
 	}
 	s := "s"
-	if p.wildLeft == 1 {
+	if n == 1 {
 		s = ""
 	}
 	return fmt.Sprintf("not asked: %d parent zone%s outside the scope (%s) not probed for a wildcard, so a name only a wildcard there answers is kept: add the zone to -allow to probe it",
-		p.wildLeft, s, strings.Join(p.wildLeftA, ", "))
-}
-
-// leaveWild counts a zone left unprobed for a wildcard.
-func (p *Pool) leaveWild(zone string) {
-	p.askMu.Lock()
-	defer p.askMu.Unlock()
-	p.wildLeft++
-	if len(p.wildLeftA) < 3 && !slices.Contains(p.wildLeftA, zone) {
-		p.wildLeftA = append(p.wildLeftA, zone)
-	}
+		n, s, at)
 }
 
 // forget drops a cached answer so the next Resolve asks again.
@@ -579,6 +554,10 @@ func (p *Pool) resolve(ctx context.Context, name string) Answer {
 	}
 	q := question(name, dns.TypeA)
 	m, from, err := p.query(ctx, q, "")
+	if errors.Is(err, neterr.ErrOutOfScope) {
+		a.Status, a.Err = StatusHeld, err.Error()
+		return a
+	}
 	if err != nil {
 		a.Status, a.Err, a.Resolver = StatusFailed, err.Error(), FailedResolver(err)
 		if errors.Is(err, errBroken) {
@@ -666,6 +645,9 @@ func (p *Pool) system(ctx context.Context, name string) Answer {
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	ips, err := egress.SystemLookup(ctx, name)
+	if errors.Is(err, neterr.ErrOutOfScope) {
+		return Answer{Name: name, Status: StatusHeld, Err: err.Error()} // not asked: nothing to count as forwarded
+	}
 	if !p.named {
 		defer func() { p.noteForward(name, a.Live()) }()
 	}
@@ -719,6 +701,12 @@ type reply struct {
 func (p *Pool) query(ctx context.Context, q *dns.Msg, avoid string) (*dns.Msg, string, error) {
 	if len(p.servers) == 0 {
 		return nil, "", errors.New("no resolvers")
+	}
+	if len(q.Question) == 1 {
+		// The scope holds a question before any pace, retry or hedge is spent on it.
+		if err := egress.CheckDNS(ctx, q.Question[0].Name, q.Question[0].Qtype); err != nil {
+			return nil, "", err
+		}
 	}
 	if len(q.Question) == 1 && p.Held(q.Question[0].Name) {
 		// A reverse name goes to the system's resolver; nothing else held is

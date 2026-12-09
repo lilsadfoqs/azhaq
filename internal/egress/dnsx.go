@@ -101,8 +101,12 @@ func record(ctx context.Context, q *dns.Msg, server string) error {
 		return err // a query is listed when it goes, not after a stop
 	}
 	if len(q.Question) > 0 {
+		name := strings.TrimSuffix(q.Question[0].Name, ".")
+		if err := Current().CheckDNS(ctx, name, q.Question[0].Qtype); err != nil {
+			return err
+		}
 		Current().dnsq.Add(1)
-		return ledger.DNS(ctx, strings.TrimSuffix(q.Question[0].Name, "."), dns.TypeToString[q.Question[0].Qtype], server)
+		return ledger.DNS(ctx, name, dns.TypeToString[q.Question[0].Qtype], server)
 	}
 	return nil
 }
@@ -262,6 +266,9 @@ func SystemLookup(ctx context.Context, name string) ([]net.IPAddr, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if err := Current().CheckDNS(ctx, name, dns.TypeA); err != nil {
+		return nil, err
+	}
 	Current().dnsq.Add(1)
 	if err := ledger.DNS(ctx, name, "A/AAAA", "system"); err != nil {
 		return nil, err
@@ -295,6 +302,11 @@ func SystemReverse(ctx context.Context, ip string) ([]string, error) {
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if rev, err := dns.ReverseAddr(ip); err == nil {
+		if err := Current().CheckDNS(ctx, rev, dns.TypePTR); err != nil {
+			return nil, err
+		}
 	}
 	Current().dnsq.Add(1)
 	if err := ledger.DNS(ctx, ip, "PTR", "system"); err != nil {

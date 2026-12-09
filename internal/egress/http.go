@@ -14,6 +14,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/neterr"
+	"github.com/lilsadfoqs/azhaq/internal/normalize"
 	"github.com/lilsadfoqs/azhaq/scope"
 )
 
@@ -148,6 +149,9 @@ func keepTargetInRequestLine(base *http.Transport, req *http.Request) *http.Requ
 func (g *guarded) admit(req *http.Request) error {
 	hop := g.class == Target && req.Response != nil
 	err := g.check(req)
+	if hop && errors.Is(err, neterr.ErrOutOfScope) && req.URL != nil && !Current().Allows(req.URL.Hostname()) {
+		Current().heldQ.add(HeldRedirect, normalize.Hostname(req.URL.Hostname())) // a port refusal is the port skip's
+	}
 	if err == nil && hop {
 		// Counted and paced, not checked against the session: the request
 		// the hop belongs to was, and a hop that waited on a session check

@@ -54,6 +54,7 @@ Plain text prints the same parts, one block each. `-json` prints one object.
 | `ports_left_out` | With `-ports top-100` or `top-1000`: `{count, ports}`, the service ports `-ports default` asks that the set leaves out (the first 8 by port number, each with its service); the text has a `ports left out:` line. Nothing is added to the scan. |
 | `sends` | What goes to the targets, one line for each kind. |
 | `advisories` | The advisory index the run matches the services it confirms with, as `advisory index DATE (N records)`, and any records of your `-advisory-source` added to it; or `off` with `-advisories=false`. The match sends nothing. |
+| `lookups` | Each kind of lookup the run would send, and which of them the scope holds: `kind` (`resolver questions`, `wildcard probes`, `PTR of ranges`, `CNAME-target checks`, `redirects followed`), `asks` (what is sent) and `held` (`yes: …` with the summary field that counts them, or `none` when there is no scope). A kind the flags turn off (`-no-takeover`, `-no-follow`, `-passive`) is not listed, nor `redirects followed` when no collector that requests a web service runs (`azhaq-http`, the crawl, scripts, paths, virtual hosts, `-dirs`, `-params` and the API ones). The text has a `lookups:` line for each. See [Lookups the scope holds](#lookups-the-scope-holds). |
 | `requests` | What is known of the requests before any is sent. See below. |
 | `estimate` | What the run would send, by stage and collector: `total`, `stages` and `basis`. See [The estimate](#the-estimate). |
 | `axfr` | With `-axfr`: for each domain and host target, the lookups that find its name servers and the connections the transfer makes. The name servers' addresses are not known before they are looked up, so the plan says how they are chosen: under a scope, only an address it allows is asked. |
@@ -77,6 +78,10 @@ Plain text prints the same parts, one block each. `-json` prints one object.
 The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.md#the-summary) and [exit codes](../OUTPUT.md#exit-codes).
 
 ## Details
+
+### Lookups the scope holds
+
+With a scope (`-allow`, `-scope`, or the targets given when a run has an active technique), the run checks every DNS question and every redirect hop against it before sending it. A name, an address or a redirect target outside the scope is not sent, and the summary counts each kind held in `lookups_held` (see [OUTPUT.md](../OUTPUT.md)). The resolver asked is not judged: only the name, or for a reverse name the address. A name a collector found on the way, a record's target included, is asked only inside the scope; the name servers of a name in scope are asked. `lookups` says, for each kind the run would send, what is asked and that the scope holds it.
 
 ### The scope
 

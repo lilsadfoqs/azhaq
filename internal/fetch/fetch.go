@@ -785,7 +785,7 @@ func do(ctx context.Context, c *http.Client, raw string, rq *Req) (Result, error
 			break
 		}
 		next, err := resp.Request.URL.Parse(loc)
-		if err != nil || !inScope(next.String()) || !followable(raw, next.String()) || denied(next.String()) != nil || egress.CheckHeld(ctx, method, next.String()) != nil {
+		if err != nil || egress.CheckHop(next.String()) != nil || !inScope(next.String()) || !followable(raw, next.String()) || denied(next.String()) != nil || egress.CheckHeld(ctx, method, next.String()) != nil {
 			break // the hop is recorded with its Location; the target is not requested
 		}
 		if RespectHSTS && next.Scheme == "http" && resp.Header.Get("Strict-Transport-Security") != "" {

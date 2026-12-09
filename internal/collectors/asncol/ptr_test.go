@@ -114,3 +114,25 @@ func TestPTRAsksNamedResolversForLocalAddresses(t *testing.T) {
 		t.Errorf("asked %d of %d, note %q", len(asked), len(local), pool.HeldNote())
 	}
 }
+
+// The reverse name of an address outside the scope is held once: asking it
+// again after a pause changes nothing, so the address is counted once and
+// the run does not wait for it.
+func TestPTROfAnAddressOutsideTheScopeIsHeldOnce(t *testing.T) {
+	egress.Reset()
+	defer egress.Reset()
+	egress.SetScope(func(h string) bool { return h == "198.51.100.7" })
+	var asked []string
+	var mu sync.Mutex
+	r := &PTR{Pool: ptrPool([]string{"127.0.0.1:53"}, &asked, &mu)}
+	begin := time.Now()
+	if _, err := r.RunBatch(context.Background(), prefixSeeds("203.0.113.9"), func(types.Seed, types.Observation) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(begin); took > time.Second {
+		t.Errorf("the held address took %v: it was asked again", took)
+	}
+	if counts, _ := egress.Held(); counts[egress.HeldReverse] != 1 || len(asked) != 0 {
+		t.Errorf("held %v, asked %v: want the address counted once and nothing sent", counts, asked)
+	}
+}

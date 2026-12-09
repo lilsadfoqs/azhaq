@@ -1340,6 +1340,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	send.dirsDepth, send.paramsWrites = *dirsDepth, *paramsWrites
 	send.dirsWordList, send.dirsExtList, send.guessBudget, send.bruteList = opts.Dirs.Words, opts.Dirs.Extensions, *maxNames, opts.BruteWords
 	send.axfr, send.resolvers, send.dnsRate = out.axfr, resolvers, *dnsRate
+	send.noTakeover, send.noFollow = *noTakeover, *noFollow
 	send.dirsWords, send.dirsExts, send.paramsN = len(opts.Dirs.Words), len(opts.Dirs.Extensions), len(opts.Params.Words)
 	send.dirsNoCal = opts.Dirs.NoCalibration
 	send.sendState, send.holdGiven = *sendState, holdGivenTargets(*sendState)

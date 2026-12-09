@@ -229,6 +229,9 @@ func (c *Collector) describe(ctx context.Context, host string, a dnsr.Answer, pa
 		meta.Drop = true
 	case dnsr.StatusNoData, dnsr.StatusCNAME:
 		meta.Drop = true
+	case dnsr.StatusHeld:
+		payload["error"] = "not asked: outside the scope" // the egress scope kept the question back
+		meta.Drop = true
 	case dnsr.StatusOK:
 		payload["ips"] = a.IPs()
 		if name, kind := network(a); name != "" {
@@ -335,7 +338,7 @@ func NoAddress(payload json.RawMessage) bool {
 		return false
 	}
 	switch p.Result {
-	case dnsr.StatusNXDomain, dnsr.StatusBroken, dnsr.StatusNoData, dnsr.StatusCNAME:
+	case dnsr.StatusNXDomain, dnsr.StatusBroken, dnsr.StatusNoData, dnsr.StatusCNAME, dnsr.StatusHeld:
 		return true
 	}
 	return p.Wildcard

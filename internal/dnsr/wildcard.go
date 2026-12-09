@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
 )
 
@@ -72,12 +73,11 @@ func (w *Wildcards) zone(ctx context.Context, name string) *zone {
 	}
 	w.mu.Unlock()
 	z.once.Do(func() {
-		if w.pool.outside(name) {
-			w.pool.leaveWild(name) // the probes are names of the zone: not asked outside the scope
-			return
-		}
 		for i := 0; i < 2; i++ {
-			a := w.pool.Resolve(ctx, randomLabel()+"."+name)
+			a := w.pool.Resolve(egress.Asking(ctx, egress.HeldZone, name), randomLabel()+"."+name)
+			if a.Status == StatusHeld {
+				return // the probes are names of the zone: not asked outside the scope
+			}
 			if !a.Live() && len(a.CNAME) == 0 {
 				if a.Status == StatusNXDomain && i == 0 {
 					break // a zone that answers NXDOMAIN to a random label has no wildcard: one probe says so

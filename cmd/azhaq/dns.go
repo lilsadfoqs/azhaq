@@ -27,6 +27,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/internal/collectors/asncol"
 	"github.com/lilsadfoqs/azhaq/internal/dnsr"
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/fingerprint"
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
@@ -276,9 +277,13 @@ func cmdDNS(args []string) error {
 	rate, _ := strconv.ParseFloat(fs.Lookup("dns-rate").Value.String(), 64)
 	// -retry unset: 3 attempts per name, 2 for the names -w and -wl generate.
 	pool := dnsr.New(dnsr.Options{Resolvers: resolvers, PerSecond: rate, Timeout: *timeout, Attempts: *retry, Proxy: *proxyURL})
-	pool.Outside = func(d string) bool { return cf.scoped && !cf.rules.Allows(d) }
+	egress.Reset() // nothing of an earlier command in this process holds
 	if *hc {
+		// A fixed name asked of the resolvers given: not a lookup about a target.
 		return healthCheck(pool, c.json)
+	}
+	if cf.scoped {
+		egress.SetScope(cf.rules.Allows) // every question is held to it where it is sent
 	}
 
 	in, err := newDNSInput(cf, names, hostsArg, wordsArg)
@@ -1329,7 +1334,9 @@ func (r *dnsRun) transfer(ctx context.Context, host string, d *dnsr.Data) {
 	ns := r.pool.Lookup(ctx, host, dnsr.LookupOptions{Types: []uint16{dns.TypeNS}})
 	var out []string
 	for _, n := range ns.NS {
-		a := r.pool.Lookup(ctx, n, dnsr.LookupOptions{Types: []uint16{dns.TypeA}})
+		// The name serves the zone given, which the scope allowed: it is asked under the
+		// zone's rule. The transfer to its address is held by address below.
+		a := r.pool.Lookup(egress.Asking(ctx, "", host), n, dnsr.LookupOptions{Types: []uint16{dns.TypeA}})
 		for _, ip := range a.A {
 			in := rules.Allows(n) || rules.Allows(ip)
 			if r.cf.scoped {
@@ -1424,6 +1431,7 @@ func (r *dnsRun) asnOf(ctx context.Context, d *dnsr.Data, host string) *dnsASN {
 	if ip := net.ParseIP(host); ip != nil {
 		ips = []string{host}
 	}
+	ctx = egress.Asking(ctx, "", host) // Team Cymru's names are asked about the target, which the scope judges
 	for _, ip := range ips {
 		a := net.ParseIP(ip).To4()
 		if a == nil {
