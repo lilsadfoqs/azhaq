@@ -119,7 +119,7 @@ func cmdFuzz(args []string) error {
 	fs.Var(&allow, "allow", "a domain, host or address range the run may touch; HOST:PORT allows that host on that port only (repeatable); default: the host of -u")
 	fs.Var(&deny, "deny", "a domain, host or address range the run must not touch (repeatable)")
 	fs.Var(&denyPath, "deny-path", "a regular expression on a URL's path and query: an input whose URL it matches is never sent, and is listed as not requested (repeatable)")
-	sendState := fs.Bool("send-state-changing", false, "send the GETs and HEADs whose own path or query names a state change (create, delete, reset, logout, ... or ?action=stop) because of a word of a wordlist; by default each is held back, listed as skipped, as the other commands do (ffuf sends every word)")
+	sendState := fs.Bool("send-state-changing", false, "send the GETs and HEADs that are held back because a word of a wordlist makes their own name declare a state change; azhaq docs concepts says which (State-changing requests)")
 	flights := &flightFlags{}
 	fs.Var(flightFile{flights, false}, "preflight", "a raw request file sent before each fuzzing request (repeatable, in order); it carries -H and -b of the command, and is held to the scope, budget and pace")
 	fs.Var(flightVar{flights, false, false}, "preflight-var", "a value read from the answer of the -preflight before it: NAME:regexp (the first group; the body, then the headers); NAME in later requests stands for it (repeatable)")

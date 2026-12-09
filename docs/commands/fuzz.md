@@ -35,7 +35,7 @@ azhaq fuzz -u 'https://app.example.com/api/§v1§/users/§1§' -w ids.txt -mode 
 4. Counts each answer as ffuf does and applies the matchers, filters and calibration.
 5. Prints one line for each match. `-o FILE` also writes ffuf's report.
 
-A GET or HEAD input whose own path or query names a state change (`/logout`, `?action=stop`) is held back, not sent, and listed under `skipped`: see [the one difference from ffuf](#scope-budget-and-pace) below; `-send-state-changing` sends it. `-deny-path REGEX` keeps an input whose URL it matches from being sent, and lists it under `skipped`. A request to a host outside the scope is not sent.
+A GET or HEAD input that declares a state change is held back, not sent, and listed under `skipped`: see [State-changing requests](../CONCEPTS.md#state-changing-requests) and [State-changing words](#state-changing-words) below. `-deny-path REGEX` keeps an input whose URL it matches from being sent, and lists it under `skipped`. A request to a host outside the scope is not sent.
 
 ## Output
 
@@ -188,8 +188,8 @@ The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.
   - A `Host` from a `-request` file is not typed by you. One that differs from `-u` is refused unless `-allow` names it.
 
 ### State-changing words
-- One difference from ffuf: a GET or HEAD whose own path or query names a state change (`/logout`, `/delete`, `/reset`, `?action=stop`: [the words](run.md#state-changing-requests)) because of a word of a wordlist is held back, not sent. A note before the first request says how many words of each list are held, each held input is listed under `skipped` and as a row of `state_changing` with the status `held back`, and the summary counts them in `state_changing_held`. `-send-state-changing` sends every input, as ffuf does.
-- The URL you type is yours: when it names a state change by itself (`-u https://h/logout?x=FUZZ`), no word is held. A write (`-X POST`, `-d`) is not held: it is a request you asked for by its method.
+- One difference from ffuf: a GET or HEAD that declares a state change because of a word of a wordlist is held back, not sent ([State-changing requests](../CONCEPTS.md#state-changing-requests)). A note before the first request says how many words of each list are held, each held input is listed under `skipped` and as a row of `state_changing` with the status `held back`, and the summary counts them in `state_changing_held`.
+- The URL you type is yours, a target you gave ([State-changing requests](../CONCEPTS.md#state-changing-requests)): when it names a state change by itself (`-u https://h/logout?x=FUZZ`), no word is held. A write (`-X POST`, `-d`) is not held: it is a request you asked for by its method.
 - With several lists the note counts the words of each list tried alone in the URL; the summary counts every input held. A line that starts with `#` is a word, unless `-ic` is given.
 - A held input is not asked, so with `-db` the workspace keeps the run open for it: `azhaq resume -db FILE -send-state-changing` asks the inputs held back and nothing else, and the summary's `next` names that command. A plain `resume` holds them again.
 - `-e` adds each extension after the whole word, its query included (`console?action=stop` is also asked as `console?action=stop.php`), and an input made so is held as its word is; the note counts both.
@@ -273,7 +273,7 @@ The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.
 | `-allow` | string, repeatable |  | a domain, host or address range the run may touch; HOST:PORT allows that host on that port only (repeatable); default: the host of -u |
 | `-deny` | string, repeatable |  | a domain, host or address range the run must not touch |
 | `-deny-path` | string, repeatable |  | a regular expression on a URL's path and query: an input whose URL it matches is never sent, and is listed as not requested |
-| `-send-state-changing` | bool |  | send the GETs and HEADs whose own path or query names a state change (create, delete, reset, logout, ... or ?action=stop) because of a word of a wordlist; by default each is held back, listed as skipped, as the other commands do (ffuf sends every word) |
+| `-send-state-changing` | bool |  | send the GETs and HEADs that are held back because a word of a wordlist makes their own name declare a state change; azhaq docs concepts says which (State-changing requests) |
 | `-kill-file` | string |  | stop all sending when this file exists, so that no request starts after it, and exit 4; azhaq resume works once it is removed (default DB.stop) |
 | `-ledger` | string |  | write every request, connection and DNS query the run sends (to targets, third-party sources and resolvers) to this file, a chain of hashes that azhaq ledger -verify checks (default DB.ledger.jsonl next to the workspace; off: none; with a temporary database, only when given) |
 | `-seal-to` | string |  | when the run ends, append the ledger's seal as one JSON line ({"time","ledger","seal","entries"}) to this file, or POST it to this URL: kept where the run's own files are not, so azhaq ledger -verify -seal can tell the ledger from one with lines removed and the rest re-chained to look intact |
