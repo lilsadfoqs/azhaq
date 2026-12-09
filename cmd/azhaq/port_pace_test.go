@@ -41,7 +41,7 @@ func timedRun(t *testing.T, args ...string) time.Duration {
 func TestRatePacesTheConnectsOfARun(t *testing.T) {
 	t.Chdir(t.TempDir())
 	url := webOn127(t)
-	base := []string{"run", "-url", url, "-allow", "127.0.0.1", "-passive", "-ports", "55555-55564", "-ledger", "off", "-db", filepath.Join(t.TempDir(), "r.db"), "-json"}
+	base := []string{"run", "-url", url, "-allow", "127.0.0.1", "-skip", skipAllBut("azhaq-ports"), "-ports", "55555-55564", "-ledger", "off", "-db", filepath.Join(t.TempDir(), "r.db"), "-json"}
 	for _, c := range []struct {
 		name  string
 		extra []string
@@ -67,7 +67,7 @@ func TestRatePacesTheConnectsOfARun(t *testing.T) {
 func TestRatePacesTheConnectsOfASweep(t *testing.T) {
 	t.Chdir(t.TempDir())
 	url := webOn127(t)
-	args := []string{"run", "-url", url, "-allow", "127.0.0.0/29", "-sweep", "-passive", "-ports", "55555-55556", "-rate", "8",
+	args := []string{"run", "-url", url, "-allow", "127.0.0.0/29", "-sweep", "-skip", skipAllBut("azhaq-ports"), "-ports", "55555-55556", "-rate", "8",
 		"-ledger", "off", "-db", filepath.Join(t.TempDir(), "r.db"), "-json"}
 	if d := timedRun(t, args...); d < 1800*time.Millisecond {
 		t.Errorf("16 connects at 8 a second took %s, want at least 1.8 s", d)
@@ -151,7 +151,7 @@ func TestANamedAddressInASweptRangeIsAskedOnce(t *testing.T) {
 	t.Chdir(t.TempDir())
 	url := webOn127(t)
 	led := filepath.Join(t.TempDir(), "l.jsonl")
-	_, errOut, code := cli(t, "run", "-url", url, "-allow", "127.0.0.0/29", "-sweep", "-ports", "55555-55559", "-passive",
+	_, errOut, code := cli(t, "run", "-url", url, "-allow", "127.0.0.0/29", "-sweep", "-ports", "55555-55559", "-skip", skipAllBut("azhaq-ports"),
 		"-ledger", led, "-db", filepath.Join(t.TempDir(), "r.db"), "-json")
 	if code != exitOK && code != exitPartial {
 		t.Fatalf("exit %d", code)
@@ -198,7 +198,7 @@ func TestADefaultScanAsksANamedAddressOfTheRangeOnce(t *testing.T) {
 	}()
 	url := webOn127(t)
 	led := filepath.Join(t.TempDir(), "l.jsonl")
-	_, _, code := cli(t, "run", "-url", url, "-allow", "127.0.0.0/30", "-sweep", "-ports", "default", "-passive", "-port-detect", "none",
+	_, _, code := cli(t, "run", "-url", url, "-allow", "127.0.0.0/30", "-sweep", "-ports", "default", "-skip", skipAllBut("azhaq-ports"), "-port-detect", "none",
 		"-ledger", led, "-db", filepath.Join(t.TempDir(), "r.db"), "-json")
 	if code != exitOK && code != exitPartial {
 		t.Fatalf("exit %d", code)

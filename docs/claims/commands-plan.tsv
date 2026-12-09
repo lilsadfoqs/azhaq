@@ -65,3 +65,4 @@ plan.scope-run-stderr	docs/commands/plan.md	`run` prints the same lines on stder
 plan.scope-sends-nothing	docs/commands/plan.md	Printing it sends nothing.	test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen
 plan.scope-host-port	docs/commands/plan.md	`-allow HOST:PORT` covers that host and every name under it on that port only	test:scope:TestDescribeAgreesWithTheMatcher
 plan.scope-ports-field	docs/commands/plan.md	`ports` says `every port` or `port N only`.	test:scope:TestDescribe;test:cmd/azhaq:TestPlanPrintsWhatAllowAndDenyOpen
+plan.passive-flag-usage-error	docs/commands/plan.md	`-passive` with a flag that asks them is a usage error, as for `run`.	test:cmd/azhaq:TestPassiveWithAFlagThatAsksTheTargetsIsAUsageError

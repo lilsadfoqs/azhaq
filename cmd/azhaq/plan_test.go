@@ -191,16 +191,12 @@ func TestPlanSendsNameWhatIsPlanned(t *testing.T) {
 	if s := joined("-login", "http://127.0.0.1:3001/login", "-login-user", "bob", "-login-pass", "x"); !strings.Contains(s, "Chrome signs in at http://127.0.0.1:3001/login as bob") {
 		t.Errorf("-login:\n%s", s)
 	}
-	// -passive leaves the pages out, not the port scan.
-	s = joined("-passive", "-ports", "top-100")
-	if strings.Contains(s, "nothing to the targets") || !strings.Contains(s, "TCP connects") {
-		t.Errorf("-passive -ports:\n%s", s)
-	}
+	// -passive sends nothing to the targets: a scan asked with it is a usage error.
 	if s := joined("-passive"); !strings.Contains(s, "nothing to the targets (-passive)") {
 		t.Errorf("-passive:\n%s", s)
 	}
-	if r := planJSON(t, "-url", "http://127.0.0.1:3001/", "-passive", "-ports", "top-100").Requests; r.Passive {
-		t.Errorf("-passive -ports says no request goes to the targets: %+v", r)
+	if r := planJSON(t, "-url", "http://127.0.0.1:3001/", "-passive").Requests; !r.Passive {
+		t.Errorf("-passive says a request goes to the targets: %+v", r)
 	}
 }
 
