@@ -175,7 +175,8 @@ func TestTimedPairTakesTheRunsInTurn(t *testing.T) {
 	say := func(who string) []string { return []string{"-c", "echo " + who + " >> " + order + "; echo out-" + who} }
 	aOut, am, bOut, bm := timedPair("t", time.Minute, t.TempDir(), "sh", "sh", say("a"), say("b"))
 	got, _ := os.ReadFile(order)
-	if string(got) != "a\nb\na\nb\na\nb\n" {
+	// Sub-second runs: nine of each (repeats), in turn.
+	if string(got) != strings.Repeat("a\nb\n", 9) {
 		t.Errorf("runs in this order: %q", got)
 	}
 	if string(aOut) != "out-a\n" || string(bOut) != "out-b\n" || am.Seconds <= 0 || bm.Seconds <= 0 {
@@ -189,7 +190,7 @@ func TestTimedPairTakesTheRunsInTurn(t *testing.T) {
 	os.Remove(order)
 	_, am, _, _ = timedPair("t", time.Minute, t.TempDir(), "sh", "sh", []string{"-c", "echo a >> " + order + "; exit 2"}, say("b"))
 	got, _ = os.ReadFile(order)
-	if string(got) != "a\nb\nb\nb\n" || am.Error == "" {
+	if string(got) != "a\n"+strings.Repeat("b\n", 9) || am.Error == "" {
 		t.Errorf("a failed tool is run once: %q, error %q", got, am.Error)
 	}
 }

@@ -74,6 +74,22 @@ var noCache bool
 
 const slowRun = 20.0 // seconds: from here a single run is the measure
 
+// repeats is how many runs a measure takes, from its first run's seconds: a
+// short run moves more with the machine than with the tool, so it takes
+// more runs; from slowRun one run is the measure.
+func repeats(first float64) int {
+	switch {
+	case first < 1:
+		return 9
+	case first < slowRun:
+		return 5
+	}
+	return 1
+}
+
+// timingNote says how many runs a time is the median of.
+const timingNote = "the median of 9 runs below 1 s, 5 below 20 s, one run above"
+
 // timedArgs runs a command, and below slowRun seconds twice more, and
 // returns the first run's output with the median of the seconds. mk builds
 // the arguments of run i, for commands that must not reuse a file.
@@ -91,7 +107,7 @@ func timedArgs(target string, timeout time.Duration, dir, name string, mk func(i
 	}
 	secs, rss, anon := []float64{m.Seconds}, []float64{m.RSSMB}, []float64{m.AnonMB}
 	noCache = true
-	for i := 1; i < 3; i++ {
+	for i := 1; i < repeats(m.Seconds); i++ {
 		if beforeEach != nil {
 			beforeEach()
 		}
@@ -101,6 +117,7 @@ func timedArgs(target string, timeout time.Duration, dir, name string, mk func(i
 		}
 	}
 	noCache = false
+	m.Samples = secs
 	m.Seconds, m.RSSMB, m.AnonMB = median(secs), median(rss), median(anon)
 	return out, m
 }
@@ -129,8 +146,10 @@ func timedPair(target string, timeout time.Duration, dir, a, b string, aArgs, bA
 	aRSS, bRSS := []float64{am.RSSMB}, []float64{bm.RSSMB}
 	aAnon, bAnon := []float64{am.AnonMB}, []float64{bm.AnonMB}
 	runA, runB := again(am), again(bm)
+	// Both take the runs the shorter of them needs, in turn.
+	n := max(repeats(am.Seconds), repeats(bm.Seconds))
 	noCache = true
-	for i := 1; i < 3; i++ {
+	for i := 1; i < n; i++ {
 		if runA {
 			if _, m := once(a, aArgs); m.Error == "" || benignExit(m.Error) {
 				aSecs, aRSS, aAnon = append(aSecs, m.Seconds), append(aRSS, m.RSSMB), append(aAnon, m.AnonMB)
@@ -143,6 +162,7 @@ func timedPair(target string, timeout time.Duration, dir, a, b string, aArgs, bA
 		}
 	}
 	noCache = false
+	am.Samples, bm.Samples = aSecs, bSecs
 	am.Seconds, bm.Seconds = median(aSecs), median(bSecs)
 	am.RSSMB, bm.RSSMB = median(aRSS), median(bRSS)
 	am.AnonMB, bm.AnonMB = median(aAnon), median(bAnon)
@@ -192,7 +212,7 @@ func helpHas(cmd, flag string) bool {
 // confirms it, and wall time at most 1.05 times the reference's.
 //
 // az and rf are the confirmed counts; azT and rfT the seconds (the median of
-// three below slowRun, one run otherwise); cmds the exact command lines, so
+// repeats(first) runs: see timingNote); cmds the exact command lines, so
 // a reviewer can run them again; note anything else the record should keep,
 // the old 95% share among it.
 func barOne(name string, az, rf int, azT, rfT float64, evidence, cmds, note string) {
@@ -210,7 +230,7 @@ func barOne(name string, az, rf int, azT, rfT float64, evidence, cmds, note stri
 	// A run that failed is not a fast one.
 	failed := strings.Contains(note, "[azhaq: ")
 	addCheck(name+": time ≤ 1.05× the reference's", azT <= rfT*1.05 && !failed,
-		"azhaq %.1fs, reference %.1fs (%s)%s | %s", azT, rfT, "the median of 3 below 20 s, one run above", pick("", "")+failedNote(failed), cmds)
+		"azhaq %.1fs, reference %.1fs (%s)%s | %s", azT, rfT, timingNote, pick("", "")+failedNote(failed), cmds)
 }
 
 // refGone holds the reference tools that did not run, by name, with why: a

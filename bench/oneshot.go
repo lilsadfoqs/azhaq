@@ -32,12 +32,25 @@ type smallRow struct {
 	// size of the binary, not with the job.
 	AzhaqAnon float64 `json:"azhaq_anon_mb,omitempty"`
 	RefAnon   float64 `json:"reference_anon_mb,omitempty"`
+	// The seconds of every run, in turn, so a flap shows.
+	AzhaqRuns []float64 `json:"azhaq_runs,omitempty"`
+	RefRuns   []float64 `json:"reference_runs,omitempty"`
 }
 
 // setMem takes both peaks of each tool from the runs that were timed.
 func (r *smallRow) setMem(az, ref runMeasure) {
 	r.set(az, ref)
 	r.AzhaqAnon, r.RefAnon = az.AnonMB, ref.AnonMB
+	r.AzhaqRuns, r.RefRuns = az.Samples, ref.Samples
+}
+
+// runsText is the seconds of each run, two decimals.
+func runsText(xs []float64) string {
+	parts := make([]string, len(xs))
+	for i, x := range xs {
+		parts[i] = fmt.Sprintf("%.2f", x)
+	}
+	return strings.Join(parts, " ")
 }
 
 // barSmall holds a small job to its bar: at least the reference's results, at
@@ -58,11 +71,12 @@ func barSmall(name string, r smallRow, evidence, cmds, note string) {
 	addCheck(name+": results ≥ the reference's, confirmed by "+evidence, r.Azhaq >= r.Ref,
 		"azhaq %d, reference %d%s | %s", r.Azhaq, r.Ref, note, cmds)
 	addCheck(fmt.Sprintf("%s: time ≤ %.2f× the reference's", name, smallTime), r.AzhaqSecs <= r.RefSecs*smallTime && !failed,
-		"azhaq %.2fs, reference %.2fs (%.2f×, the median of 3)%s | %s", r.AzhaqSecs, r.RefSecs, safeRatio(r.AzhaqSecs, r.RefSecs), failedNote(failed), cmds)
+		"azhaq %.2fs, reference %.2fs (%.2f×, the median of %d runs in turn; azhaq %s, reference %s)%s | %s", r.AzhaqSecs, r.RefSecs, safeRatio(r.AzhaqSecs, r.RefSecs),
+		max(len(r.AzhaqRuns), 1), runsText(r.AzhaqRuns), runsText(r.RefRuns), failedNote(failed), cmds)
 	measured := r.AzhaqAnon > 0 && r.RefAnon > 0
 	addCheck(fmt.Sprintf("%s: private memory ≤ %.0f× the reference's", name, smallMem), measured && r.AzhaqAnon <= r.RefAnon*smallMem,
-		"private (RssAnon) azhaq %.1f MB, reference %.1f MB (%.2f×); resident with the binary's shared file pages (VmHWM) azhaq %.0f MB, reference %.0f MB (%.2f×); the median of 3 | %s",
-		r.AzhaqAnon, r.RefAnon, safeRatio(r.AzhaqAnon, r.RefAnon), r.AzhaqRSS, r.RefRSS, safeRatio(r.AzhaqRSS, r.RefRSS), cmds)
+		"private (RssAnon) azhaq %.1f MB, reference %.1f MB (%.2f×); resident with the binary's shared file pages (VmHWM) azhaq %.0f MB, reference %.0f MB (%.2f×); the median of %d runs | %s",
+		r.AzhaqAnon, r.RefAnon, safeRatio(r.AzhaqAnon, r.RefAnon), r.AzhaqRSS, r.RefRSS, safeRatio(r.AzhaqRSS, r.RefRSS), max(len(r.AzhaqRuns), 1), cmds)
 }
 
 func safeRatio(a, b float64) float64 {
