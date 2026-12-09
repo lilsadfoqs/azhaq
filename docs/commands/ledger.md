@@ -47,7 +47,9 @@ The text lists the counts by `class`, `kind`, `method`, `host` and `rule`, with 
 | `entries` | How many lines the ledger holds. |
 | `file` | The ledger file. |
 | `first`, `last` | The first and last time. |
-| `classes`, `kinds`, `methods`, `hosts`, `rules` | The counts by each. |
+| `classes`, `kinds`, `methods`, `hosts`, `rules` | The counts by each. `classes.target` holds the `probe` lines too, which `requests` of a run's summary leaves out: the next two fields split them. |
+| `requests` | The lines of class `target` and `proxy` that are not probes: the `requests` of the summary of the run that wrote them (a ledger that holds several runs gives their sum). The text says it on the line `the summary's requests`. |
+| `probes` | The `probe` lines of class `target`: the writes `ports` made on a connection it had opened, which are the summary's `probes`. A total that is 0 is still there. |
 
 ### -csv
 
@@ -152,12 +154,12 @@ Every request Chrome sends to a target is a `chrome` line, and Chrome sends none
 The summary of a run that wrote a ledger has this note:
 
 ```
-ledger: N recorded in FILE: T to targets (R requests, C connections, U UDP datagrams), S to third-party sources, D DNS queries, sealed HASH (azhaq ledger -verify FILE -seal HASH; the seal alone proves no line was later removed and the rest re-chained)
+ledger: N recorded in FILE: T to targets (R web requests, C connections, U UDP datagrams), S to third-party sources, D DNS queries, sealed HASH (azhaq ledger -verify FILE -seal HASH; the seal alone proves no line was later removed and the rest re-chained)
 ```
 
 - `N` counts this run's lines, by what each was sent to. A class with no line is left out.
-- `T` is what the summary's `requests` counts: the requests, the TCP connections (port scans, raw probes) and the UDP datagrams sent to targets, which `R`, `C` and `U` add up to. `U` is left out when no datagram was sent. The two numbers are one.
-- If they differ, a second note says so: `the summary counts 213 requests to targets and the ledger lists 214 lines to them`.
+- `T` is what the summary's `requests` counts: the web requests (`http` and `chrome` lines), the connects (port scans, raw probes; the `tcp` lines) and the UDP datagrams (the `udp` lines) sent to targets, which `R`, `C` and `U` add up to. `U` is left out when no datagram was sent. The two numbers are one. `R` says `web requests` because `requests` alone is `T` in the summary's `requests`, its head line and `-max-requests`; only in `cost` (`cost.actual.requests`, the cost line) does it mean `R`.
+- If they differ, the run ends with exit 1 and an internal error that names both numbers: `requests to targets and the -proxy, against the ledger's lines to them (azhaq ledger -summary FILE lists them by kind): the summary says 213, the rows say 214`.
 - A run that continues a workspace adds a note that the file holds the lines of the runs before it too.
 
 ### Two runs on one file

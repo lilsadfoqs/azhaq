@@ -64,6 +64,10 @@ type Summary struct {
 	Folded      *int           `json:"folded"` // run: stored rows a printed row holds; nil when the summary has no such field
 	Counts      map[string]int `json:"counts"`
 	Requests    int64          `json:"requests"`
+	Connections int64          `json:"connections"`
+	Datagrams   int64          `json:"datagrams"`
+	Probes      int64          `json:"probes"`
+	HTTPConns   int64          `json:"http_connections"`
 	DNSQueries  int64          `json:"dns_queries"`
 	Unreachable []string       `json:"unreachable"`
 	Failures    *int           `json:"failures"` // nil when the summary has no such field
@@ -83,10 +87,24 @@ type Summary struct {
 			Requests int64 `json:"requests"`
 		} `json:"actual"`
 	} `json:"cost"`
-	Degraded bool     `json:"degraded"`
-	Stopped  string   `json:"stopped"`
-	Resume   string   `json:"resume"`
-	Notes    []string `json:"notes"`
+	Sources *struct {
+		Asked    int `json:"asked"`
+		Answered int `json:"answered"`
+		Failed   int `json:"failed"`
+		Records  map[string]struct {
+			Read       int `json:"read"`
+			Kept       int `json:"kept"`
+			Duplicates int `json:"duplicates"`
+			Junk       int `json:"junk"`
+			Outside    int `json:"outside"`
+		} `json:"records"`
+	} `json:"sources"`
+	Advisories []json.RawMessage `json:"advisories"`
+	Verify     []json.RawMessage `json:"verify"`
+	Degraded   bool              `json:"degraded"`
+	Stopped    string            `json:"stopped"`
+	Resume     string            `json:"resume"`
+	Notes      []string          `json:"notes"`
 }
 
 // Result is one finished run of the binary.

@@ -84,7 +84,7 @@ func TestInteractSummaryAndLedgerAgree(t *testing.T) {
 		t.Fatalf("exit %d\n%s", code, errOut)
 	}
 	rep := lastReport(t, errOut)
-	want := fmt.Sprintf("%d to targets (%d requests,", rep.Requests, rep.Requests)
+	want := fmt.Sprintf("%d to targets (%d web requests,", rep.Requests, rep.Requests)
 	var noted bool
 	for _, n := range rep.Notes {
 		if strings.Contains(n, "the summary counts") {

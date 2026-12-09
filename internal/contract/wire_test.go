@@ -232,6 +232,7 @@ type ledgerLine struct {
 	Target string `json:"target"`
 	Host   string `json:"host"`
 	Proto  string `json:"proto"`
+	Conn   string `json:"conn"`
 	// NotSent: the line says a request was tried and no byte of it left.
 	NotSent bool `json:"not_sent"`
 }

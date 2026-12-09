@@ -50,8 +50,8 @@ func TestPortsCountUDPAsDatagramsAndTCPAsConnections(t *testing.T) {
 		conns, datagram float64
 		note            string
 	}{
-		{"udp only", "none", 0, 2, "(0 requests, 0 connections, 2 UDP datagrams)"},
-		{"tcp and udp", tcp, 1, 2, "(0 requests, 1 connection, 2 UDP datagrams)"},
+		{"udp only", "none", 0, 2, "(0 web requests, 0 connections, 2 UDP datagrams)"},
+		{"tcp and udp", tcp, 1, 2, "(0 web requests, 1 connection, 2 UDP datagrams)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
