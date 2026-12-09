@@ -722,11 +722,25 @@ func rowLines(rows []store.RowDiff, n int) []string {
 		}
 		var fs []string
 		for _, f := range r.Fields {
-			fs = append(fs, fmt.Sprintf("%s: old=%s new=%s", f.Field, clip(f.Old, 200), clip(f.New, 200)))
+			fs = append(fs, fmt.Sprintf("%s: old=%s new=%s", f.Field, clip(scrubCreds(f.Field, f.Old), 200), clip(scrubCreds(f.Field, f.New), 200)))
 		}
 		out = append(out, head+": "+strings.Join(fs, "; "))
 	}
 	return out
+}
+
+// credLine is a Cookie, Set-Cookie or Authorization header, or a field of that
+// name, written into a value: what follows the name is a credential.
+var credLine = regexp.MustCompile(`(?i)\b((?:proxy-)?authorization|set-cookie|cookie)(["']?\s*[:=]\s*["']?)[^"'\\\r\n]*`)
+
+// scrubCreds keeps a session or credential out of a check's detail, which is
+// printed in public logs: the value of a field named like one, and what
+// follows a header of that name inside a value.
+func scrubCreds(field, v string) string {
+	if credLine.MatchString(field + ": ") {
+		return "(redacted)"
+	}
+	return credLine.ReplaceAllString(v, "${1}${2}(redacted)")
 }
 
 // diffLines is the lines of a diff a check names, or nothing.
