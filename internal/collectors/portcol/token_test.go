@@ -119,7 +119,7 @@ func TestTaskLetsGoOfItsCountBeforeItWaitsOnAClaim(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = c.once(ctx, "range", ip, func() *scan { t.Error("the claimed address was scanned again"); return &scan{} }, nil, nil, nil)
+		_, _, _ = c.once(ctx, "range", ip, onceJob{run: func() *scan { t.Error("the claimed address was scanned again"); return &scan{} }, wait: true})
 	}()
 	if !waitFor(func() bool { return c.pass1.Load() == 0 }) {
 		t.Fatal("the task still counts itself as in its first pass while it waits on a claim")
