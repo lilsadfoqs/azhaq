@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-09T10:59:58Z",
+  "commit": "3bc82422",
+  "version": "azhaq 0.29.1-0.20261209105720-3bc824224692+dirty\nadvisory index 2026-11-16 (52995 records)\n  CISA Known Exploited Vulnerabilities catalogue, 2026-11-13\n  NVD CVE records, feed 2.0 (with CPE configurations), 2026-11-15",
+  "go": "go1.27.4",
+  "tools": [
+    {
+      "name": "katana",
+      "version": "1.8.0"
+    },
+    {
+      "name": "subfinder",
+      "version": "2.17.0"
+    },
+    {
+      "name": "httpx",
+      "version": "1.12.0"
+    },
+    {
+      "name": "dnsx",
+      "version": "1.3.1"
+    },
+    {
+      "name": "naabu",
+      "version": "2.6.1"
+    },
+    {
+      "name": "gau",
+      "version": "2.2.4"
+    },
+    {
+      "name": "ffuf",
+      "version": "2.3.0"
+    },
+    {
+      "name": "alterx",
+      "version": "0.1.0"
+    },
+    {
+      "name": "gowitness",
+      "version": "3.2.2"
+    },
+    {
+      "name": "jsluice",
+      "version": "v0.0.0-20240110145140-0ddfab153e06"
+    },
+    {
+      "name": "notify",
+      "version": "v1.0.7"
+    }
+  ],
+  "profile": "default",
+  "checks": [
+    {
+      "name": "unit once:regress: ran to its end",
+      "pass": false,
+      "detail": "panic: runtime error: invalid memory address or nil pointer dereference"
+    }
+  ],
+  "runs": null,
+  "units": [
+    {
+      "name": "once:regress",
+      "checks": 1,
+      "runs": 0
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+=== parts/bench-p1.log
+bench: building azhaq
+bench: http://127.0.0.1:5002 does not answer
+bench: http://127.0.0.1:3001 does not answer
+bench: unit once:regress panicked: runtime error: invalid memory address or nil pointer dereference
+goroutine 1 [running]:
+runtime/debug.Stack()
+	/opt/hostedtoolcache/go/1.27.4/x64/src/runtime/debug/stack.go:26 +0x5e
+main.trackUnit.func1.1()
+	/home/runner/work/azhaq/azhaq/bench/units.go:176 +0xfb
+panic({0x1637258?, 0x1736f10?})
+	/opt/hostedtoolcache/go/1.27.4/x64/src/runtime/panic.go:859 +0x125
+main.(*labSet).up(0x0, {0xcb14af, 0x15})
+	/home/runner/work/azhaq/azhaq/bench/apps.go:289 +0x46
+main.(*claims).needs(0x26c8c1756d20, {0xcb14af?, 0x0?}, {0xc95dec, 0xc}, {0xc88b5c, 0x7})
+	/home/runner/work/azhaq/azhaq/bench/claims.go:294 +0x56
+main.(*claims).httpCase(0x26c8c1756d20, {0xc95dec, 0xc}, {0xcb14af, 0x15}, {0x17d4d40?, 0x26c8c1756be8?, 0x489bef?}, 0x16c2498, 0x16c24a0)
+	/home/runner/work/azhaq/azhaq/bench/claims.go:592 +0xfe
+main.(*claims).caseBrowser(0xc98a0d?)
+	/home/runner/work/azhaq/azhaq/bench/claims.go:622 +0x5c
+main.(*regressRow).saf03(0x26c8c171e240, {0x26c8c1686740, 0x38})
+	/home/runner/work/azhaq/azhaq/bench/regress.go:137 +0xef
+main.benchRegress.func1()
+	/home/runner/work/azhaq/azhaq/bench/regress.go:85 +0x1f
+main.benchRegress()
+	/home/runner/work/azhaq/azhaq/bench/regress.go:116 +0xb4a
+main.main.func22()
+	/home/runner/work/azhaq/azhaq/bench/main.go:343 +0xf
+main.trackUnit.func1({0x26c8c1a34620?, 0x486e05?}, 0x190?)
+	/home/runner/work/azhaq/azhaq/bench/units.go:187 +0x7a
+main.trackUnit({0x26c8c1a34620, 0xc}, 0x0, 0xc?)
+	/home/runner/work/azhaq/azhaq/bench/units.go:188 +0x8b
+main.runUnit({0x26c8c1a34620, 0xc}, 0x16c2598)
+	/home/runner/work/azhaq/azhaq/bench/units.go:200 +0x68
+main.main()
+	/home/runner/work/azhaq/azhaq/bench/main.go:358 +0x3ce8
+
+bench: unit once:regress stopped: panic: runtime error: invalid memory address or nil pointer dereference
+bench: once: regress took 9s
+
+checks
+  FAIL  unit once:regress: ran to its end  (panic: runtime error: invalid memory address or nil pointer dereference)
+
+0 of 1 checks pass
+
+record bench/history/2026-12-09T110026-3bc82422.json
+exit status 1
+=== join
+
+checks
+  FAIL  unit once:regress: ran to its end  (panic: runtime error: invalid memory address or nil pointer dereference)
+
+0 of 1 checks pass
+
+record bench/joined/2026-12-09T105958-3bc82422.json (joined from 1)
+exit status 1
