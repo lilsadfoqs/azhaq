@@ -69,6 +69,12 @@ func TestSameAsUpstream(t *testing.T) {
 		if _, cdn := want["cdnjs"]; cdn {
 			delete(want, "Cloudflare") // cdnjs no longer implies it (doc.go)
 		}
+		if name == "Flask" || name == "Python" {
+			// A Werkzeug header names Python, not Flask (doc.go); this page for Python
+			// is built from the Werkzeug literal of its rule.
+			delete(want, "Flask:1.4.2")
+			delete(want, "Flask")
+		}
 		hits += len(want)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: fork only %q, upstream only %q", name, minus(got, want), minus(want, got))

@@ -6,7 +6,8 @@
 // literal prefilter passes instead of at load, the parsed JSON is not kept
 // after compiling, and the js and dom rules (which need a browser) are
 // neither embedded nor compiled, and cdnjs no longer implies Cloudflare (a
-// page loading a library from it is not behind Cloudflare). Matching is
+// page loading a library from it is not behind Cloudflare), and a Server
+// header that says Werkzeug names Python, not Flask. Matching is
 // otherwise unchanged, so results agree with httpx -td. fingerprints_data.json is produced by
 // strip.go from the upstream file.
 package wappalyzer
