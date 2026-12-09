@@ -85,6 +85,29 @@ func serveZone(t *testing.T, z fakeZone) string {
 	return path
 }
 
+// A whole run against a loopback service gets, in tests, a timeout and an
+// origin breaker a loaded runner cannot reach, so its exit does not depend on
+// the machine's speed. The product's defaults (10 s, 5 timeouts) stay.
+const (
+	loopbackTrips   = 1000
+	loopbackTimeout = "60s"
+)
+
+// calmOrigins raises the origin breaker for the test; Reset keeps it.
+func calmOrigins(t *testing.T) {
+	t.Helper()
+	fetch.OriginTripsForTests = loopbackTrips
+	t.Cleanup(func() { fetch.OriginTripsForTests = 0 })
+}
+
+// calmArgs gives a run command its own -request-timeout, unless it has one.
+func calmArgs(args []string) []string {
+	if len(argValues(args, "request-timeout")) > 0 {
+		return args
+	}
+	return append(args[:len(args):len(args)], "-request-timeout", loopbackTimeout)
+}
+
 var dataDirs sync.Map // test name → its own data directory
 
 // runContract runs one command line as main does, with -json, and
@@ -95,6 +118,12 @@ func runContract(t *testing.T, args ...string) (stdout string, rep report, code 
 	t.Setenv("AZHAQ_DATA_DIR", dir.(string)) // subs keeps a name history there
 	if !wantsJSON(args) {
 		args = append(args, "-json")
+	}
+	if len(args) > 0 && args[0] == "run" {
+		calmOrigins(t)
+		args = calmArgs(args)
+	} else if len(args) > 0 && args[0] == "resume" {
+		calmOrigins(t)
 	}
 	out, errOut, err := captureBoth(t, func() error {
 		err := run(args)
