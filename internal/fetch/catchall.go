@@ -30,6 +30,9 @@ import (
 // back to the nearest one above them that was asked.
 const maxProbeDirs = 24
 
+// MaxProbeDirs is maxProbeDirs, for a plan that counts what a run may send.
+const MaxProbeDirs = maxProbeDirs
+
 var probeToken = RandomName()
 
 // probeDepth, when above zero, is how many directory levels get a baseline of

@@ -13,6 +13,10 @@ import (
 	"github.com/lilsadfoqs/azhaq/types"
 )
 
+// sessionCandidates is how many pages the start tries, with the session and
+// without it, to find the check page.
+const sessionCandidates = 4
+
 // watchSession gives a signed-in run its session check (fetch.Session): a
 // page the run asks with its session and without it, whose answers differ
 // (when none does, the pages that answered 200 with the session stand in:
@@ -44,7 +48,7 @@ func watchSession(ctx context.Context, seeds []types.Seed, home, loginURL string
 		candidates = append(candidates, home)
 	}
 	for _, sd := range seeds {
-		if sd.Type == types.TypeURL && len(candidates) < 4 && !slices.Contains(candidates, sd.Key()) {
+		if sd.Type == types.TypeURL && len(candidates) < sessionCandidates && !slices.Contains(candidates, sd.Key()) {
 			candidates = append(candidates, sd.Key())
 		}
 	}

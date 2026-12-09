@@ -237,12 +237,18 @@ func TestRunSummaryTextHasTheCostByStage(t *testing.T) {
 	srv := juiceShaped(&hits)
 	defer srv.Close()
 	_, errOut, _ := cli(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-db", filepath.Join(t.TempDir(), "w.db"), "-ledger", "off")
-	m := regexp.MustCompile(`cost: web: sent (\d+) requests(?: \(\d+ HTTP connections? opened\))? \(estimated at least (\d+) requests and what the answers lead to; no ceiling \(-max-requests sets one\)\)`).FindStringSubmatch(errOut)
+	m := regexp.MustCompile(`cost: web: sent (\d+) requests(?: \(\d+ HTTP connections? opened\))? \(estimated at least (\d+) requests and what the answers lead to; no ceiling \(-max-requests sets one\); expected ([\d,]+) to ([\d,]+)\)`).FindStringSubmatch(errOut)
 	if m == nil || m[2] != strconv.Itoa(26+productChecks()+exposureChecks()) {
 		t.Fatalf("the summary does not set the estimate beside what was sent:\n%s", errOut)
 	}
-	if sent, _ := strconv.Atoi(m[1]); sent < 26+productChecks()+exposureChecks() {
+	sent, _ := strconv.Atoi(m[1])
+	if sent < 26+productChecks()+exposureChecks() {
 		t.Errorf("sent %d, below the floor %s", sent, m[2])
+	}
+	low, _ := strconv.Atoi(strings.ReplaceAll(m[3], ",", ""))
+	high, _ := strconv.Atoi(strings.ReplaceAll(m[4], ",", ""))
+	if sent < low || sent > high {
+		t.Errorf("sent %d, outside the expected range %d to %d the summary prints", sent, low, high)
 	}
 }
 
