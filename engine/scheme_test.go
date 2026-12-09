@@ -105,6 +105,7 @@ type schemeSetup struct {
 func mapSchemes(t *testing.T, s schemeSetup) []string {
 	t.Helper()
 	fetch.Reset()
+	t.Cleanup(fetch.Reset)
 	secure := httptest.NewTLSServer(s.secure)
 	t.Cleanup(secure.Close)
 	tr := secure.Client().Transport.(*http.Transport).Clone()

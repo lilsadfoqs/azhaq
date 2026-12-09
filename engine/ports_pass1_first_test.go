@@ -35,6 +35,7 @@ func TestCapSpendsPassOneOnEveryAddressBeforePassTwo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			fetch.Reset()
+			t.Cleanup(fetch.Reset)
 			egress.Reset()
 			ips := []string{"127.0.0.2", "127.0.0.3", "127.0.0.4", "127.0.0.5"}
 			var port int

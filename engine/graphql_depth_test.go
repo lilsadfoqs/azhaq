@@ -68,6 +68,7 @@ func scriptLab(t *testing.T) (*httptest.Server, *atomic.Int32, *atomic.Int32) {
 func mapFromRoot(t *testing.T, srv *httptest.Server, active bool, depth int) engine.MapEntry {
 	t.Helper()
 	fetch.Reset()
+	t.Cleanup(fetch.Reset)
 	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)

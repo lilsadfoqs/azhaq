@@ -29,6 +29,7 @@ import (
 // are paced and the sweep is not.
 func TestBudgetKeepsTheMappingOfAWebPortTheSweepFound(t *testing.T) {
 	fetch.Reset()
+	t.Cleanup(fetch.Reset)
 	egress.Reset()
 	l, err := net.Listen("tcp", "127.0.0.2:0")
 	if err != nil {
@@ -104,6 +105,7 @@ func (k keeper) Run(ctx context.Context, _ types.Seed, emit func(types.Observati
 
 func TestKeptRowIsWrittenAtOnceUnderABudget(t *testing.T) {
 	egress.Reset()
+	t.Cleanup(egress.Reset)
 	k := keeper{kept: make(chan struct{}), held: make(chan struct{})}
 	cat := catalog.New()
 	cat.MustRegister(k)
@@ -327,6 +329,7 @@ func (k lateKeeper) Run(ctx context.Context, _ types.Seed, emit func(types.Obser
 
 func TestKeptRowIsWrittenAfterTheDeadline(t *testing.T) {
 	egress.Reset()
+	t.Cleanup(egress.Reset)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cat := catalog.New()

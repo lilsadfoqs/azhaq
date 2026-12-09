@@ -215,10 +215,17 @@ def pkg_arg(rel):
     return "./" + rel if rel != "." else "."
 
 
+# Packages whose tests run in a random order; go test prints the seed (-test.shuffle N),
+# and -shuffle=N replays it.
+SHUFFLED = {"engine"}
+
+
 def run_args(pkgs, tests=None, fresh=False):
     a = ["go", "test", "-race", "-json"]
     if fresh:
         a.append("-count=1")
+    if pkgs and all(x in SHUFFLED for x in pkgs):
+        a.append("-shuffle=on")
     if tests:
         a += ["-run", "^(" + "|".join(tests) + ")$"]
     return a + [pkg_arg(p) for p in pkgs]
@@ -294,8 +301,10 @@ def run_shard(inv, p, index, fresh, mod, times):
     s = p[index]
     run = Run(mod, sys.stdout)
     start = time.monotonic()
-    if s["whole"]:
-        run.go(run_args(s["whole"], fresh=fresh))
+    # A shuffled package runs alone: -shuffle applies to every package of one go test.
+    for group in ([x for x in s["whole"] if x in SHUFFLED], [x for x in s["whole"] if x not in SHUFFLED]):
+        if group:
+            run.go(run_args(group, fresh=fresh))
     for pkg, tests in sorted(s["split"].items()):
         for b in batches(pkg, tests, times):
             run.go(run_args([pkg], b, fresh))

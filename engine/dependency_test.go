@@ -46,6 +46,7 @@ func (c namesCollector) Run(_ context.Context, _ types.Seed, emit func(types.Obs
 
 func TestHTTPWaitsForDNS(t *testing.T) {
 	fetch.Reset()
+	t.Cleanup(fetch.Reset)
 	var mu sync.Mutex
 	hosts := map[string]int{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
