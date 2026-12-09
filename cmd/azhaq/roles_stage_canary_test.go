@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
 )
 
@@ -365,5 +367,33 @@ func TestRolesNothingReplayedAsARoleWhoseMapLostTheSession(t *testing.T) {
 	}
 	if !regexp.MustCompile(`role bob's session was lost in its own run and did not come back: nothing was sent as bob in the replay, and \d+ requests? (was|were) not replayed`).MatchString(stageNotes(sum)) {
 		t.Errorf("notes:\n%s", stageNotes(sum))
+	}
+}
+
+// A control the spent budget refuses left nothing: it is not counted as sent.
+func TestAskControlsCountsNoControlTheBudgetRefused(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	var mu sync.Mutex
+	got := 0
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		got++
+		mu.Unlock()
+		w.WriteHeader(404)
+	}))
+	defer site.Close()
+	egress.SetMaxRequests(1)
+	if err := egress.Spend(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	h := func(v string) http.Header { return http.Header{"Authorization": {v}} }
+	roles := []role{{name: "alice", session: h("alice")}, {name: "bob", session: h("bob")}}
+	real, _ := readAnswer(200, []byte(`{"id":7,"name":"shoes"}`), "application/json")
+	rows := []roleRow{{URL: site.URL + "/api/items/7", From: site.URL + "/api/items/{id}", value: "7", Owner: "alice", Verdict: verdictCross,
+		Readers: []string{"bob"}, Answers: map[string]answer{"alice": real, "bob": real}}}
+	n, _, err := askControlsPaused(roles, rows, map[string]bool{"127.0.0.1": true}, nil, nil, 10, nil)
+	if err != nil || n != 0 || got != 0 {
+		t.Errorf("sent %d, the site got %d, err %v; want 0 and 0", n, got, err)
 	}
 }
