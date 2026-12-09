@@ -275,3 +275,34 @@ func TestAuthRealm(t *testing.T) {
 		t.Errorf("no realm gave %q", got)
 	}
 }
+
+// A row says the session was accepted (auth=cookie) only for an answer a live
+// session gets. A 401, or a redirect to the sign-in page at any hop, read
+// against the page asked, says it was refused (auth=refused), whatever Cookie
+// header went out.
+func TestRowSaysCookieOnlyWhenTheSessionWasAccepted(t *testing.T) {
+	fetch.Reset()
+	t.Cleanup(fetch.Reset)
+	fetch.SetExtra(http.Header{"Cookie": {"sid=abc"}})
+	fetch.WatchSession(fetch.Session{SignIn: "http://127.0.0.1/app/login.php", Why: "given with -cookie"})
+	u := "http://127.0.0.1/app/a/b/page.php"
+	for _, tc := range []struct {
+		name string
+		res  fetch.Result
+		want string
+	}{
+		{"200", fetch.Result{Status: 200}, "cookie"},
+		{"302 elsewhere", fetch.Result{Status: 302, Hops: []fetch.Hop{{URL: u, Status: 302, Location: "../other.php"}}}, "cookie"},
+		{"302 to the sign-in page, relative", fetch.Result{Status: 302, Hops: []fetch.Hop{{URL: u, Status: 302, Location: "../../login.php"}}}, "refused"},
+		{"followed to the sign-in page", fetch.Result{Status: 200, Hops: []fetch.Hop{{URL: u, Status: 302, Location: "../../login.php"}, {URL: "http://127.0.0.1/app/login.php", Status: 200}}}, "refused"},
+		{"a chain that ends at the sign-in page", fetch.Result{Status: 200, Hops: []fetch.Hop{
+			{URL: u, Status: 302, Location: "/app/b"},
+			{URL: "http://127.0.0.1/app/b", Status: 302, Location: "login.php"},
+			{URL: "http://127.0.0.1/app/login.php", Status: 200}}}, "refused"},
+		{"401", fetch.Result{Status: 401}, "refused"},
+	} {
+		if got, _ := describe(u, u, tc.res, "", true, false)["auth"].(string); got != tc.want {
+			t.Errorf("%s: auth is %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
