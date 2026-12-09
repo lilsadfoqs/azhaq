@@ -59,3 +59,24 @@ func TestIdenticalRunsDetailNamesFieldAndBothValues(t *testing.T) {
 		t.Errorf("a value is longer than 200 bytes: %q", got)
 	}
 }
+
+// A cookie or an authorization value never reaches the detail: not as a field
+// of the row, and not as a header written inside a value.
+func TestIdenticalRunsDetailKeepsCredentialsOut(t *testing.T) {
+	a := rowDB(t, "a.db", `{"url":"http://127.0.0.1:3101/api/Deliverys","cookie":"sid=aaa111","note":"Set-Cookie: token=aaa222; Path=/ ok"}`)
+	b := rowDB(t, "b.db", `{"url":"http://127.0.0.1:3101/api/Deliverys","cookie":"sid=bbb111","note":"Set-Cookie: token=bbb222; Path=/ ok"}`)
+	got := diffLines(explainRows(a, b, 3))
+	for _, leak := range []string{"aaa111", "bbb111", "aaa222", "bbb222"} {
+		if strings.Contains(got, leak) {
+			t.Errorf("detail %q holds the credential %q", got, leak)
+		}
+	}
+	for _, want := range []string{"cookie: old=(redacted) new=(redacted)", "note:"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("detail %q lacks %q", got, want)
+		}
+	}
+	if got := scrubCreds("headers", `{"Authorization":"Bearer abc.def"}`); strings.Contains(got, "abc.def") {
+		t.Errorf("authorization value kept: %q", got)
+	}
+}
