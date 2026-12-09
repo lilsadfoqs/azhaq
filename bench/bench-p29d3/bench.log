@@ -1,0 +1,38 @@
+=== parts/bench-p1.log
+bench: building azhaq
+bench: starting docker apps
+bench: default: dirs
+bench: default: dirs took 202s
+
+default flags: paths (4750 words, 2 apps)  azhaq  ffuf -ac  shared  false positives  time
+hits                                       22     22        21      2 / 2            24.6s 76MB / 24.5s 23MB
+
+checks
+  PASS  [default] dirs: results ≥ the reference's, confirmed by a request that is not the app's catch-all answer  (azhaq 20, reference 19; old bar: 21 of 22 = 95%; hits azhaq 22, ffuf 22, shared 21; 4750 words, 2 apps; time ×1.00 of the reference, memory ×3.33 of the reference (76 MB against 23 MB); ffuf only []; held back by default as state-changing GETs (-send-state-changing sends them), counted on neither side: [http://127.0.0.1:3101/restore] | azhaq dirs -u http://127.0.0.1:5102/ -w /home/runner/work/azhaq/azhaq/bench/.work/common.txt -silent vs ffuf -u http://127.0.0.1:5102/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/common.txt -ac -s)
+  PASS  [default] dirs: time ≤ 1.05× the reference's  (azhaq 24.6s, reference 24.5s (the median of 3 below 20 s, one run above) | azhaq dirs -u http://127.0.0.1:5102/ -w /home/runner/work/azhaq/azhaq/bench/.work/common.txt -silent vs ffuf -u http://127.0.0.1:5102/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/common.txt -ac -s)
+  PASS  [default] dirs: no more false positives than ffuf  (hits that answer like a missing path: azhaq 2, ffuf 2)
+  PASS  [default] dirs 6 words: results ≥ the reference's, confirmed by the paths ffuf lists  (azhaq 3, reference 3 | azhaq dirs -u http://127.0.0.1:3101/ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -silent vs ffuf -u http://127.0.0.1:3101/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -ac -s)
+  FAIL  [default] dirs 6 words: time ≤ 1.25× the reference's  (azhaq 0.33s, reference 0.11s (2.89×, the median of 3) | azhaq dirs -u http://127.0.0.1:3101/ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -silent vs ffuf -u http://127.0.0.1:3101/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -ac -s)
+  FAIL  [default] dirs 6 words: private memory ≤ 2× the reference's  (private (RssAnon) azhaq 9.8 MB, reference 2.9 MB (3.34×); resident with the binary's shared file pages (VmHWM) azhaq 50 MB, reference 11 MB (4.38×); the median of 3 | azhaq dirs -u http://127.0.0.1:3101/ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -silent vs ffuf -u http://127.0.0.1:3101/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -ac -s)
+
+4 of 6 checks pass
+
+record bench/history/2026-12-09T115957-7f747ba7.json
+exit status 1
+=== join
+
+default flags: paths (4750 words, 2 apps)  azhaq  ffuf -ac  shared  false positives  time
+hits                                       22     22        21      2 / 2            24.6s 76MB / 24.5s 23MB
+
+checks
+  PASS  [default] dirs: results ≥ the reference's, confirmed by a request that is not the app's catch-all answer  (azhaq 20, reference 19; old bar: 21 of 22 = 95%; hits azhaq 22, ffuf 22, shared 21; 4750 words, 2 apps; time ×1.00 of the reference, memory ×3.33 of the reference (76 MB against 23 MB); ffuf only []; held back by default as state-changing GETs (-send-state-changing sends them), counted on neither side: [http://127.0.0.1:3101/restore] | azhaq dirs -u http://127.0.0.1:5102/ -w /home/runner/work/azhaq/azhaq/bench/.work/common.txt -silent vs ffuf -u http://127.0.0.1:5102/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/common.txt -ac -s)
+  PASS  [default] dirs: time ≤ 1.05× the reference's  (azhaq 24.6s, reference 24.5s (the median of 3 below 20 s, one run above) | azhaq dirs -u http://127.0.0.1:5102/ -w /home/runner/work/azhaq/azhaq/bench/.work/common.txt -silent vs ffuf -u http://127.0.0.1:5102/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/common.txt -ac -s)
+  PASS  [default] dirs: no more false positives than ffuf  (hits that answer like a missing path: azhaq 2, ffuf 2)
+  PASS  [default] dirs 6 words: results ≥ the reference's, confirmed by the paths ffuf lists  (azhaq 3, reference 3 | azhaq dirs -u http://127.0.0.1:3101/ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -silent vs ffuf -u http://127.0.0.1:3101/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -ac -s)
+  FAIL  [default] dirs 6 words: time ≤ 1.25× the reference's  (azhaq 0.33s, reference 0.11s (2.89×, the median of 3) | azhaq dirs -u http://127.0.0.1:3101/ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -silent vs ffuf -u http://127.0.0.1:3101/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -ac -s)
+  FAIL  [default] dirs 6 words: private memory ≤ 2× the reference's  (private (RssAnon) azhaq 9.8 MB, reference 2.9 MB (3.34×); resident with the binary's shared file pages (VmHWM) azhaq 50 MB, reference 11 MB (4.38×); the median of 3 | azhaq dirs -u http://127.0.0.1:3101/ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -silent vs ffuf -u http://127.0.0.1:3101/FUZZ -w /home/runner/work/azhaq/azhaq/bench/.work/dirs-six.txt -ac -s)
+
+4 of 6 checks pass
+
+record bench/joined/2026-12-09T115550-7f747ba7.json (joined from 1)
+exit status 1
