@@ -1,0 +1,23 @@
+=== parts/bench-p1.log
+bench: building azhaq
+bench: http://127.0.0.1:5002 does not answer
+bench: http://127.0.0.1:3001 does not answer
+bench: unit once:regress stopped: panic: runtime error: invalid memory address or nil pointer dereference
+bench: once: regress took 11s
+
+checks
+  FAIL  unit once:regress: ran to its end  (panic: runtime error: invalid memory address or nil pointer dereference)
+
+0 of 1 checks pass
+
+record bench/history/2026-12-09T104524-73675d78.json
+exit status 1
+=== join
+
+checks
+  FAIL  unit once:regress: ran to its end  (panic: runtime error: invalid memory address or nil pointer dereference)
+
+0 of 1 checks pass
+
+record bench/joined/2026-12-09T104458-73675d78.json (joined from 1)
+exit status 1
