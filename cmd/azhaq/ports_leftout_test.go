@@ -70,7 +70,7 @@ func TestNarrowPortSetNamesTheServicePortsLeftOut(t *testing.T) {
 		t.Errorf("an explicit list names a gap: %v", sumMap(t, errOut))
 	}
 	// run takes -ports, and says it with that flag.
-	sum = runJSON(t, "run", "-cidr", "127.0.0.1/32", "-allow", "127.0.0.1", "-ports", "top-1000", "-sources", "none", "-passive", "-depth", "0", "-port-detect", "none", "-db", db())
+	sum = runJSON(t, "run", "-cidr", "127.0.0.1/32", "-allow", "127.0.0.1", "-ports", "top-1000", "-sources", "none", "-skip", skipAllBut("azhaq-ports"), "-depth", "0", "-port-detect", "none", "-db", db())
 	if n, _, ok := leftOutField(t, sum); !ok || n != len(gap) || !strings.Contains(notesOf(sum), "-ports top-1000 leaves out ") {
 		t.Errorf("run -ports top-1000: ports_left_out %v, notes %s", sum["ports_left_out"], notesOf(sum))
 	}

@@ -201,6 +201,7 @@ func resumeHint(db string, cut, signedIn bool, user string) string {
 // so nothing is kept for azhaq resume.
 type runOut struct {
 	json, quiet, embedded, plan, scratch bool
+	dropin                               bool     // a drop-in command's run: its own -passive keeps the web collectors off, whatever it asks
 	estimated                            bool     // the command already said the estimate: run does not say it again
 	planInto                             *runPlan // plan: the plan is put here, not printed
 	axfr                                 bool     // plan: also the zone transfers of dns -axfr
@@ -457,6 +458,12 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	}
 	if *sessionEvery < 1 {
 		return usagef("-session-every wants at least 1 request between checks, got %d", *sessionEvery)
+	}
+	if *passive && !out.dropin {
+		// -passive sends nothing to the targets: a flag that asks them would end as a send or a no-op.
+		if f, what := askedUnderPassive(fs); f != "" {
+			return usagef("-passive sends nothing to the targets, and -%s needs to (%s): give one of them", f, what)
+		}
 	}
 	out.json, out.quiet = *jsonOut, *quiet
 	var rowsOut *rowsFile
@@ -3770,4 +3777,30 @@ func domainInScope(seeds []types.Seed, rules scope.Rules) bool {
 		}
 	}
 	return false
+}
+
+// passiveAsks are the flags that make a run ask its targets something, with
+// what each needs; -passive sends nothing, so one of them given with it is
+// a usage error.
+var passiveAsks = map[string]string{
+	"screenshots": "Chrome loads each page", "browser": "Chrome loads each page", "probe": "it fetches each target",
+	"fill-forms": "the crawl", "submit-forms": "the crawl", "path-climb": "the crawl",
+	"known-files": "the path checks", "paths": "the path checks",
+	"dirs": "the path wordlist sweep", "params": "the parameter sweep", "ports": "the port scan", "ports-on": "the port scan",
+	"ports-udp": "the UDP scan", "login": "the sign-in", "graphql": "the GraphQL reads", "verify": "the verification reads",
+	"verify-logins": "the login checks", "advisories-confirm": "the confirming reads",
+}
+
+// askedUnderPassive is the first flag given on fs that asks the targets
+// something, with what it needs. A value of none (-ports none) asks nothing.
+func askedUnderPassive(fs *flag.FlagSet) (name, what string) {
+	fs.Visit(func(f *flag.Flag) {
+		w, ok := passiveAsks[f.Name]
+		v := f.Value.String()
+		if !ok || name != "" || v == "" || v == "false" || v == "none" && (f.Name == "ports" || f.Name == "ports-udp") {
+			return
+		}
+		name, what = f.Name, w
+	})
+	return name, what
 }

@@ -70,7 +70,7 @@ Plain text prints the same parts, one block each. `-json` prints one object.
 | `per_web_service` | What each web service costs before its links, scripts and archived URLs are followed. |
 | `cap` | The most requests to the targets. 0 is no cap. |
 | `cap_by` | The option that set `cap`: `-max-requests` or `-daily-requests`. |
-| `passive` | `true` when nothing goes to the targets. |
+| `passive` | `true` when nothing goes to the targets. `-passive` with a flag that asks them is a usage error, as for `run`. |
 
 ## Summary and exit codes
 
