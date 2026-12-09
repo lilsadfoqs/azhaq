@@ -80,7 +80,7 @@ func (c *Collector) runPrefix(ctx context.Context, seed types.Seed, emit func(ty
 		return meta, nil
 	}
 
-	leave1 := c.enterPass1() // until every address has had its first pass
+	leave1 := c.enterPass1(ctx) // until every address has had its first pass
 	defer leave1()
 	var addrs []netip.Addr
 	for a := pf.Addr(); a.IsValid() && pf.Contains(a); a = a.Next() {

@@ -124,6 +124,16 @@ type finished struct {
 	same   bool   // and whether it is the https site
 }
 
+// expecter is a collector that wants to know of a task when the scheduler
+// starts it, before its goroutine runs (a port scan counts the first passes
+// that a second pass waits for). bind puts what the collector keeps for this
+// task in the context its Run gets; release lets go of the count, and the
+// collector lets go of it earlier when the task no longer needs it, so release
+// may be called after.
+type expecter interface {
+	Expect(seed types.Seed) (bind func(context.Context) context.Context, release func())
+}
+
 // idler is a running task waiting, off its worker, until no task of its
 // collector is queued.
 type idler struct {
@@ -992,7 +1002,15 @@ func (s *scheduler) start(ctx context.Context, t task) {
 	s.flightStart(t)
 	s.noteStretch(t)
 	item := types.WorkItem{ID: workID(t.col, t.seed), Collector: t.col, Seed: t.seed}
+	// Counted here, on the loop, not in the goroutine that may not have run yet.
+	release, bind := func() {}, func(ctx context.Context) context.Context { return ctx }
+	if col, ok := s.e.Cat.Get(t.col); ok {
+		if x, ok := col.(expecter); ok {
+			bind, release = x.Expect(t.seed)
+		}
+	}
 	go func() {
+		defer release() // whatever came of the task
 		t0 := time.Now()
 		ctx := catalog.WithHints(ctx, func(seeds []types.Seed) {
 			s.results <- finished{tasks: []task{t}, metas: []types.RunMeta{{NextHints: seeds}}, errs: []error{nil}, partial: true}
@@ -1002,6 +1020,7 @@ func (s *scheduler) start(ctx context.Context, t task) {
 			s.results <- finished{idle: w}
 			<-w.ch
 		})
+		ctx = bind(ctx)
 		var meta types.RunMeta
 		var err error
 		// Run recovers a collector's panic; this catches the rest of the
