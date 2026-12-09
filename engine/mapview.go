@@ -121,7 +121,7 @@ func BuildMap(ents []types.Entity, seeds []types.Seed, obs []types.StoredObserva
 			left[s.Key()] = true
 		}
 	}
-	apiOps := apiOperations(obs)
+	apiOps, searched := apiOperations(obs)
 	probes := pathProbes(obs)
 	finds := findings(obs)
 	evidence := evidenceIndex(obs)
@@ -212,7 +212,9 @@ func BuildMap(ents []types.Entity, seeds []types.Seed, obs []types.StoredObserva
 				m.Proof = fmt.Sprintf("GET answers %d; %s", m.Status, ProofScriptsOnly)
 			}
 			m.Found = f.sites
-			if op, ok := apiOps[e.Key]; ok {
+			// A path where the search found names is an endpoint, not an any-path answer.
+			names := searched[pathOf(e.Key)]
+			if op, ok := apiOps[e.Key]; ok || len(names) > 0 {
 				m.Methods = op.methods
 				m.Params = op.params
 				m.Body = op.body
@@ -243,6 +245,10 @@ func BuildMap(ents []types.Entity, seeds []types.Seed, obs []types.StoredObserva
 				for _, n := range o.Body {
 					m.Body = addName(m.Body, n)
 				}
+			}
+			// The search names a path, whatever query the row's URL has.
+			for _, n := range names {
+				m.Params = addName(m.Params, n)
 			}
 			m.Forms = pageForms(byEnt[e.ID])
 			m.Answer = answerNote(m, e.Key)
@@ -1407,8 +1413,12 @@ func pathProbes(obs []types.StoredObservation) map[string][]types.StoredObservat
 
 // apiOperations indexes the methods and parameter names collectors report
 // for a URL: API descriptions, and query names next to routes in scripts.
-func apiOperations(obs []types.StoredObservation) map[string]apiOp {
-	out := map[string]apiOp{}
+// searched holds the names the -params search found, by the path it
+// searched: it asks one path once, so every row of it, whatever its query,
+// lists them.
+func apiOperations(obs []types.StoredObservation) (out map[string]apiOp, searched map[string][]string) {
+	out = map[string]apiOp{}
+	searched = map[string][]string{}
 	for _, o := range obs {
 		// "params": the names the -params search found on a page (azhaq-params).
 		if o.Kind != "url" && o.Kind != "params" {
@@ -1428,6 +1438,11 @@ func apiOperations(obs []types.StoredObservation) map[string]apiOp {
 		u, err := normalize.URL(p.URL)
 		if err != nil {
 			continue
+		}
+		if o.Kind == "params" {
+			for _, n := range p.Params {
+				searched[pathOf(u)] = addName(searched[pathOf(u)], n)
+			}
 		}
 		op := out[u]
 		for _, m := range p.Methods {
@@ -1451,7 +1466,13 @@ func apiOperations(obs []types.StoredObservation) map[string]apiOp {
 		}
 		out[u] = op
 	}
-	return out
+	return out, searched
+}
+
+// pathOf is a normalized URL without its query.
+func pathOf(u string) string {
+	p, _, _ := strings.Cut(u, "?")
+	return p
 }
 
 func sameOp(a, b Op) bool {
