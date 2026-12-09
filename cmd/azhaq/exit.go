@@ -22,7 +22,7 @@ import (
 var strictExit bool
 
 // strictExitUsage is the help of -strict-exit, the same for every command that has it.
-const strictExitUsage = "exit 3 for any failure, a target among many included (the rule before 0.15); without it a run that did its job exits 0 and its summary counts and lists the failures"
+const strictExitUsage = "exit 3 for any failure, a target among many included (azhaq docs output: Exit codes says what exits 3 without it)"
 
 // jobCollectors is the collector whose failure on a URL is that URL failing, for
 // the commands whose job is something done to a page, not reaching it.

@@ -49,13 +49,18 @@ A run paced slowly says so as it starts: `-rate 1 paces requests to 1/s: the cap
 
 ## Exit codes
 
-| Code | Meaning | What to do |
+This table is the one place that says what `complete`, `degraded`, `sources_complete` and the exit codes 0 to 4 mean, when each is true or given, and what to do. The README, `help`, the start page, the troubleshooting page and the command pages link here.
+
+| Code or field | True, or given, when | What to do |
 | --- | --- | --- |
-| 0 | Complete: nothing failed, or the run did its job and its summary names every failure (`failures` counts them). An open port that closes or resets at once on `run`'s HTTP request, and was not named HTTP, is an answer (not a web service), not a failure. | Use the results. Read `failures` and `failed` when it is above 0. |
-| 1 | Error: the command could not do its job, or its summary disagreed with its rows (an internal error). | Read the message. |
-| 2 | Usage: bad flags or input. Nothing was sent. | `azhaq help COMMAND`. For a scope refusal, check the target, `-allow` or `-scope`. |
-| 3 | The run's own job failed or is incomplete: nothing it was given answered, every source of one kind failed, a failure names no target, or a note says the results are short or misleading. With `-strict-exit`, any failure. See [Exit 3](#exit-3). | The summary lists each failure, whether it is worth retrying, and its targets. |
-| 4 | Stopped with work left, by a limit, the kill file or a signal. | `azhaq resume -db FILE` continues where it stopped. With a kill file, remove it first. |
+| `complete` | True when `exit` is 0 and false for every other code: the two agree, a `urls` archive that failed after giving URLs included (the results are short, so it exits 3: see [Exit 3](#exit-3)). A run that did its job and names its failures is complete; a run a limit stopped, or whose job failed, is not. | Read `exit` for the reason. `complete` is not "nothing failed" (that is `failures`) and not "every source answered" (that is `sources_complete`). |
+| `degraded` | `subs` only: true when a source of the default set failed (`sources failed` is above 0), so the names may be incomplete; absent when none did. A source that ran only because of `-all-sources` does not set it. It does not decide the exit code: that is 0 while a source answered for each domain, and 3 when none did for a domain of a run given one, or with `-strict-exit`. See [subs](commands/subs.md#degraded). | `degraded_by` names each failed source, why and for how many domains, and the text summary opens with `DEGRADED:`. The names the other sources gave stand. |
+| `sources_complete` | `subs`, `urls` and `run`: false when a source the run asked failed (one cut by `-source-timeout` included) or was still running when the run stopped; true when every source answered. A source that was not asked (off by default without `-all-sources`, or no key) does not count. It is absent when no source was asked. `complete` stays true for a run that did its job, whatever this says. | A script that needs every source reads this field, not `complete`. `sources` and `failed` say which source failed. |
+| exit 0 (complete) | Nothing failed, or the run did its job and its summary names every failure (`failures` counts them). An open port that closes or resets at once on `run`'s HTTP request, and was not named HTTP, is an answer (not a web service), not a failure. | Use the results. Read `failures` and `failed` when it is above 0. |
+| exit 1 (error) | The command could not do its job, or its summary disagreed with its rows (an internal error). | Read the message. |
+| exit 2 (usage) | Bad flags or input. Nothing was sent. | `azhaq help COMMAND`. For a scope refusal, check the target, `-allow` or `-scope`. |
+| exit 3 (failed or incomplete) | The run's own job failed or is incomplete: nothing it was given answered, every source of one kind failed, a failure names no target, or a note says the results are short or misleading. With `-strict-exit`, any failure. See [Exit 3](#exit-3). | The summary lists each failure, whether it is worth retrying, and its targets. |
+| exit 4 (stopped) | Stopped with work left, by a limit, the kill file or a signal. | `azhaq resume -db FILE` continues where it stopped. With a kill file, remove it first. |
 
 `watch` and `ledger` add their own rules: see [watch](commands/watch.md#summary-and-exit-codes) and [ledger](commands/ledger.md#summary-and-exit-codes). The last summary on stderr is the command's outcome: a `watch` that sent notifications ends with a `notify` summary that carries the run's `complete`, `exit`, `stopped` and `requests`, so a script that reads the last summary line gets the exit code of the process.
 
@@ -123,8 +128,8 @@ An [internal error](#exit-1) comes before this rule: a summary that disagrees wi
 | Field | Meaning |
 | --- | --- |
 | `type`, `command`, `version`, `seconds` | Always `summary`, the command, azhaq's version, and the run time in seconds. |
-| `complete`, `exit` | As in the exit codes above: `complete` is true when `exit` is 0, a run that did its job and names its failures included. A `urls` archive that failed after giving URLs makes the results short, so it exits 3 (see [Exit 3](#exit-3)): `complete` and `exit` always agree. |
-| `sources_complete` | `subs`, `urls` and `run`: `false` when a source the run asked failed (a source cut by `-source-timeout` included) or was still running when the run stopped, `true` when every source answered. A source that was not asked (off by default without `-all-sources`, no key) does not count. `complete` stays true for a run that did its job, so a reader who needs every source reads this field, and `sources` and `failed` say which. It is absent when no source was asked. See [Exit 3](#exit-3). |
+| `complete`, `exit` | Defined in [the table](#exit-codes). |
+| `sources_complete` | Defined in [the table](#exit-codes). |
 | `failures` | Always present: how many failures the run has, 0 when none. The sum of `count` over `failed`, plus the `unreachable` targets no entry of `failed` names (`probe`: its rows without an answer). It is there under `-strict-exit` too. |
 | `repeatable` | Present when above 0: how many of the `failures` came the same way again (the `count` of each `failed` entry with `"repeatable":true`, a read cut at the same length twice). Not retryable: see [failed](#failed). |
 | `results` | What the command printed on stdout: names, web services, map rows. |
@@ -153,7 +158,7 @@ An [internal error](#exit-1) comes before this rule: a summary that disagrees wi
 | `junk` | `urls` only: the URLs left out as junk, by reason. See [urls](commands/urls.md#junk). |
 | `sources` | `subs` and `urls`: which sources answered, which failed and why, which were still running when the run stopped (`subs`), and what each gave (`urls` also has `records`: for each archive the records read and where each went). See [subs](commands/subs.md#the-sources-block) and [urls](commands/urls.md#summary-and-exit-codes). |
 | `partial` (in `failed`) | A third-party source failed while other sources answered for the same target. |
-| `degraded` | `subs` only: a source the run relies on did not answer, so the names may be incomplete; the exit code is 3 when no source answered, or with `-strict-exit`. See [subs](commands/subs.md#degraded). |
+| `degraded` | Defined in [the table](#exit-codes). |
 | `degraded_by` | `subs` only, with `degraded`: an array of `{source, error, domains}`, one for each failed source of the default set. |
 | `stopped`, `resume` | The limit that stopped the work and the command that continues it. |
 | `notes` | Caps that were hit and other things worth knowing that are not failures. See [notes](#notes). |

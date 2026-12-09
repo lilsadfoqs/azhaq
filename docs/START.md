@@ -4,7 +4,7 @@
 
 Four jobs, in the order you meet them: a first map, a comparison of two sessions, a check of one service, and the hand-over. Each gives the commands, what to look at, the exit codes to expect and one page to read next. Only test what you are allowed to test. `app.example.com` stands for your target, and `$TA` and `$TB` for the tokens of two of its accounts. `azhaq docs start` prints this page.
 
-Exit codes, for every job: `0` the command finished and nothing failed; `2` the command line was wrong and nothing was sent; `3` something failed or the results are short, and the summary says what; `4` a limit or the kill file stopped it with work left, and `azhaq resume -db FILE` continues it.
+Exit codes, for every job: the table in [Output](OUTPUT.md#exit-codes) says what `0`, `2`, `3` and `4` mean and what to do.
 
 ## 1. Make a first map
 
