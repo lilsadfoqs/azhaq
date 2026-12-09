@@ -76,18 +76,18 @@ func benchRegress() *regressRow {
 			only[id] = true
 		}
 	}
+	labs := newLabSet()
 	items := []struct {
 		id   string
 		open bool
 		apps []string
 		fn   func()
 	}{
-		{"SAF-03", false, []string{claimJuice}, func() { row.saf03(dir) }}, {"SAF-09", false, []string{claimJuice}, func() { row.saf09(dir) }},
+		{"SAF-03", false, []string{claimJuice}, func() { row.saf03(dir, labs) }}, {"SAF-09", false, []string{claimJuice}, func() { row.saf09(dir) }},
 		{"PRB-13", false, []string{claimJuice, claimVampi}, func() { row.dirsTime(dir) }}, {"PRB-07", true, nil, row.prb07},
 		{"PRB-14", true, []string{claimJuice}, func() { row.prb14(dir) }}, {"PRB-18", true, []string{claimJuice}, func() { row.prb18(dir) }},
 		{"MAP-27", true, []string{claimJuice}, func() { row.map27(dir) }}, {"SPD-01", true, []string{claimJuice}, func() { row.spd01(dir) }},
 	}
-	labs := newLabSet()
 	var need []string
 	for _, c := range items {
 		if len(only) == 0 || only[c.id] {
@@ -123,8 +123,14 @@ func benchRegress() *regressRow {
 // SAF-03: the summary's requests, the ledger and an independent proxy
 // agree for the Chrome paths on a live page with a WebSocket (Juice Shop)
 // and for the plain HTTP map. The claims section's cases do the counting.
-func (r *regressRow) saf03(dir string) {
-	c := &claims{row: &claimsRow{}, only: map[string]bool{}, dir: dir}
+// saf03Claims is SAF-03's claims case, with the section's lab set: its cases
+// ask it whether their app is up.
+func (r *regressRow) saf03Claims(dir string, labs *labSet) *claims {
+	return &claims{row: &claimsRow{}, only: map[string]bool{}, dir: dir, labs: labs}
+}
+
+func (r *regressRow) saf03(dir string, labs *labSet) {
+	c := r.saf03Claims(dir, labs)
 	if _, err := exec.LookPath("google-chrome"); err == nil {
 		c.chrome = true
 	} else if _, err := exec.LookPath("chromium"); err == nil {
@@ -214,12 +220,27 @@ func (r *regressRow) dirsTime(dir string) {
 		for _, l := range lines(azOut) {
 			az[l] = true
 		}
+		var held []string
 		for _, l := range lines(ffOut) {
-			ff[app+l] = true
+			// A hit azhaq holds back by default and names (a state-changing
+			// GET) is counted on neither side, as the fuzz section does.
+			if u := app + l; heldBack(u) {
+				held = append(held, l)
+			} else {
+				ff[u] = true
+			}
 		}
 		shared := overlap(az, ff)
+		// The paths only ffuf found, so a miss names itself.
+		var ffOnly []string
+		for u := range ff {
+			if !az[u] {
+				ffOnly = append(ffOnly, strings.TrimPrefix(u, strings.TrimSuffix(app, "/")))
+			}
+		}
+		slices.Sort(ffOnly)
 		r.record("PRB-13", false, am.Seconds <= 1.2*fm.Seconds+0.5 && float64(shared) >= float64(len(ff)),
-			"dirs at default flags on %s: azhaq %.1fs, ffuf %.1fs (azhaq <= 1.2x ffuf + 0.5s); hits azhaq %d, ffuf %d, shared %d", app, am.Seconds, fm.Seconds, len(az), len(ff), shared)
+			"dirs at default flags on %s: azhaq %.1fs, ffuf %.1fs (azhaq <= 1.2x ffuf + 0.5s); hits azhaq %d, ffuf %d, shared %d; ffuf only %v%s", app, am.Seconds, fm.Seconds, len(az), len(ff), shared, ffOnly, heldNote(held))
 	}
 	arjun := filepath.Join(os.Getenv("AZHAQ_REFBIN"), "arjun-venv", "bin", "arjun")
 	if !fileExists(arjun) {
