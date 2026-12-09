@@ -1791,15 +1791,12 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if n := opts.DNS.HeldZoneNote(); n != "" {
 		rep.Notes = append(rep.Notes, n)
 	}
-	// The URLs are those found past -depth that the map lists as capped: one
-	// a sweep asked on its own is visited, and a larger -depth has nothing to
-	// ask of it. A cap other than the depth can add capped rows, so the
-	// scheduler's count bounds it.
+	// The URLs are those found past -depth that no collector asked (a -dirs
+	// hit is visited): the engine's count, apart from what -max-items left.
 	if c := eng.Caps(); c.DepthURLs+c.DepthNames > 0 {
-		urls := min(c.DepthURLs, cappedURLs(rows))
 		var what []string
-		if urls > 0 {
-			what = append(what, fmt.Sprintf("%d URLs", urls))
+		if c.DepthURLs > 0 {
+			what = append(what, fmt.Sprintf("%d URLs", c.DepthURLs))
 		}
 		if c.DepthNames > 0 {
 			what = append(what, fmt.Sprintf("%d names", c.DepthNames))

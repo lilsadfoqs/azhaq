@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
+	"github.com/lilsadfoqs/azhaq/store"
+	"github.com/lilsadfoqs/azhaq/types"
 )
 
 var capFlags = []string{"-no-paths", "-no-favicon", "-no-tech", "-sources", "none"}
@@ -211,5 +213,106 @@ func TestDepthNoteResumeAsksTheCappedURLs(t *testing.T) {
 	defer mu.Unlock()
 	if asked[strings.TrimPrefix(keys[0], srv.URL)] == 0 {
 		t.Errorf("resume -depth 3 did not ask %s: requests %v", keys[0], asked)
+	}
+}
+
+// depthSite serves a root that links the given paths;
+// asked counts the requests by path.
+func depthSite(t *testing.T, links ...string) (*httptest.Server, func() map[string]int) {
+	t.Helper()
+	var mu sync.Mutex
+	asked := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked[r.URL.Path]++
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/", "/admin", "/extra", "/more":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, "<html><title>t</title><body>")
+			if r.URL.Path == "/" {
+				for _, l := range links {
+					fmt.Fprintf(w, `<a href="%s">x</a>`, l)
+				}
+			}
+			fmt.Fprint(w, "</body></html>")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, func() map[string]int {
+		mu.Lock()
+		defer mu.Unlock()
+		out := map[string]int{}
+		for k, v := range asked {
+			out[k] = v
+		}
+		return out
+	}
+}
+
+// A URL a -dirs sweep asked is not left past -depth: the note counts what
+// query -coverage capped lists, and resume -depth 2 asks exactly those URLs.
+func TestDepthNoteLeavesOutAURLDirsAsked(t *testing.T) {
+	t.Chdir(t.TempDir())
+	srv, asked := depthSite(t, "/admin", "/extra")
+	if err := os.WriteFile("words.txt", []byte("admin\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	flags := []string{"-no-follow", "-dirs", "words.txt", "-no-paths", "-no-favicon", "-no-tech", "-sources", "none", "-depth", "1"}
+	_, rep, code := runContract(t, append([]string{"run", "-url", srv.URL + "/", "-db", "d.db"}, flags...)...)
+	if code != exitOK {
+		t.Fatalf("exit %d: %+v", code, rep.Failed)
+	}
+	out, _, _ := runContract(t, "query", "-db", "d.db", "-coverage", "capped")
+	keys := rowKeys(t, out)
+	n, offers := depthNoteOf(rep)
+	if n != len(keys) || n != 1 || !offers || keys[0] != srv.URL+"/extra" {
+		t.Fatalf("notes %q: %d URLs, resume offered %v; query -coverage capped lists %v", rep.Notes, n, offers, keys)
+	}
+	if asked()["/extra"] != 0 {
+		t.Fatalf("/extra was asked before the resume: %v", asked())
+	}
+	adminBefore := asked()["/admin"]
+	_, rep, code = runContract(t, "resume", "-db", "d.db", "-depth", "2")
+	if code != exitOK {
+		t.Fatalf("resume -depth 2: exit %d: %+v", code, rep)
+	}
+	after := asked()
+	if after["/extra"] == 0 || after["/admin"] != adminBefore {
+		t.Errorf("resume -depth 2 must ask /extra only: /admin asked %d times before and %d after, requests %v", adminBefore, after["/admin"], after)
+	}
+}
+
+// An origin whose only URL past -depth was asked by -dirs has nothing left
+// for azhaq resume, so its path-check reason does not offer the resume.
+func TestPathCheckReasonOffersNoResumeForAnOriginDirsAsked(t *testing.T) {
+	t.Chdir(t.TempDir())
+	srv, _ := depthSite(t, "/admin")
+	if err := os.WriteFile("words.txt", []byte("admin\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, rep, code := runContract(t, "run", "-url", srv.URL+"/", "-no-follow", "-dirs", "words.txt", "-no-paths", "-no-favicon", "-no-tech", "-sources", "none", "-depth", "1", "-db", "o.db")
+	if code != exitOK {
+		t.Fatalf("exit %d: %+v", code, rep.Failed)
+	}
+	if n, _ := depthNoteOf(rep); n != 0 {
+		t.Errorf("notes %q: the one URL past -depth was asked by -dirs", rep.Notes)
+	}
+	st, err := store.Open("o.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	left, _ := st.LoadLeftover()
+	origins := leftOrigins(left)
+	if len(origins) != 0 {
+		t.Fatalf("leftover %v names origins %v: azhaq resume has nothing to sweep there", left, origins)
+	}
+	obs := []types.StoredObservation{{Observation: types.Observation{Collector: "azhaq-http", Kind: "application", Payload: []byte(`{"url":"` + srv.URL + `/"}`)}}}
+	cs := pathChecks(obs, []string{"/.git/HEAD"}, nil, origins)
+	if len(cs) != 1 || strings.Contains(cs[0].Reason, "azhaq resume") {
+		t.Errorf("path_checks %+v: the reason offers a resume that sweeps nothing", cs)
 	}
 }
