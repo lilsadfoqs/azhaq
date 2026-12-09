@@ -1,0 +1,18 @@
+requests 2060 4803f93180161e6b
+rows 216 d94fac2d324ca63a
+observations 3935 bb05575e380e5018
+type IPAddress 1
+type URL 215
+kind azhaq-crawl meta 1
+kind azhaq-crawl url 7
+kind azhaq-http application 93
+kind azhaq-http skipped 52
+kind azhaq-js rejected 3563
+kind azhaq-js url 205
+kind azhaq-openapi api 1
+kind azhaq-openapi url 2
+kind azhaq-paths exposure 5
+kind azhaq-paths guard 1
+kind azhaq-paths note 1
+kind azhaq-paths sweep 1
+kind azhaq-paths url 3

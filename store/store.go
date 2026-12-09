@@ -172,7 +172,7 @@ func OpenScratch(path string) (*Store, error) { return open(path, true) }
 // schemaVersion is stamped in the file (user_version) once migrate has made
 // it whole, so a later open skips the statements: bump it with any change to
 // migrate.
-const schemaVersion = 1
+const schemaVersion = 2
 
 func open(path string, scratch bool) (*Store, error) {
 	durable := "NORMAL"
@@ -295,6 +295,12 @@ CREATE TABLE IF NOT EXISTS run_edges (
 		return err
 	}
 	if err := s.ensureColumn("observations", "run_id", "TEXT"); err != nil {
+		return err
+	}
+	// A task about to run drops the errors an earlier try left (DropErrors):
+	// without this it reads every row the run stored so far. Only the rows
+	// of kind error are in it, so no other read plans around it.
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS observations_errors ON observations (entity_id, collector, run_id) WHERE kind = 'error'`); err != nil {
 		return err
 	}
 	if err := s.ensureColumn("runs", "args", "TEXT"); err != nil {

@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -105,5 +106,42 @@ CREATE TABLE observations (id TEXT PRIMARY KEY, entity_id TEXT NOT NULL, collect
 		if err := s.db.QueryRow(q).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s.%s after the first open: %d (%v)", col.table, col.name, n, err)
 		}
+	}
+}
+
+// A task that starts drops the errors an earlier try left of its entity,
+// and finds them by index: a workspace stamped by the release before the
+// index is given it on its next open, and the query is planned on it.
+func TestDroppingErrorsUsesAnIndex(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ws.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`DROP INDEX observations_errors; PRAGMA user_version = 1`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	rows, err := s.db.Query(`EXPLAIN QUERY PLAN SELECT payload FROM observations WHERE entity_id = ? AND run_id = ? AND collector = ? AND kind = 'error'`, "e", "r", "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan += detail + "\n"
+	}
+	if !strings.Contains(plan, "observations_errors") {
+		t.Errorf("the errors of an entity are read by scanning the table: %s", plan)
 	}
 }
