@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/engine"
+	"github.com/lilsadfoqs/azhaq/internal/collectors/portcol"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/neterr"
@@ -42,7 +43,8 @@ type runLedger struct {
 	stages   string         // what this run's requests to targets went to, by collector
 	// Of this run's lines to targets: the tcp, udp and probe ones (what recorded counted).
 	conns, datagrams, probes int
-	httpConns                int // of the http lines to targets, those that opened a connection (conn new)
+	httpConns                int         // of the http lines to targets, those that opened a connection (conn new)
+	rate                     ledger.Rate // the port scan's connects per one-second window, from the same lines
 }
 
 // unsentKey holds, in a workspace, the writes a killed run sent whose
@@ -252,6 +254,7 @@ func (r *runLedger) close(rep *report) {
 	what, targets, dnsLines := r.recorded(path)
 	rep.Connections, rep.Datagrams, rep.Probes = int64(r.conns), int64(r.datagrams), int64(r.probes)
 	rep.HTTPConns = int64(r.httpConns)
+	rep.setConnectRate(r.rate)
 	rep.Notes = append(rep.Notes, fmt.Sprintf("ledger: %s, sealed %s (azhaq ledger -verify %s -seal %s; the seal alone proves no line was later removed and the rest re-chained)", fmt.Sprintf(what, path), seal, path, seal))
 	if r.from > 0 {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("ledger: %s holds %d lines in all, the lines of the runs before this one included", path, r.l.Count()))
@@ -330,8 +333,13 @@ func (r *runLedger) recorded(path string) (what string, targets, dnsLines int) {
 		notSent = r.l.NotSent()
 		httpNew = r.l.NewConns()
 		all += notSent
+		r.rate = r.l.ConnectRate(portcol.Name)
 	} else {
+		var rc ledger.RateCount
 		err = ledger.Read(path, func(e ledger.Entry) error {
+			if e.Seq > r.from && e.Kind == "tcp" && e.IsTarget() && !e.NotSent && e.Collector == portcol.Name {
+				rc.Add(e.Time)
+			}
 			switch {
 			case e.Seq <= r.from || e.Kind == ledger.KindSeal:
 			case e.NotSent:
@@ -345,6 +353,7 @@ func (r *runLedger) recorded(path string) (what string, targets, dnsLines int) {
 			}
 			return nil
 		})
+		r.rate = rc.Rate()
 	}
 	r.stages = stagesLine(spent)
 	r.conns, r.datagrams, r.probes, r.httpConns = conns, datagrams, probes, httpNew

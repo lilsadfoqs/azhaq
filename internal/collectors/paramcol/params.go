@@ -132,7 +132,7 @@ func New(client *http.Client, o Options) *Collector {
 	}
 	c := *fetch.Client(client)
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Collector{Client: &c, Opts: o, limiter: limit.New(o.Rate, max(1, int(o.Rate/5))), perHost: map[string]int{}, done: map[string]bool{}, hold: map[string]time.Time{}, passed: map[string]bool{}}
+	return &Collector{Client: &c, Opts: o, limiter: limit.New(o.Rate, max(1, int(o.Rate/25))), perHost: map[string]int{}, done: map[string]bool{}, hold: map[string]time.Time{}, passed: map[string]bool{}}
 }
 
 func (c *Collector) Name() string { return Name }

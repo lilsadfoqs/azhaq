@@ -239,6 +239,8 @@ type Ledger struct {
 	pending map[string]bool // reads and connects of that run, until one is asked again
 	again   int             // reads asked again
 	againTC int             // connects asked again
+
+	rates map[string]*RateCount // connect times since opened, by collector (rate.go)
 }
 
 // Open appends to the file at path, creating it, and continues the chain
@@ -248,7 +250,7 @@ func Open(path string) (*Ledger, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &Ledger{f: f, path: path, w: bufio.NewWriter(f), tally: map[Kind3]int{}}
+	l := &Ledger{f: f, path: path, w: bufio.NewWriter(f), tally: map[Kind3]int{}, rates: map[string]*RateCount{}}
 	// Taking the lock here shows a file that cannot be locked before the run
 	// sends anything.
 	if err := lockFn(f); err != nil {
@@ -546,6 +548,14 @@ func (l *Ledger) add(e Entry) {
 		l.tally[Kind3{e.Class, e.Kind, e.Collector}]++
 		if e.Kind == "http" && e.Class == ClassTarget && e.Conn == ConnNew {
 			l.newConn++
+		}
+		if e.Kind == "tcp" && e.IsTarget() {
+			t := l.rates[e.Collector]
+			if t == nil {
+				t = &RateCount{}
+				l.rates[e.Collector] = t
+			}
+			t.Add(e.Time)
 		}
 	}
 	if e.NotSent {
