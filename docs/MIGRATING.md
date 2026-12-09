@@ -253,7 +253,7 @@ Behaviour, fields and edge cases: [`azhaq crawl`](commands/crawl.md).
 | `-c 10`, `-p 10` | `-c 10`, `-p 16` | Requests in flight per host; work items in flight. |
 | `-timeout 10` | `-request-timeout 10s` | One request's time. azhaq's `-timeout` stops the run. |
 | `-ct 1h` | `-ct 1h` | Stop after this long and keep what was found. |
-| `-retry N`, `-mdp N`, `-mrs N` | the same | |
+| `-retry N`, `-mdp N`, `-mrs N` | the same | `-retry` defaults to 1 in `crawl` and `run`: a request that timed out or was reset by a host that had answered is asked once more; `-retry 0` turns it off. |
 | `-H`, `-proxy`, `-r` | `-H`, `-proxy`, `-r` | |
 | `-H 'Cookie: a=b'` | `-cookie a=b`, `-cookie-jar` | `-cookie-jar` carries the cookies a target sets onto the requests that follow. |
 

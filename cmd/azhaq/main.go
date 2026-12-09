@@ -170,6 +170,7 @@ func cmdRun(args []string) error { return cmdRunAs("run", args) }
 func cmdRunAs(command string, args []string) error {
 	rep := newReport("run")
 	var out runOut
+	out.retryOnce = !slices.Contains([]string{"run", "crawl"}, command)
 	if err := mapTarget(args, rep, &out); err != nil {
 		return err
 	}
@@ -201,6 +202,7 @@ func resumeHint(db string, cut, signedIn bool, user string) string {
 // so nothing is kept for azhaq resume.
 type runOut struct {
 	json, quiet, embedded, plan, scratch bool
+	retryOnce                            bool     // -retry stays 0 unless given: a command built on run, not run or crawl
 	dropin                               bool     // a drop-in command's run: its own -passive keeps the web collectors off, whatever it asks
 	estimated                            bool     // the command already said the estimate: run does not say it again
 	planInto                             *runPlan // plan: the plan is put here, not printed
@@ -335,7 +337,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	delay := fs.Duration("delay", 0, "pause before each uncached fetch")
 	noFollow := fs.Bool("no-follow", false, "do not follow redirects: each URL is asked once and its redirect recorded with the Location (httpx's default)")
 	hostParallel := fs.Int("host-parallel", 0, "requests in flight per host (default 10, as katana)")
-	retryFlag := fs.Int("retry", 0, "ask again this many times when a host that answered before gives no answer (a timeout, a reset)")
+	retryFlag := fs.Int("retry", 1, "ask again this many times (default 1; 0 turns it off) when a host that answered before gives no answer (a timeout, a reset); a request that may change data (a method other than GET, HEAD, OPTIONS) is asked again only when you give -retry")
 	backoff := fs.Bool("backoff", false, "when a host answers 429 or 503, wait (1 s doubling to 30 s, or its Retry-After) and ask again, up to 3 times; the summary says which hosts did")
 	cookieJar := fs.Bool("cookie-jar", false, "carry the cookies targets set (Set-Cookie) on the requests that follow, as a browser does; -cookie and -header values go first")
 	hostRate := fs.Float64("host-rate", 0, "requests per second to each host, besides -rate over all (0: none)")
@@ -515,7 +517,15 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		}()
 	}
 	fetch.Tap = answerTap
-	fetch.Retry, fetch.Backoff = *retryFlag, *backoff
+	// -retry's default of 1 is for run, crawl, plan and quickstart; the commands
+	// built on run keep their own (probe's -retries) and ask once. A request
+	// that may write is asked again only when -retry was given.
+	retry, retryGiven := *retryFlag, false
+	fs.Visit(func(f *flag.Flag) { retryGiven = retryGiven || f.Name == "retry" })
+	if !retryGiven && out.retryOnce {
+		retry = 0
+	}
+	fetch.Retry, fetch.RetryWrites, fetch.Backoff = retry, retryGiven, *backoff
 	fetch.UseJar(*cookieJar)
 	fetch.SetHostRate(*hostRate)
 	fetch.MaxPerHost = *maxHostReq

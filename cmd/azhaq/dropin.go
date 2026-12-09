@@ -233,7 +233,7 @@ func runPreset(c *common, args []string, rep *report, see func(types.Entity, typ
 		args = append(args, "-quiet")
 	}
 	observer = see
-	out := runOut{embedded: true, dropin: true, scratch: dir != ""}
+	out := runOut{embedded: true, dropin: true, scratch: dir != "", retryOnce: rep.Command != "crawl"}
 	if c.json && !c.silent {
 		out.progress = "json" // the run is hushed; a long one still says it is working
 	}

@@ -153,7 +153,7 @@ func webRange(c rangeCounts, env costEnv) *expectedRange {
 }
 
 // retriesNote is what no range counts: a request sent again after it failed.
-var retriesNote = []string{"requests sent again: by default none (-retry 0, no -backoff); with -retry N a request that gets no answer is asked N more times, with -backoff one answered 429 or 503 up to 3 more, each a line of the ledger marked with its attempt"}
+var retriesNote = []string{"requests sent again: by default at most one for each request that got no answer from a host that had answered (-retry 1; -retry 0 turns it off, -retry N allows N), and with -backoff up to 3 for one answered 429 or 503; each is a line of the ledger marked with its attempt"}
 
 // shotsRange is the shots stage: Chrome's own requests for each page.
 func shotsRange(floor int64) *expectedRange {

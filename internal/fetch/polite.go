@@ -32,8 +32,12 @@ import (
 // MIT): one second doubling to thirty, with jitter.
 var (
 	// Retry is how many times a request that got no answer from a host
-	// that answered before is sent again (-retry).
+	// that answered before is sent again (-retry; the flag defaults to 1).
+	// A request that may change data is sent again only when -retry was
+	// given (RetryWrites): by default the first may have been applied.
 	Retry int
+	// RetryWrites lets -retry ask again a request that may change data.
+	RetryWrites bool
 	// Backoff retries a request answered 429 or 503 after a wait that
 	// grows while the host keeps saying it (1 s doubling to 30 s).
 	Backoff bool
@@ -109,7 +113,7 @@ func resetPolite() {
 	capHit = map[string]bool{}
 	hostRate = 0
 	politeMu.Unlock()
-	Retry, Backoff, RequestTimeout, MaxPerHost = 0, false, 0, 0
+	Retry, RetryWrites, Backoff, RequestTimeout, MaxPerHost = 0, false, false, 0, 0
 	jar.Store(nil)
 	retriedOK.Store(0)
 	retriedAll.Store(0)
@@ -336,9 +340,10 @@ func attempt(ctx, rctx context.Context, c *http.Client, method, raw string, sent
 		}
 		if err != nil {
 			lastErr = err
-			// -retry (crawl) asks again a host that has answered before;
-			// -retries (probe) asks again one that did not answer at all.
-			if ctx.Err() == nil && (try < Retry && hostAnswered(raw) && retryable(err) || try < Retries && neterr.Unanswered(err)) {
+			// -retry asks again a host that has answered before (a dead
+			// host would cost double); -retries (probe) asks again one
+			// that did not answer at all.
+			if ctx.Err() == nil && (try < Retry && (RetryWrites || safeMethod(method)) && hostAnswered(raw) && retryable(err) || try < Retries && neterr.Unanswered(err)) {
 				retriedAll.Add(1)
 				continue
 			}
@@ -371,6 +376,15 @@ func sameCut(prev, err error) {
 	if errors.As(prev, &a) && errors.As(err, &b) && a.Same(b) {
 		b.Times = a.Repeats() + 1
 	}
+}
+
+// safeMethod is a method that reads: asking it again cannot repeat a write.
+func safeMethod(m string) bool {
+	switch strings.ToUpper(m) {
+	case "", http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	}
+	return false
 }
 
 // retryable says whether a failed request is worth asking again: a

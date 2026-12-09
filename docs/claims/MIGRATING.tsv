@@ -1,1 +1,2 @@
 docs-migrating.urls-raw-urls	docs/MIGRATING.md	`-raw-urls` does the same, so use it where gau's strings are compared.	test:cmd/azhaq:TestURLsRawURLsPrintsEachStringTheArchiveGave
+docs-migrating.crawl-retry-default	docs/MIGRATING.md	`-retry` defaults to 1 in `crawl` and `run`	test:cmd/azhaq:TestCrawlAsksALateAnswerOnceMoreByDefault,TestRunAsksALateAnswerOnceMoreByDefault
