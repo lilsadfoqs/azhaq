@@ -260,6 +260,7 @@ func (c *Collector) portsOf(host string) []int {
 }
 
 func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Observation) error) (types.RunMeta, error) {
+	defer letGo(ctx)
 	if c.WebCost > 0 {
 		// Only a scan the reserve can stop is run again in the run.
 		keep := emit
@@ -801,7 +802,7 @@ const maxListed = 64
 func (c *Collector) scanOnce(ctx context.Context, host, ip string, ports []int, found func(portscan.Open), after func(*scan)) (*scan, error) {
 	defer c.fitSweep(ip, len(ports))()
 	return c.once(ctx, host, ip, func() *scan {
-		leave := c.enterPass1()
+		leave := c.enterPass1(ctx)
 		defer leave()
 		r, err := c.Scanner.ScanEachFn(ctx, host, ip, ports, found)
 		s := &scan{open: r.Open, silent: r.Silent, unprobed: r.Unprobed, up: true, capped: r.Threshold, asked: r.Asked, err: err, first: ports}
@@ -838,7 +839,7 @@ func (c *Collector) secondOnce(ctx context.Context, host, ip string, all []int, 
 func (c *Collector) discoverOnce(ctx context.Context, host, ip string, ports []int, found func(portscan.Open), after func(*scan)) (*scan, error) {
 	defer c.fitSweep(ip, len(ports))()
 	return c.once(ctx, host, ip, func() *scan {
-		leave := c.enterPass1()
+		leave := c.enterPass1(ctx)
 		defer leave()
 		up, err := c.Scanner.Up(ctx, host, ip)
 		if err != nil || !up || c.Discover == DiscoverOnly {
@@ -869,6 +870,7 @@ func (c *Collector) discoverOnce(ctx context.Context, host, ip string, ports []i
 func (c *Collector) once(ctx context.Context, host, ip string, run func() *scan, again func(*scan) (*scan, error), ports []int, found func(portscan.Open)) (*scan, error) {
 	s, mine := c.claim(host, ip)
 	if !mine {
+		letGo(ctx) // the scan it waits for may be waiting for the first passes
 		select {
 		case <-s.done:
 		case <-ctx.Done():
