@@ -1784,18 +1784,27 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if n := opts.DNS.HeldZoneNote(); n != "" {
 		rep.Notes = append(rep.Notes, n)
 	}
-	// The URLs are those the scheduler kept because they were found past
-	// -depth: a URL left unasked by -max-items or another cap is capped in
-	// the map too, but not by the depth.
+	// The URLs are those found past -depth that the map lists as capped: one
+	// a sweep asked on its own is visited, and a larger -depth has nothing to
+	// ask of it. A cap other than the depth can add capped rows, so the
+	// scheduler's count bounds it.
 	if c := eng.Caps(); c.DepthURLs+c.DepthNames > 0 {
+		urls := min(c.DepthURLs, cappedURLs(rows))
 		var what []string
-		if c.DepthURLs > 0 {
-			what = append(what, fmt.Sprintf("%d URLs", c.DepthURLs))
+		if urls > 0 {
+			what = append(what, fmt.Sprintf("%d URLs", urls))
 		}
 		if c.DepthNames > 0 {
 			what = append(what, fmt.Sprintf("%d names", c.DepthNames))
 		}
-		rep.Notes = append(rep.Notes, fmt.Sprintf("-depth %d: %s found past it were not asked (their rows are coverage capped); azhaq resume -depth %d asks them", budgets.MaxDepth, strings.Join(what, " and "), budgets.MaxDepth+1))
+		switch {
+		case len(what) == 0:
+		case *probe:
+			// -probe fixes the depth: a resume keeps it, so there is nothing to offer.
+			rep.Notes = append(rep.Notes, fmt.Sprintf("-depth %d: %s found past it were not asked (their rows are coverage capped); -probe fixes the depth, so azhaq resume -depth cannot ask them", budgets.MaxDepth, strings.Join(what, " and ")))
+		default:
+			rep.Notes = append(rep.Notes, fmt.Sprintf("-depth %d: %s found past it were not asked (their rows are coverage capped); azhaq resume -depth %d asks them", budgets.MaxDepth, strings.Join(what, " and "), budgets.MaxDepth+1))
+		}
 	}
 	if *permute {
 		if n := unvaried(leftover); n > 0 {

@@ -20,6 +20,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/dnsr"
 	"github.com/lilsadfoqs/azhaq/internal/scopefile"
 	"github.com/lilsadfoqs/azhaq/store"
+	"github.com/lilsadfoqs/azhaq/types"
 )
 
 // cmdResume continues the latest run of a database that has tasks left:
@@ -115,7 +116,7 @@ func cmdResume(args []string) error {
 	}
 	deeper := false
 	if err == nil && !ok {
-		id, runArgs, left, deeper = pastDepth(st, rest)
+		id, runArgs, left, deeper, err = pastDepth(st, rest)
 		ok = deeper
 	}
 	command := ""
@@ -296,22 +297,66 @@ func mergeSkip(stored, given []string) ([]string, []string) {
 
 // pastDepth finds the run to continue when none has tasks left: the latest
 // one, when a -depth larger than its own is given and it found seeds past
-// its own, which the larger -depth asks.
-func pastDepth(st *store.Store, rest []string) (id string, args []string, left int, ok bool) {
+// its own, which the larger -depth asks. A URL another route already asked
+// (a -dirs hit) is not one of them: its row is visited, as in the run's note.
+func pastDepth(st *store.Store, rest []string) (id string, args []string, left int, ok bool, err error) {
 	v, given := flagValue(rest, "depth")
-	n, err := strconv.Atoi(v)
+	n, aerr := strconv.Atoi(v)
 	runs, _ := st.Runs()
-	if !given || err != nil || len(runs) == 0 {
-		return "", nil, 0, false
+	if !given || aerr != nil || len(runs) == 0 {
+		return "", nil, 0, false, nil
 	}
 	id = runs[len(runs)-1].ID
 	st.UseRun(id)
 	stats, _ := st.Stats()
 	seeds, _ := st.LoadLeftover()
 	if max(n, 1) <= max(stats.Depth, 1) || len(seeds) == 0 {
-		return "", nil, 0, false
+		return "", nil, 0, false, nil
 	}
-	return id, st.RunArgs(), len(seeds), true
+	if left, err = askableLeftover(st, seeds); err != nil || left == 0 {
+		return "", nil, 0, false, err
+	}
+	if args = st.RunArgs(); hasFlag(args, "probe") {
+		// -probe fixes the depth, whatever -depth a resume is given.
+		return "", nil, 0, false, usagef("the run was started with -probe, which fixes -depth: azhaq resume -depth cannot ask the %d seeds it found past it", left)
+	}
+	return id, args, left, true, nil
+}
+
+// askableLeftover counts the seeds a larger -depth asks: the URLs whose row
+// the map lists as capped, and the other seeds the run left.
+func askableLeftover(st *store.Store, seeds []types.Seed) (int, error) {
+	ents, err := st.Entities()
+	if err != nil {
+		return 0, err
+	}
+	obs, err := st.Observations()
+	if err != nil {
+		return 0, err
+	}
+	edges, _ := st.Edges()
+	saved, _ := st.LoadSeeds()
+	stats, _ := st.Stats()
+	rows := engine.BuildMap(ents, engine.ScopeSeeds(saved, ents, edges), obs, seeds, stats.Capped)
+	n := cappedURLs(rows)
+	for _, s := range seeds {
+		if s.Type != types.TypeURL {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// cappedURLs counts the URL rows a limit kept from being asked: those
+// query -coverage capped lists, and what a larger -depth asks.
+func cappedURLs(rows []engine.MapEntry) int {
+	n := 0
+	for _, r := range rows {
+		if r.Entity.Type == types.TypeURL && r.Coverage == "capped" {
+			n++
+		}
+	}
+	return n
 }
 
 // dropBoolFlag is args without a flag that takes no value, whatever follows it.
