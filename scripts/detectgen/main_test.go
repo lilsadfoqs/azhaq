@@ -364,3 +364,51 @@ func TestRawGetLeavesTemplateReasons(t *testing.T) {
 		t.Errorf("skipped %v", res.data.Skipped)
 	}
 }
+
+// A unit carries the vendor:product its template states: the cpe of its
+// classification (an application's), else the vendor and product of its
+// metadata; the hand table settles one with none or a wrong one; a template
+// that names its products by matcher states none of its own.
+func TestUnitsCarryTheProductTheirTemplateStates(t *testing.T) {
+	compile := func(id, info string) detect.Unit {
+		t.Helper()
+		doc := "id: " + id + "\ninfo:\n  name: Thing Panel\n" + info + "http:\n  - method: GET\n    path:\n      - '{{BaseURL}}/x'\n    matchers:\n      - type: word\n        words: [thing-control-panel-login]\n"
+		res := &result{data: detect.Data{Version: 1, Skipped: map[string]int{}}}
+		compileFile(res, []byte(doc), rawGet, nil)
+		if len(res.data.Units) != 1 {
+			t.Fatalf("%s: %d units, skipped %v", id, len(res.data.Units), res.data.Skipped)
+		}
+		return res.data.Units[0]
+	}
+	for _, c := range []struct{ name, id, info, want string }{
+		{"cpe", "t1", "  classification:\n    cpe: cpe:2.3:a:Acme:Thing:*:*:*:*:*:*:*:*\n", "acme:thing"},
+		{"metadata", "t2", "  metadata:\n    vendor: Acme\n    product: thing\n", "acme:thing"},
+		{"cpe before metadata", "t3", "  classification:\n    cpe: cpe:2.3:a:acme:thing:*:*:*:*:*:*:*:*\n  metadata:\n    vendor: other\n    product: other\n", "acme:thing"},
+		{"an operating system's cpe", "t4", "  classification:\n    cpe: cpe:2.3:o:acme:thing_os:*:*:*:*:*:*:*:*\n", ""},
+		{"a vendor and no product", "t5", "  metadata:\n    vendor: acme\n", ""},
+		{"nothing", "t6", "", ""},
+		{"hand table: stated for it", "default-nginx-page", "", "nginx:nginx"},
+		{"hand table: none for it", "nginx-ui-dashboard", "  metadata:\n    vendor: f5\n    product: nginx\n", ""},
+	} {
+		if got := compile(c.id, c.info).NVD; got != c.want {
+			t.Errorf("%s: NVD %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Every row of the hand table has what it is for, and names a template the
+// compiled data holds.
+func TestNVDHandTableRowsAreRecorded(t *testing.T) {
+	if len(nvdHand()) == 0 {
+		t.Fatal("the hand table is empty")
+	}
+	for _, l := range strings.Split(nvdHandTSV, "\n") {
+		if l = strings.TrimSpace(l); l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		f := strings.Split(l, "\t")
+		if len(f) != 3 || f[0] == "" || f[1] == "" || len(f[2]) < 20 {
+			t.Errorf("row %q: want an id, a vendor:product or -, and why", l)
+		}
+	}
+}

@@ -41,6 +41,8 @@ type Hit struct {
 	Icon bool
 	// Severity and Kind are the template's own and the pack's (see MatchExposure).
 	Severity, Kind string
+	// NVD is the vendor:product the template states for its product ("" when it states none).
+	NVD string
 }
 
 // Stats describes the loaded data.
@@ -554,6 +556,9 @@ func (idx *index) match(r Response) []Hit {
 			Matcher: name, Extracted: x, Many: many, Icon: u.icon,
 			Severity: u.spec.Severity, Kind: u.spec.Kind,
 		})
+		if !many {
+			hits[len(hits)-1].NVD = u.spec.NVD
+		}
 	}
 
 	// Units are visited in order; matched matchers of or-units are gathered

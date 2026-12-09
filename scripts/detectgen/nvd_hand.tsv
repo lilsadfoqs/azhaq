@@ -1,0 +1,8 @@
+# Hand table of the detection templates compiled into internal/detect: template id, NVD vendor:product ("-" for none), and why.
+# A template states its own vendor and product (its cpe, else its metadata); a row here settles one that states none, or a wrong one.
+default-nginx-page	nginx:nginx	matches <title>Welcome to nginx!</title>, the page nginx itself ships; the template states no vendor or product
+nginx-linux-page	nginx:nginx	matches <title>Test Page for the Nginx HTTP Server on Amazon Linux</title>, the nginx package default page; the template states none
+nginx-opencloudos-test-page	nginx:nginx	matches <title>Nginx test page for OpenCloudOS</title>, the nginx package default page; the template states none
+nginx-ui-dashboard	-	metadata says f5:nginx (the web server) but the template detects Nginx UI, a separate project
+servicedesk-login-panel	-	metadata says atlassian:confluence_data_center but the template detects Jira Service Desk
+craftcms-admin-panel	-	metadata says nystudio107:seomatic, a Craft plugin, not Craft CMS

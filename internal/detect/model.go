@@ -17,9 +17,13 @@ type Data struct {
 
 // Unit is one http block of a template: where to look and what to match.
 type Unit struct {
-	ID         string      `json:"i"`
-	Product    string      `json:"p"`           // from the template title
-	Multi      bool        `json:"m,omitempty"` // matcher names are the products
+	ID      string `json:"i"`
+	Product string `json:"p"`           // from the template title
+	Multi   bool   `json:"m,omitempty"` // matcher names are the products
+	// NVD is the vendor:product the template states for its product (its
+	// classification cpe, else its metadata): what lets a hit be told to be a
+	// product the run named by another name. "" says it states none.
+	NVD        string      `json:"c,omitempty"`
 	Paths      []string    `json:"u"`
 	And        bool        `json:"a,omitempty"` // matchers-condition: and
 	Matchers   []Matcher   `json:"t"`

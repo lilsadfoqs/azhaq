@@ -77,3 +77,22 @@ func TestListenersRankAVersionReadBetweenProvedAndVersionOnly(t *testing.T) {
 		t.Errorf("order %v, want %s", keys, want)
 	}
 }
+
+// The templates that named a listener's product under another name are on its
+// row, in its text and as detected_by in -json, not rows of their own.
+func TestListenerRowSaysWhatElseNamedItsProduct(t *testing.T) {
+	l := listener("identification", "10.0.0.5", 80, "nginx", "1.13.2", "", "version-only")
+	l.DetectedBy = []string{"Nginx Default Test (detection template: default-nginx-page)"}
+	rows := ListenerRows([]Listener{l}, "w.db")
+	if len(rows) != 1 || rows[0].Reasons[0].Detail != "nginx 1.13.2; also named by Nginx Default Test (detection template: default-nginx-page)" {
+		t.Fatalf("rows %+v", rows)
+	}
+	raw, _ := json.Marshal(rows[0])
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if by, _ := m["detected_by"].([]any); len(by) != 1 {
+		t.Errorf("JSON row %v lacks detected_by", m)
+	}
+}

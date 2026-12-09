@@ -28,6 +28,9 @@ func Rows(hits []Hit) []map[string]string {
 		if h.Many {
 			row["many"] = "1" // one of many products the template names
 		}
+		if h.NVD != "" {
+			row["nvd"] = h.NVD // the vendor:product the template states for its product
+		}
 		if h.Icon {
 			row["icon"] = "1" // named by the hash of an image alone: a lead, not an identification
 		}

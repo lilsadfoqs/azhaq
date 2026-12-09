@@ -274,6 +274,12 @@ type Service struct {
 	// root page names (page title, generator, header X-Powered-By, header
 	// Server, technology); "" for any other.
 	Source string `json:"source,omitempty"`
+	// Template and NVD are, for a service a detection template named, its id and
+	// the vendor:product it states; Templates the names of the templates that
+	// named the same product under another name, as evidence on this row.
+	Template  string   `json:"-"`
+	NVD       string   `json:"-"`
+	Templates []string `json:"-"`
 	// H2 is how the run saw the listener speak HTTP/2 ("ALPN h2", "h2c
 	// upgrade"), when a probe recorded it; "" says nothing: not seen, not asked.
 	H2 string `json:"h2,omitempty"`
