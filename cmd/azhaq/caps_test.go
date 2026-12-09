@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -120,5 +121,95 @@ func TestBudgetBetweenTheSweepAndTheWebStage(t *testing.T) {
 	notes := strings.Join(rep.Notes, "\n")
 	if !strings.Contains(notes, "request budget 130, spent by stage: ") || !strings.Contains(notes, "ports ") || !strings.Contains(notes, "TCP connections") {
 		t.Errorf("notes do not say how the budget was spent: %q", rep.Notes)
+	}
+}
+
+// depthNoteOf is the count the -depth note gives, 0 when it has no such note.
+func depthNoteOf(rep report) (n int, offersResume bool) {
+	for _, note := range rep.Notes {
+		if !strings.HasPrefix(note, "-depth ") || !strings.Contains(note, "found past it were not asked") {
+			continue
+		}
+		fmt.Sscanf(note[strings.Index(note, ": ")+2:], "%d URLs", &n)
+		return n, strings.Contains(note, "asks them")
+	}
+	return 0, false
+}
+
+// The depth note counts the URLs whose rows query -coverage capped lists,
+// not a URL another route (a -dirs hit) already asked, and under -probe,
+// which fixes the depth, it offers no resume that cannot ask them.
+func TestDepthNoteCountsTheCappedRowsAndProbeOffersNoResume(t *testing.T) {
+	t.Chdir(t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/", "/admin", "/backup":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, "<html><title>t</title></html>")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	if err := os.WriteFile("words.txt", []byte("admin\nbackup\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, rep, code := runContract(t, "run", "-url", srv.URL+"/", "-no-follow", "-dirs", "words.txt", "-probe", "-no-paths", "-no-favicon", "-no-tech", "-depth", "1", "-db", "p.db")
+	if code != exitOK {
+		t.Fatalf("exit %d: %+v", code, rep.Failed)
+	}
+	out, _, _ := runContract(t, "query", "-db", "p.db", "-coverage", "capped")
+	capped := len(lines(out))
+	if n, offers := depthNoteOf(rep); n != capped || offers {
+		t.Errorf("notes %q: %d URLs, resume offered %v; query -coverage capped has %d rows and -probe fixes the depth", rep.Notes, n, offers, capped)
+	}
+	// Nothing is left for a larger -depth to ask: the resume says so, with no run.
+	_, errOut, code := cli(t, "resume", "-db", "p.db", "-depth", "2")
+	if code == exitOK || !strings.Contains(errOut, "nothing to resume") {
+		t.Errorf("resume -depth 2: exit %d, %s", code, errOut)
+	}
+}
+
+// Without -probe the note's count is the capped rows, and resume -depth N+1
+// requests exactly those URLs.
+func TestDepthNoteResumeAsksTheCappedURLs(t *testing.T) {
+	t.Chdir(t.TempDir())
+	defer fetch.SetProbeToken(fetch.ProbeToken())
+	fetch.SetProbeToken("p3n0thodzmue")
+	inner := pageSite(t, 6, 0).Config.Handler
+	var mu sync.Mutex
+	asked := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked[r.URL.Path]++
+		mu.Unlock()
+		inner.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	_, rep, code := runContract(t, append([]string{"run", "-url", srv.URL + "/", "-db", "d.db", "-depth", "2"}, capFlags...)...)
+	if code != exitOK {
+		t.Fatalf("exit %d: %+v", code, rep.Failed)
+	}
+	out, _, _ := runContract(t, "query", "-db", "d.db", "-coverage", "capped")
+	keys := rowKeys(t, out)
+	n, offers := depthNoteOf(rep)
+	if n == 0 || n != len(keys) || !offers {
+		t.Fatalf("notes %q: %d URLs, resume offered %v; query -coverage capped has %d rows", rep.Notes, n, offers, len(keys))
+	}
+	mu.Lock()
+	for _, k := range keys {
+		if asked[strings.TrimPrefix(k, srv.URL)] != 0 {
+			t.Errorf("%s was asked before the resume", k)
+		}
+	}
+	mu.Unlock()
+	_, rep, code = runContract(t, "resume", "-db", "d.db", "-depth", "3")
+	if code != exitOK {
+		t.Fatalf("resume -depth 3: exit %d: %+v", code, rep)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if asked[strings.TrimPrefix(keys[0], srv.URL)] == 0 {
+		t.Errorf("resume -depth 3 did not ask %s: requests %v", keys[0], asked)
 	}
 }
