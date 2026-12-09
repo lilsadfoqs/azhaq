@@ -73,6 +73,8 @@ type runMeasure struct {
 	Error   string  `json:"error,omitempty"`
 	Cached  bool    `json:"cached,omitempty"`  // replayed from today's run (refcache.go)
 	Profile string  `json:"profile,omitempty"` // default or polite, for a comparison
+	// Samples is the seconds of every run a median was taken of.
+	Samples []float64 `json:"samples,omitempty"`
 }
 
 // sections are what -only picks from; dockerParts need the docker apps.
