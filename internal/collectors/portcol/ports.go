@@ -342,123 +342,15 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 			edgeName = name
 		}
 	}
-	meta := types.RunMeta{Status: types.StatusOK}
-	var sent handed
-	found := func(o portscan.Open) {
+	sent := &handed{}
+	n := &nameScan{c: c, host: host, name: edgeName, edge: edgeName != "", unrouted: unrouted, emit: emit, sent: sent,
+		meta: types.RunMeta{Status: types.StatusOK}}
+	n.found = func(o portscan.Open) {
 		if catalog.Hint(ctx) {
 			sent.hand(ctx, hintsOf(host, []portscan.Open{o}))
 		}
 	}
-	for _, ip := range ips {
-		found := func(o portscan.Open) {
-			c.reserveWeb(host, ip, o)
-			found(o)
-		}
-		ports := c.portsOf(host)
-		name := edgeName
-		edge := name != ""
-		if edge && c.ExcludeCDN {
-			ports = cdnPorts
-		}
-		ports, outScope := inScope(host, ip, ports)
-		// A scan an earlier run stopped asks only the ports it had not.
-		all := ports
-		prior, resumed := c.priorOf(ip)
-		if resumed {
-			ports = without(ports, prior.Asked)
-		}
-		var s *scan
-		var err error
-		sctx := portscan.WithProgress(ctx, c.checkpoint(emit, host, ip, all, prior, resumed, name, edge, "", c.passOf(1)))
-		// The second pass of the default scan: every other port of an address that answered.
-		after := func(sc *scan) {
-			if c.escalates(host, edge, sc, prior) {
-				c.beforePass2(ctx)
-				c.second(ctx, emit, host, ip, all, ports, prior, resumed, sc, name, edge, "", found)
-			}
-		}
-		switch {
-		case len(ports) == 0:
-			// Every port is outside the scope, or a stopped run asked them all: nothing
-			// to ask in the first pass, and the second goes on from what it found.
-			// Through the claim: a range holding the address goes on to its second
-			// pass too, and two scans of it would ask the same ports twice.
-			s, err = c.secondOnce(ctx, host, ip, all, found, after)
-		case c.Discover == DiscoverOff || outScope > 0:
-			// A host held to some ports is asked those, with no discovery
-			// of its own: its 80 and 443 may be outside the scope.
-			s, err = c.scanOnce(sctx, host, ip, ports, found, after)
-		default:
-			s, err = c.discoverOnce(sctx, host, ip, ports, found, after)
-		}
-		if err != nil && ctx.Err() != nil {
-			return types.RunMeta{Status: types.StatusCancelled}, err
-		}
-		if stopped(err) {
-			// Stopped by -max-requests or the kill file: what it found is
-			// kept, with the ports it asked, and azhaq resume asks the rest.
-			c.forget(ip)
-			if row := c.partialRow(host, ip, all, ports, s, prior, resumed, name, edge); row != nil {
-				raw, _ := json.Marshal(row)
-				_ = emit(types.Observation{Collector: Name, Source: "tcp", Kind: "ports", Payload: raw, Confidence: 0.95, ObservedAt: time.Now().UTC(), Keep: true})
-			}
-			return types.RunMeta{Status: types.StatusCapped}, err
-		}
-		if err != nil {
-			// A scan that failed (a proxy that cannot be reached) has no ports to
-			// call closed.
-			c.forget(ip)
-			return types.RunMeta{Status: types.StatusError, Error: err.Error()}, err
-		}
-		if resumed {
-			s, ports = withPrior(s, prior), all
-		}
-		if s.pass2 {
-			ports = c.allAsked(host, ip, all)
-		}
-		var udp portscan.UDPReport
-		if len(c.UDPPorts) > 0 && !edge && s.up && c.Discover != DiscoverOnly {
-			var uerr error
-			if udp, uerr = c.scanUDPOnce(ctx, host, ip); uerr != nil {
-				if ctx.Err() != nil {
-					return types.RunMeta{Status: types.StatusCancelled}, uerr
-				}
-				if stopped(uerr) {
-					// What the UDP scan found and asked is kept; azhaq resume asks the rest.
-					c.forget(ip)
-					row := c.row(host, ip, ports, s, name, edge)
-					c.udpRow(row, udp, len(c.UDPPorts))
-					c.markPartial(row, ports)
-					raw, _ := json.Marshal(row)
-					_ = emit(types.Observation{Collector: Name, Source: "tcp", Kind: "ports", Payload: raw, Confidence: 0.95, ObservedAt: time.Now().UTC(), Keep: true})
-					return types.RunMeta{Status: types.StatusCapped}, uerr
-				}
-			}
-		}
-		row := c.row(host, ip, ports, s, name, edge)
-		if len(c.UDPPorts) > 0 && !edge && s.up && c.Discover != DiscoverOnly {
-			c.udpRow(row, udp, len(c.UDPPorts))
-		}
-		c.quietNote(row, ports)
-		if s.unprobed > 0 {
-			row["unprobed"] = s.unprobed
-		}
-		if outScope > 0 {
-			row[outScopeKey] = outScope
-		}
-		if len(unrouted) > 0 {
-			row[unroutedKey] = unrouted
-		}
-		raw, _ := json.Marshal(row)
-		if err := emit(types.Observation{
-			Collector: Name, Source: "tcp", Kind: "ports", Payload: raw, Confidence: 0.95, ObservedAt: time.Now().UTC(),
-		}); err != nil {
-			return meta, err
-		}
-		meta.EmitCount++
-		meta.NextHints = append(meta.NextHints, sent.hand(ctx, hintsOf(host, s.open))...)
-	}
-	return meta, nil
+	return n.run(ctx, ips)
 }
 
 // row is an address's row: what was asked of it, what answered and what did
@@ -798,100 +690,142 @@ func portList(ports []int, n int) string {
 // enough.
 const maxListed = 64
 
-// scanOnce asks an address's ports, once however many names point to it.
-func (c *Collector) scanOnce(ctx context.Context, host, ip string, ports []int, found func(portscan.Open), after func(*scan)) (*scan, error) {
-	defer c.fitSweep(ip, len(ports))()
-	return c.once(ctx, host, ip, func() *scan {
-		leave := c.enterPass1(ctx)
-		defer leave()
-		r, err := c.Scanner.ScanEachFn(ctx, host, ip, ports, found)
-		s := &scan{open: r.Open, silent: r.Silent, unprobed: r.Unprobed, up: true, capped: r.Threshold, asked: r.Asked, err: err, first: ports}
-		if err == nil && after != nil {
-			leave()
-			after(s)
-		}
-		return s
-	}, func(s *scan) (*scan, error) {
-		open, err := c.askAgain(ctx, host, ip, s.open)
-		out := *s
-		out.open = open
-		return &out, err
-	}, ports, found)
+// scanOnce asks an address's ports, once however many names point to it. An
+// address that goes on to a second pass (more) keeps its claim: the caller runs
+// the second pass and ends the claim (claimHold). With wait false, an address
+// another task is still scanning is not waited for (errBusy).
+func (c *Collector) scanOnce(ctx context.Context, host, ip string, ports []int, found func(portscan.Open), more func(*scan) bool, wait bool) (*scan, *claimHold, error) {
+	return c.once(ctx, host, ip, onceJob{
+		run: func() *scan {
+			leave := c.enterPass1(ctx)
+			defer leave()
+			r, err := c.Scanner.ScanEachFn(ctx, host, ip, ports, found)
+			return &scan{open: r.Open, silent: r.Silent, unprobed: r.Unprobed, up: true, capped: r.Threshold, asked: r.Asked, err: err, first: ports}
+		},
+		again: func(s *scan) (*scan, error) {
+			open, err := c.askAgain(ctx, host, ip, s.open)
+			out := *s
+			out.open = open
+			return &out, err
+		},
+		ports: ports, found: found, more: more, wait: wait, end: c.fitSweep(ip, len(ports)),
+	})
 }
 
 // secondOnce is scanOnce for an address whose first pass a stopped run asked
 // whole: only the second pass is left.
-func (c *Collector) secondOnce(ctx context.Context, host, ip string, all []int, found func(portscan.Open), after func(*scan)) (*scan, error) {
-	return c.once(ctx, host, ip, func() *scan {
-		s := &scan{up: true, first: all}
-		after(s)
-		return s
-	}, func(s *scan) (*scan, error) {
-		open, err := c.askAgain(ctx, host, ip, s.open)
-		out := *s
-		out.open = open
-		return &out, err
-	}, nil, found)
+func (c *Collector) secondOnce(ctx context.Context, host, ip string, all []int, found func(portscan.Open), more func(*scan) bool, wait bool) (*scan, *claimHold, error) {
+	return c.once(ctx, host, ip, onceJob{
+		run: func() *scan { return &scan{up: true, first: all} },
+		again: func(s *scan) (*scan, error) {
+			open, err := c.askAgain(ctx, host, ip, s.open)
+			out := *s
+			out.open = open
+			return &out, err
+		},
+		found: found, more: more, wait: wait,
+	})
 }
 
 // discoverOnce is scanOnce for a scan that first asks whether the address
 // is up, and stops there when told to (-sn).
-func (c *Collector) discoverOnce(ctx context.Context, host, ip string, ports []int, found func(portscan.Open), after func(*scan)) (*scan, error) {
-	defer c.fitSweep(ip, len(ports))()
-	return c.once(ctx, host, ip, func() *scan {
-		leave := c.enterPass1(ctx)
-		defer leave()
-		up, err := c.Scanner.Up(ctx, host, ip)
-		if err != nil || !up || c.Discover == DiscoverOnly {
-			return &scan{up: up, err: err}
-		}
-		r, err := c.Scanner.ScanEachFn(ctx, host, ip, ports, found)
-		s := &scan{open: r.Open, silent: r.Silent, unprobed: r.Unprobed, up: true, capped: r.Threshold, err: err, first: ports}
-		if err == nil && after != nil {
-			leave()
-			after(s)
-		}
-		return s
-	}, func(s *scan) (*scan, error) {
-		if !s.up || c.Discover == DiscoverOnly {
-			return s, nil
-		}
-		open, err := c.askAgain(ctx, host, ip, s.open)
-		out := *s
-		out.open = open
-		return &out, err
-	}, ports, found)
+func (c *Collector) discoverOnce(ctx context.Context, host, ip string, ports []int, found func(portscan.Open), more func(*scan) bool, wait bool) (*scan, *claimHold, error) {
+	return c.once(ctx, host, ip, onceJob{
+		run: func() *scan {
+			leave := c.enterPass1(ctx)
+			defer leave()
+			up, err := c.Scanner.Up(ctx, host, ip)
+			if err != nil || !up || c.Discover == DiscoverOnly {
+				return &scan{up: up, err: err}
+			}
+			r, err := c.Scanner.ScanEachFn(ctx, host, ip, ports, found)
+			return &scan{open: r.Open, silent: r.Silent, unprobed: r.Unprobed, up: true, capped: r.Threshold, err: err, first: ports}
+		},
+		again: func(s *scan) (*scan, error) {
+			if !s.up || c.Discover == DiscoverOnly {
+				return s, nil
+			}
+			open, err := c.askAgain(ctx, host, ip, s.open)
+			out := *s
+			out.open = open
+			return &out, err
+		},
+		ports: ports, found: found, more: more, wait: wait, end: c.fitSweep(ip, len(ports)),
+	})
 }
 
-// once runs scan for an address the first time it is asked for and shares
-// the answer; another name on it gets again, which asks its web ports
+// onceJob is what once does for an address: run is its first pass; again asks
+// a scan another name made under this one; more says the address goes on to a
+// second pass, which the caller runs while the claim is kept; wait says
+// whether a scan another task is still making is waited for; end is called
+// when the claim is over.
+type onceJob struct {
+	run   func() *scan
+	again func(*scan) (*scan, error)
+	ports []int
+	found func(portscan.Open)
+	more  func(*scan) bool
+	wait  bool
+	end   func()
+}
+
+// errBusy is once's answer, with wait false, for an address another task is
+// still scanning.
+var errBusy = errors.New("another task is scanning this address")
+
+// once runs the first pass of an address the first time it is asked for and
+// shares the answer; another name on it gets again, which asks its web ports
 // under that name. A task that comes later, a range's or a name's, asks
-// only the ports (of ports) the first did not.
-func (c *Collector) once(ctx context.Context, host, ip string, run func() *scan, again func(*scan) (*scan, error), ports []int, found func(portscan.Open)) (*scan, error) {
+// only the ports (of ports) the first did not. A scan that goes on to a second
+// pass is not shared yet: it is given back with the claim, which stays held
+// until the caller ends it.
+func (c *Collector) once(ctx context.Context, host, ip string, j onceJob) (*scan, *claimHold, error) {
+	end := j.end
+	if end == nil {
+		end = func() {}
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			end()
+		}
+	}()
 	s, mine := c.claim(host, ip)
 	if !mine {
-		letGo(ctx) // the scan it waits for may be waiting for the first passes
 		select {
 		case <-s.done:
-		case <-ctx.Done():
-			return &scan{}, ctx.Err()
+		default:
+			if !j.wait {
+				return nil, nil, errBusy
+			}
+			letGo(ctx) // the scan it waits for may be waiting for the first passes
+			select {
+			case <-s.done:
+			case <-ctx.Done():
+				return &scan{}, nil, ctx.Err()
+			}
 		}
 		if s.err != nil {
-			return s, s.err
+			return s, nil, s.err
 		}
-		s = c.topUp(ctx, host, ip, s, ports, found)
+		s = c.topUp(ctx, host, ip, s, j.ports, j.found)
 		if s.err != nil || s.host == host {
-			return s, s.err
+			return s, nil, s.err
 		}
-		return again(s)
+		s, err := j.again(s)
+		return s, nil, err
 	}
-	r := run()
+	r := j.run()
+	if r.err == nil && j.more != nil && j.more(r) {
+		kept = true
+		return r, &claimHold{c: c, ip: ip, s: s, r: r, end: end}, nil
+	}
 	s.fill(r)
 	close(s.done)
 	if s.err == nil {
 		c.settle(s)
 	}
-	return s, s.err
+	return s, nil, s.err
 }
 
 // askAgain is an address's open ports for another name on it: the
