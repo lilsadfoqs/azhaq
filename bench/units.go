@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -171,6 +172,8 @@ func trackUnit(name string, rows func() int, fn func()) {
 					msg = st.msg
 				} else {
 					msg = "panic: " + msg
+					// A panic names no place of its own: the stack does.
+					logf("unit %s panicked: %v\n%s", name, r, debug.Stack())
 				}
 				noCache, beforeEach = false, nil // a median loop may have stopped halfway
 				logf("unit %s stopped: %s", name, msg)

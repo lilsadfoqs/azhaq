@@ -76,18 +76,18 @@ func benchRegress() *regressRow {
 			only[id] = true
 		}
 	}
+	labs := newLabSet()
 	items := []struct {
 		id   string
 		open bool
 		apps []string
 		fn   func()
 	}{
-		{"SAF-03", false, []string{claimJuice}, func() { row.saf03(dir) }}, {"SAF-09", false, []string{claimJuice}, func() { row.saf09(dir) }},
+		{"SAF-03", false, []string{claimJuice}, func() { row.saf03(dir, labs) }}, {"SAF-09", false, []string{claimJuice}, func() { row.saf09(dir) }},
 		{"PRB-13", false, []string{claimJuice, claimVampi}, func() { row.dirsTime(dir) }}, {"PRB-07", true, nil, row.prb07},
 		{"PRB-14", true, []string{claimJuice}, func() { row.prb14(dir) }}, {"PRB-18", true, []string{claimJuice}, func() { row.prb18(dir) }},
 		{"MAP-27", true, []string{claimJuice}, func() { row.map27(dir) }}, {"SPD-01", true, []string{claimJuice}, func() { row.spd01(dir) }},
 	}
-	labs := newLabSet()
 	var need []string
 	for _, c := range items {
 		if len(only) == 0 || only[c.id] {
@@ -123,8 +123,14 @@ func benchRegress() *regressRow {
 // SAF-03: the summary's requests, the ledger and an independent proxy
 // agree for the Chrome paths on a live page with a WebSocket (Juice Shop)
 // and for the plain HTTP map. The claims section's cases do the counting.
-func (r *regressRow) saf03(dir string) {
-	c := &claims{row: &claimsRow{}, only: map[string]bool{}, dir: dir}
+// saf03Claims is SAF-03's claims case, with the section's lab set: its cases
+// ask it whether their app is up.
+func (r *regressRow) saf03Claims(dir string, labs *labSet) *claims {
+	return &claims{row: &claimsRow{}, only: map[string]bool{}, dir: dir, labs: labs}
+}
+
+func (r *regressRow) saf03(dir string, labs *labSet) {
+	c := r.saf03Claims(dir, labs)
 	if _, err := exec.LookPath("google-chrome"); err == nil {
 		c.chrome = true
 	} else if _, err := exec.LookPath("chromium"); err == nil {
