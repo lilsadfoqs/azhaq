@@ -1,0 +1,328 @@
+{
+  "date": "2026-12-09T12:29:51Z",
+  "commit": "aef27a77",
+  "version": "azhaq 0.29.1-0.20261209122719-aef27a77f600+dirty\nadvisory index 2026-11-16 (52995 records)\n  CISA Known Exploited Vulnerabilities catalogue, 2026-11-13\n  NVD CVE records, feed 2.0 (with CPE configurations), 2026-11-15",
+  "go": "go1.27.4",
+  "tools": [
+    {
+      "name": "katana",
+      "version": "1.8.0"
+    },
+    {
+      "name": "subfinder",
+      "version": "2.17.0"
+    },
+    {
+      "name": "httpx",
+      "version": "1.12.0"
+    },
+    {
+      "name": "dnsx",
+      "version": "1.3.1"
+    },
+    {
+      "name": "naabu",
+      "version": "2.6.1"
+    },
+    {
+      "name": "gau",
+      "version": "2.2.4"
+    },
+    {
+      "name": "ffuf",
+      "version": "2.3.0"
+    },
+    {
+      "name": "alterx",
+      "version": "0.1.0"
+    },
+    {
+      "name": "gowitness",
+      "version": "3.2.2"
+    },
+    {
+      "name": "jsluice",
+      "version": "v0.0.0-20240110145140-0ddfab153e06"
+    },
+    {
+      "name": "notify",
+      "version": "v1.0.7"
+    }
+  ],
+  "profile": "default",
+  "regress": {
+    "rows": [
+      {
+        "id": "SAF-03",
+        "met": true,
+        "detail": "run -browser and shots on Juice Shop at three paces, summary = ledger = proxy; run -browser unpaced: summary 2226, ledger 2226, proxy 2226 | run -browser rate 10: summary 200, ledger 200, proxy 200 | run -browser rate 2: summary 60, ledger 60, proxy 60 | shots unpaced: summary 49, ledger 49, proxy 49 | shots rate 2: summary 49, ledger 49, proxy 49"
+      },
+      {
+        "id": "SAF-09",
+        "met": true,
+        "detail": "azhaq_ports after the budget of 60 was spent; the map calls spent it true, the scan was refused true (the request budget of this server (60) is spent; restart azhaq mcp with a larger -max-requ…), connects at the listener 0"
+      },
+      {
+        "id": "SAF-09",
+        "met": true,
+        "detail": "azhaq_ports with budget left; summary requests 26, connects at the listener 26 ({\"rows\":[{\"cdn\":false,\"host\":\"127.0.0.1\",\"ip\":\"127.0.0.1\",\"p…)"
+      },
+      {
+        "id": "PRB-13",
+        "met": true,
+        "detail": "dirs at default flags on http://127.0.0.1:3001/: azhaq 25.1s, ffuf 37.1s (azhaq \u003c= 1.2x ffuf + 0.5s); hits azhaq 19, ffuf 19, shared 19; ffuf only []; held back by default as state-changing GETs (-send-state-changing sends them), counted on neither side: [restore]"
+      },
+      {
+        "id": "PRB-13",
+        "met": true,
+        "detail": "dirs at default flags on http://127.0.0.1:5002/: azhaq 7.7s, ffuf 8.2s (azhaq \u003c= 1.2x ffuf + 0.5s); hits azhaq 3, ffuf 2, shared 2; ffuf only []"
+      },
+      {
+        "id": "PRB-13",
+        "met": false,
+        "detail": "params at default flags on http://127.0.0.1:3001/rest/products/search: azhaq 35.0s in 6 requests, arjun 10.2s in 1 requests (azhaq \u003c= 2x arjun)"
+      },
+      {
+        "id": "PRB-07",
+        "open": true,
+        "met": true,
+        "detail": "ports -p full on 127.0.0.1 against ss -ltn before and after; sweep 1: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 2: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 3: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []"
+      },
+      {
+        "id": "PRB-14",
+        "open": true,
+        "met": false,
+        "detail": "dirs on Juice Shop with 4750 words; peak 76 MB (\u003c= 40 MB)"
+      },
+      {
+        "id": "PRB-18",
+        "open": true,
+        "met": true,
+        "detail": "one screenshot of Juice Shop: azhaq 3.6s, gowitness 5.3s (azhaq \u003c= 2x)"
+      },
+      {
+        "id": "MAP-27",
+        "open": true,
+        "met": false,
+        "detail": "run on Juice Shop with a fresh HOME and XDG dirs; first 57.6s, next three 29.4 28.9 28.2 (first \u003c= 1.5x the median 28.9s)"
+      },
+      {
+        "id": "SPD-01",
+        "open": true,
+        "met": true,
+        "detail": "run -browser on Juice Shop; azhaq's peak 224 MB (\u003c= 250 MB), 34.4s"
+      }
+    ],
+    "seconds": 520.2650916
+  },
+  "checks": [
+    {
+      "name": "claims: run -browser unpaced: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 2226, ledger 2226 (chrome 111, http 2115), counter 2226; socket.io requests at the counter 0, WebSocket upgrades 0"
+    },
+    {
+      "name": "claims: run -browser rate 10: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 200, ledger 200 (chrome 25, http 175), counter 200; socket.io requests at the counter 0, WebSocket upgrades 0"
+    },
+    {
+      "name": "claims: run -browser rate 2: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 60, ledger 60 (chrome 10, http 50), counter 60; socket.io requests at the counter 0, WebSocket upgrades 0"
+    },
+    {
+      "name": "claims: shots unpaced: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 49, ledger 49 (chrome 48, http 1), counter 49"
+    },
+    {
+      "name": "claims: shots rate 2: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 49, ledger 49 (chrome 48, http 1), counter 49"
+    },
+    {
+      "name": "regress SAF-03",
+      "pass": true,
+      "detail": "run -browser and shots on Juice Shop at three paces, summary = ledger = proxy; run -browser unpaced: summary 2226, ledger 2226, proxy 2226 | run -browser rate 10: summary 200, ledger 200, proxy 200 | run -browser rate 2: summary 60, ledger 60, proxy 60 | shots unpaced: summary 49, ledger 49, proxy 49 | shots rate 2: summary 49, ledger 49, proxy 49"
+    },
+    {
+      "name": "regress SAF-09",
+      "pass": true,
+      "detail": "azhaq_ports after the budget of 60 was spent; the map calls spent it true, the scan was refused true (the request budget of this server (60) is spent; restart azhaq mcp with a larger -max-requ…), connects at the listener 0"
+    },
+    {
+      "name": "regress SAF-09",
+      "pass": true,
+      "detail": "azhaq_ports with budget left; summary requests 26, connects at the listener 26 ({\"rows\":[{\"cdn\":false,\"host\":\"127.0.0.1\",\"ip\":\"127.0.0.1\",\"p…)"
+    },
+    {
+      "name": "regress PRB-13",
+      "pass": true,
+      "detail": "dirs at default flags on http://127.0.0.1:3001/: azhaq 25.1s, ffuf 37.1s (azhaq \u003c= 1.2x ffuf + 0.5s); hits azhaq 19, ffuf 19, shared 19; ffuf only []; held back by default as state-changing GETs (-send-state-changing sends them), counted on neither side: [restore]"
+    },
+    {
+      "name": "regress PRB-13",
+      "pass": true,
+      "detail": "dirs at default flags on http://127.0.0.1:5002/: azhaq 7.7s, ffuf 8.2s (azhaq \u003c= 1.2x ffuf + 0.5s); hits azhaq 3, ffuf 2, shared 2; ffuf only []"
+    },
+    {
+      "name": "regress PRB-13",
+      "pass": false,
+      "detail": "params at default flags on http://127.0.0.1:3001/rest/products/search: azhaq 35.0s in 6 requests, arjun 10.2s in 1 requests (azhaq \u003c= 2x arjun)"
+    },
+    {
+      "name": "regress (open) PRB-07",
+      "pass": true,
+      "detail": "ports -p full on 127.0.0.1 against ss -ltn before and after; sweep 1: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 2: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 3: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []"
+    },
+    {
+      "name": "regress (open) PRB-14",
+      "pass": true,
+      "detail": "NOT MET (open finding): dirs on Juice Shop with 4750 words; peak 76 MB (\u003c= 40 MB)"
+    },
+    {
+      "name": "regress (open) PRB-18",
+      "pass": true,
+      "detail": "one screenshot of Juice Shop: azhaq 3.6s, gowitness 5.3s (azhaq \u003c= 2x)"
+    },
+    {
+      "name": "regress (open) MAP-27",
+      "pass": true,
+      "detail": "NOT MET (open finding): run on Juice Shop with a fresh HOME and XDG dirs; first 57.6s, next three 29.4 28.9 28.2 (first \u003c= 1.5x the median 28.9s)"
+    },
+    {
+      "name": "regress (open) SPD-01",
+      "pass": true,
+      "detail": "run -browser on Juice Shop; azhaq's peak 224 MB (\u003c= 250 MB), 34.4s"
+    }
+  ],
+  "runs": [
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 42.636332185,
+      "rss_mb": 224.97265625
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 20.914126972,
+      "rss_mb": 179.40625
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 37.537506206,
+      "rss_mb": 167.875
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 3.394605479,
+      "rss_mb": 170.05078125
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 25.358434989,
+      "rss_mb": 177.98828125
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3001/",
+      "seconds": 25.098979944,
+      "rss_mb": 76.23828125,
+      "anon_mb": 35.8984375
+    },
+    {
+      "tool": "ffuf",
+      "target": "http://127.0.0.1:3001/",
+      "seconds": 37.130731988,
+      "rss_mb": 23.09765625,
+      "anon_mb": 14.453125
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5002/",
+      "seconds": 7.650052516,
+      "rss_mb": 63.046875,
+      "anon_mb": 22.69921875
+    },
+    {
+      "tool": "ffuf",
+      "target": "http://127.0.0.1:5002/",
+      "seconds": 8.153636198,
+      "rss_mb": 16.46875,
+      "anon_mb": 8.01171875
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:35627/rest/products/search",
+      "seconds": 35.048288722,
+      "rss_mb": 50.734375,
+      "anon_mb": 10.37890625,
+      "error": "exit status 3   exit 3: nothing the run was given answered (1 of 1 failed); what is marked ! failed"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:35627/rest/products/search",
+      "seconds": 10.194083135,
+      "rss_mb": 34.6640625,
+      "anon_mb": 19.90625
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 1.8983501390000002,
+      "rss_mb": 71.015625
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 2.8953729470000003,
+      "rss_mb": 71.26953125
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 2.8932967510000003,
+      "rss_mb": 70.2265625
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3001/",
+      "seconds": 45.632521775,
+      "rss_mb": 75.5,
+      "anon_mb": 35.15625
+    },
+    {
+      "tool": "azhaq",
+      "target": "shots",
+      "seconds": 3.5745614420000003,
+      "rss_mb": 171.6953125,
+      "anon_mb": 127.28125
+    },
+    {
+      "tool": "gowitness",
+      "target": "shots",
+      "seconds": 5.308599754,
+      "rss_mb": 241.078125,
+      "anon_mb": 205.6015625
+    },
+    {
+      "tool": "azhaq",
+      "target": "browser",
+      "seconds": 34.437809418,
+      "rss_mb": 224.35546875,
+      "anon_mb": 179.21484375
+    }
+  ],
+  "units": [
+    {
+      "name": "once:regress",
+      "checks": 16,
+      "runs": 18
+    }
+  ]
+}
