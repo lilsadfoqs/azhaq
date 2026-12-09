@@ -8,8 +8,10 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -265,7 +267,13 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	// the seed's one error would speak for the last of them only.
 	if c.Spec != nil && len(groups) > 1 && len(unanswered) > 0 {
 		for _, f := range unanswered {
-			raw, _ := json.Marshal(map[string]string{"error": f.err.Error(), "url": f.url})
+			row := map[string]any{"error": f.err.Error(), "url": f.url}
+			// A read cut short keeps what came, as a task's own error does.
+			var cut interface{ Partial() map[string]any }
+			if errors.As(f.err, &cut) {
+				maps.Copy(row, cut.Partial())
+			}
+			raw, _ := json.Marshal(row)
 			err := emit(types.Observation{Collector: Name, Source: f.url, Kind: "error", Payload: raw, ObservedAt: time.Now().UTC()})
 			if err != nil {
 				return meta, err

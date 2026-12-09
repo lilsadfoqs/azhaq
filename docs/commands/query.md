@@ -62,6 +62,7 @@ Plain output is the matching rows of the map. `-json` prints one JSON object per
 | `source` | The third-party source, when a source failed. |
 | `error` | What went wrong. |
 | `retryable` | True for timeouts, resets, dropped connections, work cut short by `-timeout`, 429 and 5xx. |
+| `repeatable` | Present and true for a failure that came the same way again (a read cut at the same length twice): not `retryable`, not asked by `-retry-failed`. The plain output ends the line with `repeatable`. |
 
 The fields mean what they mean in the `failed` list of the summary: see [OUTPUT.md](../OUTPUT.md).
 

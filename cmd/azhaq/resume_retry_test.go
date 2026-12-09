@@ -15,6 +15,7 @@ import (
 // only them again and says how many still fail.
 func TestResumeRetriesTheFailedTargetsTheSummaryCallsRetryable(t *testing.T) {
 	var healed atomic.Bool
+	var cuts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/":
@@ -24,7 +25,8 @@ func TestResumeRetriesTheFailedTargetsTheSummaryCallsRetryable(t *testing.T) {
 		default:
 			conn, buf, _ := w.(http.Hijacker).Hijack()
 			if r.URL.Path == "/swagger-ui" {
-				_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 4000\r\n\r\n<html>partial")
+				// A new length each time: cut at the same one twice would be repeatable, not retried.
+				_, _ = buf.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 4000\r\n\r\n<html>partial" + strings.Repeat("x", int(cuts.Add(1))))
 				_ = buf.Flush()
 			}
 			_ = conn.Close()

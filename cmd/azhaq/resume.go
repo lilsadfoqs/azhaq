@@ -89,6 +89,7 @@ func cmdResume(args []string) error {
 	}
 	var retryable int
 	var retryHint string
+	var repeats int
 	retriedID := ""
 	if retry {
 		n, run, err := retryFailed(st, db, retryRun)
@@ -102,6 +103,7 @@ func cmdResume(args []string) error {
 		}
 	} else {
 		retryable, retryHint = retryableIn(st, db)
+		repeats = repeatableIn(st)
 	}
 	var id string
 	var runArgs []string
@@ -134,7 +136,11 @@ func cmdResume(args []string) error {
 		return fmt.Errorf("no task left in %s, but %d failed targets are retryable: %s (azhaq query -db %s -failed lists them)", db, retryable, retryHint, db)
 	}
 	if !ok {
-		return fmt.Errorf("nothing to resume in %s: every run finished", db)
+		msg := fmt.Sprintf("nothing to resume in %s: every run finished", db)
+		if repeats > 0 {
+			msg += fmt.Sprintf("; of the failed targets, %d fail the same way every time and are not asked again (azhaq query -db %s -failed lists them)", repeats, db)
+		}
+		return fmt.Errorf("%s", msg)
 	}
 	if !wantsJSON(rest) {
 		if deeper {
@@ -255,6 +261,28 @@ func retryFailed(st *store.Store, db, want string) (int, string, error) {
 func isFuzzRun(st *store.Store) bool {
 	a := st.RunArgs()
 	return len(a) > 0 && a[0] == "fuzz"
+}
+
+// repeatableIn counts the failed targets of the newest run of the workspace
+// whose failure came again the same way: a later try would not change it.
+func repeatableIn(st *store.Store) int {
+	runs, err := st.Runs()
+	if err != nil || len(runs) == 0 {
+		return 0
+	}
+	st.UseRun(runs[len(runs)-1].ID)
+	if isFuzzRun(st) {
+		return 0
+	}
+	ents, _ := st.Entities()
+	obs, _ := st.Observations()
+	n := 0
+	for _, f := range engine.FailedTargets(ents, obs) {
+		if f.Repeatable {
+			n++
+		}
+	}
+	return n
 }
 
 // retryableIn counts the failed targets of the newest run of the workspace

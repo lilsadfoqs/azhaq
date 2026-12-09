@@ -59,7 +59,8 @@ type report struct {
 	DB          string           `json:"db,omitempty"`
 	RunID       string           `json:"run_id,omitempty"`
 	Unreachable []string         `json:"unreachable,omitempty"`
-	Failures    int              `json:"failures"` // the sum of count over failed, plus unreachable targets it does not name: see decide
+	Failures    int              `json:"failures"`             // the sum of count over failed, plus unreachable targets it does not name: see decide
+	Repeatable  int              `json:"repeatable,omitempty"` // of failures: those that came the same way again (a read cut at the same length twice); not retryable, not asked by -retry-failed
 	Failed      []engine.Failure `json:"failed,omitempty"`
 	Skipped     []engine.Skip    `json:"skipped,omitempty"`
 	Takeover    []takeoverRow    `json:"takeover,omitempty"`    // names another party may take over: each is a candidate or verified
@@ -213,6 +214,12 @@ func (r *report) settle() {
 	r.failUnrecordedSweeps()
 	r.Notes = onceEach(r.Notes)
 	r.Failures = r.failureCount()
+	r.Repeatable = 0
+	for _, f := range r.Failed {
+		if f.Repeatable {
+			r.Repeatable += f.Count
+		}
+	}
 	r.TakeoverCandidates, r.TakeoverVerified = 0, 0
 	for i, t := range r.Takeover {
 		r.Takeover[i].Finding = t.Finding.Settled()
@@ -382,6 +389,9 @@ func (r *report) print(w io.Writer) {
 		var tags []string
 		if f.Retryable {
 			tags = append(tags, "retryable")
+		}
+		if f.Repeatable {
+			tags = append(tags, "repeatable: asking again gives the same")
 		}
 		if f.Fanout {
 			tags = append(tags, "fan-out, not your target")

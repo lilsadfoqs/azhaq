@@ -1065,16 +1065,39 @@ type CutBody struct {
 	Header      http.Header
 	Body        []byte
 	Want        int64 // Content-Length, -1 when the answer named none
+	// Times is how many tries ended at this same length (0 and 1: one). A
+	// body cut at one length more than once is cut there every time.
+	Times int
 }
 
+// Same says whether o is the same cut: as many bytes came, of as many promised.
+func (e *CutBody) Same(o *CutBody) bool {
+	return len(e.Body) == len(o.Body) && e.Want == o.Want
+}
+
+// Repeats is how many tries ended at this length, at least one.
+func (e *CutBody) Repeats() int { return max(e.Times, 1) }
+
 func (e *CutBody) Error() string {
-	got := "closed after " + strconv.Itoa(len(e.Body))
-	if e.Want >= 0 {
-		got += " of " + strconv.FormatInt(e.Want, 10)
-	}
 	why := "HTTP " + strconv.Itoa(e.Status)
 	if e.ContentType != "" {
 		why += ", " + e.ContentType
+	}
+	if n := e.Repeats(); n > 1 {
+		// Said apart from "closed after": asking again gives the same bytes.
+		got := "cut at " + strconv.Itoa(len(e.Body))
+		if e.Want >= 0 {
+			got += " of " + strconv.FormatInt(e.Want, 10)
+		}
+		times := strconv.Itoa(n) + " times"
+		if n == 2 {
+			times = "twice"
+		}
+		return got + " bytes, " + times + " (" + why + ")"
+	}
+	got := "closed after " + strconv.Itoa(len(e.Body))
+	if e.Want >= 0 {
+		got += " of " + strconv.FormatInt(e.Want, 10)
 	}
 	return got + " bytes (" + why + ")"
 }
@@ -1084,6 +1107,9 @@ func (e *CutBody) Partial() map[string]any {
 	m := map[string]any{"status": e.Status, "cut": true, "received": len(e.Body)}
 	if e.Want >= 0 {
 		m["length"] = e.Want
+	}
+	if n := e.Repeats(); n > 1 {
+		m["cut_times"] = n
 	}
 	if e.ContentType != "" {
 		m["content_type"] = e.ContentType

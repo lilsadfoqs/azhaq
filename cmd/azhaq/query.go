@@ -233,6 +233,9 @@ func queryFailed(path, want string, asJSON bool, rep *report) error {
 		if f.Retryable {
 			line += "\tretryable"
 		}
+		if f.Repeatable {
+			line += "\trepeatable"
+		}
 		fmt.Println(line)
 	}
 	rep.what = "failed targets"
