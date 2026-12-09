@@ -137,7 +137,7 @@ With a scope (`-allow`, `-scope`, or the targets given when a run has an active 
 - `shots`: the floor is one page load for each web service; Chrome's requests for the page's scripts, styles, images and API calls are measured: 9 on the Juice Shop-shaped fixture (its script and 8 API calls), 4 on the DVWA-shaped one (a redirect chain's pages, a stylesheet and an image) and 0 on VAmPI's, so up to 9 more for each page.
 - `verify`: for each web service, the most requests any one product of the catalog is asked (`-verify`'s plain reads and, with `-verify-logins`, 3 requests for each default pair: two controls and the attempt), counted from the catalog. It does not count the read of each distinct path the advisories of a confirmed product name (`-advisories-confirm`), or the connect to each data-store or console service the port scan finds open.
 - `other`: with a session (`-cookie`, `-header` with a token, `-login`), the start's search for a page that answers differently with the session and without it (at most 4 pages, each asked twice), the later search in the JSON answers (at most 6, each asked twice) and one request for each `-session-every` requests the run sends; they are the requests sent with no collector named. It is 4 or 5 on the Juice Shop-shaped fixture.
-- The range does not count requests sent again. By default none is (`-retry 0`, no `-backoff`; the fixtures send none). With `-retry N` a request that gets no answer is asked up to N more times, and with `-backoff` one answered 429 or 503 up to 3 more; the ledger marks each with its attempt, and a run that retries may pass the range by that many. `-proxy` is asked once for its own answer, a stage of its own that is exact (`proxy`: 1 request), so it has no range.
+- The range does not count requests sent again. By default a request that got no answer (a timeout, a reset) from a host that had answered is asked once more (`-retry 1`), so a run may send one more request for each such request; `-retry 0` turns that off and `-retry N` allows N. With `-backoff` a request answered 429 or 503 is asked up to 3 more times. The ledger marks each with its attempt, and a run that retries may pass the range by that many. The fixtures send none. `-proxy` is asked once for its own answer, a stage of its own that is exact (`proxy`: 1 request), so it has no range.
 
 ## Flags
 
@@ -269,7 +269,7 @@ With a scope (`-allow`, `-scope`, or the targets given when a run has an active 
 | `-parallel` | int |  | work items in flight (default 16) |
 | `-delay` | duration |  | pause before each uncached fetch |
 | `-backoff` | bool |  | when a host answers 429 or 503, wait (1 s doubling to 30 s, or its Retry-After) and ask again, up to 3 times; the summary says which hosts did |
-| `-retry` | int |  | ask again this many times when a host that answered before gives no answer (a timeout, a reset) |
+| `-retry` | int | `1` | ask again this many times (default 1; 0 turns it off) when a host that answered before gives no answer (a timeout, a reset); a request that may change data (a method other than GET, HEAD, OPTIONS) is asked again only when you give -retry |
 | `-request-timeout` | duration |  | time one request gets, headers and body (default: 10 s for headers, 30 s in all; not -timeout, the run's bound) |
 | `-timeout` | duration |  | stop after this long and keep what was found; azhaq resume continues (0: no limit) |
 | `-max-requests` | int |  | requests to targets this run may send (0: no cap); the work left over is for azhaq resume |

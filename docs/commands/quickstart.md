@@ -170,7 +170,7 @@ The summary and the exit codes are `run`'s: see [run](run.md#summary-and-exit-co
 | `-parallel` | int |  | work items in flight (default 16) |
 | `-delay` | duration |  | pause before each uncached fetch |
 | `-backoff` | bool |  | when a host answers 429 or 503, wait (1 s doubling to 30 s, or its Retry-After) and ask again, up to 3 times; the summary says which hosts did |
-| `-retry` | int |  | ask again this many times when a host that answered before gives no answer (a timeout, a reset) |
+| `-retry` | int | `1` | ask again this many times (default 1; 0 turns it off) when a host that answered before gives no answer (a timeout, a reset); a request that may change data (a method other than GET, HEAD, OPTIONS) is asked again only when you give -retry |
 | `-request-timeout` | duration |  | time one request gets, headers and body (default: 10 s for headers, 30 s in all; not -timeout, the run's bound) |
 | `-timeout` | duration |  | stop after this long and keep what was found; azhaq resume continues (0: no limit) |
 | `-max-requests` | int |  | requests to targets this run may send (0: no cap); the work left over is for azhaq resume |

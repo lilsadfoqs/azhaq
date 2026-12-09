@@ -81,3 +81,4 @@ plan.lookups-held-counted	docs/commands/plan.md	A name, an address or a redirect
 plan.lookups-line-per-kind	docs/commands/plan.md	`lookups` says, for each kind the run would send, what is asked and that the scope holds it.	test:cmd/azhaq:TestPlanListsEachKindOfLookupAndWhatTheScopeHolds
 plan.lookups-resolver-not-judged	docs/commands/plan.md	The resolver asked is not judged: only the name, or for a reverse name the address.	test:internal/egress:TestDNSQuestionsAreHeldToTheScopeWhereTheyAreSent
 plan.lookups-found-names	docs/commands/plan.md	A name a collector found on the way, a record's target included, is asked only inside the scope; the name servers of a name in scope are asked.	test:cmd/azhaq:TestDNSHoldsEveryLookupToTheScope
+plan.expected-range-retries-default	docs/commands/plan.md	a request that got no answer (a timeout, a reset) from a host that had answered is asked once more (`-retry 1`)	test:cmd/azhaq:TestPlanNamesTheRetriesTheRangeLeavesOut

@@ -223,6 +223,8 @@ found in
 - `capped` means left when a limit was hit, or when its origin stopped answering.
   - An origin has stopped answering after 5 connects or timeouts in a row with no answer between them.
   - The rest of that origin's work is left for `azhaq resume`. It is listed under `skipped` as `ORIGIN stopped answering after 5 timeouts`, and `stopped` names the origin.
+  - A request that timed out or was reset by a host that had answered before is asked once more by default (`-retry 1`; `-retry 0` turns it off, `-retry N` asks N more times). One late answer no longer drops its URL; a second failure is the failure, as with `-retry 0`. A host that never answered is not asked again, so a dead host costs one attempt a request, not two. A request that may change data (a method other than GET, HEAD, OPTIONS) is asked again only when you give `-retry` yourself, so the default never repeats a write. `run`, `crawl`, `plan` and `quickstart` have this default; `probe`, `dirs`, `shots`, `params`, `ports`, `subs` and `urls` keep their own (`probe -retries` is 0) and ask once.
+  - The 5 in a row count requests that failed after their retries: a request that timed out and was answered on the second try counts as an answer and starts the count over, and a request whose two attempts both timed out counts once. The ledger lists the second attempt with `attempt` 2, and the summary's cost line and `requests_by_purpose` count it as a request.
 - A version prefix alone that only a script's strings name (`/v3`) is left out of the map when it answers 404 or the catch-all page.
 
 ### Catch-all origins
@@ -688,7 +690,7 @@ azhaq run -url https://app.example.com/ -ports top-1000 -verify-logins -db app.d
 | `-parallel` | int |  | work items in flight (default 16) |
 | `-delay` | duration |  | pause before each uncached fetch |
 | `-backoff` | bool |  | when a host answers 429 or 503, wait (1 s doubling to 30 s, or its Retry-After) and ask again, up to 3 times; the summary says which hosts did |
-| `-retry` | int |  | ask again this many times when a host that answered before gives no answer (a timeout, a reset) |
+| `-retry` | int | `1` | ask again this many times (default 1; 0 turns it off) when a host that answered before gives no answer (a timeout, a reset); a request that may change data (a method other than GET, HEAD, OPTIONS) is asked again only when you give -retry |
 | `-request-timeout` | duration |  | time one request gets, headers and body (default: 10 s for headers, 30 s in all; not -timeout, the run's bound) |
 | `-timeout` | duration |  | stop after this long and keep what was found; azhaq resume continues (0: no limit) |
 | `-max-requests` | int |  | requests to targets this run may send (0: no cap); the work left over is for azhaq resume |
