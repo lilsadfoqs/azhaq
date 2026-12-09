@@ -106,16 +106,18 @@ func askControlsPaused(roles []role, rows []roleRow, own map[string]bool, pages 
 				var body []byte
 				var err error
 				a, body, err = askFresh(ctx, byName[n].session, fu, own)
-				sent++
 				if err != nil {
 					// A kill file or a spent budget ends the run (exit 4) and
-					// is said there; the rest is a request that failed.
-					if !errors.Is(err, neterr.ErrBudget) {
+					// is said there, and nothing left: not counted as sent.
+					// The rest is a request that went and failed.
+					if !errors.Is(err, neterr.ErrBudget) && !errors.Is(err, neterr.ErrKilled) {
+						sent++
 						failed[k] = err
 						c.fail(n, err)
 					}
 					continue
 				}
+				sent++
 				if ok2xx(a.Status) && (matchesPage(fu, a, pages) || refusal != nil && refusal.Match(body)) {
 					a.Refusal = true
 				}

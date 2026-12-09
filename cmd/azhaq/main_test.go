@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
 	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
@@ -46,6 +47,10 @@ func captureStdout(t *testing.T, fn func() error) (string, error) {
 // captureBoth runs fn with stdout and stderr captured.
 func captureBoth(t *testing.T, fn func() error) (string, string, error) {
 	t.Helper()
+	// A command here runs in the test's process: what it leaves in the
+	// process-wide policy (a spent budget, a scope, a pace) would reach the
+	// next test, where a process of its own would start clean.
+	t.Cleanup(func() { egress.Reset(); fetch.Reset() })
 	var errOut string
 	out, err := captureStdout(t, func() error {
 		r, w, perr := os.Pipe()
