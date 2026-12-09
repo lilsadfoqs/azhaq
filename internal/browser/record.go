@@ -92,6 +92,7 @@ type pageLog struct {
 	doc   bool // the document's answer is kept: the last one of the main frame
 	docID network.RequestID
 	prog  *progress
+	pre   map[network.RequestID]string // refused before the request was logged: its error
 }
 
 func newPageLog(main cdp.FrameID, p *progress) *pageLog {
@@ -117,11 +118,36 @@ func (r *pageLog) requestSent(ev *network.EventRequestWillBeSent) {
 		e.Type = "Other"
 	}
 	e.sub = ev.Type == network.ResourceTypeDocument && ev.FrameID != r.main
+	if text, ok := r.pre[ev.RequestID]; ok {
+		delete(r.pre, ev.RequestID)
+		e.done, e.blocked, e.Error = true, true, text
+	}
 	r.cur[ev.RequestID] = e
 	if len(r.all) < maxNetLog {
 		r.all = append(r.all, e)
 	} else {
 		r.rec.NetworkMore++
+	}
+}
+
+// refused marks the request id as refused by azhaq, as it is refused: Chrome
+// tells of its failure later, and until then it must not count as a request
+// still on its way. One not logged yet is born blocked.
+func (r *pageLog) refused(id network.RequestID, text string) {
+	if id == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if e := r.cur[id]; e != nil && !e.done {
+		e.done, e.blocked, e.Error = true, true, text
+		return
+	}
+	if r.pre == nil {
+		r.pre = map[network.RequestID]string{}
+	}
+	if len(r.pre) < maxNetLog {
+		r.pre[id] = text
 	}
 }
 
@@ -210,7 +236,7 @@ func (r *pageLog) failed(ev *network.EventLoadingFailed) {
 		e.Error = ev.ErrorText
 		// Refused by azhaq (outside the scope, the tab's icon): the page
 		// was held to where it may go, which is not a page that did not load.
-		e.blocked = strings.HasPrefix(ev.ErrorText, "net::ERR_BLOCKED_BY_CLIENT") || ev.Canceled
+		e.blocked = e.blocked || strings.HasPrefix(ev.ErrorText, "net::ERR_BLOCKED_BY_CLIENT") || ev.Canceled
 		e.Millis = ms(e.start, float64(ev.Timestamp))
 	}
 }

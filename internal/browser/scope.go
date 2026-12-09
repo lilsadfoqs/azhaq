@@ -274,6 +274,22 @@ func (b *Browser) fail(root context.Context, id cdpfetch.RequestID) {
 	_, _ = chromedp.CallBrowser(root, cdpfetch.FailRequest, cdpfetch.FailRequestParams{RequestID: id, ErrorReason: network.ErrorReasonBlockedByClient})
 }
 
+// block refuses the paused request ev and marks it blocked in its page's
+// log at once: Chrome reports the failure later, and a page read or shot in
+// between must not count a request azhaq refused as one still loading.
+// t is the page the frame was known to be of, or nil.
+func (b *Browser) block(root context.Context, ev cdpfetch.EventRequestPaused, t *tab, reason network.ErrorReason, text string) {
+	b.refMu.Lock()
+	if t == nil {
+		t = b.tabs[ev.FrameID] // a frame its page made known meanwhile
+	}
+	b.refMu.Unlock()
+	if t != nil && t.log != nil {
+		t.log.refused(ev.NetworkID, text)
+	}
+	_, _ = chromedp.CallBrowser(root, cdpfetch.FailRequest, cdpfetch.FailRequestParams{RequestID: ev.RequestID, ErrorReason: reason})
+}
+
 // decide sends on or fails a paused request; t is the open page its frame
 // was known to be of when it was paused, or nil.
 func (b *Browser) decide(root context.Context, ev cdpfetch.EventRequestPaused, t *tab) {
@@ -301,7 +317,7 @@ func (b *Browser) decide(root context.Context, ev cdpfetch.EventRequestPaused, t
 	switch {
 	case b.isPopup(ev.FrameID):
 		b.done(t)
-		b.fail(root, ev.RequestID) // a window a page opened, being closed
+		b.block(root, ev, t, network.ErrorReasonBlockedByClient, "net::ERR_BLOCKED_BY_CLIENT") // a window a page opened, being closed
 		return
 	case raw != "" && (egress.CheckDenied(raw) != nil || !write && egress.CheckHeld(root, ev.Request.Method, raw) != nil):
 		// The user's own -deny-path rule, or a GET found on the way whose own
@@ -309,7 +325,7 @@ func (b *Browser) decide(root context.Context, ev cdpfetch.EventRequestPaused, t
 		// the reason by fetch (not as a refusal of the scope).
 		b.done(t)
 		ledger.ChromeBlocked(1)
-		b.fail(root, ev.RequestID)
+		b.block(root, ev, t, network.ErrorReasonBlockedByClient, "net::ERR_BLOCKED_BY_CLIENT")
 		return
 	case !b.allowed(raw):
 		r.url, r.host = listable(raw) // an image on a third party's host is listed: its query may carry the page's data
@@ -318,7 +334,7 @@ func (b *Browser) decide(root context.Context, ev cdpfetch.EventRequestPaused, t
 		// what only draws it, and without the socket's polling; a
 		// screenshot is taken without the tab's icon, which it never shows.
 		b.done(t)
-		b.fail(root, ev.RequestID)
+		b.block(root, ev, t, network.ErrorReasonBlockedByClient, "net::ERR_BLOCKED_BY_CLIENT")
 		return
 	case write && (!b.Writes || ledger.Held(ev.Request.Method, raw)):
 		// Not sent, nor counted: what it would have sent is mapped. A write
@@ -330,10 +346,10 @@ func (b *Browser) decide(root context.Context, ev cdpfetch.EventRequestPaused, t
 			// A form posted: stopped as a user stops it, the page stays
 			// as it was. Blocked, Chrome would show its error instead,
 			// to read and to screenshot as the page.
-			_, _ = chromedp.CallBrowser(root, cdpfetch.FailRequest, cdpfetch.FailRequestParams{RequestID: ev.RequestID, ErrorReason: network.ErrorReasonAborted})
+			b.block(root, ev, t, network.ErrorReasonAborted, "net::ERR_ABORTED")
 			return
 		}
-		b.fail(root, ev.RequestID)
+		b.block(root, ev, t, network.ErrorReasonBlockedByClient, "net::ERR_BLOCKED_BY_CLIENT")
 		return
 	case r.doc && b.paidFor(ev.FrameID):
 		refuse = false // the page itself: its caller counted it (egress.SpendUnpaced); it waits for the pace as it is sent
@@ -346,7 +362,7 @@ func (b *Browser) decide(root context.Context, ev cdpfetch.EventRequestPaused, t
 		b.refuse(t, r)
 		b.done(t)
 		ledger.ChromeBlocked(1)
-		b.fail(root, ev.RequestID)
+		b.block(root, ev, t, network.ErrorReasonBlockedByClient, "net::ERR_BLOCKED_BY_CLIENT")
 		return
 	}
 	if write {
@@ -362,7 +378,7 @@ func (b *Browser) decide(root context.Context, ev cdpfetch.EventRequestPaused, t
 		}
 		if egress.Pace(ctx) != nil {
 			egress.Refund() // never sent: the page closed while it waited
-			b.fail(root, ev.RequestID)
+			b.block(root, ev, t, network.ErrorReasonBlockedByClient, "net::ERR_BLOCKED_BY_CLIENT")
 			return
 		}
 	}
@@ -426,6 +442,9 @@ func (b *Browser) watch(ctx context.Context, t *tab, also func(*network.EventReq
 			for ev, err := range chromedp.Events(ctx, network.LoadingFailed) {
 				if err != nil {
 					return
+				}
+				if h := b.failedHook; h != nil {
+					h(ctx, &ev)
 				}
 				t.log.failed(&ev)
 			}
