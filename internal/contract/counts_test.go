@@ -373,12 +373,12 @@ func countCases() []struct {
 			cmd: func(l *Labs) []string {
 				return []string{"params", "-u", paramServer(l.T) + "/search", "-w", l.File("pw.txt", paramWords()), "-rate", "0", "-ledger", "p.jsonl", "-db", "p.db"}
 			}},
-		// A URL with a query: the workspace row keeps the name the URL gave and not the one the
-		// search found, so query cannot list `parameters found` here: the printed rows give both.
+		// A URL with a query: its stored row lists the name the URL gave and the ones the
+		// search found on its path, the same as the printed rows.
 		{name: "params, a name given in the URL", ledger: "p.jsonl", db: "p.db",
-			results: allRows(),
+			results: viaQueryRows(func(m map[string]any) bool { return m["params"] != nil }, "-type", "URL"),
 			keys: map[string]counted{
-				"parameters found": {want: func(e *countEnv) int { return printedParams(e) - given(e) }},
+				"parameters found": {want: func(e *countEnv) int { return paramNames(e) - given(e) }},
 				"given in the URL": {want: given},
 			},
 			cmd: func(l *Labs) []string {
@@ -498,17 +498,6 @@ func paramWords() string {
 		list += fmt.Sprintf("noise%d\n", i)
 	}
 	return list
-}
-
-// printedParams is every name the printed rows list.
-func printedParams(e *countEnv) int {
-	n := 0
-	for _, row := range e.rows {
-		if ps, ok := row["params"].([]any); ok {
-			n += len(ps)
-		}
-	}
-	return n
 }
 
 // given is the names of the printed rows that the URL gave.
