@@ -150,6 +150,9 @@ func (e *Engine) Run(ctx context.Context, item types.WorkItem) (types.RunMeta, e
 	// thousands of hits spent most of its time committing.
 	writeMany := func(obs []types.Observation) (err error) {
 		obs = e.writeAbout(obs)
+		for i := range obs {
+			e.repeatCut(ent.ID, col.Name(), &obs[i])
+		}
 		e.Store.Batch(func() {
 			if len(obs) > 1 {
 				if err = e.Store.AddObservations(ent.ID, obs); err != nil {
@@ -760,14 +763,16 @@ func (e *Engine) noteError(entityID, collector string, err error) {
 		maps.Copy(row, cut.Partial())
 	}
 	payload, _ := json.Marshal(row)
-	_, _ = e.Store.AddObservation(entityID, types.Observation{
+	o := types.Observation{
 		Collector:  collector,
 		Source:     "run",
 		Kind:       "error",
 		Payload:    payload,
 		Confidence: 0,
 		ObservedAt: time.Now().UTC(),
-	})
+	}
+	e.repeatCut(entityID, collector, &o)
+	_, _ = e.Store.AddObservation(entityID, o)
 }
 
 func (e *Engine) linkInDomain(seed types.Seed, ent types.Entity, now time.Time) {

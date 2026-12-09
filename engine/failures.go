@@ -17,12 +17,15 @@ import (
 // failed for a domain, requests to a target that got no response, a
 // resolver that gave up, a target that answered 429.
 type Failure struct {
-	Collector string   `json:"collector"`
-	Source    string   `json:"source,omitempty"` // a third-party source (crtsh, wayback)
-	Error     string   `json:"error"`
-	Retryable bool     `json:"retryable"`
-	Count     int      `json:"count"`
-	Targets   []string `json:"targets"` // the first 100; azhaq query -failed lists all
+	Collector string `json:"collector"`
+	Source    string `json:"source,omitempty"` // a third-party source (crtsh, wayback)
+	Error     string `json:"error"`
+	Retryable bool   `json:"retryable"`
+	// Repeatable: asking again gives the same failure (a read cut at the same
+	// length twice). It is not retryable, and -retry-failed does not ask it.
+	Repeatable bool     `json:"repeatable,omitempty"`
+	Count      int      `json:"count"`
+	Targets    []string `json:"targets"` // the first 100; azhaq query -failed lists all
 	// Fanout: none of the targets is what the user asked about (the
 	// domain of a URL, a name found on the way).
 	Fanout bool `json:"fanout,omitempty"`
@@ -55,7 +58,7 @@ func Failures(ents []types.Entity, obs []types.StoredObservation) []Failure {
 		if !ok {
 			i = len(out)
 			idx[k] = i
-			out = append(out, Failure{Collector: collector, Source: source, Error: msg, Retryable: Retryable(raw)})
+			out = append(out, Failure{Collector: collector, Source: source, Error: msg, Retryable: Retryable(raw), Repeatable: Repeatable(raw)})
 		}
 		f := &out[i]
 		f.Count++
@@ -74,6 +77,8 @@ type FailedTarget struct {
 	Source    string `json:"source,omitempty"`
 	Error     string `json:"error"`
 	Retryable bool   `json:"retryable"`
+	// Repeatable: see Failure.
+	Repeatable bool `json:"repeatable,omitempty"`
 }
 
 // FailedTargets lists every failed target in obs, once per collector,
@@ -88,7 +93,7 @@ func FailedTargets(ents []types.Entity, obs []types.StoredObservation) []FailedT
 			return
 		}
 		seen[k] = true
-		out = append(out, FailedTarget{Target: target, Collector: collector, Source: source, Error: msg, Retryable: Retryable(raw)})
+		out = append(out, FailedTarget{Target: target, Collector: collector, Source: source, Error: msg, Retryable: Retryable(raw), Repeatable: Repeatable(raw)})
 	})
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Target < out[j].Target })
 	return out
@@ -302,8 +307,10 @@ var (
 	proxyDownRE = lazyre.New(`(?:^|: )proxy (\S+?): (.+)$`)
 	// cutBodyRE is "closed after 234 of 4096 bytes (HTTP 200, text/html)".
 	cutBodyRE = lazyre.New(`closed after \d+(?: of \d+)? bytes \(HTTP \d+[^)]*\)`)
-	leadHTTP  = lazyre.New(`^(429|5\d\d)\b`)
-	quotedRE  = lazyre.New(`"[^"]*"`)
+	// repeatCutRE is "cut at 234 of 4096 bytes, twice (HTTP 200, text/html)": the same cut again.
+	repeatCutRE = lazyre.New(`cut at \d+(?: of \d+)? bytes, (?:twice|\d+ times) \(HTTP \d+[^)]*\)`)
+	leadHTTP    = lazyre.New(`^(429|5\d\d)\b`)
+	quotedRE    = lazyre.New(`"[^"]*"`)
 	// tlsHintRE is the hint neterr.TLSHint adds to a plain request's failure: text
 	// for the reader, no part of what went wrong.
 	tlsHintRE = lazyre.New(`; this port (?:speaks|may speak) TLS; try https://\S+`)
@@ -332,6 +339,8 @@ func ShortError(s string) string {
 	case cutBodyRE.MatchString(s):
 		// An answer whose body ended early: how much came, and what it was.
 		return cutBodyRE.FindString(s)
+	case repeatCutRE.MatchString(s):
+		return repeatCutRE.FindString(s)
 	case proxyDownRE.MatchString(s):
 		// The proxy was not reached: name it, and say why in the short form.
 		m := proxyDownRE.FindStringSubmatch(s)
@@ -410,6 +419,10 @@ func Retryable(s string) bool {
 	}
 	return false
 }
+
+// Repeatable: the failure came again the same way, so another try is no use
+// (a read cut at the same length twice). Not Retryable.
+func Repeatable(s string) bool { return repeatCutRE.MatchString(ShortError(s)) }
 
 func contains(xs []string, x string) bool {
 	for _, y := range xs {

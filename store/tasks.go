@@ -193,12 +193,78 @@ func (s *Store) ReopenTask(id string) (bool, error) {
 }
 
 // DropErrors deletes the errors the current run recorded for a collector on
-// an entity: a task that is asked again records its own.
+// an entity: a task that is asked again records its own. A read cut short
+// leaves its length behind (CutBefore), so that the next try can tell it
+// came out the same.
 func (s *Store) DropErrors(entityID, collector string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.q().Exec(`DELETE FROM observations WHERE entity_id = ? AND run_id = ? AND collector = ? AND kind = 'error'`, entityID, s.runID, collector)
+	rows, err := s.q().Query(`SELECT payload FROM observations WHERE entity_id = ? AND run_id = ? AND collector = ? AND kind = 'error'`, entityID, s.runID, collector)
+	if err != nil {
+		return err
+	}
+	marks := map[string]CutMark{} // by the URL a row names, "" for a task's own
+	for rows.Next() {
+		var raw string
+		if rows.Scan(&raw) != nil {
+			continue
+		}
+		var p struct {
+			URL      string `json:"url"`
+			Cut      bool   `json:"cut"`
+			Received *int   `json:"received"`
+			Length   *int64 `json:"length"`
+			Times    int    `json:"cut_times"`
+		}
+		if json.Unmarshal([]byte(raw), &p) != nil || !p.Cut || p.Received == nil {
+			continue
+		}
+		m := CutMark{Received: *p.Received, Length: -1, Times: max(p.Times, 1)}
+		if p.Length != nil {
+			m.Length = *p.Length
+		}
+		marks[p.URL] = m
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return err
+	}
+	for u, m := range marks {
+		raw, _ := json.Marshal(m)
+		if _, err := s.q().Exec(`INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, cutKey(s.runID, entityID, collector, u), string(raw)); err != nil {
+			return err
+		}
+	}
+	_, err = s.q().Exec(`DELETE FROM observations WHERE entity_id = ? AND run_id = ? AND collector = ? AND kind = 'error'`, entityID, s.runID, collector)
 	return err
+}
+
+// CutMark is how a read of an entity was cut short in the try before: the
+// bytes that came, the bytes the answer promised (-1: none named) and how
+// many tries ended there.
+type CutMark struct {
+	Received int
+	Length   int64
+	Times    int
+}
+
+func cutKey(run, entity, collector, url string) string {
+	return "cut\x00" + run + "\x00" + entity + "\x00" + collector + "\x00" + url
+}
+
+// CutBefore is the cut a collector's read of an entity (of the URL a row
+// names, "" when it names none) ended in when it was asked again in the
+// current run (see DropErrors).
+func (s *Store) CutBefore(entityID, collector, url string) (CutMark, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var raw string
+	if s.q().QueryRow(`SELECT v FROM meta WHERE k = ?`, cutKey(s.runID, entityID, collector, url)).Scan(&raw) != nil {
+		return CutMark{}, false
+	}
+	var m CutMark
+	return m, json.Unmarshal([]byte(raw), &m) == nil
 }
 
 // SetRunArgs records the options the current run was started with, for

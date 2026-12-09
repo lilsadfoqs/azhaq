@@ -331,6 +331,7 @@ func attempt(ctx, rctx context.Context, c *http.Client, method, raw string, sent
 			err = cutBody(resp, body, err)
 			if err != nil {
 				body, trunc = nil, false
+				sameCut(lastErr, err)
 			}
 		}
 		if err != nil {
@@ -364,6 +365,14 @@ func attempt(ctx, rctx context.Context, c *http.Client, method, raw string, sent
 	}
 }
 
+// sameCut counts a cut that ends where the try before it did.
+func sameCut(prev, err error) {
+	var a, b *CutBody
+	if errors.As(prev, &a) && errors.As(err, &b) && a.Same(b) {
+		b.Times = a.Repeats() + 1
+	}
+}
+
 // retryable says whether a failed request is worth asking again: a
 // timeout or a reset, not a refusal or an answer of the run's own making.
 func retryable(err error) bool {
@@ -372,7 +381,7 @@ func retryable(err error) bool {
 	}
 	var cb *CutBody
 	if errors.As(err, &cb) {
-		return true
+		return cb.Repeats() < 2 // cut at the same length again: asking again gives the same bytes
 	}
 	s := strings.ToLower(err.Error())
 	return strings.Contains(s, "timeout") || strings.Contains(s, "reset") || strings.Contains(s, "eof") || strings.Contains(s, "deadline")

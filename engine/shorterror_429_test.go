@@ -31,6 +31,26 @@ func TestShortErrorKeepsACutBody(t *testing.T) {
 	}
 }
 
+// A cut at the same length again is repeatable, not retryable, and the length
+// stays in its short form.
+func TestShortErrorKeepsARepeatedCut(t *testing.T) {
+	for in, want := range map[string]string{
+		"cut at 234 of 4096 bytes, twice (HTTP 200, text/html)":                                  "cut at 234 of 4096 bytes, twice (HTTP 200, text/html)",
+		"cut at 16 bytes, 3 times (HTTP 500, application/json)":                                  "cut at 16 bytes, 3 times (HTTP 500, application/json)",
+		`Get "http://h/x": cut at 200 of 4096 bytes, twice (HTTP 200, application/octet-stream)`: "cut at 200 of 4096 bytes, twice (HTTP 200, application/octet-stream)",
+	} {
+		if got := ShortError(in); got != want {
+			t.Errorf("ShortError(%q) = %q, want %q", in, got, want)
+		}
+		if Retryable(in) || !Repeatable(in) {
+			t.Errorf("%q: retryable %v, repeatable %v", in, Retryable(in), Repeatable(in))
+		}
+	}
+	if Repeatable("closed after 234 of 4096 bytes (HTTP 200, text/html)") {
+		t.Error("a first cut is not repeatable")
+	}
+}
+
 // The TLS hint on a plain request's failure is text for the reader: the failure
 // is classified, grouped and retried as it was without it.
 func TestTLSHintDoesNotChangeTheFailure(t *testing.T) {
