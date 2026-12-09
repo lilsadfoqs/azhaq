@@ -361,10 +361,17 @@ func storedAs(script string, f fn) (string, bool) {
 	}
 	win := script[end+1:]
 	q := regexp.QuoteMeta(f.name)
-	if i := regexp.MustCompile(`[^\w$.]` + q + `\s*=\s*function|function\s+` + q + `\b`).FindStringIndex(win); i != nil {
+	declared, err := namedPattern(`[^\w$.]` + q + `\s*=\s*function|function\s+` + q + `\b`)
+	if err != nil {
+		return "", false
+	}
+	if i := declared.FindStringIndex(win); i != nil {
 		win = win[:i[0]]
 	}
-	re := regexp.MustCompile(`(?:\.\s*([A-Za-z_$][\w$]*)\s*=|[{,]\s*([A-Za-z_$][\w$]*)\s*:)\s*` + q + `\s*[,;)}]`)
+	re, err := namedPattern(`(?:\.\s*([A-Za-z_$][\w$]*)\s*=|[{,]\s*([A-Za-z_$][\w$]*)\s*:)\s*` + q + `\s*[,;)}]`)
+	if err != nil {
+		return "", false
+	}
 	alias := ""
 	for _, m := range re.FindAllStringSubmatch(win, 8) {
 		name := m[1] + m[2]

@@ -2,8 +2,13 @@ package store
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/lilsadfoqs/azhaq/types"
 )
 
 func pragma(t *testing.T, s *Store, name string) int {
@@ -105,5 +110,123 @@ CREATE TABLE observations (id TEXT PRIMARY KEY, entity_id TEXT NOT NULL, collect
 		if err := s.db.QueryRow(q).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s.%s after the first open: %d (%v)", col.table, col.name, n, err)
 		}
+	}
+}
+
+func errorsPlan(t *testing.T, s *Store) string {
+	t.Helper()
+	rows, err := s.db.Query(`EXPLAIN QUERY PLAN SELECT payload FROM observations WHERE entity_id = ? AND run_id = ? AND collector = ? AND kind = 'error'`, "e", "r", "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan += detail + "\n"
+	}
+	return plan
+}
+
+// A workspace without the index a task's start reads its earlier errors by
+// (one an older azhaq wrote) is given it on its next open, and the read is
+// planned on it.
+func TestDroppingErrorsUsesAnIndex(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ws.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(errorsPlan(t, s), "observations_errors") {
+		t.Errorf("a new workspace reads the errors of an entity by scanning the table: %s", errorsPlan(t, s))
+	}
+	if _, err := s.db.Exec(`DROP INDEX observations_errors`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if !strings.Contains(errorsPlan(t, s), "observations_errors") {
+		t.Errorf("an older workspace was not given the index: %s", errorsPlan(t, s))
+	}
+}
+
+// The index only speeds a read up: a workspace that cannot be written opens
+// without it, and what it holds can be read.
+func TestAReadOnlyWorkspaceOpensWithoutTheIndex(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to a read-only file")
+	}
+	path := filepath.Join(t.TempDir(), "old.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BeginRun("r1", 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpsertEntity(types.TypeURL, "http://127.0.0.1/", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`DROP INDEX observations_errors; PRAGMA wal_checkpoint(TRUNCATE)`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	ro, err := OpenExisting(path)
+	if err != nil {
+		t.Fatalf("a read-only workspace does not open: %v", err)
+	}
+	defer ro.Close()
+	if ents, err := ro.Entities(); err != nil || len(ents) != 1 {
+		t.Errorf("entities of a read-only workspace: %v, %v", ents, err)
+	}
+	if strings.Contains(errorsPlan(t, ro), "observations_errors") {
+		t.Error("the index was made in a file that cannot be written")
+	}
+}
+
+// A workspace another process is writing to is opened at once, without
+// waiting out the busy timeout for an index it does not need.
+func TestABusyWorkspaceOpensWithoutWaiting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ws.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`DROP INDEX observations_errors`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	holder, err := sql.Open("sqlite", path+"?_pragma=journal_mode(WAL)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	tx, err := holder.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO meta (k, v) VALUES ('x', 'y')`); err != nil { // the write lock
+		t.Fatal(err)
+	}
+	t0 := time.Now()
+	busy, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	if d := time.Since(t0); d > 2*time.Second {
+		t.Errorf("opening a workspace under a write lock took %v", d)
 	}
 }

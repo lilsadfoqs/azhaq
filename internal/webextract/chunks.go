@@ -17,9 +17,9 @@ import (
 // (n.e(742)) when it has none.
 
 var (
-	chunkFnV5  = lazyRE(`(?:^|[^\w$])` + ident + `\.u\s*=\s*(?:function\s*\((` + ident + `)\)\s*\{\s*return\s*|\(?(` + ident + `)\)?\s*=>\s*)`)
+	chunkFnV5  = lazyRE(`(?:^|[^\w$])` + ident + `\.u\s*=\s*(?:function\s*\((` + ident + `)\)\s*\{\s*return\s*|\(?(` + ident + `)\)?\s*=>\s*)`).gated(func(s string) bool { return hasAssign(s, ".u") })
 	chunkFnV4  = lazyRE(`function\s+` + ident + `\s*\((` + ident + `)\)\s*\{\s*return\s+(` + ident + `)\.p\s*\+`)
-	publicPath = lazyRE(`(?:^|[^\w$])` + ident + `\.p\s*=\s*"([^"\\\n]*)"`)
+	publicPath = lazyRE(`(?:^|[^\w$])` + ident + `\.p\s*=\s*"([^"\\\n]*)"`).gated(func(s string) bool { return hasAssign(s, ".p") })
 	chunkLoad  = lazyRE(`(?:^|[^\w$])` + ident + `\.e\(\s*(\d+|"[\w.-]+")\s*\)`)
 	tablePair  = lazyRE(`["']?([\w.-]+)["']?\s*:\s*"([^"\\\n]*)"`)
 )

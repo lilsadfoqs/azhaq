@@ -3,6 +3,7 @@
 package store
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -186,6 +187,7 @@ func open(path string, scratch bool) (*Store, error) {
 	s := &Store{db: db, scratch: scratch}
 	var version int
 	if db.QueryRow(`PRAGMA user_version`).Scan(&version) == nil && version == schemaVersion {
+		s.ensureErrorIndex()
 		return s, nil
 	}
 	// A new database gives back the pages freed when a run's kept answers
@@ -200,7 +202,32 @@ func open(path string, scratch bool) (*Store, error) {
 		return nil, err
 	}
 	_, _ = db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion))
+	s.ensureErrorIndex()
 	return s, nil
+}
+
+// ensureErrorIndex gives the workspace the index a task's start reads its
+// earlier errors by (DropErrors; without it every task reads all the rows
+// the run stored). It only speeds reads up, so a workspace that cannot be
+// written (a read-only file) or is locked by another process is opened
+// without it, at once, and asked again at the next open. Only the rows of
+// kind error are in it, so no other read plans around it.
+func (s *Store) ensureErrorIndex() {
+	var n int
+	if s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'observations_errors'`).Scan(&n) != nil || n > 0 {
+		return
+	}
+	ctx := context.Background()
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `PRAGMA busy_timeout = 0`); err != nil {
+		return
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, `PRAGMA busy_timeout = 5000`) }()
+	_, _ = conn.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS observations_errors ON observations (entity_id, collector, run_id) WHERE kind = 'error'`)
 }
 
 func (s *Store) Close() error { return s.db.Close() }

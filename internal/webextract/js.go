@@ -11,7 +11,8 @@ var (
 	absURL = lazyRE(`https?://[A-Za-z0-9._~:/?#\[\]@!$&*+,;=%-]+`)
 	// relURL is a path in a string; [id] and [...slug] are a file-system
 	// router's parameters (/admin/users/[userId]).
-	relURL = lazyRE(`['"\x60](/[A-Za-z0-9._~/?#&=+\[\]-]{1,256})['"\x60]`)
+	relURL = lazyRE(`['"\x60](/[A-Za-z0-9._~/?#&=+\[\]-]{1,256})['"\x60]`).runs(
+		`abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._~/?#&=+[]-'"`+"`", quotedSlash)
 	// dotURL is a link written relative to the page: "./redirect?to=".
 	dotURL = lazyRE(`['"\x60](\./[A-Za-z][A-Za-z0-9._~/-]{0,200})(?:\?[A-Za-z0-9._~&=+-]*)?['"\x60?]`)
 	// numericPath is "/160" or "/2/3": sizes and ratios, not routes.
@@ -19,7 +20,8 @@ var (
 	jsonPath    = lazyRE(`"(?:url|href|path|route|page|api|endpoint)"\s*:\s*"(/[A-Za-z0-9._~/?#&=+-]{1,256})"`)
 	// scriptRef matches module imports and chunk names: "./chunk-AB12.js",
 	// "../lib/x.mjs", "/static/js/42.3f9c.chunk.js", "chunk-AB12.js".
-	scriptRef = lazyRE(`['"\x60]((?:\.{1,2}/|/)?[A-Za-z0-9_~@/-][A-Za-z0-9._~@/\[\]-]{0,200}\.m?js)['"\x60]`)
+	scriptRef = lazyRE(`['"\x60]((?:\.{1,2}/|/)?[A-Za-z0-9_~@/-][A-Za-z0-9._~@/\[\]-]{0,200}\.m?js)['"\x60]`).runs(
+		`abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._~@/[]-'"`+"`", quotedJS)
 	// brackets is a path segment with a file-system router's parameter.
 	brackets = lazyRE(`\[\[?(?:\.\.\.)?[A-Za-z_$][\w$]*\]\]?`)
 	// nameTemplate is a bundler's file name template: a placeholder next

@@ -21,7 +21,18 @@ type lazyRegexp struct {
 	once sync.Once
 	re   *regexp.Regexp
 	must []string // any of these is in every match; nil: none is known
-	lead int      // a match starts at most this many bytes before one of them; -1: no bound
+	// gate, when set, says whether a text can hold a match at all; it is
+	// never false for a text that does, so a text it refuses is not searched.
+	gate func(string) bool
+	// inRuns and runNeed: a match is made only of bytes in inRuns, so a text
+	// is read one run of them at a time, and only the runs runNeed accepts
+	// (it never refuses one that holds a match); see runs.
+	inRuns  *[256]bool
+	runNeed func(string) bool
+	// custom, when set, finds the matches in place of the pattern: it is
+	// tested against it, and gives the same ones.
+	custom func(s string, n int) [][]int
+	lead   int // a match starts at most this many bytes before one of them; -1: no bound
 	// anchored and anchoredAfter match l at one place, with nothing and with
 	// the character before it (see findAll); built when first needed.
 	windows                 sync.Once
@@ -38,6 +49,26 @@ func lazyRE(src string) *lazyRegexp {
 	lazyMu.Lock()
 	lazyAll = append(lazyAll, l)
 	lazyMu.Unlock()
+	return l
+}
+
+// gated is l with a cheap test that a text may hold a match: for a pattern
+// whose literal is common (".u") but whose match needs what follows it.
+func (l *lazyRegexp) gated(f func(string) bool) *lazyRegexp {
+	l.gate = f
+	return l
+}
+
+// runs is l for a pattern with no anchor, boundary or empty match, every
+// match of which is made of the bytes of alphabet (ASCII only): no match
+// crosses another byte, so each maximal run of those bytes that need accepts
+// is searched on its own, and the code between them is only walked past.
+func (l *lazyRegexp) runs(alphabet string, need func(run string) bool) *lazyRegexp {
+	var t [256]bool
+	for i := 0; i < len(alphabet); i++ {
+		t[alphabet[i]] = true
+	}
+	l.inRuns, l.runNeed = &t, need
 	return l
 }
 
@@ -62,6 +93,9 @@ func (l *lazyRegexp) get() *regexp.Regexp {
 // there. It compiles l if it has not been.
 func (l *lazyRegexp) absent(s string) bool {
 	l.get()
+	if l.gate != nil && !l.gate(s) {
+		return true
+	}
 	if len(l.must) == 0 {
 		return false
 	}
@@ -300,6 +334,12 @@ func (l *lazyRegexp) findAll(s string, n int) [][]int {
 	if n == 0 || l.absent(s) {
 		return nil
 	}
+	if l.custom != nil {
+		return l.custom(s, n)
+	}
+	if l.inRuns != nil {
+		return l.findInRuns(s, n)
+	}
 	if len(s) < windowMin || l.lead < 0 || !utf8.ValidString(s) {
 		return re.FindAllStringSubmatchIndex(s, n)
 	}
@@ -364,6 +404,37 @@ func (l *lazyRegexp) findAll(s string, n int) [][]int {
 	return out
 }
 
+// findInRuns is findAll for a pattern read by runs.
+func (l *lazyRegexp) findInRuns(s string, n int) [][]int {
+	var out [][]int
+	for i := 0; i < len(s) && (n < 0 || len(out) < n); {
+		if !l.inRuns[s[i]] {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(s) && l.inRuns[s[j]] {
+			j++
+		}
+		if l.runNeed == nil || l.runNeed(s[i:j]) {
+			left := -1
+			if n >= 0 {
+				left = n - len(out)
+			}
+			for _, m := range l.get().FindAllStringSubmatchIndex(s[i:j], left) {
+				for k := range m {
+					if m[k] >= 0 {
+						m[k] += i
+					}
+				}
+				out = append(out, m)
+			}
+		}
+		i = j
+	}
+	return out
+}
+
 // matchAt is the match of l that starts at q, in the indices of s; nil if
 // none does.
 func (l *lazyRegexp) matchAt(s string, q int) []int {
@@ -383,4 +454,54 @@ func (l *lazyRegexp) matchAt(s string, q int) []int {
 	}
 	got[0] = q
 	return got
+}
+
+// reSpace is \s in the patterns here: the bytes RE2 takes for it.
+func reSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\f' || c == '\r'
+}
+
+// skipReSpace is the index of the first byte of s at or after i that is not \s.
+func skipReSpace(s string, i int) int {
+	for i < len(s) && reSpace(s[i]) {
+		i++
+	}
+	return i
+}
+
+// hasAssign says s holds name (".u", ".p") then \s* and "=": what a
+// property assignment such as `n.u=` needs, whatever comes before it.
+func hasAssign(s, name string) bool {
+	for from := 0; ; {
+		i := strings.Index(s[from:], name)
+		if i < 0 {
+			return false
+		}
+		from += i + len(name)
+		if j := skipReSpace(s, from); j < len(s) && s[j] == '=' {
+			return true
+		}
+	}
+}
+
+// hasSlash is a run test: the run holds a slash.
+func hasSlash(run string) bool { return strings.IndexByte(run, '/') >= 0 }
+
+// quotedSlash: the run holds a quote and then a slash, as relURL's matches begin.
+func quotedSlash(run string) bool {
+	for from := 0; ; {
+		i := strings.IndexByte(run[from:], '/')
+		if i < 0 {
+			return false
+		}
+		if i += from; i > 0 && (run[i-1] == '\'' || run[i-1] == '"' || run[i-1] == '`') {
+			return true
+		}
+		from = i + 1
+	}
+}
+
+// quotedJS: the run holds a quote and ".js" or ".mjs", as scriptRef's matches do.
+func quotedJS(run string) bool {
+	return strings.ContainsAny(run, "'\"`") && strings.Contains(run, "js")
 }

@@ -1,8 +1,12 @@
 package webextract
 
 import (
+	"sort"
 	"strings"
+	"unicode/utf8"
 )
+
+func init() { ioName.custom = ioCalls }
 
 // Socket is a WebSocket endpoint a script opens: new WebSocket(url), a
 // socket.io client's io(url, {path}), or a ws:// URL it names. It is not
@@ -253,4 +257,60 @@ func firstArg(args []string) string {
 		return ""
 	}
 	return args[0]
+}
+
+// ioCalls is ioName's FindAllStringIndex: the places "io" and "socketIOClient"
+// stand are looked at, not every byte of the script. Text that is not ASCII
+// before a name is given to the pattern, which reads a character there.
+func ioCalls(s string, n int) [][]int {
+	type hit struct{ start, end int }
+	var hits []hit
+	add := func(name string, connect bool) bool {
+		for from := 0; ; {
+			i := strings.Index(s[from:], name)
+			if i < 0 {
+				return true
+			}
+			f := from + i
+			from = f + 1
+			start := f
+			if f > 0 {
+				if s[f-1] >= utf8.RuneSelf {
+					return false
+				}
+				if isNameByte(s[f-1]) {
+					continue
+				}
+				start = f - 1
+			}
+			j := skipReSpace(s, f+len(name))
+			if connect && j < len(s) && s[j] == '.' {
+				if k := skipReSpace(s, j+1); strings.HasPrefix(s[k:], "connect") {
+					if k = skipReSpace(s, k+len("connect")); k < len(s) && s[k] == '(' {
+						hits = append(hits, hit{start, k + 1})
+						continue
+					}
+				}
+			}
+			if j < len(s) && s[j] == '(' {
+				hits = append(hits, hit{start, j + 1})
+			}
+		}
+	}
+	if !add("io", true) || !add("socketIOClient", false) {
+		return ioName.get().FindAllStringSubmatchIndex(s, n)
+	}
+	sort.Slice(hits, func(a, b int) bool { return hits[a].start < hits[b].start })
+	var out [][]int
+	cursor := 0
+	for _, h := range hits {
+		if n >= 0 && len(out) >= n {
+			break
+		}
+		if h.start >= cursor {
+			out = append(out, []int{h.start, h.end})
+			cursor = h.end
+		}
+	}
+	return out
 }

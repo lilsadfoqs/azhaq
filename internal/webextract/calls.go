@@ -261,7 +261,7 @@ func calls(script string, relative bool, g Globals) []Call {
 		}
 	}
 	for name, root := range clientAliases(script) {
-		re, err := regexp.Compile(`(?:^|[^\w$.])(` + regexp.QuoteMeta(name) + `)\s*\(`)
+		re, err := namedPattern(`(?:^|[^\w$.])(` + regexp.QuoteMeta(name) + `)\s*\(`)
 		if err != nil {
 			continue
 		}
@@ -522,7 +522,7 @@ func shadowed(src, name string) bool {
 		return false
 	}
 	q := regexp.QuoteMeta(name)
-	re, err := regexp.Compile(`function\s*[\w$]*\s*\([^)]*\b` + q + `\b[^)]*\)|\([^()]*\b` + q + `\b[^()]*\)\s*=>|\b` + q + `\s*=>`)
+	re, err := namedPattern(`function\s*[\w$]*\s*\([^)]*\b` + q + `\b[^)]*\)|\([^()]*\b` + q + `\b[^()]*\)\s*=>|\b` + q + `\s*=>`)
 	return err == nil && re.MatchString(src)
 }
 
@@ -692,15 +692,11 @@ func (ev evaluator) binding(name string, pos, depth int) (string, bool) {
 		window = 30000 // a field or a real name, not a minified local
 	}
 	start := max(0, pos-window)
-	re, err := regexp.Compile(`(?:^|[^\w$.]|this\.)` + regexp.QuoteMeta(field) + `\s*=([^=>])`)
-	if err != nil {
+	last, ok := lastAssignment(ev.src[start:pos], field)
+	if !ok {
 		return "", false
 	}
-	locs := re.FindAllStringSubmatchIndex(ev.src[start:pos], -1)
-	if len(locs) == 0 {
-		return "", false
-	}
-	at := start + locs[len(locs)-1][2]
+	at := start + last
 	rhs := topExpr(ev.src[at:])
 	if rhs == "" {
 		return "", false
@@ -718,7 +714,10 @@ func (ev evaluator) declared(name string, pos int) (string, int, bool) {
 // declaredWithin is declared with the reach in bytes before pos.
 func (ev evaluator) declaredWithin(name string, pos, reach int) (string, int, bool) {
 	start := max(0, pos-reach)
-	re := regexp.MustCompile(`(?:\b(?:let|const|var)\s+|,\s*)` + regexp.QuoteMeta(name) + `\s*=([^=>])`)
+	re, err := namedPattern(`(?:\b(?:let|const|var)\s+|,\s*)` + regexp.QuoteMeta(name) + `\s*=([^=>])`)
+	if err != nil {
+		return "", 0, false
+	}
 	locs := re.FindAllStringSubmatchIndex(ev.src[start:pos], -1)
 	if len(locs) == 0 {
 		return "", 0, false
