@@ -66,31 +66,35 @@ func pick[T any](def, pol T) T {
 	return def
 }
 
-// ---- timing: the median of three below 20 s ----
+// ---- timing: the median of repeated runs (repeats) ----
 
 // noCache makes run() execute a reference tool again instead of replaying
 // today's run, for the repetitions a median needs.
 var noCache bool
 
-const slowRun = 20.0 // seconds: from here a single run is the measure
+const slowRun = 20.0 // seconds: from here a run is repeated less (repeats)
 
-// repeats is how many runs a measure takes, from its first run's seconds: a
-// short run moves more with the machine than with the tool, so it takes
-// more runs; from slowRun one run is the measure.
+// repeats is how many runs a measure takes, from its first run's seconds.
+// One build's pairs of runs taken in turn differed by up to a fifth (0.90
+// to 1.21 of ffuf's on a 7 s fuzz), and a single 22 s run came out at the
+// 1.05 bar, so a time takes nine runs below slowRun and three below
+// longRun; above, one run is the measure.
 func repeats(first float64) int {
 	switch {
-	case first < 1:
-		return 9
 	case first < slowRun:
-		return 5
+		return 9
+	case first < longRun:
+		return 3
 	}
 	return 1
 }
 
-// timingNote says how many runs a time is the median of.
-const timingNote = "the median of 9 runs below 1 s, 5 below 20 s, one run above"
+const longRun = 60.0 // seconds: from here a single run is the measure
 
-// timedArgs runs a command, and below slowRun seconds twice more, and
+// timingNote says how many runs a time is the median of.
+const timingNote = "the median of 9 runs below 20 s, 3 below 60 s, one run above"
+
+// timedArgs runs a command, and below longRun seconds again (repeats), and
 // returns the first run's output with the median of the seconds. mk builds
 // the arguments of run i, for commands that must not reuse a file.
 // beforeEach, when set, runs before every run timedArgs makes (the bench's
@@ -102,7 +106,7 @@ func timedArgs(target string, timeout time.Duration, dir, name string, mk func(i
 		beforeEach()
 	}
 	out, m := run(target, timeout, dir, name, mk(0)...)
-	if m.Error != "" && !benignExit(m.Error) || m.Seconds >= slowRun {
+	if m.Error != "" && !benignExit(m.Error) || m.Seconds >= longRun {
 		return out, m
 	}
 	secs, rss, anon := []float64{m.Seconds}, []float64{m.RSSMB}, []float64{m.AnonMB}
@@ -138,8 +142,8 @@ func timedPair(target string, timeout time.Duration, dir, a, b string, aArgs, bA
 		}
 		return run(target, timeout, dir, name, args...)
 	}
-	// A run that failed, or took slowRun seconds, is its tool's one measure.
-	again := func(m runMeasure) bool { return (m.Error == "" || benignExit(m.Error)) && m.Seconds < slowRun }
+	// A run that failed, or took longRun seconds, is its tool's one measure.
+	again := func(m runMeasure) bool { return (m.Error == "" || benignExit(m.Error)) && m.Seconds < longRun }
 	aOut, am = once(a, aArgs)
 	bOut, bm = once(b, bArgs)
 	aSecs, bSecs := []float64{am.Seconds}, []float64{bm.Seconds}

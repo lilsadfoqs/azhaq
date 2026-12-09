@@ -219,17 +219,17 @@ func benchParams() *paramsRow {
 	return row
 }
 
-// runArjunTimed runs arjun with the median-of-three rule, removing its
-// output file before each run.
+// runArjunTimed runs arjun as timedArgs runs a command (repeats), removing
+// its output file before each run.
 func runArjunTimed(target, dir, bin string, args []string, res string) ([]byte, runMeasure) {
 	out, m := run(target, 20*time.Minute, dir, bin, args...)
-	if m.Error != "" || m.Seconds >= slowRun {
+	if m.Error != "" || m.Seconds >= longRun {
 		return out, m
 	}
 	keep, _ := os.ReadFile(res)
 	secs := []float64{m.Seconds}
 	noCache = true
-	for i := 1; i < 3; i++ {
+	for i := 1; i < repeats(m.Seconds); i++ {
 		_ = os.Remove(res)
 		if _, m2 := run(target, 20*time.Minute, dir, bin, args...); m2.Error == "" {
 			secs = append(secs, m2.Seconds)
