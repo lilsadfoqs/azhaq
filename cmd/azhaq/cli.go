@@ -370,15 +370,17 @@ const (
 	exitLimit   = 4 // stopped by a limit (-max-requests, -timeout, a daily budget) with work left: azhaq resume continues
 )
 
+// exitCodes name the codes as the table in docs/OUTPUT.md does ("Exit codes"),
+// which says when each is given; a test holds the two together.
 var exitCodes = []struct {
 	Code    int    `json:"code"`
 	Meaning string `json:"meaning"`
 }{
-	{exitOK, "complete: nothing failed, or the run did its job and the summary names its failures (the count is `failures`)"},
-	{exitError, "error: the command could not do its job, or its summary disagreed with its rows (an internal error)"},
-	{exitUsage, "usage: bad flags or input (targets all outside the scope given too), nothing was sent"},
-	{exitPartial, "the run's own job failed or is incomplete (nothing it was given answered, a failure names no target, a note says the results are short; with -strict-exit, any failure): the results are usable, the summary on stderr lists what failed"},
-	{exitLimit, "stopped by a limit (-max-requests, -timeout, -daily-requests, -max-items) or by the kill file (-kill-file) or by a signal (Ctrl-C, SIGTERM, SIGHUP) with work left: azhaq resume -db FILE continues"},
+	{exitOK, "complete"},
+	{exitError, "error"},
+	{exitUsage, "usage"},
+	{exitPartial, "failed or incomplete"},
+	{exitLimit, "stopped"},
 }
 
 // exitErr carries an exit code out of a command whose summary already
@@ -619,7 +621,7 @@ func printHelp(w io.Writer, name string, fs *flag.FlagSet, all bool) {
 		fmt.Fprintf(w, "output: %s\n", c.output)
 	}
 	// The exit codes come before the flags, so -h ends with its "-h all" line.
-	fmt.Fprintf(w, "exit: 0 complete (failures named in the summary, none when the job failed), 1 error, 2 usage, 3 the job failed or is incomplete (-strict-exit: any failure), 4 stopped by a limit (resumable)\n")
+	fmt.Fprintf(w, "exit: %s (azhaq docs output: Exit codes says when)\n", exitCodesLine())
 	if len(c.examples) > 0 {
 		fmt.Fprintf(w, "\nexamples:\n")
 		for _, e := range c.examples {
@@ -801,4 +803,13 @@ func levenshtein(a, b string) int {
 		prev = cur
 	}
 	return prev[len(b)]
+}
+
+// exitCodesLine is the codes and their names for the -h text: "0 complete, 1 error, ...".
+func exitCodesLine() string {
+	parts := make([]string, len(exitCodes))
+	for i, e := range exitCodes {
+		parts[i] = fmt.Sprintf("%d %s", e.Code, e.Meaning)
+	}
+	return strings.Join(parts, ", ")
 }

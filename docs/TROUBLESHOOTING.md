@@ -83,7 +83,7 @@ Entries are grouped by what you were doing:
 
 ### Exit 3, but the results look fine
 
-**Why:** Exit 3 means the run's own job failed or is incomplete, and the results are usable: nothing it was given answered, a failure names no target (a dead session, a bug), or a note says the results are short or misleading. A failure of one target among others that answered is exit 0 with `failures` above 0 in the summary; `-strict-exit` makes it 3 too. The rule is in [Exit 3](OUTPUT.md#exit-3).
+**Why:** The results are usable: exit 3 is the run's own job failing or being incomplete, not a verdict on the data. The table says when ([exit codes](OUTPUT.md#exit-codes)) and [Exit 3](OUTPUT.md#exit-3) has the cases.
 
 **Fix:** The summary's `failed` list and notes say what failed. `azhaq query -db W -failed` lists every failed target.
 
@@ -198,7 +198,7 @@ In `roles` the file is `roles.stop` in the `-dir`. There it stops the runs of th
 - URLs went past `-urls-max`;
 - an archive cannot apply a `-mt`, `-ft`, `-from` or `-to` filter (OTX has no type or date).
 
-For the last case the note reads like `otx has no type of its captures: its 13 URLs are not filtered by -mt`. Those URLs are listed, not judged by the filter. An archive that failed is listed as failed and counted in `failures`; the exit code is 3 when no archive answered, when an archive was cut after giving URLs (`partial_sources`: the results are short), or with `-strict-exit`.
+For the last case the note reads like `otx has no type of its captures: its 13 URLs are not filtered by -mt`. Those URLs are listed, not judged by the filter. An archive that failed is listed as failed and counted in `failures`; [exit codes](OUTPUT.md#exit-codes) says when that makes the exit code 3.
 
 **Fix:**
 
@@ -364,7 +364,7 @@ A real page that is byte-for-byte the not-found page cannot be told apart by any
 
 - `error` says which.
 - The summary counts these rows under `without an answer`.
-- Exit 3 follows when every row is without an answer; with some rows answered the exit is 0 and `failures` counts the rest (`-strict-exit` makes it 3).
+- The exit code is in the [table](OUTPUT.md#exit-codes): `probe` counts each row as a target.
 - `-probe` prints `[FAILED]` lines in the text output.
 
 ### A name resolves only through a wildcard, and `probe` still asks it
@@ -451,7 +451,7 @@ The default stops where subfinder does, because its per-request limit is 30 seco
 
 ### The `subs` summary says `degraded`
 
-**Why:** The text summary opens with `DEGRADED: N of M sources failed: SOURCE (REASON), …`. A source in the default set failed, so `sources failed` is above 0 and the names may be incomplete. The exit code is 0 while a source answered for each domain, and 3 when none did or with `-strict-exit`.
+**Why:** The text summary opens with `DEGRADED: N of M sources failed: SOURCE (REASON), …`. A source in the default set failed, so `sources failed` is above 0 and the names may be incomplete. The exit code and `sources_complete` are in the [table](OUTPUT.md#exit-codes).
 
 **Fix:** The failed sources are listed. `azhaq subs -v` shows what each source returned and its error.
 

@@ -181,7 +181,7 @@ The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.
 | `-oT` | string |  | write results to this file as text, one request per line: URL?name=1234&other=5678 |
 | `-silent` | bool |  | results only: no progress; the summary only when something failed (a source that failed, a takeover candidate as a [takeover] line on stderr); stdout stays one result per line |
 | `-v` | bool |  | print a line for every finished task, not only failures |
-| `-strict-exit` | bool |  | exit 3 for any failure, a target among many included (the rule before 0.15); without it a run that did its job exits 0 and its summary counts and lists the failures |
+| `-strict-exit` | bool |  | exit 3 for any failure, a target among many included (azhaq docs output: Exit codes says what exits 3 without it) |
 
 <details>
 <summary>Flags familiar from arjun and other names (3)</summary>
