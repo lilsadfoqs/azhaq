@@ -1,6 +1,10 @@
 package webextract
 
-import "testing"
+import (
+	"math/rand"
+	"strings"
+	"testing"
+)
 
 func TestJunkURL(t *testing.T) {
 	for raw, want := range map[string]bool{
@@ -428,6 +432,19 @@ func TestJunkGluedURL(t *testing.T) {
 		{"http://h/a?q=see%20http://h/b", ""},
 		{"http://h/a.php#A01http://h/b", ""},
 		{"http://h/a.php?x=1#frag/http://h/b", ""},
+		// a comma or a space in the path is a second record run in
+		{"http://example.com/%20,%20http://example.com/guestbook.php", "http://example.com/guestbook.php"},
+		{"http://example.com/,http://example.com/guestbook.php", "http://example.com/guestbook.php"},
+		{"http://example.com/a%2Chttp://example.com/b", "http://example.com/b"},
+		{"http://example.com/a%20http://example.com/b", "http://example.com/b"},
+		{"http://example.com/a,%20https://example.com/b?x=1", "https://example.com/b?x=1"},
+		// a comma or an encoded space in a path with no second URL is a page
+		{"http://example.com/a,b/c.php", ""},
+		{"http://example.com/a%20b,c.php", ""},
+		{"http://example.com/a%20b/c%2Cd?x=1", ""},
+		{"http://example.com/list,of,pages%20and%20more/index.php", ""},
+		{"http://example.com/a,b/c?q=see%20http://example.com/b", ""},
+		{"http://example.com/a,b/c?urls=http://example.com/b,http://example.com/c", ""},
 		{"http://h/go/http://h/b2http://h/c", "http://h/c"}, // the first is a redirect, the second is glued
 		{"http://h/httpd/index.html", ""},
 		{"http://h/a.php?next=http", ""},
@@ -491,6 +508,89 @@ func TestJunkURLBooleanQuoteScannerAndCommaClasses(t *testing.T) {
 	} {
 		if r := JunkReason(raw); r != "" {
 			t.Errorf("JunkReason(%s) = %q, want none", raw, r)
+		}
+	}
+}
+
+// A payload inside an encoded query is dropped as the plain one is: the
+// query is read decoded, a ? encoded inside it too, even past a stray %.
+func TestJunkPayloadInEncodedQuery(t *testing.T) {
+	for _, raw := range []string{
+		"http://example.com/?%3Fcmd=shell_exec(%27cat%20%2Fetc%2Fissue%27)",
+		"http://example.com/?%3Fid=1%20AND%20%28SELECT%20halfMD5%28NULL%29%20IS%20NULL%29%20IS%20NULL",
+		"http://example.com/?%3Fid=1%27%29%3BSELECT%20PG_SLEEP%285%29--",
+		"http://example.com/?id=1%27%29%3BSELECT%20PG_SLEEP%285%29--",
+		"http://example.com/?id=EXTRACTVALUE(1,CONCAT(0x5c,version()))",
+		"http://example.com/?id=1%20AND%20EXTRACTVALUE%281%2CCONCAT%280x5c%2Cversion%28%29%29%29",
+		"http://example.com/?id=1%20AND%20UPDATEXML(1,concat(0x7e,user()),1)",
+		"http://example.com/?x=1&cmd=system(%27id%27)",
+		"http://example.com/?cmd=passthru($_GET[1])",
+		"http://example.com/?cmd=cat%20/etc/issue",
+		"http://example.com/?id=1+AND+(SELECT+1+FROM+users)",
+		"http://example.com/?id=1);SELECT+pg_sleep(5)--",
+		// encoded twice, and with a bad escape beside it
+		"http://example.com/?%253Fid=1%2527%2529%253BSELECT%2520PG_SLEEP%25285%2529--",
+		"http://example.com/?note=100%&id=1%27%29%3BSELECT%20PG_SLEEP%285%29--",
+	} {
+		if got := JunkReason(raw); got != JunkPayload {
+			t.Errorf("JunkReason(%s) = %q, want %q", raw, got, JunkPayload)
+		}
+	}
+}
+
+// A query with an encoded character, SQL words in prose or a parameter
+// that is only named like a payload's is a URL a person asked for.
+func TestJunkEncodedQueryFalsePositives(t *testing.T) {
+	for _, raw := range []string{
+		"http://example.com/shop?q=select%20a%20size",
+		"http://example.com/shop?q=select+a+size&order=desc",
+		"http://example.com/shop?order=desc&sort=name",
+		"http://example.com/shop?q=please%20select%20one%20from%20the%20list",
+		"http://example.com/shop?note=drop%20me%20a%20line&q=update%20xml%20feed",
+		"http://example.com/run?cmd=start",
+		"http://example.com/run?cmd=save&id=7",
+		"http://example.com/run?cmd=ls%20-la",
+		"http://example.com/run?%3Fcmd=start",
+		"http://example.com/?q=%C3%A9t%C3%A9&page=2",
+		"http://example.com/?q=operating%20system(s)&exec=1",
+		"http://example.com/?q=system%20and%20(select%20few)",
+		"http://example.com/?q=a%3Bb&r=sleep%20well",
+		"http://example.com/?title=C%2B%2B%20%26%20Go&note=100%25",
+		"http://example.com/?next=%2Fetc%2Fsettings",
+		"http://example.com/?id=1%20%26%20name",
+	} {
+		if got := JunkReason(raw); got != "" {
+			t.Errorf("JunkReason(%s) = %q, want none", raw, got)
+		}
+	}
+}
+
+// The text a mark is matched against is the decoded one: the gate lets
+// each one through that the marks match, after the same decoding.
+func TestPayloadGateNeverRefusesADecodedMark(t *testing.T) {
+	pieces := []string{"pg_sleep(5)", "PG_SLEEP(", "extractvalue(", "UPDATEXML(", "shell_exec(", "passthru(", "proc_open(", "popen(", "system('", "exec($", "eval(\"", "/etc/issue", "';", ");", " select ", "SELECT", "(", " and ", " or ", "1", "=", " ", "%20", "%27", "%28", "%29", "%3B", "%3F", "%25", "%", "+", "?", "&", "x", "id", "cmd"}
+	r := rand.New(rand.NewSource(641))
+	found := 0
+	for n := 0; n < 60000; n++ {
+		var b strings.Builder
+		for i := r.Intn(10); i >= 0; i-- {
+			b.WriteString(pieces[r.Intn(len(pieces))])
+		}
+		d := decodeForMarks(b.String())
+		if payloadMarks.get().MatchString(d) {
+			found++
+			if !maybePayload(d) {
+				t.Fatalf("payloadMarks matches %q (from %q) and its gate refuses it", d, b.String())
+			}
+		}
+	}
+	if found < 1500 {
+		t.Errorf("only %d of the random texts hold a mark; the test says too little", found)
+	}
+	// Encoded, the mark is found in the URL by the same rules.
+	for _, raw := range []string{"/a?%3Fid=1%27%29%3BSELECT%20PG_SLEEP%285%29--", "/a?x=%65xtractvalue(1,2)"} {
+		if payloadKind("http://example.com"+raw) != JunkPayload {
+			t.Errorf("%s is not a payload", raw)
 		}
 	}
 }
