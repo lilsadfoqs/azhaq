@@ -13,19 +13,21 @@ import (
 // stored, so it can never be requested. Each mark sits on a boundary, so
 // curlang=en, onload=init or next=../home stay.
 var payloadMarks = lazyRE(`(?i)` + strings.Join([]string{
-	`(\.\./){2,}|(\.\.\\){2,}|/etc/(passwd|shadow|hosts)\b|\bwin\.ini\b|\bboot\.ini\b|/proc/self/`,
+	`(\.\./){2,}|(\.\.\\){2,}|/etc/(passwd|shadow|hosts|issue)\b|\bwin\.ini\b|\bboot\.ini\b|/proc/self/`,
 	`[;|&]\s*(curl|wget|nslookup|ping|id|whoami|cat|sleep|uname)\b\s`,
 	`\$\(\s*(curl|wget|id|whoami|cat|sleep|nslookup|ping|echo|uname)\b|` + "`" + `\s*(id|whoami|curl|wget|cat|sleep|uname)\b`,
 	`\$\{|#\{|\{\{|<%`,
 	`(?:\b|\d)union(\s|/\*.*?\*/)+(all\s+)?select\b|\bfrom\s+information_schema\.|'\s*(or|and)\s+['"\d]|\bsleep\(\s*\d|\bbenchmark\(\s*\d|\bwaitfor\s+delay\b|\bxp_cmdshell\b`,
 	`(?:^|[^a-z0-9_])\d+(?:[\s)]|/\*.*?\*/)*(?:and|or)(?:[\s(]|/\*.*?\*/)*\d+\s*=\s*\d+`,
 	`<\s*(script|svg|img|iframe)\b|\bjavascript:|[\s"'/]on(error|load|mouseover|focus)\s*=|\balert\(|\bprompt\(|document\.cookie`,
+	`\b(?:pg_sleep|extractvalue|updatexml)\s*\(|[\d'")]\s*;\s*select\b|\b(?:and|or)\s*\(+\s*select\s+(?:null\b|\d|\w+\(|[^)]*\bfrom\b)`,
+	`\b(?:shell_exec|passthru|proc_open|popen)\s*\(|\b(?:system|exec|eval)\(\s*['"$]`,
 	`\b(oast\.(live|fun|pro|me|site|online)|interact\.sh|interactsh|burpcollaborator\.net|oastify\.com|dnslog\.cn|ceye\.io|requestbin\.|pipedream\.net|canarytokens\.|xss\.ht)\b`,
 }, "|")).gated(maybePayload)
 
 // payloadTokens: each alternative of payloadMarks holds one of these, in
 // lower case, or one of the cases maybePayload reads below them.
-var payloadTokens = []string{"../", "..\\", "/etc/", "win.ini", "boot.ini", "/proc/self/", "$(", "`", "${", "#{", "{{", "<",
+var payloadTokens = []string{"../", "..\\", "/etc/", "win.ini", "boot.ini", "/proc/self/", "pg_sleep", "extractvalue", "updatexml", "shell_exec", "passthru", "proc_open", "popen", "system(", "exec(", "eval(", "$(", "`", "${", "#{", "{{", "<",
 	"union", "information_schema", "'", "sleep(", "benchmark(", "waitfor", "xp_cmdshell", "javascript:",
 	"onerror", "onload", "onmouseover", "onfocus", "alert(", "prompt(", "document.cookie",
 	"oast.", "interact.sh", "interactsh", "burpcollaborator.net", "oastify.com", "dnslog.cn", "ceye.io", "requestbin.", "pipedream.net", "canarytokens.", "xss.ht"}
@@ -53,6 +55,9 @@ func maybePayload(s string) bool {
 				return true
 			}
 		}
+	}
+	if strings.Contains(low, "select") && strings.Contains(low, "(") {
+		return true // and (select ...
 	}
 	return strings.Contains(low, "=") && (strings.Contains(low, "and") || strings.Contains(low, "or"))
 }
@@ -181,6 +186,32 @@ var randomExe = lazyRE(`^/([A-Za-z0-9]{6,10})\.(?:exe|dll|scr)$`)
 // query that is only punctuation or a dot and an extension (probeQuery).
 func Payload(raw string) bool { return payloadKind(raw) != "" }
 
+// decodeForMarks reads a path and query the way a scanner's payload sits in
+// it: twice, as archives keep payloads encoded twice, and past a stray %
+// (a bad escape leaves only itself as it is, not the text around it).
+func decodeForMarks(s string) string {
+	s = strings.ReplaceAll(s, "+", " ")
+	for i := 0; i < 2 && strings.IndexByte(s, '%') >= 0; i++ {
+		s = unescapeLoose(s)
+	}
+	return s
+}
+
+func unescapeLoose(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if h, err := hex.DecodeString(s[i+1 : i+3]); err == nil {
+				b.WriteByte(h[0])
+				i += 2
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
+}
+
 // payloadKind is JunkPayload, JunkScanner or "".
 func payloadKind(raw string) string {
 	u, err := url.Parse(raw)
@@ -191,11 +222,7 @@ func payloadKind(raw string) string {
 	if u.RawQuery != "" {
 		low += "?" + u.RawQuery
 	}
-	for i := 0; i < 2; i++ { // twice: archives keep payloads encoded twice
-		if d, err := url.PathUnescape(strings.ReplaceAll(low, "+", " ")); err == nil {
-			low = d
-		}
-	}
+	low = decodeForMarks(low)
 	if payloadMarks.MatchString(low) || traversalInName(u.RawQuery) {
 		return JunkPayload
 	}
@@ -260,6 +287,10 @@ var embeddedURL = lazyRE(`(?i)https?://`)
 // ran into the first. In a query + is a space too.
 const gluedSep = "/=?&;,| \t"
 
+// pathGluedSep are the gluedSep bytes after which a URL in a path is glued
+// all the same (/%20,%20http://h/b): a path has no list or free text.
+const pathGluedSep = ", \t"
+
 // GluedURL returns the URL an archive record had glued after a character
 // that is no separator (/admin/create.sqlA01http://h/artists.php gives
 // http://h/artists.php); "" when there is none. The authority and the
@@ -287,7 +318,12 @@ func GluedURL(raw string) string {
 				prev = b[0]
 			}
 		}
-		if strings.IndexByte(gluedSep, prev) >= 0 || (prev == '+' && q >= 0 && at > q) {
+		inQuery := q >= 0 && at > q
+		sep := strings.IndexByte(gluedSep, prev) >= 0 || (prev == '+' && inQuery)
+		if !inQuery && strings.IndexByte(pathGluedSep, prev) >= 0 {
+			sep = false // in a path a comma or a space is a second record run in
+		}
+		if sep {
 			continue
 		}
 		return tail[at:]
