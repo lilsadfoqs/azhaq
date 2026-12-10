@@ -101,7 +101,9 @@
   - Product names lose the words of the check ("Nexus Repository Manager (NRM) Instance Detection Template" is "Nexus Repository Manager"), so the row, the finding and the advisory lookup carry the product and the index matches. 16 names change.
   - A `-dev`, `-rc`, `-alpha`, `-beta` or `-snapshot` tail in a version header is kept ("PHP/8.1.0-dev" is no longer cut to 8.1.0). 547 rules are widened; other tails (`-ubuntu4`) are not taken.
   - A listener named by product alone, with no version read, gets a run note, so its missing advisory is not taken for none.
-- `dns`: a CNAME to a `.fly.dev` name that does not resolve stays a `dangling-dns` record and is no longer checked as a takeover. The sources do not show such a name as claimable.
+- `dns`:
+  - A name whose answer comes and goes (an address one question in two, an empty answer the rest, as some names behind a traffic manager do) is asked again at another resolver up to three times after an empty answer, and the first address ends it. It was left without an address about one run in four. On one such name, with two public resolvers, 87 of 100 lookups found it, against 75 before. An NXDOMAIN keeps its one second opinion, and a brute force or permutation run still asks an empty name once.
+  - A CNAME to a `.fly.dev` name that does not resolve stays a `dangling-dns` record and is no longer checked as a takeover. The sources do not show such a name as claimable.
 - `params`: names found for a URL given with a query reach its map row. The map lists a path's found names on every row of that path.
 - `plan`: a collector that asks nothing says so. `azhaq-prefix` (arithmetic on the prefix) read as a third-party request that `-sources none` did not stop; the `dns` and PTR collectors say they ask the run's resolvers.
 

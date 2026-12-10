@@ -254,10 +254,17 @@ func (p *Pool) Lookup(ctx context.Context, host string, o LookupOptions) *Data {
 			continue
 		}
 		if err == nil && qt == dns.TypeA && !hasAnswer(m, dns.TypeA) && !bulk(ctx) && p.confirms(strings.TrimSuffix(host, ".")) {
-			// One resolver's NXDOMAIN or empty answer is not the name dead:
-			// see resolve.
-			if m2, _, err2 := p.query(ctx, q, from); err2 == nil && m2.Rcode == dns.RcodeSuccess && hasAnswer(m2, dns.TypeA) {
-				m = m2
+			// One resolver's NXDOMAIN or empty answer is not the name dead,
+			// and an empty one is asked emptyAgain times: see resolve.
+			tries := 1
+			if m.Rcode == dns.RcodeSuccess {
+				tries = emptyAgain
+			}
+			for i := 0; i < tries; i++ {
+				if m2, _, err2 := p.query(ctx, q, from); err2 == nil && m2.Rcode == dns.RcodeSuccess && hasAnswer(m2, dns.TypeA) {
+					m = m2
+					break
+				}
 			}
 		}
 		d.add(m, from, qt, o.Raw)

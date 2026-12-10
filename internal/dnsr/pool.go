@@ -153,6 +153,7 @@ type health struct {
 const (
 	trustedAfter = 64 // confirmed NXDOMAINs in a row before the audit sampling starts
 	auditEvery   = 16
+	emptyAgain   = 3 // asks of an empty answer at another resolver before the name has no address
 )
 
 // confirmNX says whether an NXDOMAIN this resolver gave needs a second
@@ -626,8 +627,15 @@ func (p *Pool) resolve(ctx context.Context, name string) Answer {
 	// A generated name that answers NOERROR with no address and no CNAME is
 	// an empty non-terminal or a name with other records: as with its
 	// NXDOMAIN above, a bulk resolve does not ask a second resolver.
+	// Any other is asked up to emptyAgain times: a name behind a traffic
+	// manager can answer empty about one question in two at every resolver,
+	// and with one second opinion it was missed about one run in four.
 	if !a.Live() && !(bulk(ctx) && len(a.CNAME) == 0) {
-		second()
+		for i := 0; i < emptyAgain; i++ {
+			if second() || !asked {
+				break
+			}
+		}
 	}
 	switch {
 	case a.Live():
