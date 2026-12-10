@@ -268,15 +268,28 @@ func benchDomain(d string) domainRow {
 			}
 		}
 	}
+	// A name the reference had only from a source that answers each call
+	// with a different random part of its pool is left out of the set azhaq
+	// must reach: whether subfinder's one call held it was chance, and the
+	// order the tools ran in (the source refuses calls after a few). It
+	// still counts in the results check above.
 	refConfirmed := map[string]bool{}
+	var randomOnly []string
 	for n := range conf {
-		if dx[n] {
-			refConfirmed[n] = true
+		if !dx[n] {
+			continue
 		}
+		if fromRandomOnly(srcOf[n]) && !az[n] {
+			randomOnly = append(randomOnly, n)
+			continue
+		}
+		refConfirmed[n] = true
 	}
+	sort.Strings(randomOnly)
 	problems := tierProblems(tierRows, counts, refConfirmed)
 	addCheck("subs -live "+d+": rows are DNS-confirmed, raw candidates are counted apart and the confirmed set reaches the reference's", len(problems) == 0,
-		"raw candidates %d, DNS-confirmed %d, reference confirmed %d: %s", counts["raw candidates"], counts["DNS-confirmed"], len(refConfirmed), clipList(problems, 8))
+		"raw candidates %d, DNS-confirmed %d, reference confirmed %d: %s; left out, the reference had them only from a source that answers at random: %d %s",
+		counts["raw candidates"], counts["DNS-confirmed"], len(refConfirmed), clipList(problems, 8), len(randomOnly), clipList(randomOnly, 8))
 	addCheck("subs -live "+d+": raw candidates reach the names the reference listed", counts["raw candidates"] >= len(sub),
 		"azhaq %d raw candidates, subfinder %d names", counts["raw candidates"], len(sub))
 	addCheck("subdomain sources: no silent zeros ("+d+")", silent, "every empty result is a failure flagged as error or degraded, or a zero every source answered")
@@ -436,4 +449,18 @@ func askedNames(path, d string) []string {
 		logf("domains: ledger %s: %v", path, err)
 	}
 	return sortedKeys(seen)
+}
+
+// randomSources answer each call with a different random part of their pool.
+var randomSources = map[string]bool{"subdomaincenter": true}
+
+// fromRandomOnly says whether every source subfinder named for a name
+// answers at random; a name with no source named is not.
+func fromRandomOnly(srcs []string) bool {
+	for _, s := range srcs {
+		if !randomSources[s] {
+			return false
+		}
+	}
+	return len(srcs) > 0
 }

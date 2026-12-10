@@ -28,3 +28,16 @@ func TestAskedNamesAreTheLedgersDNSNamesUnderTheDomain(t *testing.T) {
 		t.Errorf("no ledger: %v", got)
 	}
 }
+
+// Only a name every source of which answers at random is left out of the
+// confirmed set azhaq must reach.
+func TestFromRandomOnly(t *testing.T) {
+	for _, c := range []struct {
+		srcs []string
+		want bool
+	}{{[]string{"subdomaincenter"}, true}, {[]string{"subdomaincenter", "crtsh"}, false}, {[]string{"anubis"}, false}, {nil, false}} {
+		if got := fromRandomOnly(c.srcs); got != c.want {
+			t.Errorf("fromRandomOnly(%v) = %v, want %v", c.srcs, got, c.want)
+		}
+	}
+}
