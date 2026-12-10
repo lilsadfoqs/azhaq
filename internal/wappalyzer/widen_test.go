@@ -52,7 +52,7 @@ func widenedRules(t *testing.T) []string {
 
 // The count changes when a data update adds or drops a rule whose capture
 // reads digits and dots at the end of its pattern; the list says which.
-const widenedRuleCount = 547
+const widenedRuleCount = 546
 
 func TestWidenedVersionRulesAreListed(t *testing.T) {
 	got := widenedRules(t)
