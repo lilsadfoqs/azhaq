@@ -278,8 +278,8 @@ func TestBulkSkipsNXDOMAINSecondOpinion(t *testing.T) {
 }
 
 // A bulk resolve of a name that is NODATA at the resolver asks A and AAAA
-// of it once, 2 queries; the resolve of a name a person gave asks a second
-// resolver too, 3.
+// of it once, 2 queries; the resolve of a name a person gave asks another
+// resolver emptyAgain times too, 5.
 func TestBulkNODATAIsNotConfirmed(t *testing.T) {
 	var n atomic.Int32
 	empty := func(w dns.ResponseWriter, r *dns.Msg) {
@@ -293,8 +293,35 @@ func TestBulkNODATAIsNotConfirmed(t *testing.T) {
 		t.Fatalf("bulk nodata %+v asked %d queries, want 2", a, n.Load())
 	}
 	n.Store(0)
-	if a := p.Resolve(context.Background(), "node2.example.org"); a.Status != StatusNoData || n.Load() != 3 {
-		t.Fatalf("nodata %+v asked %d queries, want 3", a, n.Load())
+	if a := p.Resolve(context.Background(), "node2.example.org"); a.Status != StatusNoData || n.Load() != 2+emptyAgain {
+		t.Fatalf("nodata %+v asked %d queries, want %d", a, n.Load(), 2+emptyAgain)
+	}
+}
+
+// A name whose answer comes and goes, empty at every resolver one question
+// in two or more, resolves when an empty answer is asked again: with one
+// second opinion it was missed about one run in four.
+func TestEmptyAnswerIsAskedAgain(t *testing.T) {
+	var asks atomic.Int32
+	empty := func(w dns.ResponseWriter, r *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetReply(r)
+		_ = w.WriteMsg(m)
+	}
+	// The second resolver answers the third A question it gets.
+	late := func(w dns.ResponseWriter, r *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetReply(r)
+		if r.Question[0].Qtype == dns.TypeA && asks.Add(1) >= 3 {
+			rr, _ := dns.NewRR(r.Question[0].Name + " 60 IN A 192.0.2.7")
+			m.Answer = append(m.Answer, rr)
+		}
+		_ = w.WriteMsg(m)
+	}
+	p := New(Options{Resolvers: []string{serve(t, empty), serve(t, late)}, PerSecond: -1, Timeout: time.Second, Retries: 1})
+	got := p.Resolve(context.Background(), "gtm.example.org")
+	if got.Status != StatusOK || len(got.A) != 1 || got.A[0] != "192.0.2.7" {
+		t.Fatalf("a name empty two times in three: %+v", got)
 	}
 }
 
