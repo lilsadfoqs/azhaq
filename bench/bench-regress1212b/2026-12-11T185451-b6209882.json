@@ -1,0 +1,1408 @@
+{
+  "date": "2026-12-11T18:54:51Z",
+  "commit": "b6209882",
+  "version": "azhaq 0.30.1-0.20261211183530-b6209882806a+dirty\nadvisory index 2026-11-16 (52995 records)\n  CISA Known Exploited Vulnerabilities catalogue, 2026-11-13\n  NVD CVE records, feed 2.0 (with CPE configurations), 2026-11-15",
+  "go": "go1.27.5",
+  "tools": [
+    {
+      "name": "katana",
+      "version": "1.8.0"
+    },
+    {
+      "name": "subfinder",
+      "version": "2.17.0"
+    },
+    {
+      "name": "httpx",
+      "version": "1.12.0"
+    },
+    {
+      "name": "dnsx",
+      "version": "1.3.1"
+    },
+    {
+      "name": "naabu",
+      "version": "2.6.1"
+    },
+    {
+      "name": "gau",
+      "version": "2.2.4"
+    },
+    {
+      "name": "ffuf",
+      "version": "2.3.0"
+    },
+    {
+      "name": "alterx",
+      "version": "0.1.0"
+    },
+    {
+      "name": "gowitness",
+      "version": "3.2.2"
+    },
+    {
+      "name": "jsluice",
+      "version": "v0.0.0-20240110145140-0ddfab153e06"
+    },
+    {
+      "name": "notify",
+      "version": "v1.0.7"
+    }
+  ],
+  "profile": "default",
+  "params": {
+    "profile": "default",
+    "pages": [
+      "http://127.0.0.1:40485/search",
+      "http://127.0.0.1:40485/item",
+      "http://127.0.0.1:3101/rest/products/search",
+      "http://127.0.0.1:3101/rest/user/whoami",
+      "http://127.0.0.1:5102/users/v1",
+      "https://ginandjuice.shop/catalog",
+      "https://ginandjuice.shop/blog/"
+    ],
+    "words": 6453,
+    "azhaq": [
+      "http://127.0.0.1:3101/rest/products/search q",
+      "http://127.0.0.1:3101/rest/user/whoami callback",
+      "http://127.0.0.1:40485/item debug",
+      "http://127.0.0.1:40485/item format",
+      "http://127.0.0.1:40485/item id",
+      "http://127.0.0.1:40485/search lang",
+      "http://127.0.0.1:40485/search limit",
+      "http://127.0.0.1:40485/search page",
+      "http://127.0.0.1:40485/search q",
+      "http://127.0.0.1:40485/search sort",
+      "https://ginandjuice.shop/blog search",
+      "https://ginandjuice.shop/catalog searchTerm"
+    ],
+    "arjun": [
+      "http://127.0.0.1:3101/rest/products/search q",
+      "http://127.0.0.1:3101/rest/user/whoami callback",
+      "http://127.0.0.1:40485/item debug",
+      "http://127.0.0.1:40485/item format",
+      "http://127.0.0.1:40485/item id",
+      "http://127.0.0.1:40485/search lang",
+      "http://127.0.0.1:40485/search limit",
+      "http://127.0.0.1:40485/search page",
+      "http://127.0.0.1:40485/search q",
+      "http://127.0.0.1:40485/search sort",
+      "https://ginandjuice.shop/blog search"
+    ],
+    "shared": 11,
+    "azhaq_seconds": 1.507535273,
+    "arjun_seconds": 7.044464884,
+    "azhaq_rss_mb": 58.609375,
+    "reference_rss_mb": 43.01953125,
+    "planted_truth": 8,
+    "azhaq_planted": 8,
+    "arjun_planted": 8,
+    "azhaq_wrong": 0,
+    "arjun_wrong": 0,
+    "gin_azhaq_seconds": 10.414922685,
+    "gin_arjun_seconds": 15.70898822
+  },
+  "regress": {
+    "rows": [
+      {
+        "id": "SAF-03",
+        "met": true,
+        "detail": "run -browser and shots on Juice Shop at three paces, summary = ledger = proxy; run -browser unpaced: summary 2226, ledger 2226, proxy 2226 | run -browser rate 10: summary 200, ledger 200, proxy 200 | run -browser rate 2: summary 60, ledger 60, proxy 60 | shots unpaced: summary 51, ledger 51, proxy 51 | shots rate 2: summary 49, ledger 49, proxy 49"
+      },
+      {
+        "id": "SAF-09",
+        "met": true,
+        "detail": "azhaq_ports after the budget of 60 was spent; the map calls spent it true, the scan was refused true (the request budget of this server (60) is spent; restart azhaq mcp with a larger -max-requ…), connects at the listener 0"
+      },
+      {
+        "id": "SAF-09",
+        "met": true,
+        "detail": "azhaq_ports with budget left; summary requests 26, connects at the listener 26 ({\"rows\":[{\"cdn\":false,\"host\":\"127.0.0.1\",\"ip\":\"127.0.0.1\",\"p…)"
+      },
+      {
+        "id": "PRB-13",
+        "met": true,
+        "detail": "dirs at default flags on http://127.0.0.1:3001/: azhaq 20.0s, ffuf 30.9s (azhaq \u003c= 1.2x ffuf + 0.5s); hits azhaq 19, ffuf 19, shared 19; ffuf only []; held back by default as state-changing GETs (-send-state-changing sends them), counted on neither side: [restore]"
+      },
+      {
+        "id": "PRB-13",
+        "met": true,
+        "detail": "dirs at default flags on http://127.0.0.1:5002/: azhaq 6.7s, ffuf 5.9s (azhaq \u003c= 1.2x ffuf + 0.5s); hits azhaq 3, ffuf 2, shared 2; ffuf only []"
+      },
+      {
+        "id": "PRB-13",
+        "met": false,
+        "detail": "params at default flags on http://127.0.0.1:3001/rest/products/search: azhaq 35.0s, arjun 11.6s (azhaq \u003c= 2x arjun)"
+      },
+      {
+        "id": "PRB-07",
+        "open": true,
+        "met": true,
+        "detail": "ports -p full on 127.0.0.1 against ss -ltn before and after; sweep 1: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 2: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 3: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []"
+      },
+      {
+        "id": "PRB-14",
+        "open": true,
+        "met": false,
+        "detail": "dirs on Juice Shop with 4750 words; peak 73 MB (\u003c= 40 MB)"
+      },
+      {
+        "id": "PRB-18",
+        "open": true,
+        "met": true,
+        "detail": "one screenshot of Juice Shop: azhaq 3.3s, gowitness 5.5s (azhaq \u003c= 2x)"
+      },
+      {
+        "id": "MAP-27",
+        "open": true,
+        "met": false,
+        "detail": "run on Juice Shop with a fresh HOME and XDG dirs; first 41.2s, next three 21.5 20.7 21.0 (first \u003c= 1.5x the median 21.0s)"
+      },
+      {
+        "id": "SPD-01",
+        "open": true,
+        "met": true,
+        "detail": "run -browser on Juice Shop; azhaq's peak 234 MB (\u003c= 250 MB), 26.5s"
+      }
+    ],
+    "seconds": 460.440271202
+  },
+  "checks": [
+    {
+      "name": "[default] params: ginandjuice.shop (2 pages, 1,000 names, 5 requests per second) time ≤ 1.05× arjun's",
+      "pass": true,
+      "detail": "azhaq 10.4s, arjun 15.7s"
+    },
+    {
+      "name": "[default] params: results ≥ the reference's, confirmed by the planted server's own list of the parameters it reads (wrong names count against)",
+      "pass": true,
+      "detail": "azhaq 8, reference 8; old bar: 11 of 11 = 100%; planted pages: azhaq 8 right 0 wrong, arjun 8 right 0 wrong, of 8; all pages azhaq 12, arjun 11, shared 11; time ×0.21 of the reference, memory ×1.36 of the reference (59 MB against 43 MB) | azhaq params -u https://ginandjuice.shop/blog/ -w /home/runner/work/azhaq/azhaq/bench/.work/params/gin-words.txt -silent -rate 5 vs arjun -u https://ginandjuice.shop/blog/ -w /home/runner/work/azhaq/azhaq/bench/.work/params/gin-words.txt -oJ /home/runner/work/azhaq/azhaq/bench/.work/params/arjun.json -q --disable-redirects --rate-limit 5"
+    },
+    {
+      "name": "[default] params: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 1.5s, reference 7.0s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq params -u https://ginandjuice.shop/blog/ -w /home/runner/work/azhaq/azhaq/bench/.work/params/gin-words.txt -silent -rate 5 vs arjun -u https://ginandjuice.shop/blog/ -w /home/runner/work/azhaq/azhaq/bench/.work/params/gin-words.txt -oJ /home/runner/work/azhaq/azhaq/bench/.work/params/arjun.json -q --disable-redirects --rate-limit 5"
+    },
+    {
+      "name": "claims: run -browser unpaced: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 2226, ledger 2226 (chrome 111, http 2115), counter 2226; socket.io requests at the counter 0, WebSocket upgrades 0"
+    },
+    {
+      "name": "claims: run -browser rate 10: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 200, ledger 200 (chrome 25, http 175), counter 200; socket.io requests at the counter 0, WebSocket upgrades 0"
+    },
+    {
+      "name": "claims: run -browser rate 2: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 60, ledger 60 (chrome 15, http 45), counter 60; socket.io requests at the counter 0, WebSocket upgrades 0"
+    },
+    {
+      "name": "claims: shots unpaced: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 51, ledger 51 (chrome 50, http 1), counter 51"
+    },
+    {
+      "name": "claims: shots rate 2: summary = ledger = what arrived",
+      "pass": true,
+      "detail": "summary 49, ledger 49 (chrome 48, http 1), counter 49"
+    },
+    {
+      "name": "regress SAF-03",
+      "pass": true,
+      "detail": "run -browser and shots on Juice Shop at three paces, summary = ledger = proxy; run -browser unpaced: summary 2226, ledger 2226, proxy 2226 | run -browser rate 10: summary 200, ledger 200, proxy 200 | run -browser rate 2: summary 60, ledger 60, proxy 60 | shots unpaced: summary 51, ledger 51, proxy 51 | shots rate 2: summary 49, ledger 49, proxy 49"
+    },
+    {
+      "name": "regress SAF-09",
+      "pass": true,
+      "detail": "azhaq_ports after the budget of 60 was spent; the map calls spent it true, the scan was refused true (the request budget of this server (60) is spent; restart azhaq mcp with a larger -max-requ…), connects at the listener 0"
+    },
+    {
+      "name": "regress SAF-09",
+      "pass": true,
+      "detail": "azhaq_ports with budget left; summary requests 26, connects at the listener 26 ({\"rows\":[{\"cdn\":false,\"host\":\"127.0.0.1\",\"ip\":\"127.0.0.1\",\"p…)"
+    },
+    {
+      "name": "regress PRB-13",
+      "pass": true,
+      "detail": "dirs at default flags on http://127.0.0.1:3001/: azhaq 20.0s, ffuf 30.9s (azhaq \u003c= 1.2x ffuf + 0.5s); hits azhaq 19, ffuf 19, shared 19; ffuf only []; held back by default as state-changing GETs (-send-state-changing sends them), counted on neither side: [restore]"
+    },
+    {
+      "name": "regress PRB-13",
+      "pass": true,
+      "detail": "dirs at default flags on http://127.0.0.1:5002/: azhaq 6.7s, ffuf 5.9s (azhaq \u003c= 1.2x ffuf + 0.5s); hits azhaq 3, ffuf 2, shared 2; ffuf only []"
+    },
+    {
+      "name": "regress PRB-13",
+      "pass": false,
+      "detail": "params at default flags on http://127.0.0.1:3001/rest/products/search: azhaq 35.0s, arjun 11.6s (azhaq \u003c= 2x arjun)"
+    },
+    {
+      "name": "regress (open) PRB-07",
+      "pass": true,
+      "detail": "ports -p full on 127.0.0.1 against ss -ltn before and after; sweep 1: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 2: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 3: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []"
+    },
+    {
+      "name": "regress (open) PRB-14",
+      "pass": true,
+      "detail": "NOT MET (open finding): dirs on Juice Shop with 4750 words; peak 73 MB (\u003c= 40 MB)"
+    },
+    {
+      "name": "regress (open) PRB-18",
+      "pass": true,
+      "detail": "one screenshot of Juice Shop: azhaq 3.3s, gowitness 5.5s (azhaq \u003c= 2x)"
+    },
+    {
+      "name": "regress (open) MAP-27",
+      "pass": true,
+      "detail": "NOT MET (open finding): run on Juice Shop with a fresh HOME and XDG dirs; first 41.2s, next three 21.5 20.7 21.0 (first \u003c= 1.5x the median 21.0s)"
+    },
+    {
+      "name": "regress (open) SPD-01",
+      "pass": true,
+      "detail": "run -browser on Juice Shop; azhaq's peak 234 MB (\u003c= 250 MB), 26.5s"
+    }
+  ],
+  "runs": [
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.061042705,
+      "rss_mb": 54.0859375,
+      "anon_mb": 13.3359375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.057140305,
+      "rss_mb": 54.1171875,
+      "anon_mb": 13.35546875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.05951722,
+      "rss_mb": 54.59375,
+      "anon_mb": 13.8359375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.061187692,
+      "rss_mb": 53.40234375,
+      "anon_mb": 12.640625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.058214966,
+      "rss_mb": 55.03515625,
+      "anon_mb": 14.28515625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.05783444,
+      "rss_mb": 54.40625,
+      "anon_mb": 13.66015625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.057415091,
+      "rss_mb": 54.1171875,
+      "anon_mb": 13.359375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.060598451,
+      "rss_mb": 54.4296875,
+      "anon_mb": 13.66796875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.063859581,
+      "rss_mb": 54.890625,
+      "anon_mb": 14.12890625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.446187786,
+      "rss_mb": 34.71484375,
+      "anon_mb": 21.12890625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.441543851,
+      "rss_mb": 34.58203125,
+      "anon_mb": 21.1171875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.443886054,
+      "rss_mb": 34.703125,
+      "anon_mb": 21.20703125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.43332707,
+      "rss_mb": 34.61328125,
+      "anon_mb": 21.07421875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.438015973,
+      "rss_mb": 34.69921875,
+      "anon_mb": 21.109375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.439498227,
+      "rss_mb": 34.72265625,
+      "anon_mb": 21.1484375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.480177493,
+      "rss_mb": 34.73828125,
+      "anon_mb": 21.140625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.448661072,
+      "rss_mb": 34.7421875,
+      "anon_mb": 21.078125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/search",
+      "seconds": 0.430974298,
+      "rss_mb": 34.6640625,
+      "anon_mb": 21.1171875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.060069461,
+      "rss_mb": 53.33984375,
+      "anon_mb": 12.578125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.060267464,
+      "rss_mb": 54.3359375,
+      "anon_mb": 13.58984375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.060260349,
+      "rss_mb": 54.61328125,
+      "anon_mb": 13.85546875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.060222467,
+      "rss_mb": 54.00390625,
+      "anon_mb": 13.2421875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.064723315,
+      "rss_mb": 53.24609375,
+      "anon_mb": 12.48828125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.059923464,
+      "rss_mb": 54.6484375,
+      "anon_mb": 13.89453125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.059311544,
+      "rss_mb": 54.5703125,
+      "anon_mb": 13.80859375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.059884145,
+      "rss_mb": 54.52734375,
+      "anon_mb": 13.7734375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.059502593,
+      "rss_mb": 53.36328125,
+      "anon_mb": 12.6015625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.402727197,
+      "rss_mb": 34.71875,
+      "anon_mb": 21.16015625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.404402095,
+      "rss_mb": 34.7421875,
+      "anon_mb": 21.0859375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.400619249,
+      "rss_mb": 34.75,
+      "anon_mb": 21.1484375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.408706236,
+      "rss_mb": 34.640625,
+      "anon_mb": 21.08203125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.402650606,
+      "rss_mb": 34.75390625,
+      "anon_mb": 21.13671875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.408303837,
+      "rss_mb": 34.6796875,
+      "anon_mb": 21.109375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.406677937,
+      "rss_mb": 34.7109375,
+      "anon_mb": 21.12890625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.408794399,
+      "rss_mb": 34.82421875,
+      "anon_mb": 21.140625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:40485/item",
+      "seconds": 0.402753912,
+      "rss_mb": 34.81640625,
+      "anon_mb": 21.1328125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 0.864409579,
+      "rss_mb": 52.83203125,
+      "anon_mb": 12.07421875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 0.697373843,
+      "rss_mb": 53.30859375,
+      "anon_mb": 12.546875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 0.67533986,
+      "rss_mb": 53.3515625,
+      "anon_mb": 12.59375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 0.674014125,
+      "rss_mb": 52.5390625,
+      "anon_mb": 11.78125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 0.656673901,
+      "rss_mb": 53.3984375,
+      "anon_mb": 12.63671875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 0.68326987,
+      "rss_mb": 52.9609375,
+      "anon_mb": 12.203125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 0.649356978,
+      "rss_mb": 53.02734375,
+      "anon_mb": 12.265625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 0.654896367,
+      "rss_mb": 53.58984375,
+      "anon_mb": 12.83203125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 0.657812152,
+      "rss_mb": 53.421875,
+      "anon_mb": 12.66015625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 2.662642507,
+      "rss_mb": 35.703125,
+      "anon_mb": 22.15234375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 2.802708064,
+      "rss_mb": 35.84765625,
+      "anon_mb": 22.1484375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 2.552292564,
+      "rss_mb": 35.8828125,
+      "anon_mb": 22.15625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 2.5151470270000003,
+      "rss_mb": 35.78515625,
+      "anon_mb": 22.09765625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 2.527756271,
+      "rss_mb": 35.7421875,
+      "anon_mb": 22.171875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 2.536468064,
+      "rss_mb": 35.70703125,
+      "anon_mb": 22.07421875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 2.534237489,
+      "rss_mb": 35.87890625,
+      "anon_mb": 22.17578125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 2.535690796,
+      "rss_mb": 35.75390625,
+      "anon_mb": 22.15234375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/products/search",
+      "seconds": 2.546074743,
+      "rss_mb": 35.61328125,
+      "anon_mb": 22.109375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.178860731,
+      "rss_mb": 52.125,
+      "anon_mb": 11.37109375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.196523626,
+      "rss_mb": 52.37109375,
+      "anon_mb": 11.6171875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.197684085,
+      "rss_mb": 52.30078125,
+      "anon_mb": 11.54296875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.225283976,
+      "rss_mb": 52.4765625,
+      "anon_mb": 11.71875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.208103356,
+      "rss_mb": 52.8671875,
+      "anon_mb": 12.10546875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.198437115,
+      "rss_mb": 52.03515625,
+      "anon_mb": 11.2734375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.184480783,
+      "rss_mb": 52.09765625,
+      "anon_mb": 11.3359375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.245729869,
+      "rss_mb": 52.6328125,
+      "anon_mb": 11.87109375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.194019547,
+      "rss_mb": 51.78125,
+      "anon_mb": 11.02734375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.527937493,
+      "rss_mb": 34.6484375,
+      "anon_mb": 21.05859375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.52209139,
+      "rss_mb": 34.73828125,
+      "anon_mb": 21.08984375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.537476187,
+      "rss_mb": 34.5078125,
+      "anon_mb": 21.046875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.575040541,
+      "rss_mb": 34.6640625,
+      "anon_mb": 21.08203125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.5200209,
+      "rss_mb": 34.6640625,
+      "anon_mb": 21.04296875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.531000144,
+      "rss_mb": 34.62890625,
+      "anon_mb": 21.0390625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.607332764,
+      "rss_mb": 34.64453125,
+      "anon_mb": 21.05078125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.596642699,
+      "rss_mb": 34.6796875,
+      "anon_mb": 21.05078125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3101/rest/user/whoami",
+      "seconds": 0.572103154,
+      "rss_mb": 34.5703125,
+      "anon_mb": 21.05078125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 0.559202364,
+      "rss_mb": 53.38671875,
+      "anon_mb": 12.62890625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 0.587373347,
+      "rss_mb": 52.70703125,
+      "anon_mb": 11.953125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 0.522138319,
+      "rss_mb": 52.6328125,
+      "anon_mb": 11.87109375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 0.554498309,
+      "rss_mb": 52.5859375,
+      "anon_mb": 11.82421875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 0.516250382,
+      "rss_mb": 53.77734375,
+      "anon_mb": 13.01953125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 0.429693892,
+      "rss_mb": 53.16796875,
+      "anon_mb": 12.40625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 0.481599016,
+      "rss_mb": 52.67578125,
+      "anon_mb": 11.92578125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 0.454363678,
+      "rss_mb": 52.7734375,
+      "anon_mb": 12.02734375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 0.430421102,
+      "rss_mb": 52.921875,
+      "anon_mb": 12.16015625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 3.099805552,
+      "rss_mb": 35.3984375,
+      "anon_mb": 21.7734375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 3.108250908,
+      "rss_mb": 35.32421875,
+      "anon_mb": 21.77734375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 3.17620592,
+      "rss_mb": 35.28515625,
+      "anon_mb": 21.7890625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 3.191095722,
+      "rss_mb": 35.26953125,
+      "anon_mb": 21.70703125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 3.096689363,
+      "rss_mb": 35.328125,
+      "anon_mb": 21.7421875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 3.310232387,
+      "rss_mb": 35.40625,
+      "anon_mb": 21.75,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 3.1054839,
+      "rss_mb": 35.40625,
+      "anon_mb": 21.8125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 3.174455228,
+      "rss_mb": 35.359375,
+      "anon_mb": 21.75,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:5102/users/v1",
+      "seconds": 3.124574687,
+      "rss_mb": 35.25390625,
+      "anon_mb": 21.73828125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.213523254,
+      "rss_mb": 58.609375,
+      "anon_mb": 15.8515625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.208456673,
+      "rss_mb": 58.51171875,
+      "anon_mb": 15.75,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.200305921,
+      "rss_mb": 58.35546875,
+      "anon_mb": 15.59375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.212223212,
+      "rss_mb": 58.48828125,
+      "anon_mb": 15.73046875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.211091512,
+      "rss_mb": 58.65234375,
+      "anon_mb": 15.89453125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.203918938,
+      "rss_mb": 58.77734375,
+      "anon_mb": 16.01953125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.197945198,
+      "rss_mb": 58.37109375,
+      "anon_mb": 15.609375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.195832683,
+      "rss_mb": 58.8203125,
+      "anon_mb": 16.05859375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.211797464,
+      "rss_mb": 58.61328125,
+      "anon_mb": 15.8515625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 7.752344149,
+      "rss_mb": 42.47265625,
+      "anon_mb": 27.109375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 6.773615424,
+      "rss_mb": 42.3515625,
+      "anon_mb": 27.08203125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.797278492,
+      "rss_mb": 42.38671875,
+      "anon_mb": 27.19921875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 6.7709538259999995,
+      "rss_mb": 42.39453125,
+      "anon_mb": 27.1171875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 6.723748093,
+      "rss_mb": 43.3515625,
+      "anon_mb": 27.96875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 6.717562981,
+      "rss_mb": 42.421875,
+      "anon_mb": 27.234375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 5.318938052,
+      "rss_mb": 43.171875,
+      "anon_mb": 27.9140625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 6.183602441,
+      "rss_mb": 42.31640625,
+      "anon_mb": 27.109375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/catalog",
+      "seconds": 6.066854397,
+      "rss_mb": 42.984375,
+      "anon_mb": 27.734375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 5.212121558,
+      "rss_mb": 58.65234375,
+      "anon_mb": 15.89453125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 5.206466012,
+      "rss_mb": 58.4375,
+      "anon_mb": 15.68359375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 5.212744311,
+      "rss_mb": 58.109375,
+      "anon_mb": 15.3515625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 5.175929525,
+      "rss_mb": 58.30859375,
+      "anon_mb": 15.55078125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 5.205070689,
+      "rss_mb": 57.94140625,
+      "anon_mb": 15.19140625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 5.199229225,
+      "rss_mb": 58.3046875,
+      "anon_mb": 15.5546875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 5.207827053,
+      "rss_mb": 58.29296875,
+      "anon_mb": 15.54296875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 5.202115319,
+      "rss_mb": 58.25390625,
+      "anon_mb": 15.4921875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 5.220471339,
+      "rss_mb": 58.6328125,
+      "anon_mb": 15.87890625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 9.567013781,
+      "rss_mb": 43.01953125,
+      "anon_mb": 27.80078125,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 9.537353645,
+      "rss_mb": 43.0625,
+      "anon_mb": 27.7734375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 8.944939337,
+      "rss_mb": 42.375,
+      "anon_mb": 27.0390625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 8.556383142,
+      "rss_mb": 42.27734375,
+      "anon_mb": 27.0390625,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 8.935823448,
+      "rss_mb": 42.7734375,
+      "anon_mb": 27.5546875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 9.054031576,
+      "rss_mb": 42.96875,
+      "anon_mb": 27.69921875,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 8.942356949,
+      "rss_mb": 42.99609375,
+      "anon_mb": 27.59375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 9.41992983,
+      "rss_mb": 42.93359375,
+      "anon_mb": 27.65234375,
+      "profile": "default"
+    },
+    {
+      "tool": "arjun",
+      "target": "https://ginandjuice.shop/blog/",
+      "seconds": 8.991425239,
+      "rss_mb": 43.046875,
+      "anon_mb": 27.765625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 62.173969252,
+      "rss_mb": 223.12890625
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 20.659602256,
+      "rss_mb": 178.3828125
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 34.787122874,
+      "rss_mb": 172.65625
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 3.100470289,
+      "rss_mb": 164.58984375
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 25.096844126,
+      "rss_mb": 165.12109375
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3001/",
+      "seconds": 19.952275508,
+      "rss_mb": 76.16015625,
+      "anon_mb": 35.41796875
+    },
+    {
+      "tool": "ffuf",
+      "target": "http://127.0.0.1:3001/",
+      "seconds": 30.883542492,
+      "rss_mb": 22.6640625,
+      "anon_mb": 13.89453125
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5002/",
+      "seconds": 6.7459319650000005,
+      "rss_mb": 64.71875,
+      "anon_mb": 23.90234375
+    },
+    {
+      "tool": "ffuf",
+      "target": "http://127.0.0.1:5002/",
+      "seconds": 5.906357392,
+      "rss_mb": 16.47265625,
+      "anon_mb": 7.984375
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3001/rest/products/search",
+      "seconds": 35.037139293,
+      "rss_mb": 51.03515625,
+      "anon_mb": 10.2734375,
+      "error": "exit status 3   exit 3: nothing the run was given answered (1 of 1 failed); what is marked ! failed"
+    },
+    {
+      "tool": "arjun",
+      "target": "http://127.0.0.1:3001/rest/products/search",
+      "seconds": 11.588402328,
+      "rss_mb": 34.6796875,
+      "anon_mb": 19.91015625
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 4.65629792,
+      "rss_mb": 72.67578125
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 3.634353414,
+      "rss_mb": 69.921875
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 2.477493281,
+      "rss_mb": 72.91015625
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3001/",
+      "seconds": 21.219745201,
+      "rss_mb": 73.31640625,
+      "anon_mb": 32.5703125
+    },
+    {
+      "tool": "azhaq",
+      "target": "shots",
+      "seconds": 3.3015415470000002,
+      "rss_mb": 164.6328125,
+      "anon_mb": 119.87109375
+    },
+    {
+      "tool": "gowitness",
+      "target": "shots",
+      "seconds": 5.506979433,
+      "rss_mb": 234.80859375,
+      "anon_mb": 199.39453125
+    },
+    {
+      "tool": "azhaq",
+      "target": "browser",
+      "seconds": 26.461803948,
+      "rss_mb": 234.30078125,
+      "anon_mb": 188.859375
+    }
+  ],
+  "units": [
+    {
+      "name": "default:params",
+      "checks": 3,
+      "runs": 126
+    },
+    {
+      "name": "once:regress",
+      "checks": 16,
+      "runs": 18
+    }
+  ]
+}
