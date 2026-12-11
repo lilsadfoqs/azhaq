@@ -1,0 +1,11 @@
+time 2026-12-11T19:38:48Z
+review_minutes 74
+codex_alive no
+stream_lines 282
+last_line_age_seconds 197
+commands_completed 127
+load 0.23 0.48 0.58
+disk_free_gb 77
+phases.log:
+phase 1 start 2026-12-11T18:23:58Z
+phase 1 end 2026-12-11T19:35:21Z
