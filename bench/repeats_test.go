@@ -22,3 +22,12 @@ func TestEveryRunIsNamed(t *testing.T) {
 		t.Errorf("runs %q", got)
 	}
 }
+
+// A ref becomes a file name: a slash or a caret never reaches a path.
+func TestRefName(t *testing.T) {
+	for in, want := range map[string]string{"v0.29.0": "v0.29.0", "origin/next": "origin_next", "HEAD^": "HEAD_", "17acc8b5": "17acc8b5"} {
+		if got := refName(in); got != want {
+			t.Errorf("refName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

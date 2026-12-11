@@ -116,6 +116,7 @@ func main() {
 	readme := flag.Bool("readme", false, "rewrite the benchmark table in README.md from the newest record in -out, and exit")
 	merge := flag.Bool("merge", false, "join the records named as arguments (units run apart) into one record in -out, print it, and exit")
 	expect := flag.String("expect", "", "with -merge: the units the joined record must hold; each one missing becomes a failed check")
+	alsoRef := flag.String("also-ref", "", "build azhaq at these git refs too, comma-separated, and time each beside this build in the same turns, where a row supports it (the juice-shop run's CPU row)")
 	unitList := flag.String("units", "", "run only these units of the selection, comma-separated (default:apps, polite:dirs, claims:5, once:dropin; -list-units shows them)")
 	listUnits := flag.Bool("list-units", false, "print the units this run's flags select, one per line, and exit")
 	toolsOnly := flag.Bool("tools-only", false, "install the reference tools (and arjun) into -work/bin and exit: for a machine that runs them by hand")
@@ -226,6 +227,11 @@ func main() {
 		setupFailed(*out, "go build", err, built, planned)
 	}
 	must(freshCopy(azhaq))
+	if *alsoRef != "" {
+		if err := buildAlso(*alsoRef); err != nil {
+			setupFailed(*out, "building -also-ref", err, nil, planned)
+		}
+	}
 	if v, err := exec.Command(azhaq, "version").Output(); err == nil {
 		rec.Version = strings.TrimSpace(string(v))
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 )
@@ -17,6 +18,14 @@ type runCPU struct {
 	KatanaCPU  float64 `json:"katana_cpu_seconds"`
 	AzhaqWall  float64 `json:"azhaq_seconds"`
 	KatanaWall float64 `json:"katana_seconds"`
+	// Also is azhaq built at other refs (-also-ref), run in the same turns.
+	Also []alsoCPU `json:"also,omitempty"`
+}
+
+type alsoCPU struct {
+	Ref  string  `json:"ref"`
+	CPU  float64 `json:"cpu_seconds"`
+	Wall float64 `json:"seconds"`
 }
 
 // benchRunCPU takes the row on app: azhaq run against katana -jc -jsl.
@@ -32,6 +41,7 @@ func benchRunCPU(app string) *runCPU {
 	azArgs := append([]string{"run", "-url", app, "-db", filepath.Join(dir, "cpu.db"), "-quiet"}, azPace(app)...)
 	kaArgs := append([]string{"-u", app, "-d", "3", "-jc", "-jsl", "-silent", "-nc", "-timeout", "10", "-c", "10"}, katanaPace(app)...)
 	var azCPU, kaCPU, azWall, kaWall []float64
+	alsoCPUs, alsoWalls := make([][]float64, len(alsoBins)), make([][]float64, len(alsoBins))
 	for i := 0; i < cpuRuns; i++ {
 		for _, f := range []string{"cpu.db", "cpu.db.ledger.jsonl", "cpu.db.stop"} {
 			_ = os.Remove(filepath.Join(dir, f))
@@ -43,6 +53,19 @@ func benchRunCPU(app string) *runCPU {
 			return row
 		}
 		azCPU, azWall = append(azCPU, c), append(azWall, w)
+		for j, b := range alsoBins {
+			db := filepath.Join(dir, "cpu-"+refName(b.Ref)+".db")
+			for _, f := range []string{db, db + ".ledger.jsonl", db + ".stop"} {
+				_ = os.Remove(f)
+			}
+			freshApp(app)
+			args := append([]string{"run", "-url", app, "-db", db, "-quiet"}, azPace(app)...)
+			if _, c, w, err := cpuCmd(dir, b.Path, args...); err == nil {
+				alsoCPUs[j], alsoWalls[j] = append(alsoCPUs[j], c), append(alsoWalls[j], w)
+			} else {
+				logf("azhaq at %s failed: %v", b.Ref, err)
+			}
+		}
 		freshApp(app)
 		_, c, w, err = cpuCmd(dir, ref("katana"), kaArgs...)
 		if err != nil {
@@ -53,9 +76,18 @@ func benchRunCPU(app string) *runCPU {
 	}
 	row.AzhaqCPU, row.KatanaCPU = median(azCPU), median(kaCPU)
 	row.AzhaqWall, row.KatanaWall = median(azWall), median(kaWall)
+	also := ""
+	for j, b := range alsoBins {
+		a := alsoCPU{Ref: b.Ref}
+		if len(alsoWalls[j]) > 0 {
+			a.CPU, a.Wall = median(alsoCPUs[j]), median(alsoWalls[j])
+		}
+		row.Also = append(row.Also, a)
+		also += fmt.Sprintf("; in the same turns, azhaq at %s %.2f CPU s in %.1f s (%d runs)", b.Ref, a.CPU, a.Wall, len(alsoWalls[j]))
+	}
 	addCheck(name, row.AzhaqCPU <= row.KatanaCPU,
-		"azhaq %.2f CPU s in %.1f s, katana %.2f CPU s in %.1f s (%.2f×, the median of %d runs in turn) | %s vs %s",
-		row.AzhaqCPU, row.AzhaqWall, row.KatanaCPU, row.KatanaWall, cpuRatio(row.AzhaqCPU, row.KatanaCPU), cpuRuns,
+		"azhaq %.2f CPU s in %.1f s, katana %.2f CPU s in %.1f s (%.2f×, the median of %d runs in turn)%s | %s vs %s",
+		row.AzhaqCPU, row.AzhaqWall, row.KatanaCPU, row.KatanaWall, cpuRatio(row.AzhaqCPU, row.KatanaCPU), cpuRuns, also,
 		cmdLine(azhaq, azArgs...), cmdLine("katana", kaArgs...))
 	return row
 }
