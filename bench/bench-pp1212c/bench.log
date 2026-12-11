@@ -1,0 +1,99 @@
+=== parts/bench-p1.log
+bench: building azhaq
+bench: http://127.0.0.1:5002 does not answer
+bench: http://127.0.0.1:3001 does not answer
+bench: claims: run -browser unpaced: true
+bench: claims: run -browser rate 10: true
+bench: claims: run -browser rate 2: true
+bench: claims: shots unpaced: true
+bench: claims: shots rate 2: true
+bench: regress SAF-03: run -browser and shots on Juice Shop at three paces, summary = ledger = proxy: met true
+bench: regress SAF-09: azhaq_ports after the budget of 60 was spent: met true
+bench: regress SAF-09: azhaq_ports with budget left: met true
+bench: regress PRB-13: dirs at default flags on http://127.0.0.1:3001/: azhaq 17.3s, ffuf 26.5s (azhaq <= 1.2x ffuf + 0.5s): met true
+bench: regress PRB-13: dirs at default flags on http://127.0.0.1:5002/: azhaq 5.7s, ffuf 6.3s (azhaq <= 1.2x ffuf + 0.5s): met true
+bench: regress PRB-13: params at default flags on http://127.0.0.1:3001/rest/products/search: azhaq 35.0s, arjun 10.8s (azhaq <= 2x arjun): met false
+bench: regress PRB-07: ports -p full on 127.0.0.1 against ss -ltn before and after: met true
+bench: regress PRB-14: dirs on Juice Shop with 4750 words: met false
+bench: regress PRB-18: one screenshot of Juice Shop: azhaq 3.2s, gowitness 4.9s (azhaq <= 2x): met true
+bench: regress MAP-27: run on Juice Shop with a fresh HOME and XDG dirs: met false
+bench: regress SPD-01: run -browser on Juice Shop: met true
+bench: once: regress took 418s
+
+checks
+  PASS  claims: run -browser unpaced: summary = ledger = what arrived  (summary 2244, ledger 2244 (chrome 135, http 2109), counter 2244; socket.io requests at the counter 0, WebSocket upgrades 0)
+  PASS  claims: run -browser rate 10: summary = ledger = what arrived  (summary 200, ledger 200 (chrome 25, http 175), counter 200; socket.io requests at the counter 0, WebSocket upgrades 0)
+  PASS  claims: run -browser rate 2: summary = ledger = what arrived  (summary 60, ledger 60 (chrome 14, http 46), counter 60; socket.io requests at the counter 0, WebSocket upgrades 0)
+  PASS  claims: shots unpaced: summary = ledger = what arrived  (summary 48, ledger 48 (chrome 47, http 1), counter 48)
+  PASS  claims: shots rate 2: summary = ledger = what arrived  (summary 49, ledger 49 (chrome 48, http 1), counter 49)
+  PASS  regress SAF-03  (run -browser and shots on Juice Shop at three paces, summary = ledger = proxy; run -browser unpaced: summary 2244, ledger 2244, proxy 2244 | run -browser rate 10: summary 200, ledger 200, proxy 200 | run -browser rate 2: summary 60, ledger 60, proxy 60 | shots unpaced: summary 48, ledger 48, proxy 48 | shots rate 2: summary 49, ledger 49, proxy 49)
+  PASS  regress SAF-09  (azhaq_ports after the budget of 60 was spent; the map calls spent it true, the scan was refused true (the request budget of this server (60) is spent; restart azhaq mcp with a larger -max-requ…), connects at the listener 0)
+  PASS  regress SAF-09  (azhaq_ports with budget left; summary requests 26, connects at the listener 26 ({"rows":[{"cdn":false,"host":"127.0.0.1","ip":"127.0.0.1","p…))
+  PASS  regress PRB-13  (dirs at default flags on http://127.0.0.1:3001/: azhaq 17.3s, ffuf 26.5s (azhaq <= 1.2x ffuf + 0.5s); hits azhaq 19, ffuf 19, shared 19; ffuf only []; held back by default as state-changing GETs (-send-state-changing sends them), counted on neither side: [restore])
+  PASS  regress PRB-13  (dirs at default flags on http://127.0.0.1:5002/: azhaq 5.7s, ffuf 6.3s (azhaq <= 1.2x ffuf + 0.5s); hits azhaq 3, ffuf 2, shared 2; ffuf only [])
+  FAIL  regress PRB-13  (params at default flags on http://127.0.0.1:3001/rest/products/search: azhaq 35.0s, arjun 10.8s (azhaq <= 2x arjun); the same again with its ledger on: 43 requests: +0.0s GET 64 chars; +0.0s GET 7642 chars; +0.0s GET 64 chars; +9.7s GET 7635 chars; +9.7s GET 724 chars; +9.7s GET 7639 chars; +9.7s GET 866 chars; +9.7s GET 7631 chars; … 27 more …; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.3s GET 55 chars; +10.3s GET 4848 chars; the run ended at +10.3s; the summary: exit 0, 43 requests, 10.3 s, note: ledger: 43 recorded in /home/runner/work/azhaq/azhaq/bench/.work/regress-192542/params-profile.ledger.jsonl: 43 to targets (43 web requests, 0 connections), sealed 7bc6f4ae8ad077749a98b981f6628b6bc527…)
+  PASS  regress (open) PRB-07  (ports -p full on 127.0.0.1 against ss -ltn before and after; sweep 1: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 2: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 3: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening [])
+  PASS  regress (open) PRB-14  (NOT MET (open finding): dirs on Juice Shop with 4750 words; peak 79 MB (<= 40 MB))
+  PASS  regress (open) PRB-18  (one screenshot of Juice Shop: azhaq 3.2s, gowitness 4.9s (azhaq <= 2x))
+  PASS  regress (open) MAP-27  (NOT MET (open finding): run on Juice Shop with a fresh HOME and XDG dirs; first 42.0s, next three 21.2 20.9 20.7 (first <= 1.5x the median 20.9s))
+  PASS  regress (open) SPD-01  (run -browser on Juice Shop; azhaq's peak 237 MB (<= 250 MB), 26.0s)
+
+15 of 16 checks pass
+  note: azhaq on http://127.0.0.1:3001/rest/products/search (): exit status 3   exit 3: nothing the run was given answered (1 of 1 failed); what is marked ! failed
+
+record bench/history/2026-12-11T193241-ffc802aa.json
+exit status 1
+=== join
+go: downloading github.com/miekg/dns v1.1.73
+go: downloading golang.org/x/net v0.64.0
+go: downloading go.yaml.in/yaml/v3 v3.0.5
+go: downloading modernc.org/sqlite v1.57.0
+go: downloading github.com/hdm/jarm-go v0.0.8
+go: downloading github.com/mfonda/simhash v0.0.0-20151007195837-79f94a1100d6
+go: downloading github.com/microcosm-cc/bluemonday v1.0.27
+go: downloading golang.org/x/text v0.44.0
+go: downloading golang.org/x/time v0.16.0
+go: downloading github.com/chromedp/chromedp v0.21.0
+go: downloading github.com/lib/pq v1.10.9
+go: downloading github.com/zmap/zcrypto v0.0.0-20261015050653-aa1de3126e87
+go: downloading golang.org/x/sys v0.50.0
+go: downloading github.com/projectdiscovery/awesome-search-queries v0.0.0-20260104120501-961ef30f7193
+go: downloading github.com/happyhackingspace/dit v0.0.33
+go: downloading github.com/aymerick/douceur v0.2.0
+go: downloading github.com/chromedp/cdproto v0.157.8
+go: downloading golang.org/x/crypto v0.60.0
+go: downloading github.com/gaissmai/bart v0.30.0
+go: downloading github.com/gorilla/css v1.0.1
+go: downloading github.com/PuerkitoBio/goquery v1.13.0
+go: downloading github.com/weppos/publicsuffix-go v0.50.4-0.20260918082853-3c3d7dc4a0cb
+go: downloading github.com/andybalholm/cascadia v1.3.4
+go: downloading modernc.org/libc v1.74.4
+go: downloading github.com/google/uuid v1.6.0
+go: downloading modernc.org/mathutil v1.7.1
+go: downloading github.com/dustin/go-humanize v1.0.1
+go: downloading modernc.org/memory v1.11.0
+go: downloading github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
+
+checks
+  PASS  claims: run -browser unpaced: summary = ledger = what arrived  (summary 2244, ledger 2244 (chrome 135, http 2109), counter 2244; socket.io requests at the counter 0, WebSocket upgrades 0)
+  PASS  claims: run -browser rate 10: summary = ledger = what arrived  (summary 200, ledger 200 (chrome 25, http 175), counter 200; socket.io requests at the counter 0, WebSocket upgrades 0)
+  PASS  claims: run -browser rate 2: summary = ledger = what arrived  (summary 60, ledger 60 (chrome 14, http 46), counter 60; socket.io requests at the counter 0, WebSocket upgrades 0)
+  PASS  claims: shots unpaced: summary = ledger = what arrived  (summary 48, ledger 48 (chrome 47, http 1), counter 48)
+  PASS  claims: shots rate 2: summary = ledger = what arrived  (summary 49, ledger 49 (chrome 48, http 1), counter 49)
+  PASS  regress SAF-03  (run -browser and shots on Juice Shop at three paces, summary = ledger = proxy; run -browser unpaced: summary 2244, ledger 2244, proxy 2244 | run -browser rate 10: summary 200, ledger 200, proxy 200 | run -browser rate 2: summary 60, ledger 60, proxy 60 | shots unpaced: summary 48, ledger 48, proxy 48 | shots rate 2: summary 49, ledger 49, proxy 49)
+  PASS  regress SAF-09  (azhaq_ports after the budget of 60 was spent; the map calls spent it true, the scan was refused true (the request budget of this server (60) is spent; restart azhaq mcp with a larger -max-requ…), connects at the listener 0)
+  PASS  regress SAF-09  (azhaq_ports with budget left; summary requests 26, connects at the listener 26 ({"rows":[{"cdn":false,"host":"127.0.0.1","ip":"127.0.0.1","p…))
+  PASS  regress PRB-13  (dirs at default flags on http://127.0.0.1:3001/: azhaq 17.3s, ffuf 26.5s (azhaq <= 1.2x ffuf + 0.5s); hits azhaq 19, ffuf 19, shared 19; ffuf only []; held back by default as state-changing GETs (-send-state-changing sends them), counted on neither side: [restore])
+  PASS  regress PRB-13  (dirs at default flags on http://127.0.0.1:5002/: azhaq 5.7s, ffuf 6.3s (azhaq <= 1.2x ffuf + 0.5s); hits azhaq 3, ffuf 2, shared 2; ffuf only [])
+  FAIL  regress PRB-13  (params at default flags on http://127.0.0.1:3001/rest/products/search: azhaq 35.0s, arjun 10.8s (azhaq <= 2x arjun); the same again with its ledger on: 43 requests: +0.0s GET 64 chars; +0.0s GET 7642 chars; +0.0s GET 64 chars; +9.7s GET 7635 chars; +9.7s GET 724 chars; +9.7s GET 7639 chars; +9.7s GET 866 chars; +9.7s GET 7631 chars; … 27 more …; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.2s GET 55 chars; +10.3s GET 55 chars; +10.3s GET 4848 chars; the run ended at +10.3s; the summary: exit 0, 43 requests, 10.3 s, note: ledger: 43 recorded in /home/runner/work/azhaq/azhaq/bench/.work/regress-192542/params-profile.ledger.jsonl: 43 to targets (43 web requests, 0 connections), sealed 7bc6f4ae8ad077749a98b981f6628b6bc527…)
+  PASS  regress (open) PRB-07  (ports -p full on 127.0.0.1 against ss -ltn before and after; sweep 1: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 2: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening []; sweep 3: 3 open, 3 listening before, missed and not covered by the note [], listed but never listening [])
+  PASS  regress (open) PRB-14  (NOT MET (open finding): dirs on Juice Shop with 4750 words; peak 79 MB (<= 40 MB))
+  PASS  regress (open) PRB-18  (one screenshot of Juice Shop: azhaq 3.2s, gowitness 4.9s (azhaq <= 2x))
+  PASS  regress (open) MAP-27  (NOT MET (open finding): run on Juice Shop with a fresh HOME and XDG dirs; first 42.0s, next three 21.2 20.9 20.7 (first <= 1.5x the median 20.9s))
+  PASS  regress (open) SPD-01  (run -browser on Juice Shop; azhaq's peak 237 MB (<= 250 MB), 26.0s)
+
+15 of 16 checks pass
+  note: azhaq on http://127.0.0.1:3001/rest/products/search (): exit status 3   exit 3: nothing the run was given answered (1 of 1 failed); what is marked ! failed
+
+record bench/joined/2026-12-11T192527-ffc802aa.json (joined from 1)
+exit status 1
