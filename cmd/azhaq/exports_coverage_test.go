@@ -74,13 +74,16 @@ func exportLines(t *testing.T, db string, args ...string) []string {
 	return lines
 }
 
-// -coverage narrows the url list as it narrows query's rows, and the plain
-// list stays as it was.
+// -coverage narrows the url list as it narrows query's rows; the plain list
+// is the live URLs, and -coverage all every URL.
 func TestExportURLsCoverage(t *testing.T) {
 	db := coverageDB(t)
-	all := exportLines(t, db, "-format", "urls")
+	if live := exportLines(t, db, "-format", "urls"); strings.Join(live, " ") != "http://app.test/" {
+		t.Fatalf("the plain list: %v", live)
+	}
+	all := exportLines(t, db, "-format", "urls", "-coverage", "all")
 	if len(all) != 8 {
-		t.Fatalf("the plain list holds %d URLs: %v", len(all), all)
+		t.Fatalf("-coverage all holds %d URLs: %v", len(all), all)
 	}
 	for cov, want := range map[string]string{
 		"visited": "http://app.test/",
@@ -112,7 +115,7 @@ func TestExportURLsCoverage(t *testing.T) {
 func TestExportURLsJSON(t *testing.T) {
 	db := coverageDB(t)
 	got := map[string]map[string]any{}
-	for _, l := range exportLines(t, db, "-format", "urls", "-json") {
+	for _, l := range exportLines(t, db, "-format", "urls", "-json", "-coverage", "all") {
 		var row map[string]any
 		if err := json.Unmarshal([]byte(l), &row); err != nil {
 			t.Fatalf("%q: %v", l, err)

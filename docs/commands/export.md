@@ -29,8 +29,11 @@ azhaq export -db h1.db -format targets | nuclei -l -
 # The findings records of a run, one JSON object per record
 azhaq export -db app.db -format findings > findings.jsonl
 
-# Only the URLs a request answered, for another tool
-azhaq export -db app.db -format urls -coverage visited > answered.txt
+# The URLs the run got a live answer for, for another tool
+azhaq export -db app.db -format urls > live.txt
+
+# Every URL, the archives' and the gone ones too
+azhaq export -db app.db -format urls -coverage all > every.txt
 
 # Every URL with how the run knows it
 azhaq export -db app.db -format urls -json > urls.jsonl
@@ -47,10 +50,10 @@ The output is the format you chose, on stdout.
 | Format | Output |
 | --- | --- |
 | `jsonl` | Everything: one object per map row (`"kind":"entity"`, with `evidence` and `evidence_from`, and for a web row that was answered the `headers`, `body_length`, `body_cut`, `body_url` and `asked_at` of its answer: see [query](query.md#the-answer-a-row-kept)), observation and edge. The body's start is in the answering observation's payload, as base64 in `body_excerpt`: a page can name hosts outside the scope, which no row of an export does. |
-| `urls` | Every URL the workspace learned, one per line: the map's URL rows, and every URL the archives gave for the run, which the workspace keeps in `DB.urls.jsonl` beside it (the graph holds one example for each URL shape, 200 a domain). Each URL once. A workspace made before the list was kept holds only the examples, and stderr says how many archived URLs they stand for. `-coverage` and `-json` say which were visited and which were only named: see [Lists with coverage](#lists-with-coverage). |
+| `urls` | The URLs the run got a live answer for, one per line: see [Live URLs and `-coverage all`](#live-urls-and--coverage-all). With `-coverage all`, every URL the workspace learned: the map's URL rows, and every URL the archives gave for the run, which the workspace keeps in `DB.urls.jsonl` beside it (the graph holds one example for each URL shape, 200 a domain). Each URL once. A workspace made before the list was kept holds only the examples, and stderr says how many archived URLs they stand for. `-coverage` and `-json` say which were visited and which were only named: see [Lists with coverage](#lists-with-coverage). |
 | `hosts` | One per line: names that resolve, and addresses given as targets or serving the web. |
 | `names` | Every name, one per line. `-coverage` and `-json` as for `urls`. |
-| `targets` | Web services, one origin per line, for `nuclei -l` and `httpx`. See Details. |
+| `targets` | Web services that answered, one origin per line, for `nuclei -l` and `httpx`. See [targets](#targets). |
 | `openapi` | OpenAPI 3 JSON of one origin. See [openapi](#openapi). |
 | `graphql` | The introspection result of each GraphQL endpoint read with `-graphql`. See [graphql and sdl](#graphql-and-sdl). |
 | `sdl` | The same schemas in the GraphQL schema language. See [graphql and sdl](#graphql-and-sdl). |
@@ -73,11 +76,22 @@ The summary and the other exit codes are the shared ones: see [the summary](../O
 
 ## Details
 
+### Live URLs and `-coverage all`
+
+`export -format urls` gives what is there now. A URL is live when the run asked it and the answer was neither 404 nor 410 nor the page the origin gives every unknown path: its `coverage` is `visited`. A URL an archive names and nothing asked, a URL that answered 404 or 410 (`gone`), and a URL named by a page or a script that nobody asked or that gave no answer are left out. A URL an archive names that the run asked and that answered is live and is listed.
+
+- `-coverage all` lists every URL, as the list did before: the live ones, the archive's and the rest. `-json` gives each one's `coverage`, `status` and `source` (the collectors that found it, or the archive).
+- Nothing leaves silently. When URLs are left out, stderr says in one line how many and why (`azhaq export: left out 226 URLs with no live answer (200 only archives name, 20 gone (404 or 410), 6 named and not answered), which -coverage all lists`).
+- An archive's URL that is debris is dropped even with `-coverage all`, and the same line counts it by reason: `dropped 3 archive URLs as debris (1 a date as the whole path, 1 another URL glued into the path or query, 1 scanner payload)`. The reasons are those of the junk rules `urls` applies (an encoded payload, a URL glued into another, a fuzzing slot, a link cut at the end of its sentence) and a path that is only an ISO date (`/2019-03-04`; `/2019/03/04` and `/2019-03-04-notes` are routes). A debris URL that the run asked and that answered is not dropped.
+- A workspace made by an older version, with rows that carry no `coverage`, counts by the status the row holds: an answer other than 404 and 410 is live, 404 and 410 are gone, and a row with neither is left out as not answered.
+- An explicit `-coverage visited,hint,…` is your own choice of rows and is not narrowed to the live ones; it drops the archive's debris all the same.
+- `jsonl` and `query` are complete: they hold every row, the left out ones too.
+
 ### Lists with coverage
 
-A bare `urls` or `names` list does not say which entries were requested and which were only named: a URL a request answered, one a script only names, one a rule kept out and one beyond the depth look alike. Two flags say it. The plain list, with neither, is unchanged.
+A bare `names` list does not say which entries were requested and which were only named: a URL a request answered, one a script only names, one a rule kept out and one beyond the depth look alike. Two flags say it. The plain `names` list, with neither, is unchanged; the plain `urls` list is the live URLs.
 
-- `-coverage visited,hint,…` keeps the entries of those coverages, as [query](query.md) `-coverage` does: `visited`, `catchall`, `error`, `gone`, `hint`, `skipped`, `capped`. A value that is not one is a usage error, so a typo does not give an empty list. Both flags are for `-format urls` and `names` only; with another format they are a usage error.
+- `-coverage visited,hint,…` keeps the entries of those coverages, as [query](query.md) `-coverage` does: `visited`, `catchall`, `error`, `gone`, `hint`, `skipped`, `capped`; `all` lists every entry. A value that is not one is a usage error, so a typo does not give an empty list. Both flags are for `-format urls` and `names` only; with another format they are a usage error.
 - `-json` writes one JSON object per line: `{"url", "coverage", "status", "source"}` for `urls`, `{"name", …}` for `names`. `status` is the answer's status (0 when nothing answered). `source` is the collectors that found the entry, comma-separated: for a URL the archives gave and the graph does not hold, the archive.
 
 For `urls`, the coverage is the map row's. A URL that only an archive gave is a `hint`: no request was made for it. The count of a coverage is what `azhaq query -type URL -coverage C` lists, except that `query` folds URLs of one shape into a template row and the export lists each URL.
@@ -88,7 +102,7 @@ When `-coverage` matches nothing, stderr says `nothing to write: no entry has co
 
 ### targets
 
-`targets` lists one origin (`scheme://host[:port]/`) for each web service that answered, whatever path the answer was read at: a service answered at `/login.php` is listed as its origin, once. The answers are azhaq's own, or taken in from httpx, katana or ffuf.
+`targets` lists one origin (`scheme://host[:port]/`) for each web service that answered, whatever path the answer was read at: a service answered at `/login.php` is listed as its origin, once. The answers are azhaq's own, or taken in from httpx, katana or ffuf. A service whose every answer was a 404 is listed: it answered. An origin that only an archive names is not, because no row of it has an answer.
 
 ### html
 
