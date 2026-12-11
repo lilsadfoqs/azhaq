@@ -134,8 +134,9 @@ func oneOfEachID(ms []Lead) []Lead {
 // strongest label and, with a confirmation, its strongest confidence.
 type Tally struct {
 	Advisories int
-	ByLabel    map[string]int
-	KEV        int // of those that apply, how many CISA lists as exploited
+	ByLabel    map[string]int // by stored label
+	ByWord     map[string]int // by the label a user reads (Word), as report -findings counts them
+	KEV        int            // of those that apply, how many CISA lists as exploited
 	ByConf     map[string]int
 }
 
@@ -176,11 +177,12 @@ func Distinct(leads []Lead) Tally {
 			a.kev = a.kev || r.KEV
 		}
 	}
-	t := Tally{ByLabel: map[string]int{}, ByConf: map[string]int{}}
+	t := Tally{ByLabel: map[string]int{}, ByWord: map[string]int{}, ByConf: map[string]int{}}
 	for _, k := range order {
 		a := seen[k]
 		t.Advisories++
 		t.ByLabel[a.label]++
+		t.ByWord[Word(a.label, a.conf)]++
 		if a.conf != "" {
 			t.ByConf[a.conf]++
 		}
@@ -189,6 +191,20 @@ func Distinct(leads []Lead) Tally {
 		}
 	}
 	return t
+}
+
+// WordsText tells the tally as "3 version-only, 1 conditional, 0 not
+// affected": a user's labels, version-read only when a read made one.
+func (t Tally) WordsText() string {
+	order := []string{WordVersionOnly, LabelConditional, LabelNotAffected}
+	if t.ByWord[WordVersionRead] > 0 {
+		order = append([]string{WordVersionRead}, order...)
+	}
+	var parts []string
+	for _, w := range order {
+		parts = append(parts, fmt.Sprintf("%d %s", t.ByWord[w], w))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func sortLeadsByTarget(out []Lead) {
@@ -240,13 +256,13 @@ const TopAdvisories = 3
 // are told.
 var advisoryLabels = []string{LabelAffected, LabelConditional, LabelNotAffected}
 
-// CountLabels tells counts as "30 affected, 8 conditional, 3 not affected":
-// the labels in order, the ones with none left out.
+// CountLabels tells counts as "30 version-only, 8 conditional, 3 not affected":
+// the labels in order, as a user reads them (Word), the ones with none left out.
 func CountLabels(counts map[string]int, order []string) string {
 	var parts []string
 	for _, lb := range order {
 		if n := counts[lb]; n > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", n, lb))
+			parts = append(parts, fmt.Sprintf("%d %s", n, Word(lb, "")))
 		}
 	}
 	return strings.Join(parts, ", ")
@@ -254,7 +270,7 @@ func CountLabels(counts map[string]int, order []string) string {
 
 // Fold is a lead's advisories as a summary shows them: the first n that
 // apply (the list is ranked already), and how many others there are, told by
-// label ("30 affected, 8 conditional, 3 not affected").
+// label ("30 version-only, 8 conditional, 3 not affected").
 func (l Lead) Fold(n int) (top []Ref, more int, rest string) {
 	counts := map[string]int{}
 	for _, r := range l.Advisories {
@@ -280,7 +296,7 @@ func LabelTag(label string, needs []string) string {
 // Tags are what a summary says of a ref beside its id: its label, CISA KEV
 // and its score.
 func (r Ref) Tags() string {
-	t := []string{LabelTag(r.Label, r.Needs)}
+	t := []string{LabelTag(Word(r.Label, r.Confidence), r.Needs)}
 	if r.KEV {
 		t = append(t, "KEV")
 	}
@@ -291,7 +307,7 @@ func (r Ref) Tags() string {
 }
 
 // CountsText is the labels of a lead's advisories as a phrase: "90
-// affected, 2 conditional, 3 not affected (12 on KEV; highest CVSS 9.8)".
+// version-only, 2 conditional, 3 not affected (12 on KEV; highest CVSS 9.8)".
 func (l Lead) CountsText() string {
 	s := CountLabels(l.Counts, advisoryLabels)
 	if s == "" {
@@ -311,7 +327,7 @@ func (l Lead) CountsText() string {
 }
 
 // Brief is a lead as the short line of the run's observations:
-// "Apache httpd 2.4.49: 90 affected (12 on KEV; highest CVSS 9.8), top
+// "Apache httpd 2.4.49: 90 version-only (12 on KEV; highest CVSS 9.8), top
 // CVE-2021-41773 (KEV, 9.8)".
 func (l Lead) Brief() string {
 	s := fmt.Sprintf("%s %s: %s, top %s", l.Product, l.VersionSeen, l.CountsText(), l.AdvisoryID)

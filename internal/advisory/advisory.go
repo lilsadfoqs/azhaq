@@ -28,12 +28,38 @@ import (
 	"time"
 )
 
-// Labels of a Part-1 match.
+// Labels of a Part-1 match, as stored. LabelAffected is the stored name of a
+// match the version put in range and nothing checked: users read it as
+// WordVersionOnly (see Word), and scripts keep reading "affected".
 const (
 	LabelAffected    = "affected"
 	LabelNotAffected = "not affected"
 	LabelConditional = "conditional"
 )
+
+// The words a user reads for a match, as report -findings and hunt say them.
+const (
+	WordVersionOnly = "version-only"
+	WordVersionRead = "version-read"
+)
+
+// Word is the label of a match as a user reads it: the stored "affected" is
+// "version-only" (the version is in range, nothing checked); a read that
+// restated the version makes it "version-read", and one that left a
+// precondition open "conditional". These are the labels of verify.AdvisoryResult.
+func Word(label, confidence string) string {
+	switch {
+	case label == LabelNotAffected:
+		return label
+	case label == LabelConditional || confidence == Inferred:
+		return LabelConditional
+	case confidence == Observed:
+		return WordVersionRead
+	case label == LabelAffected:
+		return WordVersionOnly
+	}
+	return label
+}
 
 // Confidence labels of a Part-2 read. Claimed is a range match only:
 // nothing was read that settles it.
@@ -326,7 +352,7 @@ type Lead struct {
 	Product       string   `json:"product"`
 	VersionSeen   string   `json:"version_seen"`
 	AffectedRange string   `json:"affected_range"`
-	Label         string   `json:"label"` // affected, not affected or conditional
+	Label         string   `json:"label"` // stored: affected (told as version-only), not affected or conditional
 	Precondition  string   `json:"precondition,omitempty"`
 	Needs         []string `json:"needs,omitempty"`     // the protocols and features the record's text states and the run did not settle
 	Settled       string   `json:"settled,omitempty"`   // what the run observed that settles one of the record's needs
@@ -363,9 +389,9 @@ func (l Lead) WithoutList() Lead {
 func (l Lead) Line() string {
 	var s string
 	if len(l.Advisories) > 1 {
-		s = fmt.Sprintf("advisory: %s %s on %s: %s; top %s is %s (range %s) — %s", l.Product, l.VersionSeen, l.where(), l.CountsText(), l.AdvisoryID, l.Label, l.AffectedRange, l.URL)
+		s = fmt.Sprintf("advisory: %s %s on %s: %s; top %s is %s (range %s) — %s", l.Product, l.VersionSeen, l.where(), l.CountsText(), l.AdvisoryID, Word(l.Label, l.Confidence), l.AffectedRange, l.URL)
 	} else {
-		s = fmt.Sprintf("advisory: %s %s on %s is %s (range %s) — %s %s", l.Product, l.VersionSeen, l.where(), l.Label, l.AffectedRange, l.AdvisoryID, l.URL)
+		s = fmt.Sprintf("advisory: %s %s on %s is %s (range %s) — %s %s", l.Product, l.VersionSeen, l.where(), Word(l.Label, l.Confidence), l.AffectedRange, l.AdvisoryID, l.URL)
 	}
 	if len(l.AlsoSeen) > 0 {
 		s += "; also seen as " + strings.Join(l.AlsoSeen, ", ")
@@ -399,7 +425,7 @@ func (l Lead) Line() string {
 
 // foldText is the advisories after the top one, for a line: the next ones
 // that apply, and the others counted by label ("; then CVE-B (conditional,
-// CVSS 7.5) and 41 more: 30 affected, 8 conditional, 3 not affected"). Empty
+// CVSS 7.5) and 41 more: 30 version-only, 8 conditional, 3 not affected"). Empty
 // when the lead has no other advisory that applies: the counts say the rest.
 func (l Lead) foldText() string {
 	top, more, rest := l.Fold(TopAdvisories)

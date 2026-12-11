@@ -34,8 +34,8 @@ type advisoryFlags struct {
 
 func (a *advisoryFlags) register(fs *flag.FlagSet) {
 	a.builtin = true
-	fs.BoolVar(&a.on, "advisories", true, "match the products and versions this run already confirmed against the advisory index azhaq carries (built from the CISA KEV catalogue and the NVD records of the products it fingerprints; `azhaq version` names its date) and the records of -advisory-source, as labelled leads (affected, not affected or conditional, each with its advisory id, URL and the version range): a pure lookup over what the run already holds, nothing more is sent to a target; -advisories=false turns it off")
-	fs.BoolVar(&a.confirm, "advisories-confirm", false, "with -advisories: for each affected or conditional lead, also make the one benign read the advisory names (a GET of its documented version or info path, or of / to read the version it states): no payload, no login, no state change, never a request that could trigger the issue; each read is in the ledger and counts against -max-requests, and each lead is labelled observed, inferred or claimed (with -advisories; reads only within the run's scope: the targets given, -allow or -scope)")
+	fs.BoolVar(&a.on, "advisories", true, "match the products and versions this run already confirmed against the advisory index azhaq carries (built from the CISA KEV catalogue and the NVD records of the products it fingerprints; `azhaq version` names its date) and the records of -advisory-source, as labelled leads (version-only, conditional or not affected, each with its advisory id, URL and the version range): a pure lookup over what the run already holds, nothing more is sent to a target; -advisories=false turns it off")
+	fs.BoolVar(&a.confirm, "advisories-confirm", false, "with -advisories: for each version-only or conditional lead, also make the one benign read the advisory names (a GET of its documented version or info path, or of / to read the version it states): no payload, no login, no state change, never a request that could trigger the issue; each read is in the ledger and counts against -max-requests, and each lead is labelled observed, inferred or claimed (with -advisories; reads only within the run's scope: the targets given, -allow or -scope)")
 	fs.StringVar(&a.source, "advisory-source", "", "your own advisory records to match as well as the built-in index, OSV JSON (a record, a list, {\"vulns\": [...]}, or JSON lines): a file (works offline), or an http(s) URL asked once as a third-party source; azhaq fetches none it was not given")
 }
 
@@ -105,7 +105,7 @@ func loadAdvisories(ctx context.Context, source string) ([]advisory.Advisory, er
 // advisoryStage is the whole of -advisories after the run: Part 1
 // matches what the run's observations already confirmed (it sends
 // nothing to any target), and Part 2, only with -advisories-confirm,
-// makes each affected or conditional lead's one benign read through the
+// makes each version-only or conditional lead's one benign read through the
 // egress chokepoint (scope, pace, budget, ledger), with the collector
 // name azhaq-advisories on its ledger lines. The leads are stored as
 // observations of their host, so the summary's counts are derivable
@@ -266,7 +266,6 @@ func advisoryStage(ctx context.Context, st *store.Store, obs []types.StoredObser
 	// leads (products) or records name it.
 	tally := advisory.Distinct(leads)
 	matches := tally.Advisories
-	affected, notAffected, conditional := tally.ByLabel[advisory.LabelAffected], tally.ByLabel[advisory.LabelNotAffected], tally.ByLabel[advisory.LabelConditional]
 	kev := tally.KEV
 	observed, inferred, claimed := tally.ByConf[advisory.Observed], tally.ByConf[advisory.Inferred], tally.ByConf[advisory.Claimed]
 	listeners := map[string]bool{}
@@ -284,8 +283,8 @@ func advisoryStage(ctx context.Context, st *store.Store, obs []types.StoredObser
 		}
 		against += fmt.Sprintf("%d advisory records of %s", len(advs), fl.source)
 	}
-	note = fmt.Sprintf("advisories: %d leads, one for each of %d confirmed products on %d listeners, holding %d distinct advisories (%d affected, %d not affected, %d conditional; %d of those that apply on the CISA KEV catalogue) against %s; each lead is a stored advisory row and a line of the output, never a proven finding",
-		len(leads), len(services), len(listeners), matches, affected, notAffected, conditional, kev, against)
+	note = fmt.Sprintf("advisories: %d leads, one for each of %d confirmed products on %d listeners, holding %d distinct advisories (%s; %d of those that apply on the CISA KEV catalogue) against %s; each lead is a stored advisory row and a line of the output, never a proven finding",
+		len(leads), len(services), len(listeners), matches, tally.WordsText(), kev, against)
 	if quiet > 0 {
 		note += fmt.Sprintf("; %d more not-affected records of the index matched a product seen and are not listed (the version is outside their ranges and none is on the CISA KEV catalogue)", quiet)
 	}

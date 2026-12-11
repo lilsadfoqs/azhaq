@@ -184,7 +184,7 @@ func TestRunNamesTheAdvisoriesOfAConfirmedVersionByDefault(t *testing.T) {
 	}
 	m, _ := advisory.BuiltinMeta()
 	note := noteOf(rep)
-	if !strings.Contains(note, "1 leads, one for each of 1 confirmed products on 1 listeners, holding ") || !strings.Contains(note, " affected, ") || !strings.Contains(note, m.Label()) {
+	if !strings.Contains(note, "1 leads, one for each of 1 confirmed products on 1 listeners, holding ") || !strings.Contains(note, " version-only, ") || !strings.Contains(note, m.Label()) {
 		t.Errorf("the summary's note does not count the advisories by label and name the index: %q", note)
 	}
 	// The run's text output is one line too.
@@ -233,7 +233,7 @@ func TestRunLabelsAVersionOutsideTheRange(t *testing.T) {
 	if na < 2 {
 		t.Errorf("counts %v", rows[0].Counts)
 	}
-	if !strings.Contains(noteOf(rep), fmt.Sprintf(", %d not affected, ", na)) {
+	if !strings.Contains(noteOf(rep), fmt.Sprintf(", %d not affected", na)) {
 		t.Errorf("note %q does not count %d not affected", noteOf(rep), na)
 	}
 }

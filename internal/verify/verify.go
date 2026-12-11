@@ -58,8 +58,8 @@ import (
 const (
 	Proved      = "proved"
 	Handshake   = "handshake"
-	VersionRead = "version-read"
-	VersionOnly = "version-only"
+	VersionRead = advisory.WordVersionRead
+	VersionOnly = advisory.WordVersionOnly
 	Conditional = "conditional"
 )
 
