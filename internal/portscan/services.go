@@ -479,6 +479,12 @@ func asksTLS(h httpHead, body []byte, port int) bool {
 	return tlsAsks.Match(body[:min(len(body), 4096)])
 }
 
+// PlainAsksTLS is asksTLS for the web probe, which follows a redirect
+// itself: the status, the Upgrade header and the body of a plain answer.
+func PlainAsksTLS(status int, upgrade string, body []byte) bool {
+	return asksTLS(httpHead{status: status, upgrade: strings.ToLower(upgrade)}, body, 0)
+}
+
 // pageProduct reads what a GET / body names: a product, or the page's title
 // and generator.
 func (s *Scanner) pageProduct(ctx context.Context, o *Open, body []byte, host, ip string, https bool) {
