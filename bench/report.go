@@ -107,6 +107,11 @@ func printSet(w *tabwriter.Writer, title string, ps *profileSet) {
 				fmt.Fprintf(w, "\nrun, CPU (%s)\tazhaq\tkatana -jc -jsl\n", a.Name)
 				fmt.Fprintf(w, "CPU seconds\t%.2f\t%.2f\n", c.AzhaqCPU, c.KatanaCPU)
 				fmt.Fprintf(w, "time\t%.1fs\t%.1fs\n", c.AzhaqWall, c.KatanaWall)
+				for _, b := range c.Also {
+					if b.Ref == c.Before {
+						fmt.Fprintf(w, "time at %s\t%.1fs\t\n", b.Ref, b.Wall)
+					}
+				}
 			}
 			if b := a.Browser; b != nil {
 				fmt.Fprintf(w, "\nwith a browser (%s)\troutes\tknown\tshell\ttime\tRSS\n", a.Name)

@@ -31,3 +31,15 @@ func TestRefName(t *testing.T) {
 		}
 	}
 }
+
+// A whole map may take 1.05 times the release before's on the same machine.
+func TestSlowerThanBefore(t *testing.T) {
+	for _, c := range []struct {
+		now, before float64
+		want        bool
+	}{{20.4, 20.4, false}, {21.4, 20.4, false}, {21.5, 20.4, true}, {28.9, 20.4, true}, {12.0, 20.4, false}} {
+		if got := slowerThanBefore(c.now, c.before); got != c.want {
+			t.Errorf("slowerThanBefore(%v, %v) = %v, want %v", c.now, c.before, got, c.want)
+		}
+	}
+}

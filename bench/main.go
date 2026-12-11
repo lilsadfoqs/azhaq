@@ -117,6 +117,7 @@ func main() {
 	merge := flag.Bool("merge", false, "join the records named as arguments (units run apart) into one record in -out, print it, and exit")
 	expect := flag.String("expect", "", "with -merge: the units the joined record must hold; each one missing becomes a failed check")
 	alsoRef := flag.String("also-ref", "", "build azhaq at these git refs too, comma-separated, and time each beside this build in the same turns, where a row supports it (the juice-shop run's CPU row)")
+	before := flag.String("before", "", "the release before this build, a git ref: azhaq built at it is timed in the same turns of the juice-shop run row, and this build's whole map may take 1.05 times its time (default: the newest v* tag behind HEAD; none: no such check)")
 	unitList := flag.String("units", "", "run only these units of the selection, comma-separated (default:apps, polite:dirs, claims:5, once:dropin; -list-units shows them)")
 	listUnits := flag.Bool("list-units", false, "print the units this run's flags select, one per line, and exit")
 	toolsOnly := flag.Bool("tools-only", false, "install the reference tools (and arjun) into -work/bin and exit: for a machine that runs them by hand")
@@ -230,6 +231,23 @@ func main() {
 	if *alsoRef != "" {
 		if err := buildAlso(*alsoRef); err != nil {
 			setupFailed(*out, "building -also-ref", err, nil, planned)
+		}
+	}
+	if slices.Contains(planned, "default:apps") && *before != "none" {
+		ref := *before
+		if ref == "" {
+			ref = releaseBefore()
+		}
+		switch {
+		case ref == "":
+			logf("no release tag behind HEAD: the whole map is not timed against the release before")
+		case !slices.ContainsFunc(alsoBins, func(b alsoBin) bool { return b.Ref == ref }):
+			if err := buildAlso(ref); err != nil {
+				setupFailed(*out, "building -before", err, nil, planned)
+			}
+			fallthrough
+		default:
+			beforeRef = ref
 		}
 	}
 	if v, err := exec.Command(azhaq, "version").Output(); err == nil {
