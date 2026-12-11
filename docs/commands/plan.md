@@ -265,7 +265,7 @@ With a scope (`-allow`, `-scope`, or the targets given when a run has an active 
 | `-rate` | float |  | requests, port connects, UDP datagrams and DNS queries to the targets' name servers per second, over all hosts (0: no pace) |
 | `-connect-timeout` | string |  | wait this long for one port to accept or refuse a connect, as ports -connect-timeout does: 1500, 1500ms or 2s (default: up to 1.5s, less once an address's answers show its round trip; one given is waited in full; same as -port-timeout; -timeout is the run's limit) |
 | `-host-rate` | float |  | requests per second to each host, besides -rate over all (0: none) |
-| `-host-parallel` | int |  | requests in flight per host (default 10, as katana) |
+| `-host-parallel` | int |  | requests in flight per host (default 10, as katana, and 25 more for a sweep's checks, as nuclei) |
 | `-parallel` | int |  | work items in flight (default 16) |
 | `-delay` | duration |  | pause before each uncached fetch |
 | `-backoff` | bool |  | when a host answers 429 or 503, wait (1 s doubling to 30 s, or its Retry-After) and ask again, up to 3 times; the summary says which hosts did |

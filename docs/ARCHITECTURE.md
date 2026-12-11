@@ -442,7 +442,7 @@ Go's `crypto/tls` offers ECDHE and TLS 1.3 suites only: it removed RSA key excha
 All HTTP collectors share one client (`internal/fetch`, which gets its transport from [egress](#egress)):
 
 - Redirects are not followed automatically. Each hop is recorded. The status stored is that of the URL that was requested, so `/admin → 303 → /login` records `/admin` as 303.
-- At most 10 requests are in flight per host (`-host-parallel`, katana's concurrency). Concurrent requests for the same URL share one fetch.
+- At most 10 requests are in flight per host (katana's concurrency), and 25 more for the checks of a path sweep (nuclei's). A given `-host-parallel` is one cap for both. Concurrent requests for the same URL share one fetch.
 - Bodies are capped at 2 MiB. The cap is 16 MiB for JavaScript, JSON and source maps, where bundles of several MB are normal.
 - `-delay` adds a pause before each uncached request.
 - `-cookie` and `-header` are added to every request, which lets a run reuse a session you already have. `-login` gets one with Chrome. Azhaq stores cookie names but never their values.
@@ -1790,7 +1790,7 @@ The writes a page's scripts would send are mapped and listed, not sent. Operatio
 
 ## Limitations
 
-- Requests to a target are limited by concurrency per host (10 by default, `-host-parallel`) and an optional delay. Path guessing, parameter discovery and port scans also have a rate. Third-party sources and DNS resolvers have rate limits.
+- Requests to a target are limited by concurrency per host (10 by default and 25 more for a path sweep's checks; `-host-parallel` sets one cap for both) and an optional delay. Path guessing, parameter discovery and port scans also have a rate. Third-party sources and DNS resolvers have rate limits.
 - Organization seeds rarely expand, because public RDAP has no search by organization name.
 - Routes built at run time from anything but constants, template literals and variables assigned once are seen only with `-browser`. Examples are user input, server responses and functions of several variables. Only the routes a page requests while it loads are seen, unless `-interact` clicks its buttons and menus.
 - Routes only the server knows, such as admin APIs no page mentions, are found only by the path sweep or an API description.

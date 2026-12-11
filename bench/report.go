@@ -113,6 +113,13 @@ func printSet(w *tabwriter.Writer, title string, ps *profileSet) {
 					}
 				}
 			}
+			if h := a.SlowHost; h != nil && h.Wall > 0 {
+				fmt.Fprintf(w, "\nrun, a host that answers in %d ms\ttime\trequests\n", h.AnswerMS)
+				fmt.Fprintf(w, "azhaq\t%.1fs\t%d\n", h.Wall, h.Requests)
+				for _, b := range h.Also {
+					fmt.Fprintf(w, "azhaq at %s\t%.1fs\t%d\n", b.Ref, b.Wall, b.Requests)
+				}
+			}
 			if b := a.Browser; b != nil {
 				fmt.Fprintf(w, "\nwith a browser (%s)\troutes\tknown\tshell\ttime\tRSS\n", a.Name)
 				fmt.Fprintf(w, "azhaq -browser\t%d\t%s\t%d\t%.1fs\t%.0fMB\n", b.Azhaq.Routes, known(b.Azhaq), b.Azhaq.Shell, b.Azhaq.Seconds, b.Azhaq.RSSMB)
