@@ -126,15 +126,15 @@ func TestHelpGroupsTheCommandsByTask(t *testing.T) {
 	}
 }
 
-// A scan of the top ports names the range it did not ask, what asking it
-// would send, and the command, for a run and for ports; a scan of every port
-// names none.
+// A scan of a thousand ports (a hundred for ports), all closed but the target's
+// own, names the range it did not ask, what asking it would send, and the
+// command, for a run and for ports; a scan of every port names none.
 func TestATopPortsScanNamesTheUnaskedRange(t *testing.T) {
 	var hits atomic.Int64
 	srv := juiceShaped(&hits)
 	defer srv.Close()
 	port := portOfURL(srv.URL)
-	sum := runJSON(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-db", filepath.Join(t.TempDir(), "w.db"), "-ports", "top-1000,"+port, "-port-detect", "none", "-no-paths")
+	sum := runJSON(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-db", filepath.Join(t.TempDir(), "w.db"), "-ports", closedPortList(t, 1, 1000)+","+port, "-port-detect", "none", "-no-paths")
 	var pass string
 	for _, n := range sum["next"].([]any) {
 		if s := n.(string); strings.Contains(s, "next pass, not run: the other ") {
@@ -149,7 +149,7 @@ func TestATopPortsScanNamesTheUnaskedRange(t *testing.T) {
 	}
 
 	// ports says it with the targets and flags it was given, minus the ports.
-	_, errOut, _ := cli(t, "ports", "-host", "127.0.0.1", "-p", "top-100,"+port, "-json")
+	_, errOut, _ := cli(t, "ports", "-host", "127.0.0.1", "-p", closedPortList(t, 1, 100)+","+port, "-json")
 	sum = sumMap(t, errOut)
 	next, _ := json.Marshal(sum["next"])
 	if !strings.Contains(string(next), "azhaq ports -host 127.0.0.1 -json -p full -ep ") || !strings.Contains(string(next), "65434 connects") && !strings.Contains(string(next), "65435 connects") {

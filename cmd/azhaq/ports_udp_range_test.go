@@ -48,7 +48,7 @@ func TestPortsUDPRangeOfSilentHostsIsAggregated(t *testing.T) {
 		t.Skip("no 127.0.0.3")
 	}
 	udpSilentAt(t, fmt.Sprintf("127.0.0.3:%d", first)) // the other two ports of 127.0.0.3 are closed
-	pu := fmt.Sprintf("%d-%d", first, first+2)
+	pu := fmt.Sprintf("%d,%d,%d", first, first+1, first+2)
 
 	out, rep, code := runContract(t, "ports", "127.0.0.0/29", "-p", "none", "-pu", pu, "-connect-timeout", "200ms", "-db", "r.db")
 	if code != exitOK {

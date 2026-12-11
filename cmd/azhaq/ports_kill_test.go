@@ -41,7 +41,7 @@ func TestPortsResumeAfterSIGKILLAsksOnlyThePortsAfterTheCheckpoint(t *testing.T)
 	}
 	dir := t.TempDir()
 	db := filepath.Join(dir, "k.db")
-	spec := fmt.Sprintf("%d-%d", lo, lo+4000)
+	spec := fmt.Sprintf("%d,%d,%s", lo, lo+4000, closedPortList(t, lo+1, 3999))
 	cmd := exec.Command(os.Args[0], "ports", "-host", "127.0.0.1", "-p", spec, "-order", "asc", "-rate", "1500", "-detect", "none", "-allow", "127.0.0.1", "-db", db, "-json")
 	cmd.Env = append(os.Environ(), "AZHAQ_TEST_AS_MAIN=1", "AZHAQ_DATA_DIR="+dir)
 	if err := cmd.Start(); err != nil {

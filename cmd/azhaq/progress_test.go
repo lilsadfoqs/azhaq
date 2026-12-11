@@ -306,7 +306,7 @@ func TestPortsProgressAddressesMove(t *testing.T) {
 	defer func(d time.Duration) { stderrProgressEvery = d }(stderrProgressEvery)
 	stderrProgressEvery = 300 * time.Millisecond
 	t.Chdir(t.TempDir())
-	_, errOut, code := cli(t, "ports", "-host", "127.31.0.0/25", "-p", "1-3", "-rate", "100", "-allow", "127.31.0.0/25", "-db", "p.db", "-json")
+	_, errOut, code := cli(t, "ports", "-host", "127.31.0.0/25", "-p", closedPortList(t, 1, 3), "-rate", "100", "-allow", "127.31.0.0/25", "-db", "p.db", "-json")
 	if code != exitOK {
 		t.Fatalf("exit %d\n%s", code, errOut)
 	}

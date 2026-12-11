@@ -207,7 +207,7 @@ func TestRunCostByStageOnAJuiceShopShapedApp(t *testing.T) {
 	defer srv.Close()
 	port := portOfURL(srv.URL)
 	sum := runJSON(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-db", filepath.Join(t.TempDir(), "w.db"),
-		"-dirs", wordsFile(t, 40), "-dirs-ext", "php,bak", "-ports", "1000-1600,"+port, "-port-detect", "none")
+		"-dirs", wordsFile(t, 40), "-dirs-ext", "php,bak", "-ports", closedPortList(t, 1000, 601)+","+port, "-port-detect", "none")
 	st := stagesOf(t, sum)
 	// The server saw the web stages' requests, and the open port's connect that
 	// is answered (-port-detect none sends nothing on it).
@@ -258,7 +258,7 @@ func TestRunSaysItsEstimateFirstWhenLarge(t *testing.T) {
 	var hits atomic.Int64
 	srv := juiceShaped(&hits)
 	defer srv.Close()
-	big := []string{"run", "-url", srv.URL + "/", "-allow", "127.0.0.1", "-sources", "none", "-ledger", "off", "-no-paths", "-ports", "1000-2500," + portOfURL(srv.URL), "-port-detect", "none"}
+	big := []string{"run", "-url", srv.URL + "/", "-allow", "127.0.0.1", "-sources", "none", "-ledger", "off", "-no-paths", "-ports", closedPortList(t, 1000, 1501) + "," + portOfURL(srv.URL), "-port-detect", "none"}
 	_, errOut, _ := cli(t, append(big, "-db", filepath.Join(t.TempDir(), "a.db"))...)
 	before, _, found := strings.Cut(errOut, "azhaq run:")
 	if !found || !strings.Contains(before, "before sending, the run's estimate is at least ") || !strings.Contains(before, "1502 connects") {
@@ -285,7 +285,7 @@ func TestRunStopNamesTheStage(t *testing.T) {
 	defer srv.Close()
 	db := filepath.Join(t.TempDir(), "w.db")
 	sum := runJSON(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-db", db, "-ledger", "off",
-		"-ports", "1000-1100,"+portOfURL(srv.URL), "-port-detect", "none", "-max-requests", "40")
+		"-ports", closedPortList(t, 1000, 101)+","+portOfURL(srv.URL), "-port-detect", "none", "-max-requests", "40")
 	stopped, _ := sum["stopped"].(string)
 	if !strings.Contains(stopped, "reached in the ") || !strings.Contains(stopped, "sent by stage: ") {
 		t.Errorf("the stop does not name the stage that reached the budget: %q", stopped)
