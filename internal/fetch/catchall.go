@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"html"
 	"net/http"
 	"net/url"
 	"sort"
@@ -698,27 +697,6 @@ func near(a, b int, frac float64) bool {
 		d = -d
 	}
 	return float64(d) <= frac*float64(max(a, b))
-}
-
-// stripEcho removes the requested path from a body or header, in the forms
-// error pages usually echo it, so two unknown paths compare equal.
-func stripEcho(s, origin, target string) string {
-	forms := []string{origin + target, target}
-	if dec, err := url.PathUnescape(target); err == nil && dec != target {
-		forms = append(forms, origin+dec, dec)
-	}
-	for _, f := range append([]string(nil), forms...) {
-		if esc := html.EscapeString(f); esc != f {
-			forms = append(forms, esc)
-		}
-		if esc := url.QueryEscape(f); esc != f {
-			forms = append(forms, esc)
-		}
-	}
-	for _, f := range forms {
-		s = strings.ReplaceAll(s, f, "\x00")
-	}
-	return s
 }
 
 func (b fingerprint) matches(o fingerprint) bool {
