@@ -1,8 +1,10 @@
 package webextract
 
 import (
+	"fmt"
 	"io/fs"
 	"math"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,6 +45,45 @@ var placeholders = []string{
 	"this.props.apiToken", "TOKEN_GOES_HERE_2",
 }
 
+// randomValues are made with a fixed generator, so each run is the same: n
+// values of lengths lo to hi over the alphabet; need, when set, must be in
+// each value.
+func randomValues(seed int64, n, lo, hi int, alphabet, need string) []string {
+	rng := rand.New(rand.NewSource(seed))
+	var out []string
+	for len(out) < n {
+		b := make([]byte, lo+rng.Intn(hi-lo+1))
+		for i := range b {
+			b[i] = alphabet[rng.Intn(len(alphabet))]
+		}
+		if need == "" || strings.ContainsAny(string(b), need) {
+			out = append(out, string(b))
+		}
+	}
+	return out
+}
+
+const (
+	hexLower     = "0123456789abcdef"
+	mixedLetters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	b64          = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+)
+
+// The shapes the filters once left out: 30 hex of 16 to 32 characters (every
+// third in capitals), 30 of letters only, 30 of base64 with a "/" (half with
+// no "+" or "=", the case the path filter took).
+func moreRandomValues() map[string][]string {
+	hex := randomValues(1, 30, 16, 32, hexLower, "")
+	for i := 0; i < len(hex); i += 3 {
+		hex[i] = strings.ToUpper(hex[i])
+	}
+	return map[string][]string{
+		"hex":          hex,
+		"letters":      randomValues(2, 30, 16, 32, mixedLetters, ""),
+		"base64-slash": append(randomValues(3, 15, 20, 40, b64+"/", "/"), randomValues(4, 15, 20, 40, b64+"+/", "/")...),
+	}
+}
+
 var credNames = []string{"apiKey", "clientSecret", "authToken", "access_token", "password", "secret_key", "API_KEY", "privateKey"}
 
 func genericLine(i int, v string) string {
@@ -64,6 +105,24 @@ func TestGenericSecretKeepsRealLookingValuesAndDropsPlaceholders(t *testing.T) {
 		}
 		t.Errorf("real-looking %q (entropy %.2f, %d chars) lost: %+v, left out %+v", v, entropy(v), len(v), got, left)
 	}
+	var perShape []string
+	for _, shape := range []string{"hex", "letters", "base64-slash"} {
+		vs := moreRandomValues()[shape]
+		if len(vs) != 30 {
+			t.Fatalf("%s: %d values, want 30", shape, len(vs))
+		}
+		n := 0
+		for i, v := range vs {
+			got, left := SecretsCounted(genericLine(i, v))
+			if len(got) == 1 && got[0].Kind == "generic-secret" && got[0].Value == v && left.Total() == 0 {
+				n++
+				continue
+			}
+			t.Errorf("random %s %q (entropy %.2f, %d chars) lost: %+v, left out %+v", shape, v, entropy(v), len(v), got, left)
+		}
+		perShape = append(perShape, fmt.Sprintf("%s %d of 30", shape, n))
+	}
+	t.Logf("random values kept: %s", strings.Join(perShape, ", "))
 	var total Left
 	listed := 0
 	for i, v := range placeholders {
@@ -102,7 +161,7 @@ func TestGenericSecretDropsAreCountedByReason(t *testing.T) {
 		t.Fatalf("left out %+v, want %+v", left, want)
 	}
 	line := left.Line()
-	for _, w := range []string{"5 generic-secret candidates left out", "placeholder or parser word 2", "too short 1", "low entropy 1", "label, path or odd characters 1"} {
+	for _, w := range []string{"5 generic-secret candidates left out", "placeholder or parser word 2", "too short 1", "low entropy 1", "label, name, path or odd characters 1"} {
 		if !strings.Contains(line, w) {
 			t.Errorf("%q lacks %q", line, w)
 		}
@@ -177,4 +236,105 @@ func TestGenericSecretOnTheRepositoryFixtures(t *testing.T) {
 		t.Fatal("no fixtures found")
 	}
 	t.Logf("kept %d of %d generic leads in %d fixture files; %s", kept, kept+left.Total(), files, left.Line())
+}
+
+// The letters-only alternative of placeholderRE is a constant's name in
+// capitals; a value of letters of both cases, or lower case, is not one.
+func TestPlaceholderLettersOnlyIsAConstantName(t *testing.T) {
+	for _, v := range []string{"YOUR_API_KEY_HERE", "CHANGEME", "SOME_CONSTANT_NAME", "PLACEHOLDER", "_TOKEN_"} {
+		if !placeholderRE.MatchString(v) {
+			t.Errorf("%q is a constant's name: want a placeholder", v)
+		}
+	}
+	for _, v := range randomValues(5, 30, 16, 32, mixedLetters, "") {
+		if placeholderRE.MatchString(v) {
+			t.Errorf("random letters %q taken for a placeholder", v)
+		}
+	}
+	for _, v := range []string{"kQzXvNbWlPmRtYuIo", "qzxvnbwlpmrtyuiokj", "Zx81QpLm2Vt9Rr4Nc7Ks"} {
+		if placeholderRE.MatchString(v) {
+			t.Errorf("%q taken for a placeholder", v)
+		}
+	}
+}
+
+// A value is a path when each segment between its slashes is a word
+// (lower case, or camel or Pascal case), and has no "+" or "=": a base64
+// value with a "/" is not.
+func TestPathShape(t *testing.T) {
+	for _, v := range []string{"/api/v1/users", "assets/img/logo", "application/json", "/Content/Scripts/app.js",
+		"https://example.com/oauth/token", "./lib/auth/token", "/api/getUserToken", "/Api/V1/Users",
+		"/auth/refresh_token", "secret/data/myapp", "/path/to/secret-key.pem", "/api/Account/GetToken", "/users/{id}/tokens"} {
+		if !isPath(v) {
+			t.Errorf("%q has the shape of a path", v)
+		}
+	}
+	for _, v := range []string{"pMj/Bjv3rfKMCf3OzdtrC+rOpXJ+M3d+", "7FrdgOcqghGvbJapGNILSL/1vILetD7fHLMrWWVSNdM=",
+		"Zx81QpLm2Vt9/Rr4Nc7KsPq3Wd", "a8Kf/Qm2xZ/v7LpRt3NwYb", "image/svg+xml"} {
+		if isPath(v) {
+			t.Errorf("%q is taken for a path", v)
+		}
+	}
+	// Random base64 with a "/" and no "+" or "=", 20 to 40 characters, 100,000
+	// values: at most 0.1% are taken for a path.
+	vs := randomValues(6, 100000, 20, 40, b64+"/", "/")
+	n := 0
+	for _, v := range vs {
+		if isPath(v) {
+			n++
+		}
+	}
+	t.Logf("%d of %d random base64 values with a slash taken for a path", n, len(vs))
+	if n*1000 > len(vs) {
+		t.Errorf("%d of %d random values taken for a path: more than 0.1%%", n, len(vs))
+	}
+}
+
+// A name or a word assigned to a credential's name is not a credential: the
+// value reads as words. A word that carries digits is judged as any value is.
+func TestGenericSecretLeavesOutNamesAndWords(t *testing.T) {
+	for _, x := range []struct{ name, v string }{
+		{"tokenKey", "accessToken"}, {"refreshTokenKey", "refreshToken"}, {"passwordInput", "currentPassword"},
+		{"secretId", "clientSecret"}, {"tokenStorage", "localStorage"}, {"passwordPolicy", "strongPassword"},
+		{"csrfToken", "csrfmiddlewaretoken"}, {"passwordStrength", "veryStrongPassword"}, {"tokenEvent", "onTokenRefreshed"},
+		{"apiKeyStorage", "sessionStorage"}, {"passwordMode", "showPassword"}, {"token", "authentication"},
+		{"password", "administrator"}, {"apiKey", "development"}, {"secret", "notconfigured"},
+		{"token.type", "whitespace"}, {"ManageApiKeys", "permissions.api_keys.manage"}, {"API_TOKEN_FILE", ".oauth-token-cache"},
+	} {
+		got, left := SecretsCounted(fmt.Sprintf("var c = {%q: %q};", x.name, x.v))
+		if len(got) != 0 || left.Total() != 1 {
+			t.Errorf("%s: %q is listed or not counted: %+v, left %+v", x.name, x.v, got, left)
+		}
+	}
+	for _, x := range []struct{ name, v string }{{"password", "Summer2024"}, {"password", "Welcome123"}, {"token", "a1b2c3d4e5"}} {
+		if got := Secrets(fmt.Sprintf("var c = {%q: %q};", x.name, x.v)); len(got) != 1 || got[0].Value != x.v {
+			t.Errorf("%s: %q is not listed: %+v", x.name, x.v, got)
+		}
+	}
+}
+
+// Random letters of both cases rarely read as words. Every pattern of capitals
+// and lower-case letters of a length is tried: the share that reads as words
+// is the share of random letters-only values of that length left out.
+func TestWordShapeKeepsRandomLetters(t *testing.T) {
+	for _, n := range []int{16, 20} {
+		words := 0
+		b := make([]byte, n)
+		for p := 0; p < 1<<n; p++ {
+			for i := range b {
+				b[i] = 'a'
+				if p>>i&1 == 1 {
+					b[i] = 'A'
+				}
+			}
+			if wordShaped(string(b)) {
+				words++
+			}
+		}
+		share := float64(words) / float64(int(1)<<n)
+		t.Logf("%d letters: %d of %d patterns read as words (%.3f%%)", n, words, 1<<n, 100*share)
+		if share > 0.01 {
+			t.Errorf("%d letters: %.2f%% of random values read as words, want at most 1%%", n, 100*share)
+		}
+	}
 }

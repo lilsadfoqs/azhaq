@@ -92,14 +92,70 @@ var (
 // What a generic-secret's value must be: a credential's name is not enough.
 const (
 	// MinSecretLen is the shortest value that can pass MinSecretEntropy: nine
-	// characters hold at most 3.17 bits. The 30 random values of the table
-	// test are 16 to 64 characters.
+	// characters hold at most 3.17 bits.
 	MinSecretLen = 10
 	// MinSecretEntropy is in bits per character (Shannon, over the value's
-	// characters). The 30 random values of the table test reach 3.27 or more;
-	// the words, runs and templates it leaves out stay under it.
+	// characters): the floor of a value that is neither hex nor base64. The
+	// words, runs and templates it leaves out stay under it.
 	MinSecretEntropy = 3.2
 )
+
+// hexFloor and b64Floor are the entropy floors of a hex value and of a value
+// of base64's characters (letters, digits, + / - _ =), by length from
+// MinSecretLen: the entropy that 99.9% of uniformly random values of that
+// alphabet and length reach, rounded down. A random value that short often
+// measures under MinSecretEntropy (16 hex characters, 41% of them). Past the
+// table a value needs MinSecretEntropy. TestEntropyFloorsKeepRandomValues
+// computes each number again.
+var (
+	hexFloor = [...]float64{1.895, 2.040, 2.125, 2.199, 2.324, 2.389, 2.477, 2.536, 2.594, 2.649,
+		2.703, 2.753, 2.794, 2.838, 2.871, 2.915, 2.950, 2.980, 3.012, 3.039, 3.069, 3.098, 3.123, 3.145, 3.169, 3.190}
+	b64Floor = [...]float64{2.521, 2.663, 2.751, 2.873, 2.985, 3.106, 3.155}
+)
+
+// entropyFloor is the entropy a value must reach: by its alphabet (hex, or
+// base64's characters) and length, MinSecretEntropy for any other.
+func entropyFloor(v string) float64 {
+	n := len([]rune(v))
+	switch k := valueAlphabet(v); {
+	case k == alphaHex && n-MinSecretLen < len(hexFloor):
+		return hexFloor[n-MinSecretLen]
+	case k == alphaBase64 && n-MinSecretLen < len(b64Floor):
+		return b64Floor[n-MinSecretLen]
+	}
+	return MinSecretEntropy
+}
+
+const (
+	alphaOther = iota
+	alphaHex
+	alphaBase64
+)
+
+// valueAlphabet is alphaHex for 0-9 with a-f or with A-F only, alphaBase64
+// for letters, digits and + / - _ = only, alphaOther for any other.
+func valueAlphabet(v string) int {
+	lower, upper := true, true
+	for _, r := range v {
+		switch {
+		case r >= '0' && r <= '9':
+		case r >= 'a' && r <= 'f':
+			upper = false
+		case r >= 'A' && r <= 'F':
+			lower = false
+		case r >= 'g' && r <= 'z', r >= 'G' && r <= 'Z':
+			lower, upper = false, false
+		case strings.ContainsRune("+/-_=", r):
+			lower, upper = false, false
+		default:
+			return alphaOther
+		}
+	}
+	if lower || upper {
+		return alphaHex
+	}
+	return alphaBase64
+}
 
 // Left counts the generic-secret candidates (a credential's name assigned a
 // string) that were left out, by why.
@@ -107,7 +163,7 @@ type Left struct {
 	Placeholder int `json:"placeholder"` // a template, filler, a parser's word, a run of characters
 	Short       int `json:"short"`       // fewer than MinSecretLen characters
 	LowEntropy  int `json:"low_entropy"` // under MinSecretEntropy bits per character
-	Label       int `json:"label"`       // a header, a class, a translation key, a path, encoded data
+	Label       int `json:"label"`       // a header, a class, a translation key, a path, words or a name, encoded data
 }
 
 // Total is every candidate left out.
@@ -136,7 +192,7 @@ func (l Left) Line() string {
 	for _, p := range []struct {
 		n    int
 		what string
-	}{{l.Placeholder, "placeholder or parser word"}, {l.Short, "too short"}, {l.LowEntropy, "low entropy"}, {l.Label, "label, path or odd characters"}} {
+	}{{l.Placeholder, "placeholder or parser word"}, {l.Short, "too short"}, {l.LowEntropy, "low entropy"}, {l.Label, "label, name, path or odd characters"}} {
 		if p.n > 0 {
 			parts = append(parts, fmt.Sprintf("%s %d", p.what, p.n))
 		}
@@ -207,9 +263,9 @@ func SecretsCounted(script string) ([]Secret, Left) {
 			why = &left.Placeholder
 		case len([]rune(v)) < MinSecretLen:
 			why = &left.Short
-		case entropy(v) < MinSecretEntropy:
+		case entropy(v) < entropyFloor(v):
 			why = &left.LowEntropy
-		case strings.Contains(v, "/") && !strings.ContainsAny(v, "+=") ||
+		case isPath(v) || wordShaped(v) ||
 			notSecretName.MatchString(name) || oddChars(v) || labelOf(name, v) || translationRef(v) || namesAName(name, v):
 			why = &left.Label
 		default:
@@ -318,7 +374,9 @@ func rank(sev string) int {
 
 // placeholder catches values that only look like secrets: field names,
 // templates, translation keys.
-var placeholderRE = lazyRE(`(?i)^(true|false|null|undefined|password|secret|token|example|changeme|your[_-]|xxx|\*+|\$\{|\{\{|%s|<.*>|[a-z]+(\.[a-z]+){1,}$|[A-Z_]+$)`)
+// The last alternative is a constant's name in capitals (YOUR_API_KEY_HERE,
+// CHANGEME), not a value of letters of both cases.
+var placeholderRE = lazyRE(`(?i)^(true|false|null|undefined|password|secret|token|example|changeme|your[_-]|xxx|\*+|\$\{|\{\{|%s|<.*>|[a-z]+(\.[a-z]+){1,}$|(?-i:[A-Z_]+$))`)
 
 // placeholderWord is a word of filler an author types where a credential goes,
 // anywhere in the value (REPLACE_WITH_YOUR_TOKEN_1, dummy-secret-value-1).
@@ -327,6 +385,60 @@ var placeholderWord = lazyRE(`(?i)(your|example|sample|dummy|placeholder|changem
 // parserWord is a word of the language the script is written in, assigned to
 // a name that only sounds secret (token: "function").
 var parserWord = lazyRE(`(?i)^(undefined|function|object|string|number|boolean|null|nan|infinity|prototype|constructor|default|require|typeof|return|void|this|class)$`)
+
+// A path or URL is made of words; a base64 value with a "/" is not. Each
+// segment between slashes is lower-case (digits, . _ - : @ ~ { } $ allowed)
+// or camel/Pascal-case words of three letters or more (getUsers, Content, V1); a "+" or "=" is not a
+// path's.
+var (
+	pathLower = lazyRE(`^[a-z0-9{}:@~$.-][a-z0-9_{}:@~$.-]*$`)
+	pathCamel = lazyRE(`^[:@~$.{]?(?:[A-Z]?[a-z]{2,}(?:[A-Z][a-z]{2,})*[0-9]*|[A-Z][0-9]+)(?:\.[a-z0-9]{1,5})?}?$`)
+)
+
+// isPath says v has the shape of a path or URL: a "/", no "+" or "=", and
+// every segment between slashes is a word.
+func isPath(v string) bool {
+	if !strings.Contains(v, "/") || strings.ContainsAny(v, "+=") {
+		return false
+	}
+	for _, seg := range strings.Split(v, "/") {
+		if seg != "" && !pathLower.MatchString(seg) && !pathCamel.MatchString(seg) {
+			return false
+		}
+	}
+	return true
+}
+
+// wordPart is one word or name: lower case, capitals, or camel or Pascal case
+// in which each capital starts two or more lower-case letters.
+var wordPart = lazyRE(`^(?:[a-z]+|[A-Z]+|[a-z]*(?:[A-Z][a-z]{2,})+)$`)
+
+// wordShaped says v reads as words or names, not as a random value: it has no
+// digit and each run of letters is a wordPart (accessToken, whitespace,
+// permissions.api_keys.manage). Random letters of both cases rarely do.
+func wordShaped(v string) bool {
+	parts := 0
+	for i := 0; i < len(v); {
+		c := v[i]
+		if c >= '0' && c <= '9' || c >= 0x80 {
+			return false
+		}
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+			i++
+			continue
+		}
+		j := i
+		for j < len(v) && (v[j] >= 'a' && v[j] <= 'z' || v[j] >= 'A' && v[j] <= 'Z') {
+			j++
+		}
+		if !wordPart.MatchString(v[i:j]) {
+			return false
+		}
+		parts++
+		i = j
+	}
+	return parts > 0
+}
 
 // minRun is how many characters in a row that step by one (abcdefgh, 12345678)
 // make a value a sequence an author typed, not a random string.
