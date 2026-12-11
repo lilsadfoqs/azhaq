@@ -1,0 +1,112 @@
+package main
+
+import (
+	"io"
+	"net/http"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/lilsadfoqs/azhaq/internal/ledger"
+)
+
+// runStage is the share of one run a collector sent: its requests to the
+// target and the time between its first and its last.
+type runStage struct {
+	Collector string  `json:"collector"`
+	Requests  int     `json:"requests"`
+	Seconds   float64 `json:"seconds"`
+}
+
+// appReplay is the app answering one run's requests again with no tool
+// between: its GETs in the ledger's order, Flight at a time, each answer read
+// to its end. A run that sends them cannot take less.
+type appReplay struct {
+	Flight   int     `json:"in_flight"`
+	Requests int     `json:"requests"`
+	Answered int     `json:"answered"`
+	Seconds  float64 `json:"seconds"`
+}
+
+// replayFlights: one at a time is the app's own cost of an answer; 10 and 25
+// are what a sweep kept in flight on a host before #1008 and keeps since.
+var replayFlights = []int{1, 10, 25}
+
+// runStages groups a run's ledger by collector, in the order each began.
+func runStages(es []ledger.Entry) []runStage {
+	type span struct{ first, last time.Time }
+	spans := map[string]*span{}
+	count := map[string]int{}
+	var order []string
+	for _, e := range es {
+		s := spans[e.Collector]
+		if s == nil {
+			s = &span{e.Time, e.Time}
+			spans[e.Collector] = s
+			order = append(order, e.Collector)
+		}
+		if e.Time.Before(s.first) {
+			s.first = e.Time
+		}
+		if e.Time.After(s.last) {
+			s.last = e.Time
+		}
+		count[e.Collector]++
+	}
+	sort.SliceStable(order, func(i, j int) bool { return spans[order[i]].first.Before(spans[order[j]].first) })
+	var out []runStage
+	for _, c := range order {
+		out = append(out, runStage{c, count[c], spans[c].last.Sub(spans[c].first).Seconds()})
+	}
+	return out
+}
+
+// replayGETs are the URLs of the GETs a run sent its target, one for each time it asked.
+func replayGETs(es []ledger.Entry) []string {
+	var out []string
+	for _, e := range es {
+		if e.Kind == "http" && e.Method == http.MethodGet && e.IsTarget() && !e.NotSent {
+			out = append(out, e.Target)
+		}
+	}
+	return out
+}
+
+// replayApp asks urls in order, flight at a time, on connections kept open.
+func replayApp(urls []string, flight int) appReplay {
+	r := appReplay{Flight: flight, Requests: len(urls)}
+	client := &http.Client{
+		Timeout:       30 * time.Second,
+		Transport:     &http.Transport{MaxIdleConnsPerHost: flight, MaxConnsPerHost: flight},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	defer client.CloseIdleConnections()
+	next := make(chan string)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	t0 := time.Now()
+	for i := 0; i < flight; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for u := range next {
+				resp, err := client.Get(u)
+				if err != nil {
+					continue
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+				mu.Lock()
+				r.Answered++
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, u := range urls {
+		next <- u
+	}
+	close(next)
+	wg.Wait()
+	r.Seconds = time.Since(t0).Seconds()
+	return r
+}

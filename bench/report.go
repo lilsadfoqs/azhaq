@@ -113,6 +113,16 @@ func printSet(w *tabwriter.Writer, title string, ps *profileSet) {
 					}
 				}
 			}
+			if c := a.RunCPU; c != nil && len(c.Stages) > 0 {
+				fmt.Fprintf(w, "\nrun, where the time goes (%s)\trequests\ttime\n", a.Name)
+				fmt.Fprintf(w, "azhaq, the whole run\t%d\t%.1fs\n", c.Requests, c.AzhaqWall)
+				for _, st := range c.Stages {
+					fmt.Fprintf(w, "azhaq, %s (first to last)\t%d\t%.1fs\n", st.Collector, st.Requests, st.Seconds)
+				}
+				for _, r := range c.Replay {
+					fmt.Fprintf(w, "the app alone, the run's GETs %d at a time\t%d\t%.1fs\n", r.Flight, r.Answered, r.Seconds)
+				}
+			}
 			if h := a.SlowHost; h != nil && h.Wall > 0 {
 				fmt.Fprintf(w, "\nrun, a host that answers in %d ms\ttime\trequests\n", h.AnswerMS)
 				fmt.Fprintf(w, "azhaq\t%.1fs\t%d\n", h.Wall, h.Requests)
