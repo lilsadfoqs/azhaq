@@ -218,7 +218,7 @@ A route that streams for ever (server-sent events, `multipart/x-mixed-replace`) 
 | `-rate` | float |  | requests, port connects, UDP datagrams and DNS queries to the targets' name servers per second, over all hosts (0: no pace) |
 | `-rl` | float |  | services asked per second, as httpx -rl: each target's first request waits its turn, its favicon, redirects and second scheme do not (-rate paces every request) |
 | `-delay` | duration |  | time between requests to targets: a pace of one request per DELAY over all hosts (as -rate 1/DELAY) |
-| `-host-parallel` | int |  | requests in flight per host (default 10, as katana) |
+| `-host-parallel` | int |  | requests in flight per host (default 10, as katana, and 25 more for a sweep's checks, as nuclei) |
 | `-parallel` | int |  | work items in flight (default 16) |
 | `-dns-rate` | float |  | DNS queries per second per resolver (0: no pace but the queries in flight, as dnsx) |
 | `-req-timeout` | duration |  | time one request may take (default 10 s to the first byte, 30 s in all); -timeout bounds the whole run |

@@ -3,6 +3,7 @@ package pathscol
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -473,6 +474,7 @@ func TestExposurePackIsCountedAsGuessesOfTheHost(t *testing.T) {
 	t.Cleanup(fetch.Reset)
 	t.Cleanup(egress.Reset)
 	egress.SetHostGuesses(30)
+	t.Cleanup(func() { egress.SetHostGuesses(0) }) // egress.Reset leaves the cap
 	var sweep map[string]any
 	col := &Collector{Client: fetch.Client(http.DefaultClient), Wordlist: []string{"login"}, ExposureChecks: true}
 	if _, err := col.Run(ledger.WithCollector(context.Background(), Name), types.Seed{Type: types.TypeURL, Keys: map[string]string{"url": srv.URL + "/"}}, func(o types.Observation) error {
@@ -489,5 +491,60 @@ func TestExposurePackIsCountedAsGuessesOfTheHost(t *testing.T) {
 	pack, _ := sweep["exposure_checks"].(map[string]any)
 	if refused, _ := pack["refused"].(map[string]any); refused["-host-guesses reached for this host"] == nil {
 		t.Errorf("the refusal is not named: %v", pack)
+	}
+}
+
+// With no limit on requests the guesses of an API description, asked one at
+// a time, go on beside the pack: the sweep does not wait 26 round trips for
+// them (#972). Under a limit they are asked first, as the rest of the map is.
+func TestDescriptionGuessesGoOnBesideThePack(t *testing.T) {
+	pack := map[string]bool{}
+	for _, w := range ExposureWords() {
+		if !slices.Contains(DefaultWordlist, w) && !isDescLoc(w) {
+			pack[w] = true
+		}
+	}
+	for _, limited := range []bool{false, true} {
+		t.Run(fmt.Sprintf("limited=%v", limited), func(t *testing.T) {
+			var mu sync.Mutex
+			var seen []string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				seen = append(seen, strings.TrimPrefix(r.URL.RequestURI(), "/"))
+				mu.Unlock()
+				time.Sleep(3 * time.Millisecond)
+				http.NotFound(w, r)
+			}))
+			t.Cleanup(srv.Close)
+			fetch.Reset()
+			egress.Reset()
+			t.Cleanup(fetch.Reset)
+			t.Cleanup(egress.Reset)
+			if limited {
+				egress.SetMaxRequests(100000)
+			}
+			col := &Collector{Client: http.DefaultClient, Wordlist: DefaultWordlist, ExposureChecks: true}
+			if _, err := col.Run(context.Background(), types.Seed{Type: types.TypeURL, Keys: map[string]string{"url": srv.URL + "/"}}, func(types.Observation) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			lastGuess, firstPack := -1, -1
+			for i, p := range seen {
+				switch {
+				case isDescLoc(p):
+					lastGuess = i
+				case pack[p] && firstPack < 0:
+					firstPack = i
+				}
+			}
+			if lastGuess < 0 || firstPack < 0 {
+				t.Fatalf("of %d requests, the last guess of a description is %d and the first of the pack %d", len(seen), lastGuess, firstPack)
+			}
+			if limited && firstPack < lastGuess {
+				t.Errorf("under a limit the pack was asked (request %d) before the last guess of a description (%d)", firstPack, lastGuess)
+			}
+			if !limited && firstPack > lastGuess {
+				t.Errorf("the pack waited (request %d) for the last guess of a description (%d)", firstPack, lastGuess)
+			}
+		})
 	}
 }

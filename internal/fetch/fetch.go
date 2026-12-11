@@ -104,6 +104,7 @@ var (
 	cache    = map[string]cacheEnt{}
 	inflight = map[string]chan struct{}{}
 	hostSem  = map[string]chan struct{}{}
+	sweepSem = map[string]chan struct{}{} // a host's sweep checks, when they have their own cap
 )
 
 // Keeper keeps the answers of a run in its workspace, so that azhaq
@@ -134,6 +135,19 @@ var Memos Memo
 
 // HostParallel caps in-flight uncached GETs per host (-host-parallel).
 var HostParallel = 10
+
+// SweepParallel caps a host's sweep checks in flight (InSweep), beside
+// HostParallel for its other requests: nuclei keeps 25 templates asking
+// (-c). 0, as a given -host-parallel sets it, is one cap for both.
+var SweepParallel = 25
+
+type sweepKey struct{}
+
+// InSweep marks ctx's requests as checks of a sweep: one GET for each of a
+// long list of guessed paths.
+func InSweep(ctx context.Context) context.Context {
+	return context.WithValue(ctx, sweepKey{}, true)
+}
 
 // Delay is a pause before each uncached GET.
 var Delay time.Duration
@@ -215,6 +229,7 @@ func Reset() {
 	cache = map[string]cacheEnt{}
 	inflight = map[string]chan struct{}{}
 	hostSem = map[string]chan struct{}{}
+	sweepSem = map[string]chan struct{}{}
 	bodyMu.Lock()
 	bodies, bodyBytes = map[uint64][][]byte{}, 0
 	bodyMu.Unlock()
@@ -224,6 +239,7 @@ func Reset() {
 	Keep = nil
 	Memos = nil
 	Delay = 0
+	SweepParallel = 25
 	NoFollow = false
 	MaxRedirects = 5
 	SameHostOnly = false
@@ -1207,16 +1223,19 @@ func acquireHost(ctx context.Context, raw string) (func(), error) {
 	if err != nil || u.Hostname() == "" {
 		return func() {}, nil
 	}
-	n := HostParallel
+	n, sems := HostParallel, hostSem
 	if n <= 0 {
 		n = 4
 	}
+	if SweepParallel > 0 && ctx.Value(sweepKey{}) != nil {
+		n, sems = SweepParallel, sweepSem
+	}
 	host := strings.ToLower(u.Hostname())
 	cacheMu.Lock()
-	sem, ok := hostSem[host]
+	sem, ok := sems[host]
 	if !ok {
 		sem = make(chan struct{}, n)
-		hostSem[host] = sem
+		sems[host] = sem
 	}
 	cacheMu.Unlock()
 	select {

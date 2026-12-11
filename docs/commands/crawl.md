@@ -281,7 +281,7 @@ These filters limit what is printed, not what is crawled.
 | `-retry` | int | `1` | ask again this many times (default 1; 0 turns it off) when a host that answered before gives no answer (a timeout, a reset); a request that may change data (a method other than GET, HEAD, OPTIONS) is asked again only when you give -retry |
 | `-host-rate` | float |  | requests per second to each host, besides -rate over all (0: none) |
 | `-hrl` | int |  | requests per second to each host (katana's -hrl) |
-| `-host-parallel` | int |  | requests in flight per host (default 10, as katana) |
+| `-host-parallel` | int |  | requests in flight per host (default 10, as katana, and 25 more for a sweep's checks, as nuclei) |
 | `-parallel` | int |  | work items in flight (default 16) |
 | `-request-timeout` | duration |  | time one request gets, headers and body (default: 10 s for headers, 30 s in all; not -timeout, the run's bound) |
 | `-ct` | duration |  | stop after this long and keep what was found; azhaq resume continues (0: no limit) |
@@ -346,7 +346,7 @@ These filters limit what is printed, not what is crawled.
 | `-sfd` | string | `katana_field` | directory for -sf | katana's name |
 | `-sr` | bool |  | also write each answer kept in the workspace to the -srd directory, DIR/HOST/SHA1.txt, with an index.txt (katana's -sr) | katana's name |
 | `-srd` | string | `katana_response` | directory for -sr | katana's name |
-| `-c` | int |  | requests in flight per host (default 10, as katana) | other name |
+| `-c` | int |  | requests in flight per host (default 10, as katana, and 25 more for a sweep's checks, as nuclei) | other name |
 | `-dr` | bool |  | do not follow redirects: each URL is asked once and its redirect recorded with the Location (httpx's default) | other name |
 | `-header` | string, repeatable |  | same as -H | other name |
 | `-j` | bool |  | same as -jsonl | other name |
