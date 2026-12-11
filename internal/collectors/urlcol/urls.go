@@ -948,7 +948,7 @@ func Held(obs []types.StoredObservation, listed bool) string {
 		return ""
 	}
 	if listed {
-		return fmt.Sprintf("the graph holds %d template examples of the %d archived URLs the run read (one URL stands for every URL of its shape): query lists the graph's rows, `azhaq export -format urls` all of them", examples, total)
+		return fmt.Sprintf("the graph holds %d template examples of the %d archived URLs the run read (one URL stands for every URL of its shape): query lists the graph's rows, `azhaq export -format urls -coverage all` all of them", examples, total)
 	}
 	return fmt.Sprintf("the workspace holds %d template examples of the %d archived URLs the run read, and no list of the rest (it was made by an older azhaq); `azhaq urls -o FILE` writes them all", examples, total)
 }

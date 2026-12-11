@@ -151,6 +151,9 @@ func exportToList(path, format, origin string, safe bool, lo listOpts, w io.Writ
 	if err := checkCoverage(lo.coverage); err != nil {
 		return err
 	}
+	if takesAll(lo.coverage) {
+		lo.all, lo.coverage = true, ""
+	}
 	if safe && format != "openapi" {
 		return usagef("-safe is for -format openapi")
 	}
@@ -195,7 +198,9 @@ func exportToList(path, format, origin string, safe bool, lo listOpts, w io.Writ
 		}
 	case "targets":
 		// Web services, one origin each, whatever path the answer was read
-		// at: what nuclei -l and httpx take.
+		// at: what nuclei -l and httpx take. A service whose every answer was
+		// a 404 is a service still, and only a row with an answer is read: an
+		// origin an archive alone names is never in this list.
 		seen := map[string]bool{}
 		for _, r := range g.probe {
 			o, ok := serviceOrigin(r.URL)

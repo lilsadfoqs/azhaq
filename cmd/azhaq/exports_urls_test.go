@@ -77,7 +77,7 @@ func runToFile(t *testing.T, args ...string) (string, string, error) {
 	return bufs[0].String(), bufs[1].String(), err
 }
 
-// export -format urls writes every URL the archives gave, not the 200
+// export -format urls -coverage all writes every URL the archives gave, not the 200
 // template examples the graph holds; query lists the graph's rows and says
 // so; a run that is resumed adds to the list, it does not write it again.
 func TestExportURLsWritesEveryArchivedURL(t *testing.T) {
@@ -90,7 +90,7 @@ func TestExportURLsWritesEveryArchivedURL(t *testing.T) {
 	if got := len(strings.Fields(out)); got != 12000 {
 		t.Fatalf("urls printed %d", got)
 	}
-	exported, errOut, err := runToFile(t, "export", "-db", db, "-format", "urls")
+	exported, errOut, err := runToFile(t, "export", "-db", db, "-format", "urls", "-coverage", "all")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestExportURLsOfAnOlderWorkspaceSaysWhatItHolds(t *testing.T) {
 	if err := os.Remove(db + ".urls.jsonl"); err != nil {
 		t.Fatal(err)
 	}
-	exported, errOut, err := captureBoth(t, func() error { return run([]string{"export", "-db", db, "-format", "urls"}) })
+	exported, errOut, err := captureBoth(t, func() error { return run([]string{"export", "-db", db, "-format", "urls", "-coverage", "all"}) })
 	if err != nil {
 		t.Fatal(err)
 	}
