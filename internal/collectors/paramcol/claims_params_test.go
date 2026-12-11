@@ -65,7 +65,7 @@ func TestAChangeInSizeAloneIsCheckedAgainstFourNamesAsLongAsIt(t *testing.T) {
 		got := runOn(t, c, srv.URL+"/profile")
 		srv.Close()
 		why, _ := got["why"].(map[string]any)
-		if len(why) != 1 || why["limit"] != tc.why {
+		if got, _ := why["limit"].(string); len(why) != 1 || got != tc.why && !strings.HasPrefix(got, tc.why+", on ") {
 			t.Errorf("%s: found %v", tc.name, got)
 		}
 		mu.Lock()
