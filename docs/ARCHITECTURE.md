@@ -1696,11 +1696,12 @@ A found URL is requested with GET when all of these hold:
 
 - it is on the run's hosts and in scope;
 - it has no unfilled parameter;
-- no `-deny-path` rule matches its path or query.
+- no `-deny-path` rule matches its path or query;
+- its own name does not declare a state change, or `-send-state-changing` is given.
 
-A name decides nothing: azhaq cannot know what a GET does on the server, so `/logout`, `/createdb` and `?action=delete` are requested like any other URL. A URL a `-deny-path` rule matches is kept as `skipped`, with the rule, and listed under `skipped` in the summary, whatever found it: a link, a script's call, an API description, a wordlist or Chrome.
+azhaq cannot know what a GET does on the server, so it reads the request's own name: `/logout`, `/createdb` and `?action=delete` are held back, listed under `skipped` with the word and the flag that sends them, and counted in `state_changing_held` ([State-changing requests](CONCEPTS.md#state-changing-requests) has the words). A URL you gave as a target is sent whatever its name is, and is printed before the run starts. No other name keeps a URL out. A URL a `-deny-path` rule matches is kept as `skipped`, with the rule, and listed under `skipped` in the summary, whatever found it: a link, a script's call, an API description, a wordlist or Chrome.
 
-- API description operations are asked when they are GETs that need no path or query parameter. VAmPI's `GET /createdb`, which resets its database, is asked; `-deny-path '^/createdb$'` keeps it out.
+- API description operations are asked when they are GETs that need no path or query parameter. VAmPI's `GET /createdb`, which resets its database, is held back, since its path names the change; `-send-state-changing` sends it.
 - Path and parameter guesses are sent with a session as without one.
 
 ### Junk that never enters the graph
