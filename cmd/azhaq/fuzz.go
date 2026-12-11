@@ -416,7 +416,7 @@ func cmdFuzz(args []string) error {
 		StopOn403: *sf || *sa, StopOnAll: *sa, Allow: rules.Allows, AllowAddr: rules.AllowsAddr, DenyPath: rules.DeniedPath, OpenHeaders: openHeaders, OriginTrips: trips, TripOnAnyError: anyErr, Start: *start,
 		Progress: new(fuzz.Progress),
 	}
-	var holdNotes []string
+	var holdNotes, flightNotes []string
 	if !*sendState {
 		cfg.Hold, holdNotes = fuzzHold(tmpl, kept, md)
 		for _, n := range holdNotes {
@@ -439,6 +439,11 @@ func cmdFuzz(args []string) error {
 		fl := &fuzz.Flights{Pre: flights.pre, Post: flights.post, PerThread: *preMode == "per-thread", Ignore: *preError == "ignore"}
 		if err := fl.Load(tmpl, keywords); err != nil {
 			return usagef("-preflight/-postflight: %v", err)
+		}
+		// Said before the first request, whatever -s says: a clash makes every answer a miss.
+		flightNotes = fl.NameClashes(tmpl, keywords)
+		for _, n := range flightNotes {
+			fmt.Fprintf(os.Stderr, "azhaq: %s\n", n)
 		}
 		if cfg.Sender, err = fuzz.WithFlights(sender, fl, tmpl, keywords, rules.Allows); err != nil {
 			return err
@@ -640,6 +645,7 @@ func cmdFuzz(args []string) error {
 		heldFuzzRows(rep, st.StateHeld)
 	}
 	rep.Notes = append(rep.Notes, holdNotes...)
+	rep.Notes = append(rep.Notes, flightNotes...)
 	if len(st.Filters) > 0 {
 		rep.Notes = append(rep.Notes, "auto-calibration filtered out answers with "+strings.Join(st.Filters, ", "))
 	}
