@@ -160,7 +160,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 				lastErr = fmt.Errorf("not requested: %s", why)
 				continue
 			}
-			obs, hint, _, err := c.fetchFirst(ctx, raw, variants[0], gi == 0 && len(group) > 1 && strings.HasPrefix(raw, "http://"))
+			obs, hint, asksTLS, err := c.fetchFirst(ctx, raw, variants[0], gi == 0 && len(group) > 1 && strings.HasPrefix(raw, "http://"))
 			if err != nil && c.Spec == nil && len(group) > 1 && seed.Keys[types.UnnamedPortKey] != "" && neterr.ClosedAtOnce(err) {
 				// A port the scan found open and did not name as HTTP closed on
 				// the request: the answer to "is this HTTP?" is no.
@@ -187,9 +187,10 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 				}
 				continue
 			}
-			if gi == 0 && len(group) > 1 && strings.HasPrefix(raw, "http://") && statusOf(obs) == http.StatusBadRequest {
-				// A plain request to a TLS port is answered 400: ask again over
-				// TLS, as httpx does, and keep the 400 when that does not answer.
+			if asksTLS {
+				// A plain request to a TLS port is answered 400, or with a page
+				// that says so (Webmin's): ask again over TLS, as httpx does,
+				// and keep the plain answer when that does not answer.
 				if o2, h2, _, err := c.fetch(ctx, group[1], variants[0]); err == nil {
 					raw, obs, hint = group[1], o2, h2
 				}
@@ -726,23 +727,32 @@ func addrOf(ip net.IP) netip.Addr {
 	return a.Unmap()
 }
 
-func statusOf(o types.Observation) int {
-	p, _ := httprow.ParseRow(o.Payload)
-	return p.Status
-}
-
 func (c *Collector) fetch(ctx context.Context, raw string, rq *fetch.Req) (types.Observation, types.Seed, bool, error) {
-	return c.fetchFirst(ctx, raw, rq, false)
-}
-
-// fetchFirst is fetch; with first set, a 400 answer is returned without the
-// catch-all check and the favicon: the port may be TLS, and the answer is
-// replaced by the one over TLS.
-func (c *Collector) fetchFirst(ctx context.Context, raw string, rq *fetch.Req, first bool) (types.Observation, types.Seed, bool, error) {
 	res, cached, err := fetch.DoReq(ctx, c.Client, raw, rq)
 	if err != nil {
 		return types.Observation{}, types.Seed{}, cached, err
 	}
+	obs, hint := c.row(ctx, raw, rq, res, false)
+	return obs, hint, cached, nil
+}
+
+// fetchFirst is fetch for the plain request of a port asked over both
+// schemes. An answer that asks for TLS, by the port scan's rule (a 400, a
+// 426 that upgrades to TLS, a page that says so), is returned without the
+// catch-all check and the favicon, and said: the one over TLS replaces it.
+func (c *Collector) fetchFirst(ctx context.Context, raw string, rq *fetch.Req, first bool) (types.Observation, types.Seed, bool, error) {
+	res, _, err := fetch.DoReq(ctx, c.Client, raw, rq)
+	if err != nil {
+		return types.Observation{}, types.Seed{}, false, err
+	}
+	asksTLS := first && portscan.PlainAsksTLS(res.Status, headerGet(lastHeader(res), "Upgrade"), res.Body)
+	obs, hint := c.row(ctx, raw, rq, res, asksTLS)
+	return obs, hint, asksTLS, nil
+}
+
+// row is the observation of an answer, and the URL a redirect on the site
+// ended at. bare leaves out the requests that describe a page.
+func (c *Collector) row(ctx context.Context, raw string, rq *fetch.Req, res fetch.Result, bare bool) (types.Observation, types.Seed) {
 	data := res.Body
 	title := ""
 	if c.Spec != nil {
@@ -779,7 +789,6 @@ func (c *Collector) fetchFirst(ctx context.Context, raw string, rq *fetch.Req, f
 		fetch.AddEvidence(row, res, full)
 	}
 	fetch.AddCert(row, res)
-	bare := first && res.Status == http.StatusBadRequest
 	var control *fetch.Control
 	catchAll := false
 	if !c.Probe && !bare {
@@ -843,7 +852,7 @@ func (c *Collector) fetchFirst(ctx context.Context, raw string, rq *fetch.Req, f
 		// is recorded in the hops, not followed.
 		hint = types.Seed{Type: types.TypeURL, Keys: map[string]string{"url": final, types.RedirectKey: "1"}}
 	}
-	return obs, hint, cached, nil
+	return obs, hint
 }
 
 func lastHeader(res fetch.Result) http.Header {
