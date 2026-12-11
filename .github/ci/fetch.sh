@@ -16,36 +16,66 @@
 # trial.tgz.age is unpacked, key.json.age and scores.json.age are decrypted
 # to key.json and scores.json. One part alone: FETCH_TAG=trial-NAME/PART
 # fetch.sh trial NAME DIR.
+# The listing goes to the GitHub API: with GH_TOKEN (else GITHUB_TOKEN) set it carries the
+# token (60 calls an hour without). A spent limit is named with its reset time and
+# the folder this run made is removed (a part fetched before it stays, marked INCOMPLETE.txt).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+. "$here/gh_api.sh"
 kind=${1:?usage: fetch.sh bench|hunt|gate|trial|range-smoke NAME DIR}
 name=${2:?usage: fetch.sh bench|hunt|gate|trial|range-smoke NAME DIR}
 dir=${3:?usage: fetch.sh bench|hunt|gate|trial|range-smoke NAME DIR}
 if [ "$kind" = gate ]; then
   rc=0
+  fetched=0
   for part in bench hunt; do
-    FETCH_TAG=gate-$name "$0" "$part" "$name" "$dir/$part" || rc=1
+    c=0
+    FETCH_TAG=gate-$name "$0" "$part" "$name" "$dir/$part" || c=$?
+    if [ "$c" = 0 ]; then
+      fetched=$((fetched + 1))
+    elif [ "$c" = 75 ]; then # the limit is spent: the next part would only meet it too
+      [ "$fetched" -gt 0 ] && gh_incomplete "$dir" "$part"
+      exit 75
+    else
+      rc=1
+    fi
   done
+  [ "$rc" = 0 ] && rm -f "$dir/INCOMPLETE.txt"
   exit $rc
 fi
 tag=${FETCH_TAG:-$kind-$name} # the tag, and the folder under $kind/
 key=${AZHAQ_AGE_KEY:-$HOME/.config/azhaq/age.key}
 age=$(command -v age || echo "$HOME/go/bin/age")
 repo=lilsadfoqs/azhaq
-mkdir -p "$dir"
+gh_mkdir "$dir"
 dir=$(cd "$dir" && pwd) # absolute: a part's folder is DIR/PART whatever the working directory
 cd "$dir"
-listing=$(curl -fsS "https://api.github.com/repos/$repo/contents/$kind/$tag?ref=ci-results")
+listing=$(gh_api "https://api.github.com/repos/$repo/contents/$kind/$tag?ref=ci-results") || {
+  c=$?
+  [ "$c" = 75 ] && gh_unmake
+  exit "$c"
+}
 if [ "$kind" = trial ]; then
   parts=$(printf '%s' "$listing" | python3 -I -c 'import sys, json
 d = json.load(sys.stdin)
 print("\n".join(f["name"] for f in d if isinstance(d, list) and f.get("type") == "dir"))' 2>/dev/null || true)
   if [ -n "$parts" ]; then
     rc=0
+    fetched=0
     while IFS= read -r part; do
       [ -n "$part" ] || continue
-      FETCH_TAG="$tag/$part" "$here/fetch.sh" "$kind" "$name" "$dir/$part" || rc=1
+      c=0
+      FETCH_TAG="$tag/$part" "$here/fetch.sh" "$kind" "$name" "$dir/$part" || c=$?
+      if [ "$c" = 0 ]; then
+        fetched=$((fetched + 1))
+      elif [ "$c" = 75 ]; then
+        if [ "$fetched" -gt 0 ]; then gh_incomplete "$dir" "$part and the parts after it"; else gh_unmake; fi
+        exit 75
+      else
+        rc=1
+      fi
     done <<<"$parts"
+    [ "$rc" = 0 ] && rm -f "$dir/INCOMPLETE.txt"
     exit $rc
   fi
 fi
