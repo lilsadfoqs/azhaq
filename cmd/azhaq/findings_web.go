@@ -22,8 +22,9 @@ const (
 	sqlErrorKind   = "sql-error"
 	debugPageKind  = "debug-page"
 	listingKind    = "directory-listing"
-	gqlSchemaKind  = "graphql-schema"
-	gqlIDEKind     = "graphql-ide"
+	gqlSchemaKind  = "graphql-schema" // a lead: the schema read shows names, not data
+	gqlIDEKind     = "graphql-ide"    // a lead: a page that shows no data
+	apiDescKind    = "api-description"
 	crossRoleKind  = "cross-role-access"
 	graphqlSchemaQ = `{__schema{queryType{name}}}`
 )
@@ -31,7 +32,7 @@ const (
 // webMeasuredKinds are the kinds of record hunt shows as a row of its own, by URL.
 var webMeasuredKinds = map[string]bool{
 	traceKind: true, sqlErrorKind: true, debugPageKind: true, listingKind: true,
-	gqlSchemaKind: true, gqlIDEKind: true, crossRoleKind: true,
+	apiDescKind: true, crossRoleKind: true,
 }
 
 // errAnswer is what a 5xx answer's body gave away, from the row that stored it.
@@ -91,15 +92,28 @@ func schemaAnswersOf(obs []types.StoredObservation) map[string]schemaAnswer {
 
 // webFindings are the findings a route's own answer shows, read from the map's
 // rows by hunt's predicates: SQL error text or a debug page in a 5xx, a
-// directory listing, a GraphQL schema read or IDE. One record for each URL and
-// kind. answers and verdicts are the path checks' (proof.AnswersOf and Judge).
+// directory listing, and an API description with a route that answered with data and no
+// credential. A GraphQL schema read, an IDE and a description with no such route are
+// leads that say what control would prove them. One record for each URL and kind.
+// answers and verdicts are the path checks' (proof.AnswersOf and hunt.Verdicts).
 func webFindings(rows []engine.MapEntry, obs []types.StoredObservation, answers map[string]proof.Answer, verdicts map[string]proof.Verdict, command string) []findingRecord {
 	errs, schemas := errAnswersOf(obs), schemaAnswersOf(obs)
+	effects, described := hunt.APIEffects(obs), describedURLs(obs)
 	var out []findingRecord
 	add := func(rec findingRecord) {
 		rec.Tier, rec.Label, rec.Command = proof.TierFinding, "proved", command
 		rec.Host, rec.Port = hostPort(rec.URL)
-		rec.Request = rec.Proof.Method + " " + rec.URL
+		if rec.Request == "" {
+			rec.Request = rec.Proof.Method + " " + rec.URL
+		}
+		out = append(out, rec)
+	}
+	lead := func(rec findingRecord) {
+		rec.Tier, rec.Label, rec.Severity, rec.Command = proof.TierLead, "lead", "info", command
+		rec.Host, rec.Port = hostPort(rec.URL)
+		if rec.Request == "" && rec.Proof != nil {
+			rec.Request = rec.Proof.Method + " " + rec.URL
+		}
 		out = append(out, rec)
 	}
 	for _, r := range rows {
@@ -132,15 +146,28 @@ func webFindings(rows []engine.MapEntry, obs []types.StoredObservation, answers 
 		switch what, partial := hunt.GraphQLRead(r); what {
 		case hunt.GraphQLSchema:
 			if s, ok := schemas[r.Entity.ID]; ok {
-				add(schemaRecord(raw, s, partial))
+				rec := schemaRecord(raw, s, partial)
+				rec.Check = "POST a query for a root field it lists, with no credential: a finding when the answer holds data (azhaq roles asks with each session)"
+				rec.Evidence += "; a schema names fields, it shows no data"
+				lead(rec)
 			}
 		case hunt.GraphQLIDE:
-			if v := verdicts[raw]; v.Tier == proof.TierFinding {
-				break // the path check's panel record is this finding
+			if _, judged := verdicts[raw]; judged {
+				break // the path check's panel lead is this one
 			}
-			add(findingRecord{Kind: gqlIDEKind, Severity: "low", URL: raw, Collector: viaOf(a),
-				Evidence: fmt.Sprintf("HTTP %d: a GraphQL IDE answers: %s", r.Status, r.Title),
+			lead(findingRecord{Kind: gqlIDEKind, URL: raw, Collector: viaOf(a),
+				Evidence: fmt.Sprintf("HTTP %d: a GraphQL IDE answers: %s; a page shows no data", r.Status, r.Title),
+				Check:    "POST a query for a root field it lists, with no credential: a finding when the answer holds data (azhaq roles asks with each session)",
 				Proof:    page(r.Status, a.ContentType, a.Observed, a.Via, "title: "+proof.Printable([]byte(first(r.Title, "GraphiQL")), proof.MaxExcerpt))})
+		}
+		if described[raw] {
+			if e, ok := effects[raw]; ok {
+				add(descriptionRecord(raw, e))
+			} else {
+				lead(findingRecord{Kind: apiDescKind, URL: raw, Collector: "azhaq-openapi",
+					Evidence: "an API description is served; a service that publishes it has shown no flaw, and no route it lists answered the run's GET with data and no credential",
+					Check:    hunt.DescriptionCheck})
+			}
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -150,6 +177,43 @@ func webFindings(rows []engine.MapEntry, obs []types.StoredObservation, answers 
 		return out[i].Kind < out[j].Kind
 	})
 	return out
+}
+
+// describedURLs are the URLs an API description was read from.
+func describedURLs(obs []types.StoredObservation) map[string]bool {
+	out := map[string]bool{}
+	for _, o := range obs {
+		if o.Collector == "azhaq-openapi" && o.Kind == "api" {
+			out[o.Source] = true
+		}
+	}
+	return out
+}
+
+// descriptionRecord is the finding for an API description a control request
+// gave an effect: a route it lists, asked with no credential, answered with data.
+func descriptionRecord(raw string, e hunt.APIEffect) findingRecord {
+	shape := "JSON"
+	if e.Items != nil {
+		shape += ", " + plural(*e.Items, "item")
+	}
+	if len(e.Keys) > 0 {
+		keys := append([]string(nil), e.Keys...)
+		sort.Strings(keys)
+		shape += ", fields " + strings.Join(keys[:min(len(keys), 8)], ", ")
+	}
+	excerpt := proof.Printable([]byte(shape), proof.MaxExcerpt)
+	more := ""
+	if e.Count > 1 {
+		more = fmt.Sprintf("; %d routes it lists answered so, this is the first", e.Count)
+	}
+	if e.Secured {
+		more += "; the description asks for credentials on it"
+	}
+	p := &proof.Proof{ObservedAt: stamp(e.At), Method: "GET", Target: e.Endpoint, Status: e.Status, ContentType: e.ContentType, Excerpt: excerpt,
+		ExcerptPart: "body", How: e.Collector, Reproduce: proof.Curl("GET", e.Endpoint)}
+	return findingRecord{Kind: apiDescKind, Severity: "low", URL: raw, Collector: e.Collector, Proof: p, Request: "GET " + e.Endpoint,
+		Evidence: fmt.Sprintf("HTTP %d: %s, a route the description lists, answers with no credential and holds data: %s%s", e.Status, e.Endpoint, excerpt, more)}
 }
 
 func viaOf(a proof.Answer) string {

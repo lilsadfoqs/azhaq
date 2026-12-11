@@ -165,7 +165,7 @@ func Build(in Input) []Row {
 			h.traced[m.Host] = true
 		}
 	}
-	h.verdicts = proof.Judge(proof.AnswersOf(in.Obs))
+	h.verdicts = Verdicts(proof.AnswersOf(in.Obs))
 	h.chrome = chromeInputs(in.Rows)
 	for _, r := range in.Rows {
 		if r.Entity.Type == types.TypeURL && r.Entity.FirstSeen.Before(h.cut) {
@@ -316,7 +316,7 @@ func (c *cand) row(db string) Row {
 		return row
 	}
 	row.Tier = proof.TierLead
-	if best == "exposed-file" || best == "exposed-panel" || (best == "api-description" && c.check != "") {
+	if best == "exposed-file" || best == "exposed-panel" || ((best == "api-description" || best == "graphql") && c.check != "") {
 		row.Check = c.check
 	}
 	if row.Check == "" {

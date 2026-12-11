@@ -101,8 +101,6 @@ func ProvedScore(kind string) int {
 		return serverErrorDebug
 	case "directory-listing":
 		return weights["listing"]
-	case "graphql-schema", "graphql-ide":
-		return graphqlStrong
 	}
 	return 0
 }

@@ -234,17 +234,21 @@ func (h *hunter) url(r engine.MapEntry) {
 			c.addW("exposed-file", w*fileUnseen/100, what+" named, "+map[bool]string{true: "answers " + fmt.Sprint(st), false: "not requested"}[st != 0])
 		}
 	}
-	// A directory listing, an SQL error or a debug page in a 5xx and a GraphQL
-	// schema read are findings of their own (Input.Measured), from the records
-	// `report -findings` lists: no lead here repeats them.
-	if ok && h.apiDoc[r.Entity.ID] {
-		// A lead: a service that publishes its description is not a flaw, and
-		// the findings output has no record for it.
+	// A directory listing, an SQL error or a debug page in a 5xx are findings of
+	// their own (Input.Measured), from the records `report -findings` lists: no
+	// lead here repeats them. A description, a GraphQL schema or an IDE is one only
+	// when a control request shows data.
+	switch {
+	case h.traced[raw]:
+		// A control request showed the description's effect: the finding row says it.
+	case ok && h.apiDoc[r.Entity.ID]:
+		// A lead: a service that publishes its description is not a flaw until a
+		// route it lists answers with data and no credential.
 		c.add("api-description", "API description served at "+path)
 		if c.check == "" {
-			c.check = "the description is served and read: look at what it lists that needs no credential (azhaq roles asks each route with each session)"
+			c.check = DescriptionCheck
 		}
-	} else if ok && apiDocPath(path) {
+	case ok && apiDocPath(path):
 		c.add("api-description", "API description named at "+path)
 	}
 	h.graphql(c, r, path)
@@ -376,8 +380,20 @@ func apiDocPath(path string) bool {
 }
 
 func (h *hunter) graphql(c *cand, r engine.MapEntry, path string) {
-	if what, _ := GraphQLRead(r); what != "" {
-		return // a finding of its own: the schema read, or the IDE
+	if what, partial := GraphQLRead(r); what != "" {
+		// Read, and no control request shows data: a lead, with the check that would prove it.
+		detail := "GraphQL schema read at " + path
+		switch {
+		case what == GraphQLIDE:
+			detail = "GraphQL IDE answers at " + path
+		case partial:
+			detail = "GraphQL schema recovered from the server's errors at " + path
+		}
+		c.addW("graphql", graphqlStrong, detail)
+		if c.check == "" {
+			c.check = graphqlCheck
+		}
+		return
 	}
 	if strings.Contains(r.Proof, "role=graphql") {
 		c.add("graphql", "answers like GraphQL at "+path)
