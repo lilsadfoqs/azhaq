@@ -25,7 +25,7 @@ type mcpClient struct {
 
 func startMCP(t *testing.T, dir string, args ...string) *mcpClient {
 	t.Helper()
-	cmd := exec.Command(binPath, append([]string{"mcp", "-dir", filepath.Join(dir, "ws")}, args...)...)
+	cmd := exec.Command(bin(), append([]string{"mcp", "-dir", filepath.Join(dir, "ws")}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "AZHAQ_DATA_DIR=" + filepath.Join(dir, "data")}
 	in, err := cmd.StdinPipe()

@@ -31,7 +31,7 @@ func TestExitOneIsACommandThatCouldNotDoItsJob(t *testing.T) {
 // run, and Ctrl-C ends it with the summary of the run before.
 func TestWatchEveryEndsOnASignalWithExit0(t *testing.T) {
 	l := newLabs(t)
-	cmd := exec.Command(binPath, "watch", "-db", "w.db", "-every", "1h", "-json", "--", "-url", l.Site.URL, "-allow", l.Allow(), "-sources", "none")
+	cmd := exec.Command(bin(), "watch", "-db", "w.db", "-every", "1h", "-json", "--", "-url", l.Site.URL, "-allow", l.Allow(), "-sources", "none")
 	cmd.Dir = l.Dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + l.Dir, "AZHAQ_DATA_DIR=" + filepath.Join(l.Dir, "data")}
 	var stderr bytes.Buffer

@@ -5,15 +5,46 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
-var binPath string
+var (
+	binPath   string
+	fromTree  bool // TestMain built binPath from this tree
+	treeSeen  sync.Once
+	skipTrees = map[string]bool{"bench": true, "node_modules": true}
+)
+
+// bin is the binary the tests run. When TestMain built it from the tree, the
+// tree's files are looked at here, in a test: this package imports none of
+// that code, so go test would serve a kept result after it changed.
+func bin() string {
+	if fromTree {
+		treeSeen.Do(func() {
+			root := moduleRoot()
+			filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+				if err != nil {
+					return nil
+				}
+				if n := d.Name(); d.IsDir() && p != root && (strings.HasPrefix(n, ".") || skipTrees[n]) {
+					return filepath.SkipDir
+				}
+				if !d.IsDir() {
+					os.Stat(p)
+				}
+				return nil
+			})
+		})
+	}
+	return binPath
+}
 
 // TestMain builds the binary once; AZHAQ_BIN names one to use instead.
 func TestMain(m *testing.M) {
@@ -21,6 +52,7 @@ func TestMain(m *testing.M) {
 		if binPath = os.Getenv("AZHAQ_BIN"); binPath != "" {
 			return m.Run()
 		}
+		fromTree = true
 		dir, err := os.MkdirTemp("", "azhaq-contract-")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -157,7 +189,7 @@ func RunRaw(t testing.TB, dir string, env Env, args ...string) Result {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binPath, args...)
+	cmd := exec.CommandContext(ctx, bin(), args...)
 	cmd.Dir = dir
 	// No proxy, config or history of the machine leaks in.
 	cmd.Env = append([]string{

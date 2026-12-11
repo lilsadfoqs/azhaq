@@ -45,7 +45,7 @@ func skipWithoutPython(t *testing.T) {
 func TestDeployCheckPassesOnTheFixture(t *testing.T) {
 	skipWithoutPython(t)
 	old := azhaq
-	azhaq = smokeBin
+	azhaq = built(t)
 	t.Cleanup(func() { azhaq = old })
 	dir := t.TempDir()
 	lab, err := startDeployLab(dir)
@@ -67,7 +67,7 @@ func TestDeployCheckPassesOnTheFixture(t *testing.T) {
 func TestDeployCheckFailsWhenTheDeployIsNotSeen(t *testing.T) {
 	skipWithoutPython(t)
 	old := azhaq
-	azhaq = smokeBin
+	azhaq = built(t)
 	t.Cleanup(func() { azhaq = old })
 	dir := t.TempDir()
 	lab, err := startDeployLab(dir)
