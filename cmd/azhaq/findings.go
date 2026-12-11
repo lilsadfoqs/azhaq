@@ -208,7 +208,7 @@ func buildFindings(g *graphView) findingSet {
 			set.Leads = append(set.Leads, rec)
 		}
 	}
-	for _, l := range certRecords(g.obs, command) {
+	for _, l := range foldCertRecords(certEntries(g.obs, command), addrs) {
 		add(l)
 	}
 	for _, t := range traceFindingsOf(g.obs, command) {

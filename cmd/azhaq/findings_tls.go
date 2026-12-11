@@ -29,9 +29,25 @@ const observedCertificate = "observed-certificate"
 // again. Of a service seen twice the newest row stands, a renewed
 // certificate included.
 func certRecords(obs []types.StoredObservation, command string) []findingRecord {
+	var out []findingRecord
+	for _, e := range certEntries(obs, command) {
+		out = append(out, e.rec)
+	}
+	return out
+}
+
+// certEntry is a certificate record with the identity of the certificate it
+// states, which the fold of one certificate at one address compares.
+type certEntry struct {
+	rec findingRecord
+	id  string
+}
+
+func certEntries(obs []types.StoredObservation, command string) []certEntry {
 	type seen struct {
 		at   string
 		rec  findingRecord
+		id   string
 		have bool
 	}
 	newest := map[string]seen{}
@@ -47,7 +63,7 @@ func certRecords(obs []types.StoredObservation, command string) []findingRecord 
 			order = append(order, key)
 		}
 		rec, have := certRecord(host, port, c, stamp(o.ObservedAt), how, command)
-		newest[key] = seen{at: at, rec: rec, have: have}
+		newest[key] = seen{at: at, rec: rec, id: certIdentity(c), have: have}
 	}
 	for _, o := range obs {
 		switch {
@@ -75,10 +91,10 @@ func certRecords(obs []types.StoredObservation, command string) []findingRecord 
 			}
 		}
 	}
-	var out []findingRecord
+	var out []certEntry
 	for _, k := range order {
 		if s := newest[k]; s.have {
-			out = append(out, s.rec)
+			out = append(out, certEntry{s.rec, s.id})
 		}
 	}
 	return out
