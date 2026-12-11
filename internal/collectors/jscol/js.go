@@ -173,6 +173,7 @@ type scanned struct {
 	manifests          []string
 	mapURL             string
 	secrets            []webextract.Secret
+	secretsLeft        webextract.Left // generic-secret candidates left out
 	gqlOps             []string
 }
 
@@ -256,7 +257,7 @@ func startScan(ctx context.Context, s script, page string, base, appRoot *url.UR
 		}
 	})
 	run(func(v *scanned) {
-		v.secrets = webextract.Secrets(s.body)
+		v.secrets, v.secretsLeft = webextract.SecretsCounted(s.body)
 		v.gqlOps = webextract.GraphQLOps(s.body)
 	})
 	go func() {
@@ -724,6 +725,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	var ops []string
 	opSeen := map[string]bool{}
 	var secrets []map[string]any
+	var secretsLeft webextract.Left
 	secretSeen := map[string]bool{}
 	named, called := sites{}, sites{} // route → where scripts name it, and call it
 	views := clientViews{guard: map[string]string{}, at: sites{}}
@@ -1297,6 +1299,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 			return types.RunMeta{Status: types.StatusCancelled}, ctx.Err()
 		}
 		sc := s.scan.get()
+		secretsLeft.Add(sc.secretsLeft)
 		for _, sec := range sc.secrets {
 			if !secretSeen[sec.Value] && len(secrets) < 100 {
 				secretSeen[sec.Value] = true
@@ -1335,6 +1338,14 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 			return meta, err
 		}
 		meta.EmitCount++
+	}
+	if secretsLeft.Total() > 0 {
+		// The count hunt prints: a value left out is never dropped unsaid. No
+		// "note" key: the run would print one line a page.
+		payload, _ := json.Marshal(map[string]any{"url": raw, "via": "js", "secrets_left_out": secretsLeft})
+		if err := emit(types.Observation{Collector: Name, Source: raw, Kind: "note", Payload: payload, Confidence: 1, ObservedAt: time.Now().UTC()}); err != nil {
+			return meta, err
+		}
 	}
 	if len(ops) > 0 {
 		sort.Strings(ops)

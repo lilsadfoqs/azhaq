@@ -1,6 +1,7 @@
 package webextract
 
 import (
+	"fmt"
 	"math"
 	"sort"
 	"strings"
@@ -83,11 +84,76 @@ var (
 	// envVar is a build-time variable a bundler inlined.
 	envVar = lazyRE(`["']?((?:REACT_APP|NEXT_PUBLIC|VUE_APP|VITE|NUXT_ENV|GATSBY)_[A-Z0-9_]+)["']?\s*:\s*["']([^"'\n]{4,200})["']`)
 	// assigned is a value given to a name that sounds secret.
-	assigned = lazyRE(`(?i)["']?([a-z0-9_.-]*(?:secret|token|passw(?:or)?d|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key)[a-z0-9_.-]*)["']?\s*[:=]\s*["']([^"'\s]{8,200})["']`)
+	// Any length of value matches, so that one under MinSecretLen is counted
+	// as left out rather than not seen.
+	assigned = lazyRE(`(?i)["']?([a-z0-9_.-]*(?:secret|token|passw(?:or)?d|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key)[a-z0-9_.-]*)["']?\s*[:=]\s*["']([^"'\s]{1,200})["']`)
 )
+
+// What a generic-secret's value must be: a credential's name is not enough.
+const (
+	// MinSecretLen is the shortest value that can pass MinSecretEntropy: nine
+	// characters hold at most 3.17 bits. The 30 random values of the table
+	// test are 16 to 64 characters.
+	MinSecretLen = 10
+	// MinSecretEntropy is in bits per character (Shannon, over the value's
+	// characters). The 30 random values of the table test reach 3.27 or more;
+	// the words, runs and templates it leaves out stay under it.
+	MinSecretEntropy = 3.2
+)
+
+// Left counts the generic-secret candidates (a credential's name assigned a
+// string) that were left out, by why.
+type Left struct {
+	Placeholder int `json:"placeholder"` // a template, filler, a parser's word, a run of characters
+	Short       int `json:"short"`       // fewer than MinSecretLen characters
+	LowEntropy  int `json:"low_entropy"` // under MinSecretEntropy bits per character
+	Label       int `json:"label"`       // a header, a class, a translation key, a path, encoded data
+}
+
+// Total is every candidate left out.
+func (l Left) Total() int { return l.Placeholder + l.Short + l.LowEntropy + l.Label }
+
+// Add sums o into l.
+func (l *Left) Add(o Left) {
+	l.Placeholder += o.Placeholder
+	l.Short += o.Short
+	l.LowEntropy += o.LowEntropy
+	l.Label += o.Label
+}
+
+// Line says in one line how many candidates were left out and why; "" when
+// none were.
+func (l Left) Line() string {
+	n := l.Total()
+	if n == 0 {
+		return ""
+	}
+	noun := "candidates"
+	if n == 1 {
+		noun = "candidate"
+	}
+	var parts []string
+	for _, p := range []struct {
+		n    int
+		what string
+	}{{l.Placeholder, "placeholder or parser word"}, {l.Short, "too short"}, {l.LowEntropy, "low entropy"}, {l.Label, "label, path or odd characters"}} {
+		if p.n > 0 {
+			parts = append(parts, fmt.Sprintf("%s %d", p.what, p.n))
+		}
+	}
+	return fmt.Sprintf("%d generic-secret %s left out (%s)", n, noun, strings.Join(parts, ", "))
+}
 
 // Secrets lists the credentials in a script, each value once.
 func Secrets(script string) []Secret {
+	out, _ := SecretsCounted(script)
+	return out
+}
+
+// SecretsCounted is Secrets and the generic-secret candidates it left out.
+func SecretsCounted(script string) ([]Secret, Left) {
+	var left Left
+	dropped := map[string]bool{}
 	seen := map[string]bool{}
 	var out []Secret
 	add := func(s Secret) {
@@ -132,11 +198,28 @@ func Secrets(script string) []Secret {
 	}
 	for _, m := range assignedIn(script, 64) {
 		name, v := m[1], m[2]
-		if seen[v] || notSecret(v) || entropy(v) < 3.2 || strings.Contains(v, "/") && !strings.ContainsAny(v, "+=") ||
-			notSecretName.MatchString(name) || oddChars(v) || labelOf(name, v) || translationRef(v) || namesAName(name, v) {
+		if seen[v] {
 			continue
 		}
-		add(Secret{Kind: "generic-secret", Severity: "medium", Name: name, Value: v, Rule: RuleGeneric, Entropy: math.Round(entropy(v)*10) / 10})
+		var why *int
+		switch {
+		case notSecret(v):
+			why = &left.Placeholder
+		case len([]rune(v)) < MinSecretLen:
+			why = &left.Short
+		case entropy(v) < MinSecretEntropy:
+			why = &left.LowEntropy
+		case strings.Contains(v, "/") && !strings.ContainsAny(v, "+=") ||
+			notSecretName.MatchString(name) || oddChars(v) || labelOf(name, v) || translationRef(v) || namesAName(name, v):
+			why = &left.Label
+		default:
+			add(Secret{Kind: "generic-secret", Severity: "medium", Name: name, Value: v, Rule: RuleGeneric, Entropy: math.Round(entropy(v)*10) / 10})
+			continue
+		}
+		if !dropped[v] { // a value repeated in a script is counted once
+			dropped[v] = true
+			*why++
+		}
 	}
 	for i := range out {
 		at := strings.Index(script, out[i].Value)
@@ -149,7 +232,7 @@ func Secrets(script string) []Secret {
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return rank(out[i].Severity) < rank(out[j].Severity) })
-	return out
+	return out, left
 }
 
 // assignedWords are what makes a name sound secret (assigned's pattern,
@@ -186,12 +269,18 @@ func assignedIn(script string, n int) [][]string {
 			merged = append(merged, sp)
 		}
 	}
+	// n caps the values long enough to be judged; the shorter ones are only
+	// counted, so they cannot crowd the others out.
 	var out [][]string
+	long := 0
 	for _, sp := range merged {
-		for _, m := range assigned.FindAllStringSubmatch(script[sp[0]:sp[1]], n-len(out)) {
+		for _, m := range assigned.FindAllStringSubmatch(script[sp[0]:sp[1]], -1) {
 			out = append(out, m)
+			if len(m[2]) >= MinSecretLen {
+				long++
+			}
 		}
-		if len(out) >= n {
+		if long >= n {
 			break
 		}
 	}
@@ -231,8 +320,43 @@ func rank(sev string) int {
 // templates, translation keys.
 var placeholderRE = lazyRE(`(?i)^(true|false|null|undefined|password|secret|token|example|changeme|your[_-]|xxx|\*+|\$\{|\{\{|%s|<.*>|[a-z]+(\.[a-z]+){1,}$|[A-Z_]+$)`)
 
+// placeholderWord is a word of filler an author types where a credential goes,
+// anywhere in the value (REPLACE_WITH_YOUR_TOKEN_1, dummy-secret-value-1).
+var placeholderWord = lazyRE(`(?i)(your|example|sample|dummy|placeholder|changeme|replace|insert|redacted|goes[_-]?here)`)
+
+// parserWord is a word of the language the script is written in, assigned to
+// a name that only sounds secret (token: "function").
+var parserWord = lazyRE(`(?i)^(undefined|function|object|string|number|boolean|null|nan|infinity|prototype|constructor|default|require|typeof|return|void|this|class)$`)
+
+// minRun is how many characters in a row that step by one (abcdefgh, 12345678)
+// make a value a sequence an author typed, not a random string.
+const minRun = 8
+
+// sequential says v holds minRun characters in a row that go up or down by one.
+func sequential(v string) bool {
+	run, dir := 1, 0
+	prev := rune(-1)
+	for _, r := range v {
+		switch d := int(r - prev); {
+		case prev < 0:
+		case (d == 1 || d == -1) && (dir == 0 || d == dir):
+			run++
+			dir = d
+		case d == 1 || d == -1:
+			run, dir = 2, d
+		default:
+			run, dir = 1, 0
+		}
+		if run >= minRun {
+			return true
+		}
+		prev = r
+	}
+	return false
+}
+
 func notSecret(v string) bool {
-	return placeholderRE.MatchString(v)
+	return placeholderRE.MatchString(v) || placeholderWord.MatchString(v) || parserWord.MatchString(v) || sequential(v)
 }
 
 // notSecretName: names with "token" in them that hold a parser's tables
