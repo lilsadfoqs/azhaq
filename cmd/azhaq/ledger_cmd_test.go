@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -252,7 +253,13 @@ func TestLedgerThatFailsMidRunStopsTheRun(t *testing.T) {
 	led := filepath.Join(dir, "l.jsonl")
 	var hits atomic.Int64
 	const tearAt = 5
+	// One answer at a time: a request counted after the 5th is answered
+	// after the file was cut, however long the cut takes on a busy machine.
+	// Counted and cut apart, a slow cut let the whole list through.
+	var mu sync.Mutex
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
 		if hits.Add(1) == tearAt {
 			f, _ := os.OpenFile(led, os.O_APPEND|os.O_WRONLY, 0o644)
 			f.WriteString(`{"seq":99,"time":"2026-`) // cut: no newline
@@ -273,8 +280,8 @@ func TestLedgerThatFailsMidRunStopsTheRun(t *testing.T) {
 	if !strings.Contains(errOut, led) || !strings.Contains(errOut, "cannot append") {
 		t.Errorf("the summary does not name the file and the error: %s", errOut)
 	}
-	// A request in flight when the file failed (at most the 3 other senders')
-	// can be unrecorded; none is sent after it.
+	// A request the 3 other senders had let go before the file failed can be
+	// unrecorded; none is sent after it.
 	if n := hits.Load(); n < tearAt || n > tearAt+3 {
 		t.Errorf("%d requests reached the server; the file failed at %d", n, tearAt)
 	}
