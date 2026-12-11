@@ -78,8 +78,8 @@ func TestDanglingFindingNamesWhatItRestsOn(t *testing.T) {
 			continue
 		}
 		for _, suf := range s.suffixes {
-			if listEntry[suf] == "" {
-				t.Errorf("%s has no list entry", suf)
+			if (listEntry[suf] == "") == (otherSource[suf] == "") {
+				t.Errorf("%s: want the list's entry or another source, one of the two", suf)
 			}
 		}
 	}
@@ -136,6 +136,54 @@ func TestFindingStatus(t *testing.T) {
 	} {
 		if got := c.f.Settled().Status; got != c.want {
 			t.Errorf("%+v settles to %q, want %q", c.f, got, c.want)
+		}
+	}
+}
+
+// Every suffix of the Azure entry, and Traffic Manager: a name that does not
+// resolve is a candidate with the list entry and date, never verified; one
+// that resolves gives no row from the suffix alone.
+func TestAzureSuffixesDangling(t *testing.T) {
+	for _, c := range []struct{ suffix, entry string }{
+		{".azurewebsites.net", "Azure App Service"}, {".cloudapp.net", "Azure Cloud Services"},
+		{".cloudapp.azure.com", "Azure virtual machine public IP name"}, {".blob.core.windows.net", "Azure Blob Storage"},
+		{".azure-api.net", "Azure API Management"}, {".azurehdinsight.net", "Azure HDInsight"},
+		{".azureedge.net", "Azure CDN"}, {".azurecontainer.io", "Azure Container Instances"},
+		{".database.windows.net", "Microsoft Azure"}, {".azuredatalakestore.net", "Microsoft Azure"},
+		{".search.windows.net", "Microsoft Azure"}, {".azurecr.io", "Microsoft Azure"},
+		{".redis.cache.windows.net", "Microsoft Azure"}, {".servicebus.windows.net", "Microsoft Azure"},
+		{".visualstudio.com", "Microsoft Azure"},
+		// not on the list: the row names its own source
+		{".azure-mobile.net", ""}, {".azurefd.net", ""}, {".azurewebsites.windows.net", ""}, {".web.core.windows.net", ""},
+		{".trafficmanager.net", ""},
+	} {
+		target := "gone-name" + c.suffix
+		f, ok := ByCNAME("x.example.com", []string{target}, true, true)
+		if !ok || f.Service != "Azure" || f.Strength != "dangling" || f.Status != Candidate || f.Target != target {
+			t.Errorf("%s gone: %+v %v", c.suffix, f, ok)
+			continue
+		}
+		want := "can-i-take-over-xyz, entry " + c.entry + ", read " + ListRead
+		if c.entry == "" {
+			want = azureTemplate
+			if c.suffix == ".trafficmanager.net" {
+				want = "Microsoft Learn, subdomain-takeover, the table of services (Azure Traffic Manager), read 2026-12-11"
+			}
+			if !strings.Contains(f.Evidence, "not on the public list: "+want) {
+				t.Errorf("%s: the evidence does not say what it rests on: %s", c.suffix, f.Evidence)
+			}
+		}
+		if f.List != want {
+			t.Errorf("%s: list %q, want %q", c.suffix, f.List, want)
+		}
+		if f.Settled().Status == Verified {
+			t.Errorf("%s: a name that did not resolve is called verified", c.suffix)
+		}
+		if f, ok := ByCNAME("x.example.com", []string{target}, false, true); ok {
+			t.Errorf("%s resolves: %+v", c.suffix, f)
+		}
+		if f, ok := ByPage([]string{target}, []byte("<html>welcome</html>")); ok {
+			t.Errorf("%s: a page alone: %+v", c.suffix, f)
 		}
 	}
 }

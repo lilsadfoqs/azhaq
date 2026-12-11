@@ -87,16 +87,20 @@ func words(texts ...string) *lazyre.Regexp {
 }
 
 // services are the ones the public takeover lists call claimable. Fly.io
-// is not one (see ListRead). Azure's
-// are the names that serve the web; a disabled Traffic Manager profile or
-// a deleted database answers NXDOMAIN while its owner still holds it, or
-// serves nobody's pages.
+// is not one (see ListRead). A name on Azure that does not resolve is only
+// a candidate: a disabled Traffic Manager profile answers NXDOMAIN while its
+// owner still holds it.
 var services = []service{
 	{"AWS S3", nil, false, lazyre.New(`<Code>NoSuchBucket</Code>`), true, "AWS/S3"},
 	{"GitHub Pages", []string{".github.io"}, false, lazyre.New(`There isn't a GitHub Pages site here\.`), true, "Github"},
 	{"Heroku", []string{".herokuapp.com", ".herokudns.com", ".herokussl.com"}, false, lazyre.New(`herokucdn\.com/error-pages/no-such-app\.html`), true, "Heroku"},
 	{"Azure", []string{".azurewebsites.net", ".cloudapp.net", ".cloudapp.azure.com", ".blob.core.windows.net",
-		".azure-api.net", ".azurehdinsight.net", ".azureedge.net", ".azurecontainer.io"}, true, nil, false, "Microsoft Azure"},
+		".azure-api.net", ".azurehdinsight.net", ".azureedge.net", ".azurecontainer.io",
+		// the rest of the list's entry
+		".database.windows.net", ".azuredatalakestore.net", ".search.windows.net", ".azurecr.io",
+		".redis.cache.windows.net", ".servicebus.windows.net", ".visualstudio.com",
+		// not on the list: nuclei's template for Azure, and Microsoft's own page
+		".azure-mobile.net", ".azurefd.net", ".azurewebsites.windows.net", ".web.core.windows.net", ".trafficmanager.net"}, true, nil, false, "Microsoft Azure"},
 	{"AWS Elastic Beanstalk", []string{".elasticbeanstalk.com"}, true, nil, false, "AWS/Elastic Beanstalk"},
 	{"Bitbucket", []string{".bitbucket.io"}, false, lazyre.New(`Repository not found`), false, "Bitbucket"},
 	{"Ghost", []string{".ghost.io"}, false, lazyre.New(`Failed to resolve DNS path for this host`), true, "Ghost"},
@@ -151,7 +155,33 @@ var listEntry = map[string]string{
 	".azurewebsites.net": "Azure App Service", ".cloudapp.net": "Azure Cloud Services", ".cloudapp.azure.com": "Azure virtual machine public IP name",
 	".blob.core.windows.net": "Azure Blob Storage", ".azure-api.net": "Azure API Management", ".azurehdinsight.net": "Azure HDInsight",
 	".azureedge.net": "Azure CDN", ".azurecontainer.io": "Azure Container Instances",
+	".database.windows.net": "Microsoft Azure", ".azuredatalakestore.net": "Microsoft Azure", ".search.windows.net": "Microsoft Azure",
+	".azurecr.io": "Microsoft Azure", ".redis.cache.windows.net": "Microsoft Azure", ".servicebus.windows.net": "Microsoft Azure",
+	".visualstudio.com":     "Microsoft Azure",
 	".elasticbeanstalk.com": "AWS Elastic Beanstalk",
+}
+
+// otherSource is what a dangling suffix rests on when the public list does
+// not have it, with the day it was read: nuclei's template for Azure, and the
+// table of services of Microsoft's own page on dangling DNS entries.
+var otherSource = map[string]string{
+	".azure-mobile.net": azureTemplate, ".azurefd.net": azureTemplate,
+	".azurewebsites.windows.net": azureTemplate, ".web.core.windows.net": azureTemplate,
+	".trafficmanager.net": "Microsoft Learn, subdomain-takeover, the table of services (Azure Traffic Manager), read 2026-12-11",
+}
+
+const azureTemplate = "nuclei-templates, dns/azure-takeover-detection.yaml, read 2026-12-11"
+
+// sourceOf is otherSource's entry for a dangling target, "" when the public
+// list has its suffix.
+func sourceOf(target string) string {
+	t := strings.ToLower(strings.TrimSuffix(target, "."))
+	for suf, src := range otherSource {
+		if strings.HasSuffix(t, suf) {
+			return src
+		}
+	}
+	return ""
 }
 
 // entryOf is the list entry a dangling target rests on.
@@ -226,9 +256,12 @@ func ByCNAME(host string, chain []string, targetGone, registered bool) (Finding,
 	}
 	for _, s := range services {
 		if s.on(target) && s.dangling {
-			e := entryOf(target)
-			return Finding{Service: s.name, Target: target, Strength: "dangling", Status: Candidate, List: "can-i-take-over-xyz, entry " + e + ", read " + ListRead,
-				Evidence: "observed: CNAME to " + target + "; " + target + " answered NXDOMAIN; " + target + " is on " + s.name + " (the public list's entry). " +
+			list, rests := "can-i-take-over-xyz, entry "+entryOf(target)+", read "+ListRead, "the public list's entry"
+			if src := sourceOf(target); src != "" {
+				list, rests = src, "not on the public list: "+src
+			}
+			return Finding{Service: s.name, Target: target, Strength: "dangling", Status: Candidate, List: list,
+				Evidence: "observed: CNAME to " + target + "; " + target + " answered NXDOMAIN; " + target + " is on " + s.name + " (" + rests + "). " +
 					"Who can claim the name is unverified: NXDOMAIN does not show the name is free, and no check with " + s.name + " was made"}, true
 		}
 	}
