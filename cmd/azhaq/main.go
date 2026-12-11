@@ -1671,8 +1671,13 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	folder := engine.NewFolder(obs)
 	var foldGroups []engine.FoldGroup
 	if foldView {
+		// The assets that answered are one line, and the routes and the rows
+		// behind a finding come first (the summary folds the same way).
+		folder.Behind(findingURLs(rows, obs))
+		folder.FoldAnswered()
 		var folded []engine.MapEntry
 		shown, folded = folder.Split(shown)
+		shown = folder.RoutesFirst(shown)
 		foldGroups = folder.Groups(folded)
 	}
 	// The view that lists every row keeps each name its own row: only the

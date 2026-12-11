@@ -626,6 +626,10 @@ func fillReport(rep *report, path string, seeds []types.Seed, ents []types.Entit
 		shown = withoutCatchAll(rows, engine.CatchAllHeldIDs(obs))
 	}
 	folder := engine.NewFolder(obs)
+	if rep.foldView { // as the text map folds: see run
+		folder.Behind(findingURLs(rows, obs))
+		folder.FoldAnswered()
+	}
 	listed, foldedRows := folder.Split(shown)
 	rep.Folds = folder.Groups(foldedRows)
 	if rep.foldView {
