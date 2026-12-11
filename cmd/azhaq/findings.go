@@ -13,6 +13,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
+	"github.com/lilsadfoqs/azhaq/internal/takeover"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/types"
 )
@@ -34,13 +35,14 @@ import (
 //
 // A row with no proof is never a finding. The labels of internal/verify
 // (proved, handshake, version-read, version-only, conditional, and observed-dangling or
-// observed-certificate for a measured name or certificate) stay on the rows
+// observed-certificate for a measured name or certificate; candidate, a lead, for a CNAME to a name
+// that answered NXDOMAIN while nothing shows the name is free) stay on the rows
 // that have one. A map hint is a lead, listed separately, unless the map's own view folds it (see
 // foldedHint): then it is counted in the line of its fold class.
 type findingRecord struct {
 	Tier     string `json:"tier"` // finding, identification or lead
 	Kind     string `json:"kind"`
-	Label    string `json:"label"` // proved, handshake, observed-dangling, observed-certificate, version-read, version-only, conditional; lead for a lead
+	Label    string `json:"label"` // proved, handshake, observed-dangling, observed-certificate, version-read, version-only, conditional; lead for a lead, candidate for a dangling CNAME not shown claimable
 	Severity string `json:"severity"`
 	Host     string `json:"host"`
 	Port     int    `json:"port,omitempty"`
@@ -219,10 +221,12 @@ func buildFindings(g *graphView) findingSet {
 	for _, r := range g.rows {
 		ents = append(ents, r.Entity)
 	}
+	verified := map[string]bool{}
 	for _, t := range takeovers(ents, g.obs) {
 		add(takeoverRecord(t, command))
+		verified[t.Host] = t.Settled().Status == takeover.Verified
 	}
-	for _, d := range danglingRecords(g.obs, command) {
+	for _, d := range danglingRecords(g.obs, command, verified) {
 		add(d)
 	}
 	answered := map[string]bool{} // the URLs a path check judged

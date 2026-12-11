@@ -90,12 +90,12 @@ func jsonLines(t *testing.T, out string) []map[string]any {
 	return rows
 }
 
-// A CNAME to a name that answered NXDOMAIN is a dangling-dns finding of what
-// was measured (the chain, the answer, the resolver and a dig command), with
-// or without the target on a provider list; the takeover stays a separate
+// A CNAME to a name that answered NXDOMAIN is a dangling-dns candidate, a lead,
+// of what was measured (the chain, the answer, the resolver and a dig command),
+// with or without the target on a provider list; the takeover stays a separate
 // lead, and the owner's own name, a live target and a name with no CNAME are
-// none. The finding is in report -findings, export -format findings, and the
-// default hunt ranks it among the findings, before every lead.
+// none. The candidate is in report -findings and export -format findings, and
+// the default hunt lists it among the leads, one row for the name.
 func TestDanglingDNSFindingAndTakeoverLead(t *testing.T) {
 	res := danglingLab(t)
 	db := filepath.Join(t.TempDir(), "w.db")
@@ -125,8 +125,10 @@ func TestDanglingDNSFindingAndTakeoverLead(t *testing.T) {
 	for _, r := range jsonLines(t, out) {
 		host, _ := r["host"].(string)
 		switch {
-		case r["type"] == "finding" && r["kind"] == "dangling-dns":
+		case r["type"] == "lead" && r["kind"] == "dangling-dns":
 			got[host] = r
+		case r["type"] == "finding" && r["kind"] == "dangling-dns":
+			t.Errorf("a dangling-dns finding: %v", r)
 		case r["type"] == "lead" && r["kind"] == "takeover":
 			leads[host] = r
 		case r["kind"] == "takeover" && r["type"] == "finding":
@@ -134,13 +136,13 @@ func TestDanglingDNSFindingAndTakeoverLead(t *testing.T) {
 		}
 	}
 	if len(got) != 2 || got["shop.example.org"] == nil || got["old.example.org"] == nil {
-		t.Fatalf("dangling-dns findings %v, want shop and old only", got)
+		t.Fatalf("dangling-dns candidates %v, want shop and old only", got)
 	}
 	f := got["old.example.org"]
 	dig, _ := f["reproduce"].(string)
 	ev, _ := f["evidence"].(string)
-	if f["severity"] != "low" || f["tier"] != "finding" || f["label"] != "observed-dangling" || f["excerpt_part"] != "dns" ||
-		!strings.Contains(ev, "x.cloudprovider.example, a name that does not exist, answered NXDOMAIN from "+res) || !strings.HasPrefix(dig, "dig @127.0.0.1 -p ") || !strings.Contains(dig, "A 'old.example.org'") {
+	if f["severity"] != "info" || f["tier"] != "lead" || f["label"] != "candidate" || f["excerpt_part"] != "dns" ||
+		!strings.Contains(ev, "x.cloudprovider.example, a name that does not exist, answered NXDOMAIN from "+res) || !strings.Contains(ev, "Candidate") || !strings.HasPrefix(dig, "dig @127.0.0.1 -p ") || !strings.Contains(dig, "A 'old.example.org'") {
 		t.Errorf("finding %v", f)
 	}
 	if leads["shop.example.org"] == nil || leads["old.example.org"] != nil {
@@ -156,31 +158,25 @@ func TestDanglingDNSFindingAndTakeoverLead(t *testing.T) {
 	if err != nil || strings.Count(exp, `"kind":"dangling-dns"`) != 2 {
 		t.Errorf("export (%v): %s", err, exp)
 	}
-	// The default hunt lists the findings before every lead.
+	// The default hunt lists no finding for them: one lead row for each name.
 	hout, _, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db, "-json"}) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	var seenLead bool
 	var found []string
 	for _, r := range jsonLines(t, hout) {
 		if r["type"] == "summary" {
 			continue
 		}
-		if r["tier"] == "lead" {
-			seenLead = true
-		}
-		if r["tier"] == "finding" {
-			if seenLead {
-				t.Errorf("a finding after a lead: %v", r)
+		if reasons, _ := r["reasons"].([]any); len(reasons) > 0 && reasons[0].(map[string]any)["signal"] == "dangling-dns" {
+			if r["tier"] != "lead" {
+				t.Errorf("a dangling-dns row in the %v tier: %v", r["tier"], r)
 			}
-			if reasons, _ := r["reasons"].([]any); len(reasons) > 0 && reasons[0].(map[string]any)["signal"] == "dangling-dns" {
-				found = append(found, r["key"].(string))
-			}
+			found = append(found, r["key"].(string))
 		}
 	}
 	if strings.Join(found, ",") != "old.example.org,shop.example.org" && strings.Join(found, ",") != "shop.example.org,old.example.org" {
-		t.Errorf("hunt's dangling-dns rows %v\n%s", found, hout)
+		t.Errorf("hunt's dangling-dns lead rows %v\n%s", found, hout)
 	}
 }
 
@@ -207,10 +203,9 @@ func TestDanglingStandsUnderNoTakeover(t *testing.T) {
 	}
 }
 
-// The tier header over a dangling-dns row says what the tier is (what the
-// answer itself shows), not a verdict on the row: no output calls the finding
-// "proven", the row's own line says the name was not tested as claimable, and
-// the JSON values (tier, type) stay finding.
+// A dangling-dns row is under the leads header, says candidate, and says in its
+// own line that the name was not tested as claimable; no output calls it
+// "proven", and the JSON values (tier, type) are lead.
 func TestFindingsTierHeaderIsNotAVerdictOnADanglingRow(t *testing.T) {
 	res := danglingLab(t)
 	db := filepath.Join(t.TempDir(), "w.db")
@@ -223,12 +218,12 @@ func TestFindingsTierHeaderIsNotAVerdictOnADanglingRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	ls := lines(text)
-	if len(ls) < 2 || !strings.HasPrefix(ls[0], "findings (1): what the answer itself shows") || !strings.Contains(ls[1], "dangling-dns") ||
-		!strings.Contains(ls[1], "Whether anyone can create that name was not tested") {
+	if len(ls) < 2 || !strings.HasPrefix(ls[0], "leads (1): inferred") || !strings.Contains(ls[1], "dangling-dns") ||
+		!strings.Contains(ls[1], "Candidate: whether anyone can create that name was not tested") {
 		t.Errorf("hunt text:\n%s", text)
 	}
 	md, _, err := captureBoth(t, func() error { return run([]string{"export", "-db", db, "-format", "findings-md"}) })
-	if err != nil || !strings.Contains(md, "## Findings (1)") {
+	if err != nil || !strings.Contains(md, "## Leads (1)") || strings.Contains(md, "## Findings (") {
 		t.Fatalf("findings-md (%v):\n%s", err, md)
 	}
 	for name, out := range map[string]string{"hunt text": text, "findings-md": md} {
@@ -237,11 +232,11 @@ func TestFindingsTierHeaderIsNotAVerdictOnADanglingRow(t *testing.T) {
 		}
 	}
 	jout, _, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db, "-json"}) })
-	if err != nil || !strings.Contains(jout, `"tier":"finding"`) {
+	if err != nil || !strings.Contains(jout, `"tier":"lead"`) || strings.Contains(jout, `"tier":"finding"`) {
 		t.Errorf("hunt -json (%v): %s", err, jout)
 	}
 	rep, _, err := captureBoth(t, func() error { return run([]string{"report", "-findings", "-db", db, "-format", "jsonl"}) })
-	if err != nil || !strings.Contains(rep, `"type":"finding"`) {
+	if err != nil || !strings.Contains(rep, `"type":"lead"`) || !strings.Contains(rep, `"label":"candidate"`) || strings.Contains(rep, `"type":"finding"`) {
 		t.Errorf("report -findings (%v): %s", err, rep)
 	}
 }

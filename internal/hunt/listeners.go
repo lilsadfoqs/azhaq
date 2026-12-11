@@ -218,6 +218,12 @@ type Measured struct {
 	// is shown again by roles show.
 	Score int
 	Next  string
+	// Lead, set with its Check, makes the row a lead: a measured fact that does
+	// not show the claim (a CNAME to a name that answered NXDOMAIN, which does not
+	// show the name is free). It ranks as a candidate, after the rows a server
+	// answered.
+	Lead  bool
+	Check string
 }
 
 // measuredScore is a measured finding's score by severity: below what a proven
@@ -245,6 +251,10 @@ func (m Measured) row(db string) Row {
 		score = m.Score
 	} else if s := ProvedScore(m.Kind); s > 0 {
 		score = s
+	}
+	if m.Lead {
+		return Row{Score: weights["takeover-candidate"], Key: m.Host, Type: typ, Reasons: rs, Next: next,
+			Tier: proof.TierLead, Check: m.Check, Proof: m.Proof, scope: "target", signals: 1, named: true}
 	}
 	return Row{Score: score, Key: m.Host, Type: typ, Reasons: rs, Next: next,
 		Tier: proof.TierFinding, Proof: m.Proof, scope: "target", signals: 1}

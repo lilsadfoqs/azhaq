@@ -11,9 +11,10 @@ import (
 	"github.com/lilsadfoqs/azhaq/types"
 )
 
-// A dangling-dns row is a finding ranked by its severity with the other
-// findings, before every lead: among forty leads, first of the list. A takeover
-// lead for the same name stays a lead, after every finding and identification.
+// A dangling-dns row that is a finding (the service's own answer showed the name
+// unclaimed) ranks by its severity with the other findings, before every lead:
+// among forty leads, first of the list. A takeover lead for the same name stays
+// a lead, after every finding and identification.
 func TestDanglingDNSRanksWithTheFindings(t *testing.T) {
 	var rows []engine.MapEntry
 	for i := 0; i < 40; i++ {
@@ -102,5 +103,28 @@ func TestServerErrorNamesTheURLOfAFoldedRoute(t *testing.T) {
 	r := find(got, "http://t.test/assets")
 	if r == nil || len(r.Reasons) != 1 || r.Reasons[0].Detail != `http://t.test/assets/ answers 500 with a stack trace: "Traceback (most recent call last)"` {
 		t.Errorf("row %+v", r)
+	}
+}
+
+// A dangling-dns candidate is a lead row with its check: after every row a
+// server answered, never among the findings, and the dig command is its next.
+func TestDanglingDNSCandidateIsALead(t *testing.T) {
+	p := &proof.Proof{ObservedAt: "2026-11-13T00:00:00Z", Method: "dns A", Target: "old.t.test", Excerpt: "old.t.test -> x.cloud.example; status: NXDOMAIN", ExcerptPart: "dns",
+		How: "azhaq-dns", Reproduce: "dig @1.1.1.1 +noall +comments +answer A 'old.t.test'"}
+	got := Build(Input{DB: "w.db", Now: time.Now(), Since: 7 * 24 * time.Hour,
+		Rows: []engine.MapEntry{urlRow("http://t.test/api/users/1/orders", "api", "visited", 200, nil)},
+		Measured: []Measured{{Kind: "dangling-dns", Host: "old.t.test", Severity: "info", Evidence: "Candidate: x.cloud.example answered NXDOMAIN", Proof: p,
+			Lead: true, Check: "ask who holds x.cloud.example"}}})
+	var row *Row
+	for i := range got {
+		if got[i].Tier == proof.TierFinding {
+			t.Errorf("a finding row: %+v", got[i])
+		}
+		if got[i].Key == "old.t.test" {
+			row = &got[i]
+		}
+	}
+	if row == nil || row.Tier != proof.TierLead || row.Check != "ask who holds x.cloud.example" || row.Next != p.Reproduce || row.Rank != len(got) || row.Score >= weights["takeover"] {
+		t.Errorf("row %+v of %d", row, len(got))
 	}
 }
