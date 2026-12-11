@@ -12,20 +12,26 @@ import (
 	"github.com/lilsadfoqs/azhaq/types"
 )
 
-// danglingKind is the kind of the finding for a CNAME that points at a name
+// danglingKind is the kind of the record for a CNAME that points at a name
 // that answered NXDOMAIN: what was measured, with no claim about who may take
-// the name (that is the takeover lead's, when the target is on a provider list).
+// the name (that is the takeover record's, when the target is on a provider list).
 const danglingKind = "dangling-dns"
 
-// observedDangling is the label of that finding: the DNS answer showed a CNAME
-// to a name that answered NXDOMAIN. It names what was measured; the name being
-// free to take is not shown, so the label is never proved.
+// observedDangling is the label of that record when the service's own answer
+// shows the name unclaimed (a verified takeover): the DNS answer showed a CNAME
+// to a name that answered NXDOMAIN, so the label is never proved.
 const observedDangling = "observed-dangling"
+
+// candidateDangling is its label otherwise: NXDOMAIN does not show the name is
+// free (a disabled profile answers it while its owner holds the name), so the
+// record is a lead until the service's own documented answer shows it.
+const candidateDangling = "candidate"
 
 // danglingRecords are the dangling-dns findings of a workspace: each name
 // whose DNS answer showed a CNAME chain ending at a name that answered
-// NXDOMAIN, one per name, from the latest answer.
-func danglingRecords(obs []types.StoredObservation, command string) []findingRecord {
+// NXDOMAIN, one per name, from the latest answer. verified holds the names
+// whose takeover the service's own answer showed: only theirs is a finding.
+func danglingRecords(obs []types.StoredObservation, command string, verified map[string]bool) []findingRecord {
 	type seen struct {
 		dg takeover.Dangling
 		at string
@@ -55,29 +61,35 @@ func danglingRecords(obs []types.StoredObservation, command string) []findingRec
 	sort.Strings(hosts)
 	out := make([]findingRecord, 0, len(hosts))
 	for _, h := range hosts {
-		out = append(out, danglingRecord(h, byHost[h].dg, byHost[h].at, command))
+		out = append(out, danglingRecord(h, byHost[h].dg, byHost[h].at, command, verified[h]))
 	}
 	return out
 }
 
-// danglingRecord is the finding for one name: the chain, the answer and the
-// resolver that gave it, and the dig command that asks again.
-func danglingRecord(host string, dg takeover.Dangling, at, command string) findingRecord {
+// danglingRecord is the record for one name: the chain, the answer and the
+// resolver that gave it, and the dig command that asks again. A finding when
+// the takeover is verified, a candidate lead when it is not.
+func danglingRecord(host string, dg takeover.Dangling, at, command string, verified bool) findingRecord {
 	chain := host + " -> " + strings.Join(dg.Chain, " -> ")
 	gave := ""
 	if dg.Server != "" {
 		gave = " from " + dg.Server
 	}
 	evidence := "observed: " + host + " points by CNAME at " + dg.Chain[0] + " (chain " + chain + "), and " + dg.Target + ", a name that does not exist, answered " + dg.Rcode + gave +
-		". Whether anyone can create that name was not tested"
+		". Candidate: whether anyone can create that name was not tested"
 	excerpt := chain + "; status: " + dg.Rcode + " at " + dg.Target
 	if dg.Server != "" {
 		excerpt += " (server " + dg.Server + ")"
 	}
 	p := &proof.Proof{ObservedAt: at, Method: "dns A", Target: host, Excerpt: excerpt, ExcerptPart: "dns",
 		How: "azhaq-dns", Reproduce: digCommand(host, dg.Server)}
-	return findingRecord{Tier: proof.TierFinding, Kind: danglingKind, Label: observedDangling, Severity: "low", Host: host,
+	rec := findingRecord{Tier: proof.TierFinding, Kind: danglingKind, Label: observedDangling, Severity: "low", Host: host,
 		Request: "dns A " + host, Evidence: evidence, Command: command, Collector: "azhaq-dns", Proof: p}
+	if !verified {
+		rec.Tier, rec.Label, rec.Severity = proof.TierLead, candidateDangling, "info"
+		rec.Check = "ask the service or registry that holds " + dg.Target + " whether the name is free (azhaq does not try to claim it); the chain and the " + dg.Rcode + " again: " + p.Reproduce
+	}
+	return rec
 }
 
 // digCommand asks the resolver that gave the answer for the name's A record

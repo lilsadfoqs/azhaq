@@ -278,7 +278,7 @@ type uiGraphNode struct {
 	New     bool   `json:"new"`     // first seen while this run ran
 	Passive bool   `json:"passive"` // every observation came from a third-party source
 	Status  int    `json:"status,omitempty"`
-	Lead    string `json:"lead,omitempty"` // a finding's label (proved, handshake, observed-dangling, observed-certificate, version-read, version-only, conditional), or lead for a lead above info
+	Lead    string `json:"lead,omitempty"` // a finding's label (proved, handshake, observed-dangling, observed-certificate, version-read, version-only, conditional), candidate for a dangling CNAME not shown claimable, or lead for a lead above info
 	Hint    string `json:"hint,omitempty"` // a map hint on it (severity info): what to look at, not a finding
 	Obs     int    `json:"obs"`
 	// Capabilities are the capabilities of the collectors that observed

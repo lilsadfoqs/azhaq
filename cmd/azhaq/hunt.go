@@ -114,13 +114,27 @@ func huntRows(g *graphView, path string, roles []hunt.RoleRow, since time.Durati
 	for _, r := range g.rows {
 		ents = append(ents, r.Entity)
 	}
-	for _, t := range takeovers(ents, g.obs) {
-		in.Takeovers = append(in.Takeovers, hunt.Takeover{Host: t.Host, Strong: t.Strength == "strong", Dangling: t.Strength == "dangling", Detail: takeoverDetail(t.Finding)})
-	}
 	in.Addrs = advisory.NameAddrs(g.obs)
 	withRoles := *g
 	withRoles.roles = roles
 	set := buildFindings(&withRoles)
+	// A name whose CNAME dangles is one lead row: the measured record, with what
+	// the takeover check added of the service when it has an unverified entry.
+	danglingLead := map[string]findingRecord{}
+	for _, r := range set.Leads {
+		if r.Kind == danglingKind {
+			danglingLead[r.Host] = r
+		}
+	}
+	danglingMore := map[string]string{}
+	for _, t := range takeovers(ents, g.obs) {
+		verified := t.Settled().Status == takeover.Verified
+		if _, merged := danglingLead[t.Host]; merged && !verified {
+			danglingMore[t.Host] = takeoverDetail(t.Finding)
+			continue
+		}
+		in.Takeovers = append(in.Takeovers, hunt.Takeover{Host: t.Host, Strong: t.Strength == "strong" && verified, Dangling: t.Strength == "dangling" || (t.Strength == "strong" && !verified), Detail: takeoverDetail(t.Finding)})
+	}
 	in.Listeners = listenersOf(set)
 	in.Leads = iconLeads(set)
 	for _, r := range set.Findings {
@@ -140,6 +154,13 @@ func huntRows(g *graphView, path string, roles []hunt.RoleRow, since time.Durati
 		case r.Kind == certKind:
 			in.Measured = append(in.Measured, hunt.Measured{Kind: r.Kind, Type: "Service", Host: net.JoinHostPort(r.Host, strconv.Itoa(r.Port)), Severity: r.Severity, Evidence: r.Evidence, Command: r.Command, Proof: r.Proof})
 		}
+	}
+	for _, r := range danglingLead {
+		ev := r.Evidence
+		if more := danglingMore[r.Host]; more != "" {
+			ev += "; " + more
+		}
+		in.Measured = append(in.Measured, hunt.Measured{Kind: r.Kind, Host: r.Host, Severity: r.Severity, Evidence: ev, Command: r.Command, Proof: r.Proof, Lead: true, Check: r.Check})
 	}
 	return hunt.Build(in)
 }
@@ -248,7 +269,7 @@ func rolesDirFor(file string) string {
 func takeoverDetail(f takeover.Finding) string {
 	if f.Strength == "dangling" {
 		// What the claim rests on, and where to check it.
-		return "unverified who can claim " + f.Target + ": NXDOMAIN does not show the name is free (" + f.Service + " candidate; " + f.List + "); that the CNAME dangles is the dangling-dns finding"
+		return "unverified who can claim " + f.Target + ": NXDOMAIN does not show the name is free (" + f.Service + " candidate; " + f.List + ")"
 	}
 	d := f.Service + " takeover, " + f.Strength + ", " + f.Settled().Status
 	if f.Target != "" {

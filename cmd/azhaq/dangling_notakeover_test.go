@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// danglingCounts are the dangling-dns records of a workspace, by name, and the
-// findings count the run summary gave.
+// danglingFindings are the dangling-dns records of a workspace, by name: the
+// candidates, which are leads.
 func danglingFindings(t *testing.T, db string) map[string]map[string]any {
 	t.Helper()
 	out, _, err := captureBoth(t, func() error {
@@ -18,7 +18,7 @@ func danglingFindings(t *testing.T, db string) map[string]map[string]any {
 	}
 	got := map[string]map[string]any{}
 	for _, r := range jsonLines(t, out) {
-		if r["type"] == "finding" && r["kind"] == "dangling-dns" {
+		if r["type"] == "lead" && r["kind"] == "dangling-dns" {
 			got[r["host"].(string)] = r
 		}
 	}
@@ -39,8 +39,8 @@ func underDomain(asked []string, domain string) []string {
 }
 
 // -no-takeover stops the questions about a CNAME target's domain, not the
-// finding the name's own answer makes: `dns` (A, and -cname alone, which asks A
-// once for the name itself) and `run` both make the dangling-dns finding, the
+// candidate the name's own answer makes: `dns` (A, and -cname alone, which asks A
+// once for the name itself) and `run` both make the dangling-dns lead, the
 // run's summary counts it, and no question names the target or its domain.
 func TestNoTakeoverKeepsTheDanglingFinding(t *testing.T) {
 	for _, tc := range []struct {
@@ -75,15 +75,15 @@ func TestNoTakeoverKeepsTheDanglingFinding(t *testing.T) {
 			}
 			got := danglingFindings(t, db)
 			if got["shop.example.org"] == nil || got["old.example.org"] == nil || got["legacy.example.org"] == nil {
-				t.Fatalf("dangling-dns findings %v, want shop, old and legacy", got)
+				t.Fatalf("dangling-dns candidates %v, want shop, old and legacy", got)
 			}
 			for _, d := range []string{"azurewebsites.net", "nobody-holds.com", "cloudprovider.example"} {
 				if q := underDomain(asked(), d); len(q) > 0 {
 					t.Errorf("-no-takeover asked about %s: %v", d, q)
 				}
 			}
-			if rep.Tiers != nil && rep.Tiers.Findings < 2 {
-				t.Errorf("the run's findings count %+v leaves out the dangling names", rep.Tiers)
+			if rep.Tiers != nil && (rep.Tiers.Findings != 0 || rep.Tiers.Leads < 3) {
+				t.Errorf("the run's tiers %+v: the dangling names are leads, never findings", rep.Tiers)
 			}
 			hout, _, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db}) })
 			if err != nil || !strings.Contains(hout, "dangling-dns") {
@@ -106,9 +106,9 @@ func TestNoTakeoverCounterSeesTheQuestionsItStops(t *testing.T) {
 	}
 }
 
-// The dangling-dns row says what was measured and nothing is unverified in it;
-// the takeover lead beside it says "unverified" of who can claim the name only,
-// and hunt's row for it points to the dangling finding for the record itself.
+// The dangling-dns row says what was measured, and that it is a candidate; the
+// takeover lead beside it says "unverified" of who can claim the name, and
+// hunt's one row for the name carries both.
 func TestDanglingAndTakeoverRowsDoNotReadAsOneClaim(t *testing.T) {
 	res := danglingLab(t)
 	db := filepath.Join(t.TempDir(), "w.db")
@@ -132,14 +132,14 @@ func TestDanglingAndTakeoverRowsDoNotReadAsOneClaim(t *testing.T) {
 		}
 	}
 	if !strings.Contains(finding, "points by CNAME at gone.azurewebsites.net") || !strings.Contains(finding, "a name that does not exist") ||
-		strings.Contains(finding, "unverified") || strings.Contains(strings.ToLower(finding), "proven") {
+		!strings.Contains(finding, "Candidate") || strings.Contains(strings.ToLower(finding), "proven") {
 		t.Errorf("dangling evidence %q", finding)
 	}
 	if !strings.Contains(lead, "Who can claim the name is unverified") || strings.Contains(lead, "Candidate, unverified") {
 		t.Errorf("takeover evidence %q", lead)
 	}
 	hunt, _, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db}) })
-	if err != nil || !strings.Contains(hunt, "unverified who can claim gone.azurewebsites.net") || !strings.Contains(hunt, "the dangling-dns finding") {
+	if err != nil || !strings.Contains(hunt, "unverified who can claim gone.azurewebsites.net") || !strings.Contains(hunt, "a name that does not exist") {
 		t.Errorf("hunt (%v):\n%s", err, hunt)
 	}
 }
