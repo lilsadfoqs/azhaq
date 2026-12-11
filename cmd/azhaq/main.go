@@ -2645,7 +2645,7 @@ func cmdExport(args []string) error {
 	format := fs.String("format", "jsonl", "jsonl (everything), urls, hosts (names that resolve), names (every name), targets (web services, for nuclei -l), openapi, graphql (introspection JSON), sdl (GraphQL schema), burp (the run's scope), html, graphml, secrets, findings (one record per qualifying stored row in three tiers, JSON Lines; an empty workspace writes an explicit empty record set), findings-md (the same records in Markdown)")
 	origin := fs.String("origin", "", "openapi: the origin to describe (default: the one with most API routes); graphql, sdl: the endpoints of an origin, or one endpoint's URL")
 	safe := fs.Bool("safe", false, "openapi: leave out the routes the run did not request, such as those run's -deny-path kept out (otherwise they carry x-azhaq-skipped: true)")
-	cov := fs.String("coverage", "", "urls, names: only these coverages, comma-separated: visited, catchall, error, gone, hint, skipped, capped")
+	cov := fs.String("coverage", "", "urls, names: only these coverages, comma-separated: visited, catchall, error, gone, hint, skipped, capped; all lists every one, the URLs only archives name included (urls lists those with a live answer by default)")
 	asJSON := fs.Bool("json", false, "urls, names: one {url|name, coverage, status, source} object per line")
 	runID := fs.String("run", "", "the run to write, by the run_id of its summary (default: the newest run of the workspace; jsonl: every run)")
 	var rolesFiles stringsFlag
