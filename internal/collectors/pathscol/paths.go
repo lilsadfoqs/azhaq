@@ -40,17 +40,22 @@ const GuardKind = "guard"
 
 const parallel = 6
 
-// sweepParallel is how many checks of a sweep are in flight: -host-parallel
-// (default 10) when no -delay asks for slower and no session is watched,
-// else 6. The host's own cap holds either way, but 6 left it unused while the
-// sweep asked its 1,300 checks (#505). A signed-in run keeps 6: the checks in
-// flight when a session ends are sent after it.
+// sweepParallel is how many checks of a sweep are in flight: 25 beside the
+// host's other requests, as nuclei keeps 25 templates asking; -host-parallel
+// when it is given, for both; 6 when -delay asks for slower or a session is
+// watched, since the checks in flight when a session ends are sent after it.
+// At the host's 10, a sweep of 1,900 checks was most of a run's time (#972).
 func sweepParallel() int {
-	if fetch.Delay > 0 || fetch.Guarded() {
+	switch {
+	case slowSweep():
 		return parallel
+	case fetch.SweepParallel > 0:
+		return max(parallel, fetch.SweepParallel)
 	}
 	return max(parallel, fetch.HostParallel)
 }
+
+func slowSweep() bool { return fetch.Delay > 0 || fetch.Guarded() }
 
 // DefaultWordlist is a short recon list, not an exploit pack.
 var DefaultWordlist = []string{
@@ -279,6 +284,10 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	var mu sync.Mutex
 	sem := make(chan struct{}, sweepParallel())
 	client := c.sweepClient(cap(sem))
+	sweep := ctx // the checks' own requests: the guard's controls are the host's other requests
+	if !slowSweep() {
+		sweep = fetch.InSweep(ctx)
+	}
 	defer func() {
 		if client != c.Client {
 			client.CloseIdleConnections() // the sweep's own pool, not the run's
@@ -320,7 +329,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		case isDescLoc(path) || isGraphQLLoc(path):
 			purpose = ledger.PurposeDescriptions
 		}
-		res, cached, err := fetch.Do(ledger.WithPurpose(ctx, purpose), client, target)
+		res, cached, err := fetch.Do(ledger.WithPurpose(sweep, purpose), client, target)
 		switch {
 		case exposed[path]:
 			// The pack has its own count: not a path check, and a refusal is named.

@@ -336,7 +336,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	parallel := fs.Int("parallel", 0, "work items in flight (default 16)")
 	delay := fs.Duration("delay", 0, "pause before each uncached fetch")
 	noFollow := fs.Bool("no-follow", false, "do not follow redirects: each URL is asked once and its redirect recorded with the Location (httpx's default)")
-	hostParallel := fs.Int("host-parallel", 0, "requests in flight per host (default 10, as katana)")
+	hostParallel := fs.Int("host-parallel", 0, "requests in flight per host (default 10, as katana, and 25 more for a sweep's checks, as nuclei)")
 	retryFlag := fs.Int("retry", 1, "ask again this many times (default 1; 0 turns it off) when a host that answered before gives no answer (a timeout, a reset); a request that may change data (a method other than GET, HEAD, OPTIONS) is asked again only when you give -retry")
 	backoff := fs.Bool("backoff", false, "when a host answers 429 or 503, wait (1 s doubling to 30 s, or its Retry-After) and ask again, up to 3 times; the summary says which hosts did")
 	cookieJar := fs.Bool("cookie-jar", false, "carry the cookies targets set (Set-Cookie) on the requests that follow, as a browser does; -cookie and -header values go first")
@@ -559,6 +559,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	}
 	if *hostParallel > 0 {
 		fetch.HostParallel = *hostParallel
+		fetch.SweepParallel = 0 // a given cap is the host's only one
 	}
 	if err := applyExtra(cookies, append(headers, workerHeaders...)); err != nil {
 		return err
