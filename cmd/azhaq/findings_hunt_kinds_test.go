@@ -17,7 +17,7 @@ import (
 
 // everyKindSite answers what hunt proves from one answer each: a 500 with SQL
 // error text, a 500 debug page, a directory listing, a GraphQL endpoint that
-// reads its schema, and a shop whose basket any signed-in role reads.
+// reads its schema (a lead, not one of the kinds proved), and a shop whose basket any signed-in role reads.
 func everyKindSite() *httptest.Server {
 	const schema = `{"data":{"__schema":{"queryType":{"name":"Query"},"mutationType":{"name":"Mutation"},"subscriptionType":null,
 "types":[{"name":"Query","kind":"OBJECT","fields":[{"name":"pastes"},{"name":"me"}]},
@@ -129,7 +129,7 @@ func huntFindings(t *testing.T, db string, extra ...string) (rows map[string]map
 // `report -findings -roles` and `export -format findings -roles`.
 func TestEveryKindHuntProvesIsAReportRecord(t *testing.T) {
 	_, db, rep, rolesFile := everyKindWorkspace(t)
-	kinds := []string{sqlErrorKind, debugPageKind, listingKind, gqlSchemaKind}
+	kinds := []string{sqlErrorKind, debugPageKind, listingKind}
 	recs, errOut := reportRecords(t, db)
 	for _, k := range kinds {
 		if len(recs[k]) != 1 {
@@ -264,20 +264,38 @@ func TestDirectoryListingIsAReportRecord(t *testing.T) {
 	}
 }
 
-func TestGraphQLSchemaReadIsAReportRecord(t *testing.T) {
+// A schema read names fields and shows no data: its record is a lead, with the
+// request that read it and the check that would turn it into a finding.
+func TestGraphQLSchemaReadIsALeadRecord(t *testing.T) {
 	site, db, _, _ := everyKindWorkspace(t)
-	recs, _ := reportRecords(t, db)
-	r := recordOf(t, recs, gqlSchemaKind)
-	checkRecord(t, r, gqlSchemaKind, "low", site.URL+"/graphql", "queries me, pastes", "200")
+	out := filepath.Join(t.TempDir(), "f.jsonl")
+	if _, errOut, err := captureBoth(t, func() error {
+		return cmdReport([]string{"-findings", "-db", db, "-format", "jsonl", "-o", out})
+	}); err != nil {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	raw, _ := os.ReadFile(out)
+	var leads []map[string]any
+	for _, r := range jsonLines(t, string(raw)) {
+		if r["kind"] == gqlSchemaKind {
+			leads = append(leads, r)
+		}
+	}
+	if len(leads) != 1 {
+		t.Fatalf("%d %s records: %v", len(leads), gqlSchemaKind, leads)
+	}
+	r := leads[0]
+	if r["tier"] != "lead" || r["label"] != "lead" || r["url"] != site.URL+"/graphql" || !strings.Contains(fmt.Sprint(r["check"]), "no credential") {
+		t.Errorf("record %v: want a lead at the endpoint with its check", r)
+	}
+	if ex, _ := r["excerpt"].(string); !strings.Contains(ex, "queries me, pastes") {
+		t.Errorf("excerpt %q lacks the root fields", ex)
+	}
 	if r["method"] != "POST" || !strings.Contains(fmt.Sprint(r["request_bytes"]), "__schema") {
 		t.Errorf("the request is a POST of the schema query: %v", r)
 	}
 	if rep, _ := r["reproduce"].(string); !strings.Contains(rep, "-X POST") || !strings.Contains(rep, "__schema") || !strings.Contains(rep, "Content-Type: application/json") {
 		t.Errorf("reproduce %q", rep)
-	}
-	hrows, _ := huntFindings(t, db)
-	if h := hrows[site.URL+"/graphql|"+gqlSchemaKind]; h == nil || h["score"].(float64) != 45 {
-		t.Errorf("hunt row %v", h)
 	}
 }
 

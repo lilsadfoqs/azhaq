@@ -12,6 +12,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
+	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/takeover"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
@@ -231,7 +232,7 @@ func buildFindings(g *graphView) findingSet {
 	}
 	answered := map[string]bool{} // the URLs a path check judged
 	answers := proof.AnswersOf(g.obs)
-	verdicts := proof.Judge(answers)
+	verdicts := hunt.Verdicts(answers)
 	exposures := exposureRecords(g.obs, command)
 	exposedURL := map[string]bool{}
 	for _, rec := range exposures {

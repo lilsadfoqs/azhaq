@@ -29,6 +29,7 @@ report.findings-secret-value-never	docs/commands/report.md	A secret's value is n
 report.path-checks	docs/commands/report.md	is a finding only when its answer shows what the path names and is not one of the host's own baselines	test:cmd/azhaq:TestPathChecksOnAHostWithBaselines;test:internal/proof:TestAFileIsAFindingOnlyWhenItsOwnBytesShowIt,TestABaselineIsDropped,TestAPanelIsAFindingByItsOwnTitle
 report.path-dropped	docs/commands/report.md	it is **dropped**, neither finding nor lead, when its answer equals a baseline	test:cmd/azhaq:TestPathChecksOnAHostWithBaselines;test:internal/proof:TestABaselineIsDropped
 report.path-finding	docs/commands/report.md	it is a **finding** when its status is 2xx and the bytes it holds are the file's own	test:cmd/azhaq:TestPathChecksOnAHostWithBaselines;test:internal/proof:TestAFileIsAFindingOnlyWhenItsOwnBytesShowIt,TestAPanelIsAFindingByItsOwnTitle
+report.path-viewer-lead	docs/commands/report.md	it is a **lead** when its title is Swagger UI or a GraphQL IDE	test:cmd/azhaq:TestPagesSwaggerAndPlain500AreLeadsATraceIsAFinding;test:internal/hunt:TestViewerPagesAreLeads
 report.path-lead	docs/commands/report.md	it is a **lead** otherwise: a redirect, a 401 or 403	test:cmd/azhaq:TestPathChecksOnAHostWithBaselines;test:internal/proof:TestAFileIsAFindingOnlyWhenItsOwnBytesShowIt,TestACheckWithNoBodyKeptIsALead
 report.path-answers-kept	docs/commands/report.md	The judged answers are the ones azhaq already received	test:cmd/azhaq:TestPathChecksOnAHostWithBaselines;test:internal/proof:TestACheckWithNoBodyKeptIsALead
 report.findings-labels	docs/commands/report.md	The labels are kept distinct, never merged: `proved` identifications come first	test:cmd/azhaq:TestFindingsReportFromAStoredRun,TestFindingsKeepAHandshakeKind
@@ -48,7 +49,9 @@ report.fold-answers	docs/commands/report.md	A finding or lead of one service tha
 report.sql-error-record	docs/commands/report.md	`sql-error` (severity medium): the body of a 5xx holds SQL error text	test:cmd/azhaq:TestSQLErrorTextIsAReportRecord
 report.debug-page-record	docs/commands/report.md	`debug-page` (medium): the body of a 5xx is a framework's debug page	test:cmd/azhaq:TestDebugPageIsAReportRecord
 report.directory-listing-record	docs/commands/report.md	`directory-listing` (low): a 2xx page whose title is a directory listing	test:cmd/azhaq:TestDirectoryListingIsAReportRecord
-report.graphql-schema-record	docs/commands/report.md	`graphql-schema` (low): `-graphql` read the endpoint's schema	test:cmd/azhaq:TestGraphQLSchemaReadIsAReportRecord
+report.api-description-record	docs/commands/report.md	`api-description` (low): a route an API description lists	test:cmd/azhaq:TestAPIDescriptionIsALeadUnlessARouteAnswersWithData;test:internal/hunt:TestAPIEffectNeedsAnUnauthenticatedAnswerWithData
+report.graphql-schema-record	docs/commands/report.md	`graphql-schema` (a lead): `-graphql` read the endpoint's schema	test:cmd/azhaq:TestGraphQLSchemaReadIsALeadRecord
+report.graphql-ide-lead	docs/commands/report.md	`graphql-ide` (a lead): a GraphiQL or Playground page answers	test:cmd/azhaq:TestGraphQLSchemaAndIDEAreLeads
 report.cross-role-record	docs/commands/report.md	`cross-role-access` (high; medium for a write that could not be read back): a `-roles` verdict of `proved` confidence, or with none	test:cmd/azhaq:TestRolesVerdictIsAReportRecord
 report.cross-role-proof	docs/commands/report.md	The proof is the answer the reader got, from the `roles.db` of the row's `dir`	test:cmd/azhaq:TestRolesVerdictIsAReportRecord
 report.roles-not-in-run	docs/commands/report.md	`-roles` is not part of a run, so the run's `tiers` do not count a verdict.	test:cmd/azhaq:TestEveryKindHuntProvesIsAReportRecord

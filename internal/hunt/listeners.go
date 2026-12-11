@@ -206,7 +206,7 @@ func (r Row) tierRank() int {
 // finding ranked by its severity beside the others, never merged with a lead
 // about the same name or route.
 type Measured struct {
-	Kind     string // dangling-dns, error-disclosure, sql-error, debug-page, directory-listing, graphql-schema, graphql-ide, cross-role-access, exposed-file (a file of the exposure pack)
+	Kind     string // dangling-dns, error-disclosure, sql-error, debug-page, directory-listing, api-description, cross-role-access, exposed-file (a file of the exposure pack)
 	Type     string // the row's type: Hostname when empty, URL for a route
 	Host     string // the row's key: the name, or the URL
 	Severity string
