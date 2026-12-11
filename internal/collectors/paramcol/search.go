@@ -103,6 +103,10 @@ type search struct {
 	// unchecked.
 	check sync.Mutex
 
+	// weakDropped holds the names whose only evidence, a change in size,
+	// lines or body, did not hold up when asked again.
+	weakDropped map[string]bool
+
 	mu sync.Mutex
 	// most and maxBytes are the largest group sent: smaller than any whose
 	// control changed the status (a query too long for the server).
@@ -1052,12 +1056,16 @@ func (s *search) differs(a, ref answer, q []pair) bool {
 
 // judge names how a differs from ref apart from reflected values and
 // names: status, size, headers, location or lines; empty if it does not.
-func (s *search) judge(a, ref answer) string {
+func (s *search) judge(a, ref answer) string { return s.judgeAt(a, ref, false) }
+
+// judgeAt is judge; measured makes the size count only when it is beyond the
+// spread measured, with no margin on top (see standsApart).
+func (s *search) judgeAt(a, ref answer, measured bool) string {
 	_, lineSlack, exact := s.tolerance()
 	switch {
 	case a.status != ref.status:
 		return "status"
-	case s.resized(a, ref):
+	case s.resized(a, ref, measured):
 		return "size"
 	case s.headers(a, ref):
 		return "headers"
@@ -1071,10 +1079,17 @@ func (s *search) judge(a, ref answer) string {
 	return ""
 }
 
-// resized: the sizes differ by more than the page's noise.
-func (s *search) resized(a, ref answer) bool {
+// resized: the sizes differ by more than the page's noise. The first look
+// at a group, from two requests' worth of noise, leaves half as much again
+// and 16 bytes to the page so that a few bytes of wobble do not cost the
+// checks a name gets; the evidence for a name (measured) has no margin.
+func (s *search) resized(a, ref answer, measured bool) bool {
 	slack, _, _ := s.tolerance()
-	if abs(a.length-ref.length) > slack+slack/2+16 {
+	margin := slack/2 + 16
+	if measured {
+		margin = 0
+	}
+	if abs(a.length-ref.length) > slack+margin {
 		return true
 	}
 	return slack == 0 && (a.words != ref.words || a.lines != ref.lines)
@@ -1106,6 +1121,10 @@ const sizeControls = 4
 // the names that follow are not: see vary.
 const sizeRepeats = 2
 
+// sizeAsks is how many times a name is asked on its own at least before it
+// is kept, whatever the page has shown.
+const sizeAsks = 3
+
 // vary notes that the page answered requests that should match with
 // answers that do not.
 func (s *search) vary() {
@@ -1115,17 +1134,20 @@ func (s *search) vary() {
 }
 
 // standsApart says whether seen, the answers to name that changed in a
-// weak way, hold up as evidence: names no page reads, as long as name, are
-// asked now, and each answer must differ from the reference and from each
-// of them as judge says. The name is then asked sizeRepeats more times,
-// with another value and a control after each, and those answers count
-// too, unless a name already stood apart through them with every answer
-// to requests that should match alike (calibration, controls, names asked
-// twice) since: the page has shown no variation. What they show is learned for the names that
-// follow: the size and line noise widens, and a body that changed with no
-// name to blame ends the rule that any other body is a change. Names that
-// come while the first is still checked wait for it, not repeat it.
-func (s *search) standsApart(name, value string, seen []answer) bool {
+// weak way (alone of them were asked with the name alone), hold up as
+// evidence, and what held. Names no page reads, as long as name, are asked
+// now (the controls). The name is asked again, with another value, until it
+// has been asked alone three times (sizeAsks), or twice more while the page
+// has shown any variation or no name has been through this yet, each time
+// followed by one more control. Each of its answers must differ from each
+// control by more than the spread the controls show among themselves (the
+// page's own variation, measured here). What the controls show is learned for the
+// names that follow: the size and line noise widens, and a body that
+// changed with no name to blame ends the rule that any other body is a
+// change. Names that come while the first is still checked wait for it, not
+// repeat it. A fixed value (a toggle's) is judged against controls that
+// carry it only: the reference's random values are another length.
+func (s *search) standsApart(name, value, kind string, seen []answer, alone int) (string, bool) {
 	s.mu.Lock()
 	first := !s.checked && !s.varied
 	s.mu.Unlock()
@@ -1141,22 +1163,29 @@ func (s *search) standsApart(name, value string, seen []answer) bool {
 		}
 	}
 	ref := strip(s.ref, nil)
-	ctl := []answer{ref}
+	var asked []answer
 	for i := 0; i < sizeControls; i++ {
 		q := controlFor([]string{name}, value)
 		a, ok := s.get(q)
 		if !ok {
-			return false
+			return "", false
 		}
-		ctl = append(ctl, strip(a, q))
+		asked = append(asked, strip(a, q))
+	}
+	ctl := asked
+	if value == "" {
+		ctl = append([]answer{ref}, asked...)
+	} else {
+		ref = asked[0]
 	}
 	seen = slices.Clone(seen)
 	s.mu.Lock()
 	again := s.varied || !s.checked
 	s.mu.Unlock()
-	repeats := 0
-	if again || !calm(ref, ctl[1:]) {
-		repeats = sizeRepeats
+	steady := !again && calm(ref, ctl[1:])
+	repeats := sizeRepeats
+	if steady {
+		repeats = max(sizeAsks-alone, 1)
 	}
 	for i := 0; i < repeats; i++ {
 		v := value
@@ -1166,13 +1195,16 @@ func (s *search) standsApart(name, value string, seen []answer) bool {
 		q := []pair{{name, v}}
 		a, ok := s.get(q)
 		if !ok {
-			return false
+			return "", false
 		}
 		seen = append(seen, strip(a, q))
+		if steady {
+			continue // the page has stayed calm: no step to move off
+		}
 		q = controlFor([]string{name}, value)
 		a, ok = s.get(q)
 		if !ok {
-			return false
+			return "", false
 		}
 		ctl = append(ctl, strip(a, q))
 	}
@@ -1189,23 +1221,43 @@ func (s *search) standsApart(name, value string, seen []answer) bool {
 	s.lineSlack = max(s.lineSlack, hiLines-loLines)
 	s.exact = s.exact && same
 	s.varied = s.varied || !stable
+	slack, lineSlack := s.slack, s.lineSlack
 	s.mu.Unlock()
 	for _, x := range seen {
 		for _, c := range ctl {
-			if s.judge(x, c) == "" {
-				if repeats > 0 {
-					s.vary() // asked again, it did not change as before
-				}
-				return false
+			if s.judgeAt(x, c, true) == "" {
+				s.vary() // asked again, it did not change as before
+				s.dropWeak(name)
+				return "", false
 			}
 		}
 	}
-	if repeats > 0 && stable {
-		s.mu.Lock()
-		s.checked = true
-		s.mu.Unlock()
+	s.mu.Lock()
+	s.checked = true
+	s.mu.Unlock()
+	n := len(ctl) - 1
+	if value != "" {
+		n = len(ctl)
 	}
-	return true
+	spread := fmt.Sprintf("%d B", slack)
+	switch kind {
+	case "lines":
+		spread = fmt.Sprintf("%d lines", lineSlack)
+	case "body":
+		spread = "a body that never varied"
+	}
+	return fmt.Sprintf("%s, on %d asks, beyond %d controls (spread %s)", kind, alone+repeats, n, spread), true
+}
+
+// dropWeak counts a name whose only evidence was a change in size, lines or
+// body that did not hold up: give says how many were left out.
+func (s *search) dropWeak(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.weakDropped == nil {
+		s.weakDropped = map[string]bool{}
+	}
+	s.weakDropped[name] = true
 }
 
 // calm says no answer of ans differs from ref in size, lines or body.
@@ -1271,7 +1323,10 @@ func (s *search) test(group []string, value string) (verdict, bool) {
 	}
 	base, echo := s.ref, 0
 	var control []pair
-	if s.controlled {
+	// A fixed value (a toggle's "1") is not the length of the reference's
+	// random ones: a page that answers by value length needs a control that
+	// carries the same value.
+	if s.controlled || value != "" {
 		control = controlFor(group, value)
 		c, ok := s.get(control)
 		if !ok {
@@ -1281,7 +1336,7 @@ func (s *search) test(group []string, value string) (verdict, bool) {
 		for _, n := range tokens(c.body, control) {
 			echo = max(echo, n)
 		}
-		if weak(s.judge(strip(c, control), strip(s.ref, nil))) {
+		if s.controlled && weak(s.judge(strip(c, control), strip(s.ref, nil))) {
 			s.vary()
 		}
 	}
@@ -1443,6 +1498,7 @@ func (s *search) process(ck *chunk, group []string, v verdict, inferred bool) {
 			w, ok := s.test(group, ck.fixed)
 			if ok && weak(v.why) && w.why == "" && !w.crowd {
 				s.vary() // the same name, asked again, changed nothing
+				s.dropWeak(group[0])
 			}
 			if !ok || w.why == "" || w.crowd {
 				return
@@ -1453,8 +1509,16 @@ func (s *search) process(ck *chunk, group []string, v verdict, inferred bool) {
 			seen = append(seen, w.ans)
 			ex = w.ex // the answer that confirmed it
 		}
-		if weak(why) && !s.standsApart(group[0], ck.fixed, seen) {
-			return
+		if weak(why) {
+			alone := 1 // the confirmation
+			if !inferred {
+				alone++ // so is the answer that found it
+			}
+			held, ok := s.standsApart(group[0], ck.fixed, why, seen, alone)
+			if !ok {
+				return
+			}
+			why = held
 		}
 		ck.set(group[0], why, ex)
 		ck.mu.Lock()

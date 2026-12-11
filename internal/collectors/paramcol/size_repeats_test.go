@@ -67,8 +67,9 @@ func stableSearch(w http.ResponseWriter, r *http.Request) {
 
 // A stable search page (a JSON list, as Juice Shop's) with eight names
 // that change its size: the first is asked again with fresh values, and
-// the page stays calm, so the others are not. The count is that of the
-// search with no repeats at all, plus the four of that one name.
+// the page stays calm, so the others get one more ask, the third. The count
+// is that of the search with no repeats at all, plus the four of the first
+// name and one for each of the seven after it.
 func TestStableSearchPageIsAskedAgainOnlyOnce(t *testing.T) {
 	why, n := reqs(t, stableSearch, "/rest/products/search", append(slices.Clone(stableNames), sizeWords("x", 41)[1:]...))
 	if len(why) != len(stableNames) {
@@ -104,8 +105,8 @@ func TestNamesOfSeparateGroupsShareTheFirstCheck(t *testing.T) {
 
 // stableSearchMax is set from a run with sizeRepeats = 0 (the requests of
 // the calibration, the groups, the confirmations and the controls), plus
-// the 4 of one name's repeats.
-const stableSearchMax = 78
+// the 4 of one name's repeats, plus the third ask each later name gets.
+const stableSearchMax = 85
 
 // A page whose size steps through three values from the first request:
 // the repeats are asked, and only the parameter that adds to the page is
@@ -125,7 +126,7 @@ func TestJitteryPageStillGetsSizeRepeats(t *testing.T) {
 	}
 	why, n := reqs(t, h, "/profile", sizeWords("limit", 49))
 	t.Logf("jitter page: %d requests, found %v", n, why)
-	if len(why) != 1 || why["limit"] != "size" {
+	if len(why) != 1 || !strings.HasPrefix(fmt.Sprint(why["limit"]), "size, on ") {
 		t.Fatalf("found %v, want limit alone", why)
 	}
 }
@@ -217,16 +218,17 @@ func TestSparseNamesAreFoundWithoutAskingEachLevelsOtherHalf(t *testing.T) {
 	// 1,000 names in the default groups (a bench page's depth), the names
 	// at the front, the back and the middle of theirs, and two in a group.
 	// max is the count of the same search with every second half asked as
-	// the first is narrowed (98, 91, 93 and 83), less what is saved.
+	// the first is narrowed (98, 91, 93 and 83), less what is saved, plus the asks each name after the first gets on its
+	// own to make three.
 	layouts := []struct {
 		name string
 		at   map[string]int
 		max  int64
 	}{
-		{"front", map[string]int{"q": 3, "sort": 120, "page": 330, "limit": 480, "lang": 700}, 85},
-		{"back", map[string]int{"q": 380, "sort": 384, "page": 600, "limit": 760, "lang": 999}, 82},
-		{"middle", map[string]int{"q": 190, "sort": 570, "page": 337, "limit": 475, "lang": 874}, 84},
-		{"pairs", map[string]int{"q": 10, "sort": 11, "page": 400, "limit": 401, "lang": 800}, 71},
+		{"front", map[string]int{"q": 3, "sort": 120, "page": 330, "limit": 480, "lang": 700}, 92},
+		{"back", map[string]int{"q": 380, "sort": 384, "page": 600, "limit": 760, "lang": 999}, 88},
+		{"middle", map[string]int{"q": 190, "sort": 570, "page": 337, "limit": 475, "lang": 874}, 91},
+		{"pairs", map[string]int{"q": 10, "sort": 11, "page": 400, "limit": 401, "lang": 800}, 77},
 	}
 	for _, l := range layouts {
 		t.Run(l.name, func(t *testing.T) {

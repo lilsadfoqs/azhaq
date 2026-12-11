@@ -272,11 +272,24 @@ func (s *search) give(page string, emit func(types.Observation) error, found map
 	}
 	var fail error
 	s.mu.Lock()
+	dropped := 0
+	for n := range s.weakDropped {
+		if _, ok := found[n]; !ok {
+			dropped++
+		}
+	}
 	stopped, lost, lostWhy := s.stopped, s.lost, s.lostWhy
 	if s.note != "" && len(found) == 0 {
 		notes = append(notes, page+": "+s.note)
 	}
 	s.mu.Unlock()
+	if dropped > 0 {
+		who := fmt.Sprintf("%d names changed the answer's size, lines or body but not on every ask against names no page reads, so they are not listed", dropped)
+		if dropped == 1 {
+			who = "1 name changed the answer's size, lines or body but not on every ask against names no page reads, so it is not listed"
+		}
+		notes = append(notes, page+": "+who)
+	}
 	switch {
 	case stopped != nil:
 		fail = stopped

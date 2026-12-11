@@ -49,7 +49,7 @@ func TestFindsHiddenParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 	why, _ := got["why"].(map[string]any)
-	if why["debug"] != "status" || why["search"] != "reflected" || why["limit"] != "size" || len(why) != 3 {
+	if why["debug"] != "status" || why["search"] != "reflected" || !strings.HasPrefix(fmt.Sprint(why["limit"]), "size, on ") || len(why) != 3 {
 		t.Fatalf("found %v", got)
 	}
 	if n := got["requests"].(float64); n > 60 {
@@ -291,7 +291,7 @@ func TestFloodKeepsEarlierGroups(t *testing.T) {
 		t.Error("a page that limits requests must fail")
 	}
 	why, _ := got["why"].(map[string]any)
-	if len(why) != 1 || why["category"] != "size" {
+	if len(why) != 1 || !strings.HasPrefix(fmt.Sprint(why["category"]), "size, on ") {
 		t.Errorf("found %v", got)
 	}
 	if note, _ := got["note"].(string); !strings.Contains(note, "not fully searched") {
@@ -322,7 +322,7 @@ func TestLongQueriesAreSplit(t *testing.T) {
 	c := New(srv.Client(), Options{Words: words, Rate: 10000})
 	got := runOn(t, c, srv.URL+"/catalog")
 	why, _ := got["why"].(map[string]any)
-	if len(why) != 1 || why["category"] != "size" {
+	if len(why) != 1 || !strings.HasPrefix(fmt.Sprint(why["category"]), "size, on ") {
 		t.Fatalf("found %v", got)
 	}
 	// 1001 names in groups of at most 62 once the server refused 125.

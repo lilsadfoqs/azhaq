@@ -43,7 +43,7 @@ func TestSizeWithinThePagesOwnVarianceIsNoCandidate(t *testing.T) {
 	c := New(srv.Client(), Options{Words: words, Chunk: 10, Rate: 10000, Threads: 1})
 	got := runOn(t, c, srv.URL+"/profile")
 	why, _ := got["why"].(map[string]any)
-	if len(why) != 1 || why["limit"] != "size" {
+	if len(why) != 1 || !strings.HasPrefix(fmt.Sprint(why["limit"]), "size, on ") {
 		t.Fatalf("found %v, want limit alone", why)
 	}
 }
