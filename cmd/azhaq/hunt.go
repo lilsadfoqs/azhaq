@@ -95,6 +95,9 @@ func cmdHunt(args []string) error {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("%d rows have a signal (%s); -limit %d printed the first %d (best first), %d are left out: -limit %d prints them all",
 			matched, countRows(all), *limit, len(list), matched-len(list), matched))
 	}
+	if line := secretsLeftOut(g.obs); line != "" {
+		rep.Notes = append(rep.Notes, line)
+	}
 	if len(roles) == 0 && signedWorkspace(path) {
 		rep.hint(rolesHint)
 	}

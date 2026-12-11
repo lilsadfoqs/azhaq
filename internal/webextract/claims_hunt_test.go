@@ -2,7 +2,7 @@ package webextract
 
 import "testing"
 
-// A generic secret needs a string of 8 characters or more with an entropy of
+// A generic secret needs a string of 10 characters or more with an entropy of
 // 3.2 bits a character or more; placeholders and values that are mostly
 // punctuation are left out, and a random value of the same shape is listed.
 func TestGenericSecretNeedsLengthEntropyAndNoPlaceholderOrPunctuation(t *testing.T) {
