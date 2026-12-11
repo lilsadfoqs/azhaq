@@ -255,8 +255,13 @@ func (r *regressRow) dirsTime(dir string) {
 	page := regressJuice + "rest/products/search"
 	_, am := run(page, 20*time.Minute, dir, azhaq, "params", "-u", page, "-w", pwords, "-silent")
 	_, jm := run(page, 20*time.Minute, dir, arjun, "-u", page, "-w", pwords, "-q", "-oJ", filepath.Join(dir, "arjun.json"))
-	r.record("PRB-13", false, am.Seconds <= 2*jm.Seconds,
-		"params at default flags on %s: azhaq %.1fs, arjun %.1fs (azhaq <= 2x arjun)", page, am.Seconds, jm.Seconds)
+	met := am.Seconds <= 2*jm.Seconds
+	why := ""
+	if !met || am.Error != "" {
+		why = "; " + paramsProfile(dir, page, pwords)
+	}
+	r.record("PRB-13", false, met,
+		"params at default flags on %s: azhaq %.1fs, arjun %.1fs (azhaq <= 2x arjun)%s", page, am.Seconds, jm.Seconds, why)
 }
 
 // loopbackPorts is the TCP ports listening on loopback or every address.
