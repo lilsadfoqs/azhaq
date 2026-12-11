@@ -354,7 +354,7 @@ func (c *Collector) runPrefix(ctx context.Context, seed types.Seed, emit func(ty
 					if uerr != nil {
 						recordStops(ip, udp.Stopped)
 						res := result{err: uerr}
-						if stopped(uerr) {
+						if stopped(uerr) || ctx.Err() != nil && udpHeld(udp) {
 							// What it settled is kept, with how far it asked the rest.
 							row := c.row(ip, ip, ports, s, edgeName, edge)
 							row["prefix"] = pf.String()
