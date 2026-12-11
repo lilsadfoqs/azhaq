@@ -18,8 +18,10 @@ type runCPU struct {
 	KatanaCPU  float64 `json:"katana_cpu_seconds"`
 	AzhaqWall  float64 `json:"azhaq_seconds"`
 	KatanaWall float64 `json:"katana_seconds"`
-	// Also is azhaq built at other refs (-also-ref), run in the same turns.
+	// Also is azhaq built at other refs (-also-ref, -before), run in the same turns.
 	Also []alsoCPU `json:"also,omitempty"`
+	// Before is the ref among Also that is the release before (-before).
+	Before string `json:"before,omitempty"`
 }
 
 type alsoCPU struct {
@@ -84,6 +86,20 @@ func benchRunCPU(app string) *runCPU {
 		}
 		row.Also = append(row.Also, a)
 		also += fmt.Sprintf("; in the same turns, azhaq at %s %.2f CPU s in %.1f s (%d runs)", b.Ref, a.CPU, a.Wall, len(alsoWalls[j]))
+	}
+	for _, a := range row.Also {
+		if a.Ref != beforeRef {
+			continue
+		}
+		row.Before = a.Ref
+		const timed = "juice-shop run: time ≤ 1.05× the release before's on this machine"
+		if a.Wall == 0 {
+			addCheck(timed, false, "azhaq at %s gave no run to compare with | %s", a.Ref, cmdLine(azhaq, azArgs...))
+			break
+		}
+		addCheck(timed, !slowerThanBefore(row.AzhaqWall, a.Wall), "azhaq %.1f s, azhaq at %s %.1f s (%.2f×, the median of %d runs in turn) | %s",
+			row.AzhaqWall, a.Ref, a.Wall, row.AzhaqWall/a.Wall, cpuRuns, cmdLine(azhaq, azArgs...))
+		break
 	}
 	addCheck(name, row.AzhaqCPU <= row.KatanaCPU,
 		"azhaq %.2f CPU s in %.1f s, katana %.2f CPU s in %.1f s (%.2f×, the median of %d runs in turn)%s | %s vs %s",
