@@ -5,3 +5,4 @@ docs-troubleshooting.chrome-gpu-zygote	docs/TROUBLESHOOTING.md	A sandboxed Chrom
 docs-troubleshooting.chrome-refused-exit2	docs/TROUBLESHOOTING.md	Chrome does not start and the command exits 2 before any request	test:cmd/azhaq:TestChromeIsNotRunWithoutItsSandboxUnlessAllowed
 docs-troubleshooting.sandbox-fallback-fast	docs/TROUBLESHOOTING.md	starts Chrome once more without it as soon as Chrome says so	test:internal/browser:TestSandboxFallbackStartsAtOnce
 docs-troubleshooting.sandbox-fallback-cost	docs/TROUBLESHOOTING.md	why, and what the refused start cost	test:internal/browser:TestSandboxFallbackStartsAtOnce
+docs-troubleshooting.state-target-sent	docs/TROUBLESHOOTING.md	A URL you gave as a target is sent whatever its name is, and azhaq prints it before the first request.	test:cmd/azhaq:TestGivenStateChangingTargetIsSent,TestRunNamesTheStateChangingTargetFirstAndSaysWhatBecameOfEach,TestDocsAgreeOnStateChangingGETs
