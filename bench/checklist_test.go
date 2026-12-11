@@ -46,7 +46,7 @@ func TestChecklistPassesOnTheStandIns(t *testing.T) {
 	}
 	skipWithoutPython(t)
 	oldRec, oldAz, oldWork := rec, azhaq, work
-	rec, azhaq, work = record{}, smokeBin, t.TempDir()
+	rec, azhaq, work = record{}, built(t), t.TempDir()
 	t.Cleanup(func() { rec, azhaq, work = oldRec, oldAz, oldWork })
 	benchChecklist()
 	if len(rec.Checks) < 18 {

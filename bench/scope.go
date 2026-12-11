@@ -68,7 +68,7 @@ func benchScope(app string) *scopeRow {
 	run("scope", 5*time.Minute, dir, azhaq, "run", "-scope", scopeFile, "-dirs", words, "-params", words,
 		"-ports", "80,"+strings.Split(site, ":")[2], "-graphql", "-db", db, "-quiet")
 	row.TrapRequests = trapped.Load()
-	out, _ := runOut(azhaq, "export", "-db", db, "-format", "urls")
+	out, _ := runOut(azhaq, "export", "-db", db, "-format", "urls", "-coverage", "all") // the URLs mapped, asked or not
 	for _, u := range lines(out) {
 		switch {
 		case strings.HasPrefix(u, site):

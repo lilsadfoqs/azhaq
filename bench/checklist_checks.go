@@ -229,7 +229,8 @@ func (c *checklist) webAndAPI() {
 	db := c.fresh("web")
 	azExec(c.dir, 5*time.Minute, "run", "-url", c.site.origin+"/", "-db", db, "-json", "-graphql")
 	settle()
-	urls := lines(must1(exec.Command(azhaq, "export", "-db", db, "-format", "urls").Output()))
+	// The whole map: a route template and a named route are never asked as written.
+	urls := lines(must1(exec.Command(azhaq, "export", "-db", db, "-format", "urls", "-coverage", "all").Output()))
 	have := map[string]bool{}
 	for _, u := range urls {
 		have[strings.TrimPrefix(u, c.site.origin)] = true

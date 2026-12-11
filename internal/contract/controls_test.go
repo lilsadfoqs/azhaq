@@ -158,7 +158,7 @@ func TestTheLedgerHoldsNoEndpointOfTheUser(t *testing.T) {
 		addr := ln.Addr().String()
 		ln.Close()
 		env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + l.Dir, "AZHAQ_DATA_DIR=" + filepath.Join(l.Dir, "data")}
-		srv := exec.Command(binPath, "run", "-url", l.Site.URL, "-allow", l.Allow(), "-sources", "none", "-db", "w.db",
+		srv := exec.Command(bin(), "run", "-url", l.Site.URL, "-allow", l.Allow(), "-sources", "none", "-db", "w.db",
 			"-serve", addr, "-worker-token", "tok", "-parallel", "1", "-quiet", "-json")
 		srv.Dir, srv.Env = l.Dir, env
 		must(t, srv.Start())
@@ -172,7 +172,7 @@ func TestTheLedgerHoldsNoEndpointOfTheUser(t *testing.T) {
 			}
 			time.Sleep(25 * time.Millisecond)
 		}
-		wrk := exec.Command(binPath, "worker", "-server", addr, "-token", "tok", "-slots", "4")
+		wrk := exec.Command(bin(), "worker", "-server", addr, "-token", "tok", "-slots", "4")
 		wrk.Dir, wrk.Env = l.Dir, env
 		must(t, wrk.Start())
 		done := make(chan error, 1)

@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -38,10 +40,34 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+var treeSeen sync.Once
+
+// built is the azhaq binary TestMain built from the tree. This package imports
+// none of that code, so go test would serve a kept result after it changed:
+// looking at the tree's files here, in a test, makes them what the test read.
+func built(t testing.TB) string {
+	t.Helper()
+	treeSeen.Do(func() {
+		filepath.WalkDir("..", func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if n := d.Name(); d.IsDir() && p != ".." && (strings.HasPrefix(n, ".") || n == "bench" || n == "node_modules") {
+				return filepath.SkipDir
+			}
+			if !d.IsDir() {
+				os.Stat(p)
+			}
+			return nil
+		})
+	})
+	return smokeBin
+}
+
 // smoke runs azhaq in dir and returns stdout, stderr and the exit code.
 func smoke(t *testing.T, dir string, args ...string) (string, string, int) {
 	t.Helper()
-	cmd := exec.Command(smokeBin, args...)
+	cmd := exec.Command(built(t), args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "AZHAQ_DATA_DIR="+filepath.Join(os.TempDir(), "azhaq-smoke-data"))
 	var out, errb bytes.Buffer
