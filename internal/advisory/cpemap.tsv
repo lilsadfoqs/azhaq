@@ -20,6 +20,24 @@
 # Office document generators wappalyzer names. `go run ./scripts/advindex
 # -unmapped FILE` lists the catalogue products this table has no line for.
 #
+# The names azhaq's port scan reports (internal/portscan) with no line below, one a
+# line, each with the reason; a test reads them, so a scan name has a line or is here:
+# left-out: Cisco SSH: the version is the SSH stack's own (Cisco-1.25), not an IOS release
+# left-out: Google gsmtp: a hosted service, not a release of a product
+# left-out: HP Integrated Lights-Out mpSSH: the version is mpSSH's own, not an iLO firmware release
+# left-out: Microsoft Exchange imapd: the greeting states no version
+# left-out: Microsoft Exchange pop3d: the version is a build number (15.01.2308.008); NVD names a release "2016" with a cumulative update
+# left-out: Microsoft Exchange smtpd: the version is the Windows SMTP service build, not an Exchange release
+# left-out: Microsoft ftpd: the version is the IIS level, as for Microsoft IIS
+# left-out: MikroTik RouterOS sshd: an operating system whose SSH greeting states no release
+# left-out: ProFTPD mod_sftp: a version the greeting states is the module's own, not ProFTPD's
+# left-out: SunSSH: the version is SunSSH's own, not a Solaris release, and no NVD record names SunSSH
+# left-out: VNC: the version is the RFB protocol version, not a release of any product
+# The names no NVD record was found for, searched in the NVD feeds on 2026-12-12 (no
+# vendor:product of an application, operating system or device names them):
+# no-record: FortiSSH: no NVD record found on 2026-12-12
+# no-record: MailHog: no NVD record found on 2026-12-12
+#
 # The wappalyzer and cpedetect lines were drafted by `go run ./scripts/advindex
 # -draft-map FILE` from those catalogues' own vendor and product fields, then
 # kept only where NVD has the product as an application and reviewed for
@@ -1815,8 +1833,27 @@ Apache httpd	apache:http_server	service
 Apache Tomcat	apache:tomcat	service
 Apache Traffic Server	apache:traffic_server	service
 Apache ZooKeeper	apache:zookeeper	service
+Asterisk PBX	asterisk:asterisk	service
+Asterisk PBX	asterisk:open_source	service
+Asterisk PBX	digium:asterisk	service
+Asterisk PBX	sangoma:asterisk	service
+Bftpd	bftpd:bftpd	service
+Bftpd	bftpd_project:bftpd	service
+Bftpd	jesse_smith:bftpd	service
+Bftpd	max-wilhelm_bruker:bftpd	service
 BIND	isc:bind	service
+Bitvise WinSSHD	bitvise:ssh_server	service
+Bitvise WinSSHD	bitvise:winsshd	service
 Caddy	caddyserver:caddy	service
+Cerberus ftpd	cerberus:ftp_server	service
+Cerberus ftpd	cerberusftp:ftp_server	service
+Cerberus ftpd	grant_averett:cerberus_ftp_server	service
+CommuniGate Pro SMTP	communigate:communigate_pro	service
+CommuniGate Pro SMTP	communigate:communigate_pro_core_server	service
+CommuniGate Pro SMTP	stalker:communigate_pro	service
+coturn	coturn_project:coturn	service
+Courier	double_precision_incorporated:courier-imap	service
+Courier	inter7:courier-imap	service
 Cyrus	cmu:cyrus_imap_server	service
 Cyrus	cyrus:imap	service
 dnsmasq	thekelleys:dnsmasq	service
@@ -1829,10 +1866,15 @@ Envoy	envoyproxy:envoy	service
 Exim	exim:exim	service
 FileZilla Server	filezilla-project:filezilla_server	service
 FileZilla Server	filezilla:filezilla_server	service
+Gene6 ftpd	gene6:g6_ftp_server	service
+glFTPd	glftpd:glftpd	service
+GNU Inetutils FTPd	gnu:inetutils	service
 Gunicorn	gunicorn:gunicorn	service
 HAProxy	haproxy:haproxy	service
 Haraka	haraka_project:haraka	service
 IceWarp smtpd	icewarp:mail_server	service
+INN	inn:inn	service
+INN	isc:inn	service
 Jenkins	jenkins:jenkins	service
 Jetty	eclipse:jetty	service
 Jetty	mortbay:jetty	service
@@ -1842,24 +1884,48 @@ Kerio Connect	gfi:kerio_connect	service
 libssh	libssh:libssh	service
 libssh2	libssh2:libssh2	service
 lighttpd	lighttpd:lighttpd	service
+Lotus Domino smtpd	hcltech:domino	service
+Lotus Domino smtpd	ibm:domino	service
+Lotus Domino smtpd	ibm:lotus_domino	service
+Lotus Domino smtpd	ibm:lotus_domino_enterprise_server	service
+Lotus Domino smtpd	ibm:lotus_domino_server	service
+Lotus Domino smtpd	ibm:lotus_domino_web_server	service
+Lotus Domino smtpd	lotus:domino	service
+Lotus Domino smtpd	lotus:domino_mail_server	service
+Lotus Domino smtpd	lotus:domino_r5_server	service
+Lotus Domino smtpd	lotus:domino_server	service
 Magento	magento:magento	service
+MailEnable smtpd	mailenable:mailenable	service
+MailEnable smtpd	mailenable:mailenable_enterprise	service
+MailEnable smtpd	mailenable:mailenable_professional	service
+MailEnable smtpd	mailenable:mailenable_standard	service
+Mailpit	axllent:mailpit	service
 MariaDB	mariadb:mariadb	service
 MDaemon smtpd	alt-n:mdaemon	service
 MDaemon smtpd	altn:mdaemon	service
 memcached	memcached:memcached	service
 Memcached	memcached:memcached	service
+MikroTik router ftpd	mikrotik:routeros	service
+MiniUPnPd	miniupnp.free:miniupnpd	service
+MiniUPnPd	miniupnp_project:miniupnpd	service
 mod_ssl	modssl:mod_ssl	service
 MongoDB	mongodb:mongodb	service
 Mosquitto	eclipse:mosquitto	service
 MySQL	mysql:mysql	service
 MySQL	oracle:mysql	service
 MySQL	oracle:mysql_server	service
+NcFTPd	ncftp:ncftpd_server	service
+Net-SNMP	net-snmp:net-snmp	service
+Net-SNMP	sourceforge:net-snmp	service
+Netatalk	netatalk:netatalk	service
+Netatalk	netatalk:open_source_apple_file_share_protocol_suite	service
 nginx	f5:nginx	service
 Nginx	f5:nginx	service
 nginx	nginx:nginx	service
 Nginx	nginx:nginx	service
 Node.js	nodejs:node.js	service
 Ollama	ollama:ollama	service
+OpenLDAP	openldap:openldap	service
 OpenSMTPD	openbsd:opensmtpd	service
 OpenSMTPD	opensmtpd:opensmtpd	service
 OpenSSH	openbsd:openssh	service
@@ -1879,11 +1945,13 @@ Redis	redis:redis	service
 Redis	redislabs:redis	service
 Ruby	ruby-lang:ruby	service
 Samba smbd	samba:samba	service
+Sambar ftpd	sambar:sambar_server	service
 Sendmail	sendmail:sendmail	service
 Serv-U ftpd	solarwinds:serv-u	service
 Serv-U SSH Server	solarwinds:serv-u	service
 Squid	squid-cache:squid	service
 Squid	squid:squid	service
+Titan ftpd	southrivertech:titan_ftp_server	service
 Tomcat	apache:tomcat	service
 Tornado	tornadoweb:tornado	service
 Traefik	traefik:traefik	service
@@ -1892,6 +1960,8 @@ vsftpd	beasts:vsftpd	service
 vsftpd	vsftpd_project:vsftpd	service
 Werkzeug	palletsprojects:werkzeug	service
 WordPress	wordpress:wordpress	service
+WS FTPd	ipswitch:ws_ftp_server	service
+WS FTPd	progress:ws_ftp_server	service
 ZooKeeper	apache:zookeeper	service
 Adminer	adminer:adminer	wappalyzer
 Adobe ColdFusion	adobe:coldfusion	wappalyzer
