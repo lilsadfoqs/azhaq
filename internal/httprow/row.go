@@ -166,6 +166,9 @@ type Detected struct {
 	Version  string `json:"version,omitempty"`
 	Matcher  string `json:"matcher,omitempty"`
 	Many     string `json:"many,omitempty"` // "1": one of many products the template names
+	// NVD is the vendor:product the template states for its product, when it
+	// states one: what tells this name to be another the run gave the same product.
+	NVD string `json:"nvd,omitempty"`
 	// Icon is "1" when the hash of an image is all that named it: a lead, not
 	// an identification, until a read of the product itself says the same.
 	Icon string `json:"icon,omitempty"`

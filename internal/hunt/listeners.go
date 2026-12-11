@@ -46,6 +46,10 @@ type Ident struct {
 	// version (its address, a name that resolves to it): one row for the service,
 	// whatever it was reached as. A name that read another product is not here.
 	Also []string `json:"also_named,omitempty"`
+	// DetectedBy are the detection templates that named the same product under
+	// another name on this listener (each with the version it stated, when that
+	// is not the row's): evidence on the row, not a row of its own.
+	DetectedBy []string `json:"detected_by,omitempty"`
 }
 
 // NextAdvisory is an advisory of a listener's product and version that follows
@@ -112,6 +116,9 @@ func (l Listener) row(db string) Row {
 	}
 	if len(id.Also) > 0 {
 		named += "; also answered as " + join(id.Also, 4)
+	}
+	if len(id.DetectedBy) > 0 {
+		named += "; also named by " + join(id.DetectedBy, 3)
 	}
 	rs := []Reason{{"identified", named}}
 	if id.AdvisoryID != "" {

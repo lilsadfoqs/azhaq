@@ -52,7 +52,11 @@ type findingRecord struct {
 	// Source says what named the product of an identification a name's root
 	// page gave: page title, generator, header X-Powered-By, header Server or
 	// technology. A title is no version: the version is only what one stated.
-	Source       string   `json:"source,omitempty"`
+	Source string `json:"source,omitempty"`
+	// DetectedBy are the detection templates that named this product under
+	// another name on the listener, each with the version it stated when that
+	// differs from the row's: evidence on the row, not a row of its own.
+	DetectedBy   []string `json:"detected_by,omitempty"`
 	AdvisoryID   string   `json:"advisory_id,omitempty"`
 	AdvisoryURL  string   `json:"advisory_url,omitempty"`
 	Lead         string   `json:"lead,omitempty"` // an advisory record's service lead: "host:port Product"
@@ -484,6 +488,9 @@ func findingMarkdown(r findingRecord, group ...findingRecord) string {
 	if r.Source != "" {
 		b.WriteString(", named by " + r.Source)
 	}
+	if len(r.DetectedBy) > 0 {
+		b.WriteString("; also named by " + strings.Join(r.DetectedBy, ", "))
+	}
 	if len(group) > 1 {
 		b.WriteString(" — " + advisoryFold(group))
 	} else if r.AdvisoryID != "" {
@@ -692,6 +699,9 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 				rec.Source = svc.Source
 			}
 		}
+		if svc, ok := services[targetOf(rec)+"\x00"+advisory.ProductKey(rec.Product)]; ok {
+			rec.DetectedBy = svc.Templates
+		}
 		return rec
 	}
 	covered := map[string]bool{}    // advisory id + target a verify row already records
@@ -774,7 +784,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 		}
 		p := identProof(svc)
 		rec := findingRecord{Tier: proof.TierIdentification, Kind: "software-version", Label: verify.VersionOnly, Severity: "info",
-			Host: host, Port: svc.Port, URL: svc.Origin, Product: svc.Product, Version: svc.Version, Source: svc.Source,
+			Host: host, Port: svc.Port, URL: svc.Origin, Product: svc.Product, Version: svc.Version, Source: svc.Source, DetectedBy: svc.Templates,
 			Request: p.Method + " " + p.Target, Evidence: p.Excerpt, Command: command, Collector: p.How, Proof: p, names: svc.Names}
 		if foldedInto(rec) {
 			continue
@@ -799,7 +809,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 		}
 		p := identProof(svc)
 		rec := findingRecord{Tier: proof.TierIdentification, Kind: "software-version", Label: verify.VersionOnly, Severity: "info",
-			Host: host, Port: svc.Port, URL: svc.Origin, Product: svc.Product, Source: svc.Source,
+			Host: host, Port: svc.Port, URL: svc.Origin, Product: svc.Product, Source: svc.Source, DetectedBy: svc.Templates,
 			Request: p.Method + " " + p.Target, Evidence: "no version seen: " + p.Excerpt, Command: command, Collector: p.How, Proof: p, names: svc.Names}
 		if foldedInto(rec) {
 			continue

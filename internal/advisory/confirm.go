@@ -147,7 +147,11 @@ func services(obs []types.StoredObservation, needVersion bool) []Service {
 			// What a detection template extracted with a version.
 			for _, d := range row.Detected {
 				if d.Product != "" && d.Version != "" && !d.IconOnly() && !foreignVersion(row.Server, d.Product, d.Version) && classify(d.Product, detectedSource(d)) != skip && kept(d.ViaProxy != "") {
-					add(web(d.Product, d.Version, d.Said(), SourceDetect))
+					s := web(d.Product, d.Version, d.Said(), SourceDetect)
+					if d.Many == "" {
+						s.Template, s.NVD = d.Template, d.NVD
+					}
+					add(s)
 				}
 			}
 		}
@@ -156,7 +160,7 @@ func services(obs []types.StoredObservation, needVersion bool) []Service {
 	if needVersion {
 		out = mergeListeners(out, addrs)
 	}
-	return append(out, namedApps(obs, out, addrs, needVersion)...)
+	return foldTemplates(append(out, namedApps(obs, out, addrs, needVersion)...), addrs)
 }
 
 // namedApps are the applications a name's root page names, as services of that
@@ -170,10 +174,10 @@ func namedApps(obs []types.StoredObservation, have []Service, addrs map[string]s
 		return nil
 	}
 	listenerOf := listenerFn(addrs)
-	by := map[string][]Service{} // listener + product → what the listener's rows name
-	for _, s := range have {
+	by := map[string][]int{} // listener + product → the listener's rows that name it
+	for i, s := range have {
 		k := listenerOf(s) + "|" + identity(s.Product)
-		by[k] = append(by[k], s)
+		by[k] = append(by[k], i)
 	}
 	var out []Service
 	for _, a := range apps {
@@ -181,9 +185,10 @@ func namedApps(obs []types.StoredObservation, have []Service, addrs map[string]s
 			continue
 		}
 		dup := false
-		for _, e := range by[listenerOf(a.Service)+"|"+identity(a.Product)] {
-			if a.Plain || sameName(e, a.Service) && (a.Version == "" || e.Version == a.Version || refines(e.Version, a.Version)) {
+		for _, i := range by[listenerOf(a.Service)+"|"+identity(a.Product)] {
+			if e := have[i]; a.Plain || sameName(e, a.Service) && (a.Version == "" || e.Version == a.Version || refines(e.Version, a.Version)) {
 				dup = true
+				noteTemplate(&have[i], a.Service) // the row stays, a template's name is evidence on it
 				break
 			}
 		}
@@ -487,6 +492,7 @@ func mergeListeners(in []Service, addrs map[string]string) []Service {
 		}
 		win.Origin = firstNonEmpty(win.Origin, lose.Origin)
 		win.H2 = firstNonEmpty(win.H2, lose.H2)
+		noteTemplate(&win, lose)
 		// A version that does not refine the winner is said, not dropped.
 		for _, v := range append([]string{lose.Version}, lose.AlsoSeen...) {
 			if !refines(win.Version, v) && !slices.Contains(win.AlsoSeen, v) {

@@ -8,6 +8,7 @@
 - Compiled: 2389 requests from 2388 templates
 - Skipped: 380
 - Extractors dropped (unsupported type or part, only the version is lost): 29
+- Requests that state their product's NVD vendor:product (the template's cpe or metadata, or `scripts/detectgen/nvd_hand.tsv`): 1365
 
 ## Skipped by reason
 

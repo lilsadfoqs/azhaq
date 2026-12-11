@@ -203,7 +203,7 @@ found in
 | `status`, `title` | For an answer. |
 | `catchall` | For an answer: `true` when it is the page every unknown path gets. |
 | `ip`, `host`, `port`, `protocol`, `state`, `service` | For a port: the address, the name it was scanned under (empty for an address given as such), the port number, `tcp` or `udp`, `open` (UDP also `open\|filtered`) and the service when one was named. |
-| `key` (`host:port`), `score`, `reasons`, `next`, `tier`, `proof`, `host`, `port`, `what`, `product`, `version`, `source`, `advisory_id`, `advisory_url`, `advisories`, `label`, `severity`, `kev`, `cvss`, `evidence`, `command`, `also_named` | For `identified` and `finding`: the fields of the row in `azhaq hunt -json`, with the values the row has when it is printed. `rank` is not there (it exists only once every row of the workspace is ordered), and `type` and `kind` are the line's own (`identified` is `tier` `identification`). `collector` is the collector of the record the row is read from (`azhaq-ports`, `azhaq-http`, `azhaq-advisories`, `azhaq-verify`). |
+| `key` (`host:port`), `score`, `reasons`, `next`, `tier`, `proof`, `host`, `port`, `what`, `product`, `version`, `source`, `advisory_id`, `advisory_url`, `advisories`, `label`, `severity`, `kev`, `cvss`, `evidence`, `command`, `also_named`, `detected_by` | For `identified` and `finding`: the fields of the row in `azhaq hunt -json`, with the values the row has when it is printed. `rank` is not there (it exists only once every row of the workspace is ordered), and `type` and `kind` are the line's own (`identified` is `tier` `identification`). `collector` is the collector of the record the row is read from (`azhaq-ports`, `azhaq-http`, `azhaq-advisories`, `azhaq-verify`). |
 
 ### Coverage
 

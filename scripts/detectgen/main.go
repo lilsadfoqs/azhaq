@@ -17,6 +17,7 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -25,6 +26,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"go.yaml.in/yaml/v3"
 
@@ -108,8 +110,12 @@ func total(m map[string]int) int {
 type template struct {
 	ID   string `yaml:"id"`
 	Info struct {
-		Name     string `yaml:"name"`
-		Severity string `yaml:"severity"`
+		Name           string `yaml:"name"`
+		Severity       string `yaml:"severity"`
+		Classification struct {
+			CPE any `yaml:"cpe"`
+		} `yaml:"classification"`
+		Metadata map[string]any `yaml:"metadata"`
 	} `yaml:"info"`
 	HTTP     []map[string]any `yaml:"http"`
 	Requests []map[string]any `yaml:"requests"`
@@ -294,6 +300,9 @@ func compileBlock(t *template, b map[string]any) (u *detect.Unit, dropped int, r
 	}
 	unit.Product = detect.Product(title)
 	unit.Multi = !unit.And && len(names) >= detect.MatcherNamed
+	if !unit.Multi { // a shared detector's products are its matcher names, not the template's
+		unit.NVD = nvdOf(t)
+	}
 	return unit, dropped, ""
 }
 
@@ -512,6 +521,56 @@ func list(v any) []any {
 	return []any{v}
 }
 
+// nvdOf is the NVD vendor:product a template states for what it detects: its
+// classification cpe (an application's), else the vendor and product of its
+// metadata. The hand table (nvd_hand.tsv) settles a template with none, or
+// a wrong one; "-" there says the template names no product of NVD's.
+func nvdOf(t *template) string {
+	if v, ok := nvdHand()[t.ID]; ok {
+		if v == "-" {
+			return ""
+		}
+		return v
+	}
+	if c, ok := t.Info.Classification.CPE.(string); ok {
+		// cpe:2.3:a:vendor:product:version:...
+		if f := strings.Split(strings.TrimSpace(c), ":"); len(f) > 4 && f[0] == "cpe" && f[2] == "a" && f[3] != "" && f[3] != "*" && f[4] != "" && f[4] != "*" &&
+			!strings.Contains(c, `\`) {
+			return strings.ToLower(f[3] + ":" + f[4])
+		}
+	}
+	v, p := strings.ToLower(strings.TrimSpace(str(t.Info.Metadata["vendor"]))), strings.ToLower(strings.TrimSpace(str(t.Info.Metadata["product"])))
+	if v != "" && p != "" && v != "<nil>" && p != "<nil>" && !strings.ContainsAny(v+p, " :") {
+		return v + ":" + p
+	}
+	return ""
+}
+
+//go:embed nvd_hand.tsv
+var nvdHandTSV string
+
+var (
+	nvdHandOnce sync.Once
+	nvdHandMap  map[string]string
+)
+
+// nvdHand is template id → vendor:product, from nvd_hand.tsv: id, value, and
+// the recorded reason (what the template matches), tab-separated.
+func nvdHand() map[string]string {
+	nvdHandOnce.Do(func() {
+		nvdHandMap = map[string]string{}
+		for _, l := range strings.Split(nvdHandTSV, "\n") {
+			if l = strings.TrimSpace(l); l == "" || strings.HasPrefix(l, "#") {
+				continue
+			}
+			if f := strings.Split(l, "\t"); len(f) >= 3 {
+				nvdHandMap[f[0]] = f[1]
+			}
+		}
+	})
+	return nvdHandMap
+}
+
 func str(v any) string {
 	if v == nil {
 		return ""
@@ -527,7 +586,14 @@ func sourceDoc(res *result, tag, commit string) string {
 	fmt.Fprintf(&b, "- Release tag: %s\n- Commit: %s\n", orNone(tag), orNone(commit))
 	fmt.Fprintf(&b, "- Compiled: %d requests from %d templates\n", len(res.data.Units), res.templates)
 	fmt.Fprintf(&b, "- Skipped: %d\n", total(res.data.Skipped))
-	fmt.Fprintf(&b, "- Extractors dropped (unsupported type or part, only the version is lost): %d\n\n", res.extractorsDroped)
+	fmt.Fprintf(&b, "- Extractors dropped (unsupported type or part, only the version is lost): %d\n", res.extractorsDroped)
+	nvd := 0
+	for _, u := range res.data.Units {
+		if u.NVD != "" {
+			nvd++
+		}
+	}
+	fmt.Fprintf(&b, "- Requests that state their product's NVD vendor:product (the template's cpe or metadata, or `scripts/detectgen/nvd_hand.tsv`): %d\n\n", nvd)
 	b.WriteString("## Skipped by reason\n\n")
 	type kv struct {
 		k string

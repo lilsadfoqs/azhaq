@@ -185,6 +185,7 @@ func pageAppsAndIcons(obs []types.StoredObservation) ([]pageApp, []iconCand) {
 			}
 			ic := iconCand{Host: u.Hostname(), Port: port, Origin: u.Scheme + "://" + u.Host, From: row.URL, Hash: row.Favicon, IconURL: row.FaviconURL, ObservedAt: o.ObservedAt}
 			for _, d := range row.Detected {
+				before := len(cands)
 				if d.IconOnly() {
 					if p := strings.TrimSpace(d.Product); p != "" {
 						ic.Products = append(ic.Products, iconProduct{Product: p, Ask: d.Ask})
@@ -195,6 +196,9 @@ func pageAppsAndIcons(obs []types.StoredObservation) ([]pageApp, []iconCand) {
 					d.Version = ""
 				}
 				add(d.Product, d.Version, detectedSource(d), d.Said(), d.ViaProxy != "")
+				if d.Many == "" && len(cands) > before {
+					cands[before].Template, cands[before].NVD = d.Template, d.NVD
+				}
 			}
 			if len(ic.Products) > 0 && (root || from != "") {
 				icons = append(icons, ic) // an icon is the front page's: another page's hash is no lead
@@ -206,8 +210,14 @@ func pageAppsAndIcons(obs []types.StoredObservation) ([]pageApp, []iconCand) {
 				case !ok:
 					at[k] = len(out)
 					out = append(out, c)
-				case moreSpecific(c.Version, out[i].Version):
-					out[i] = c // one row: the version a source stated beats none
+				default:
+					// One row: the version a source stated beats none, and a template's name is evidence on it.
+					win, lose := out[i], c
+					if moreSpecific(c.Version, out[i].Version) {
+						win, lose = c, out[i]
+					}
+					noteTemplate(&win.Service, lose.Service)
+					out[i] = win
 				}
 			}
 		}

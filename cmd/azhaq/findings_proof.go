@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -164,9 +165,26 @@ func servicesByTarget(obs []types.StoredObservation) map[string]advisory.Service
 	for _, list := range [][]advisory.Service{advisory.ServicesAnyVersion(obs), advisory.Services(obs)} {
 		for _, s := range list {
 			k := s.Target() + "\x00" + advisory.ProductKey(s.Product)
-			if _, ok := out[k]; !ok || s.Version != "" {
+			prev, ok := out[k]
+			if !ok || s.Version != "" {
+				// The list with no version holds the templates a version-less row folded in.
+				s.Templates = unionStrings(s.Templates, prev.Templates)
 				out[k] = s
+			} else {
+				prev.Templates = unionStrings(prev.Templates, s.Templates)
+				out[k] = prev
 			}
+		}
+	}
+	return out
+}
+
+// unionStrings is a, then what b has that a has not.
+func unionStrings(a, b []string) []string {
+	out := append([]string(nil), a...)
+	for _, x := range b {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
 		}
 	}
 	return out
