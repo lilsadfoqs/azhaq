@@ -412,3 +412,143 @@ func TestNVDHandTableRowsAreRecorded(t *testing.T) {
 		}
 	}
 }
+
+// Compiling a tree again and again gives the same bytes, however the maps
+// of the compiler happen to iterate.
+func TestEveryRunGivesTheSameBytes(t *testing.T) {
+	first, _, err := generate(fixtures, "v0.0.1", "abc123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 5; i++ {
+		again, _, err := generate(fixtures, "v0.0.1", "abc123")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range outputs {
+			if !bytes.Equal(first[name], again[name]) {
+				t.Fatalf("run %d: %s differs from the first run", i+2, name)
+			}
+		}
+	}
+}
+
+// writeOutputs compiles the fixture tree into a new directory, as a committed
+// copy of the data, and returns it.
+func writeOutputs(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := run(fixtures, dir, "v0.0.1", "abc123"); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestCheckPassesOnWhatRunWrote(t *testing.T) {
+	dir := writeOutputs(t)
+	if err := runCheck(fixtures, dir, "", ""); err != nil {
+		t.Fatalf("a fresh run does not pass its own check: %v", err)
+	}
+}
+
+// A committed name that the compiler would not make today is named in the
+// check's output, with the template it is on.
+func TestCheckNamesTheTemplateThatDiffers(t *testing.T) {
+	dir := writeOutputs(t)
+	gz, err := os.ReadFile(filepath.Join(dir, "templates.json.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d detect.Data
+	if err := unpack(gz, &d); err != nil {
+		t.Fatal(err)
+	}
+	for i := range d.Units {
+		if d.Units[i].ID == "widget-detect" {
+			d.Units[i].Product = "Widget Detected"
+		}
+	}
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	enc := json.NewEncoder(zw)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(d); err != nil {
+		t.Fatal(err)
+	}
+	zw.Close()
+	if err := os.WriteFile(filepath.Join(dir, "templates.json.gz"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCheck(fixtures, dir, "", ""); err == nil {
+		t.Fatal("a changed name passes the check")
+	}
+	want, _, _ := generate(fixtures, "v0.0.1", "abc123")
+	got := diffData(&d, mustUnpack(t, want["templates.json.gz"]))
+	if len(got) != 1 || got[0] != `widget-detect: product "Widget Detected", compiled "Widget"` {
+		t.Errorf("diff = %q", got)
+	}
+}
+
+func TestCheckFailsOnAnotherRelease(t *testing.T) {
+	dir := writeOutputs(t)
+	src, err := os.ReadFile(filepath.Join(dir, "SOURCE.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := strings.Replace(string(src), "- Commit: abc123", "- Commit: def456", 1)
+	if err := os.WriteFile(filepath.Join(dir, "SOURCE.md"), []byte(other), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The check compiles with the commit the file names, so only an edit of
+	// something the compile does not state is a difference.
+	if err := runCheck(fixtures, dir, "", ""); err != nil {
+		t.Fatalf("a SOURCE.md that names its own commit fails: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "SOURCE.md"), []byte(strings.Replace(other, "Skipped: 2", "Skipped: 3", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCheck(fixtures, dir, "", ""); err == nil {
+		t.Error("a SOURCE.md with another count passes the check")
+	}
+}
+
+func mustUnpack(t *testing.T, gz []byte) *detect.Data {
+	t.Helper()
+	var d detect.Data
+	if err := unpack(gz, &d); err != nil {
+		t.Fatal(err)
+	}
+	return &d
+}
+
+// The same data compressed another way (as another Go release does) passes:
+// the check is of the data, not of the bytes around it.
+func TestCheckPassesWhenOnlyTheCompressionDiffers(t *testing.T) {
+	dir := writeOutputs(t)
+	p := filepath.Join(dir, "templates.json.gz")
+	gz, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(gz))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestSpeed)
+	zw.Write(raw)
+	zw.Close()
+	if bytes.Equal(buf.Bytes(), gz) {
+		t.Fatal("the fixture compresses the same at both levels: the test shows nothing")
+	}
+	if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runCheck(fixtures, dir, "", ""); err != nil {
+		t.Fatalf("the same data, compressed another way, fails the check: %v", err)
+	}
+}

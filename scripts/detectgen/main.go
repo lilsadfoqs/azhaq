@@ -12,6 +12,12 @@
 // -pack compiles the exposure pack instead: the templates of DIR/http/exposures
 // and DIR/http/misconfiguration that PACK/ids.tsv lists, in the order of their
 // severity, then their kind, then their id, into PACK/templates.json.gz.
+//
+// -check DIR compiles the release again and compares it with the files in DIR
+// (internal/detect), as CI does: the tag and commit come from DIR/SOURCE.md,
+// every difference is listed by template, and the exit status is 1 if there is one.
+//
+//	go run ./scripts/detectgen -src DIR -check internal/detect
 package main
 
 import (
@@ -40,6 +46,7 @@ func main() {
 	out := flag.String("out", "internal/detect", "output directory")
 	tag := flag.String("tag", "", "release tag")
 	commit := flag.String("commit", "", "release commit")
+	check := flag.String("check", "", "compile the release again and compare it with the files in this directory (its SOURCE.md names the tag and commit); nothing is written")
 	pack := flag.String("pack", "", "compile the exposure pack in this directory (its ids.tsv) instead of the detection templates")
 	flag.Parse()
 	if *src == "" {
@@ -47,6 +54,9 @@ func main() {
 		os.Exit(2)
 	}
 	do := run
+	if *check != "" {
+		do, *out = runCheck, *check
+	}
 	if *pack != "" {
 		do, *out = runPack, *pack
 	}
@@ -57,39 +67,51 @@ func main() {
 }
 
 func run(src, out, tag, commit string) error {
-	res, err := compileTree(src)
+	files, res, err := generate(src, tag, commit)
 	if err != nil {
 		return err
+	}
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		return err
+	}
+	for _, name := range outputs {
+		if err := os.WriteFile(filepath.Join(out, name), files[name], 0o644); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("compiled %d units from %d templates, skipped %d, %d bytes\n",
+		len(res.data.Units), res.templates, total(res.data.Skipped), len(files["templates.json.gz"]))
+	return nil
+}
+
+// outputs are the files a run writes, and a check compares.
+var outputs = []string{"templates.json.gz", "SOURCE.md", "LICENSE.md"}
+
+// generate compiles the release in src into the bytes of every output file.
+func generate(src, tag, commit string) (map[string][]byte, *result, error) {
+	res, err := compileTree(src)
+	if err != nil {
+		return nil, nil, err
 	}
 	var buf bytes.Buffer
 	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 	enc := json.NewEncoder(zw)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(res.data); err != nil {
-		return err
+		return nil, nil, err
 	}
 	if err := zw.Close(); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(out, 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(out, "templates.json.gz"), buf.Bytes(), 0o644); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(out, "SOURCE.md"), []byte(sourceDoc(res, tag, commit)), 0o644); err != nil {
-		return err
+		return nil, nil, err
 	}
 	lic, err := os.ReadFile(filepath.Join(src, "LICENSE.md"))
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	if err := os.WriteFile(filepath.Join(out, "LICENSE.md"), lic, 0o644); err != nil {
-		return err
-	}
-	fmt.Printf("compiled %d units from %d templates, skipped %d, %d bytes\n",
-		len(res.data.Units), res.templates, total(res.data.Skipped), buf.Len())
-	return nil
+	return map[string][]byte{
+		"templates.json.gz": buf.Bytes(),
+		"SOURCE.md":         []byte(sourceDoc(res, tag, commit)),
+		"LICENSE.md":        lic,
+	}, res, nil
 }
 
 type result struct {
@@ -634,7 +656,10 @@ func sourceDoc(res *result, tag, commit string) string {
 	b.WriteString("## Regenerate\n\n")
 	b.WriteString("Unpack a nuclei-templates release, then run from the repository root:\n\n")
 	b.WriteString("```\ngo run ./scripts/detectgen -src DIR -out internal/detect -tag TAG -commit SHA\n```\n\n")
-	b.WriteString("The output is deterministic: the same release gives the same bytes.\n")
+	b.WriteString("The output is deterministic: the same release gives the same data, byte for byte (the compressed\n")
+	b.WriteString("bytes around it differ between Go releases). CI compiles the release this file names again and\n")
+	b.WriteString("fails on any difference in the data, listing the templates that differ:\n\n")
+	b.WriteString("```\ngo run ./scripts/detectgen -src DIR -check internal/detect\n```\n")
 	return b.String()
 }
 
