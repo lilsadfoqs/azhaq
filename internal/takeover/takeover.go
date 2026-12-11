@@ -7,7 +7,9 @@
 package takeover
 
 import (
+	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
@@ -54,11 +56,11 @@ func (f Finding) Settled() Finding {
 // ListRead is when the public takeover list's entries (and the takeover
 // templates of nuclei-templates for the providers the list lacks) were read;
 // the list changes as providers change. Fly.io is left out: the list marks
-// it "Not vulnerable" (read 2026-12-09), Fly's custom-domain docs say a
+// it "Not vulnerable" (read 2026-12-12), Fly's custom-domain docs say a
 // hostname is proven by DNS records, not by who owns the .fly.dev name, and
 // say nothing on whether a released name can be taken, so it is not claimable.
 // A CNAME to .fly.dev that does not resolve is only a dangling-dns record.
-const ListRead = "2026-12-04"
+const ListRead = "2026-12-12"
 
 // service is a hosting service whose names can be claimed by anyone.
 type service struct {
@@ -73,6 +75,75 @@ type service struct {
 	// entry is where the row comes from: the public list's entry, or for a
 	// provider the list lacks, the nuclei takeover template it was read from.
 	entry string
+}
+
+// need is what a page match must come with, beside the body text: the
+// answer's status, a text in its response headers, and more body texts the
+// provider's template asks for together. A service with no entry in needs
+// takes the body alone.
+type need struct {
+	status int              // the status code, 0 for any
+	header string           // text the response headers hold (any case), "" for none
+	and    []*lazyre.Regexp // each must match the body too
+}
+
+// needs are by service name. Each comes from the template of
+// nuclei-templates the row names (status and header words), read 2026-12-12.
+var needs = map[string]need{
+	"AnnounceKit": {status: 404},
+	"Softr":       {status: 404},
+	"Wix":         {status: 404},
+	"Surge.sh":    {status: 404},
+	"UptimeRobot": {status: 404, header: "Server: Caddy"},
+	"Bitbucket":   {header: "text/plain"},
+	// S3's own body, so only the header tells it from AWS S3.
+	"Wasabi":              {header: "wasabis3", and: []*lazyre.Regexp{words("BucketName")}},
+	"GoHire":              {status: 404},
+	"Sprintful":           {status: 200, and: []*lazyre.Regexp{words("Sprintful")}},
+	"Better Stack Uptime": {status: 302},
+	"redirect.pizza":      {header: "text/html", and: []*lazyre.Regexp{words("redirect.pizza")}},
+	"Clever Cloud":        {and: []*lazyre.Regexp{words("support@clever-cloud.com")}},
+	"Frontify":            {and: []*lazyre.Regexp{words("Oops… looks like you got lost")}},
+	"Intercom":            {and: []*lazyre.Regexp{words("This page is reserved for artistic dogs.")}},
+	"PageWiz":             {and: []*lazyre.Regexp{words("404 - Page Not Found"), words("pagewiz")}},
+}
+
+// asks says the match needs more than the body text of the page.
+func (n need) asks() bool { return n.status != 0 || n.header != "" }
+
+// headerText is the response headers as lines, "Name: value", for a text to be
+// looked for in them.
+func headerText(h http.Header) string {
+	keys := make([]string, 0, len(h))
+	for k := range h {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		b.WriteString(k + ": " + strings.Join(h[k], ", ") + "\n")
+	}
+	return strings.ToLower(b.String())
+}
+
+// answer is the status and headers of the answer a body came with.
+type answer struct {
+	status int
+	header string // headerText
+}
+
+// holds says the other texts of the body and, when the answer is known, its
+// status and headers are the ones the service's template names.
+func (n need) holds(body []byte, a *answer) bool {
+	for _, re := range n.and {
+		if !re.Match(body) {
+			return false
+		}
+	}
+	if a == nil {
+		return true
+	}
+	return (n.status == 0 || a.status == n.status) && (n.header == "" || strings.Contains(a.header, strings.ToLower(n.header)))
 }
 
 // words is a page regexp for the documented texts (any one of them); an
@@ -91,6 +162,9 @@ func words(texts ...string) *lazyre.Regexp {
 // a candidate: a disabled Traffic Manager profile answers NXDOMAIN while its
 // owner still holds it.
 var services = []service{
+	// Before AWS S3: Wasabi answers with S3's body, and its header is what tells them apart.
+	{"Wasabi", []string{"wasabisys.com"}, false, words("The specified bucket does not exist"), true,
+		"nuclei-templates: wasabi-bucket-takeover.yaml (not on the list; CNAME target: https://docs.wasabi.com/docs/how-do-i-use-cloudflare-with-wasabi)"},
 	{"AWS S3", nil, false, lazyre.New(`<Code>NoSuchBucket</Code>`), true, "AWS/S3"},
 	{"GitHub Pages", []string{".github.io"}, false, lazyre.New(`There isn't a GitHub Pages site here\.`), true, "Github"},
 	{"Heroku", []string{".herokuapp.com", ".herokudns.com", ".herokussl.com"}, false, lazyre.New(`herokucdn\.com/error-pages/no-such-app\.html`), true, "Heroku"},
@@ -102,10 +176,10 @@ var services = []service{
 		// not on the list: nuclei's template for Azure, and Microsoft's own page
 		".azure-mobile.net", ".azurefd.net", ".azurewebsites.windows.net", ".web.core.windows.net", ".trafficmanager.net"}, true, nil, false, "Microsoft Azure"},
 	{"AWS Elastic Beanstalk", []string{".elasticbeanstalk.com"}, true, nil, false, "AWS/Elastic Beanstalk"},
-	{"Bitbucket", []string{".bitbucket.io"}, false, lazyre.New(`Repository not found`), false, "Bitbucket"},
+	{"Bitbucket", []string{".bitbucket.io"}, false, lazyre.New(`Repository not found`), false, "Bitbucket (header: nuclei-templates bitbucket-takeover.yaml)"},
 	{"Ghost", []string{".ghost.io"}, false, lazyre.New(`Failed to resolve DNS path for this host`), true, "Ghost"},
 	{"Pantheon", []string{".pantheonsite.io"}, false, lazyre.New(`The gods are wise, but do not know of the site which you seek\.`), true, "Pantheon"},
-	{"Surge.sh", []string{".surge.sh"}, false, lazyre.New(`project not found`), false, "Surge.sh"},
+	{"Surge.sh", []string{".surge.sh"}, false, lazyre.New(`project not found`), false, "Surge.sh (status: nuclei-templates surge-takeover.yaml)"},
 	{"WordPress.com", []string{".wordpress.com"}, false, lazyre.New(`Do you want to register <em>[^<]*\.wordpress\.com</em>`), true, "Wordpress"},
 	{"Help Scout", []string{".helpscoutdocs.com"}, false, lazyre.New(`No settings were found for this company:`), true, "Help Scout"},
 	{"ReadMe", []string{".readme.io"}, false, lazyre.New(`Project doesnt exist\.\.\. yet!`), true, "Readme.io"},
@@ -120,7 +194,7 @@ var services = []service{
 	{"Airee.ru", []string{"airee.ru"}, false, words("Ошибка 402. Сервис Айри.рф не оплачен"), true, "Airee.ru"},
 	{"Anima", []string{"animaapp.io"}, false, words("The page you were looking for does not exist.",
 		"If this is your website and you've just created it, try refreshing in a minute"), false, "Anima"},
-	{"AnnounceKit", []string{"cname.announcekit.app"}, false, words("Error 404 - AnnounceKit"), true, "nuclei-templates: announcekit-takeover.yaml (not on the list)"},
+	{"AnnounceKit", []string{"cname.announcekit.app"}, false, words("Error 404 - AnnounceKit"), true, "nuclei-templates: announcekit-takeover.yaml (not on the list; status too)"},
 	{"Gemfury", []string{"furyns.com"}, false, words("404: This page could not be found."), false, "Gemfury"},
 	{"GitBook", []string{"gitbook.io", "gitbook.com"}, false, words("If you need specifics, here's the error"), false, "nuclei-templates: gitbook-takeover.yaml (not on the list)"},
 	{"HatenaBlog", []string{"hatenablog.com"}, false, words("404 Blog is not found"), false, "HatenaBlog"},
@@ -134,9 +208,9 @@ var services = []service{
 		"Strikingly (page text: nuclei-templates strikingly-takeover.yaml)"},
 	{"SurveySparrow", []string{"surveysparrow.com"}, false, words("Account not found."), false, "SurveySparrow"},
 	{"Uberflip", []string{"read.uberflip.com"}, false, words("The URL you've accessed does not provide a hub."), true, "Uberflip"},
-	{"UptimeRobot", []string{"stats.uptimerobot.com"}, false, lazyre.New(`^\s*page not found\s*$`), false, "Uptimerobot"},
+	{"UptimeRobot", []string{"stats.uptimerobot.com"}, false, lazyre.New(`^\s*page not found\s*$`), false, "Uptimerobot (status and header: nuclei-templates uptimerobot-takeover.yaml)"},
 	{"Worksites", []string{"worksites.net"}, false, words("Hello! Sorry, but the website you're looking for doesn't exist."), false, "Worksites"},
-	{"Wix", []string{"wixdns.net"}, false, words("ConnectYourDomain Error | Wix.com", "Looks Like This Domain Isn't Connected To A Website Yet!"), false, "Wix (edge case)"},
+	{"Wix", []string{"wixdns.net"}, false, words("ConnectYourDomain Error | Wix.com", "Looks Like This Domain Isn't Connected To A Website Yet!"), false, "Wix (edge case; page text and status: nuclei-templates wix-takeover.yaml)"},
 	{"Aha!", nil, false, words("There is no portal here ... sending you back to Aha!"), true, "nuclei-templates: aha-takeover.yaml (not on the list)"},
 	{"Canny", nil, false, words("There is no such company. Did you enter the right URL?"), true, "Canny"},
 	{"Cargo", nil, false, words("If you're moving your domain away from Cargo"), true, "nuclei-templates: cargo-takeover.yaml (not on the list)"},
@@ -145,8 +219,48 @@ var services = []service{
 	{"Read the Docs", nil, false, words("unknown to Read the Docs"), true, "Readthedocs (page text: nuclei-templates readthedocs-takeover.yaml)"},
 	{"Short.io", nil, false, words("This domain is not configured on Short.io"), true, "Short.io (page text: nuclei-templates short-io.yaml)"},
 	{"SmartJobBoard", nil, false, words("This job board website is either expired or its domain name is invalid."), true, "SmartJobBoard"},
-	{"Softr", nil, false, words("The application you were looking for was built on Softr"), true, "nuclei-templates: softr-takeover.yaml (not on the list)"},
+	{"Softr", nil, false, words("The application you were looking for was built on Softr"), true, "nuclei-templates: softr-takeover.yaml (not on the list; status too)"},
 	{"Wishpond", nil, false, words("Oops! There isn't a Wishpond Campaign published to this page."), true, "nuclei-templates: wishpond-takeover.yaml (not on the list)"},
+
+	// The providers of the list and nuclei's templates whose page is generic
+	// (other sites show it too, so none is alone): each counts only beside a
+	// CNAME to the provider, a target its own documentation names (the URL
+	// ends the entry). A provider whose documentation names none is not here.
+	{"AfterShip", []string{"domains.aftership.com"}, false, words(`Oops.</h2><p class="text-muted text-tight">The page you're looking for doesn't exist.`), false,
+		"nuclei-templates: aftership-takeover.yaml (not on the list); CNAME target: https://support.aftership.com/en/articles/15441555-set-up-a-custom-domain-for-the-branded-tracking-page"},
+	{"Big Cartel", []string{"bigcartel.com"}, false, words("<h1>Oops! We couldn’t find that page.</h1>"), false,
+		"nuclei-templates: bigcartel-takeover.yaml (not on the list); CNAME target: https://www.bigcartel.com/resources/help/article/other-domain-providers"},
+	{"Clever Cloud", []string{"domain.par.clever-cloud.com", "domain.parhds.clever-cloud.com", "domain.scw.clever-cloud.com",
+		"domain.grahds.clever-cloud.com", "domain.rbx.clever-cloud.com", "domain.rbxhds.clever-cloud.com", "domain.ldn.clever-cloud.com",
+		"domain.wsw.clever-cloud.com", "domain.mtl.clever-cloud.com", "domain.sgp.clever-cloud.com", "domain.syd.clever-cloud.com",
+		"domain.par.h2.services.clever-cloud.com"}, false, words("The application you're trying to access doesn't seem to exist"), false,
+		"nuclei-templates: clever-takeover.yaml (not on the list); CNAME target: https://www.clever.cloud/developers/doc/manage/domain-names/"},
+	{"Frontify", []string{"frontify.com"}, false, words("404 - Page Not Found"), false,
+		"Frontify (edge case; page text: nuclei-templates frontify-takeover.yaml); CNAME target: https://help.frontify.com/en/articles/1080236-set-up-a-custom-domain"},
+	{"GoHire", []string{"custom.gohire.io"}, false, words("You may have followed an invalid link or the job you are looking for has been archived"), false,
+		"nuclei-templates: gohire-takeover.yaml (not on the list; status too); CNAME target: https://help.gohire.io/en/articles/7831530-how-to-setup-custom-domain"},
+	{"HelpDocs", []string{"domains.helpdocs.io"}, false, words("You've tried to access an account/page that does not exist"), false,
+		"nuclei-templates: helpdocs-takeover.yaml (not on the list); CNAME target: https://support.helpdocs.io/article/ABfqGbX2fi-setting-up-a-custom-domain"},
+	{"Intercom", []string{"custom.intercom.help", "custom.eu.intercom.help", "custom.au.intercom.help", "intercomhelpcenter.com"}, false,
+		words("Uh oh. That page doesn't exist."), false,
+		"Intercom (edge case; page text: the list's, with the second sentence of nuclei-templates intercom-takeover.yaml); " +
+			"CNAME target: https://developers.intercom.com/docs/guides/help-center/custom-domains and https://www.intercom.com/help/en/articles/1039696-set-up-a-custom-domain-for-your-help-center"},
+	{"Meteor", []string{"ingress.galaxycloud.app"}, false, words("404 Not Found: No applications registered for host '"), false,
+		"nuclei-templates: meteor-takeover.yaml (not on the list); CNAME target: https://help.galaxycloud.app/docs/apps/custom-domains"},
+	{"PageWiz", []string{"s1.pagewiz.net"}, false, words("Start Your New Landing Page Now!"), false,
+		"nuclei-templates: pagewiz-takeover.yaml (not on the list); CNAME target: https://www.pagewiz.com/help/working-with-pagewiz/managing-your-pages/page-url/"},
+	{"redirect.pizza", []string{"edge.redirect.pizza"}, false, words("Unable to redirect"), false,
+		"nuclei-templates: redirect-pizza-takeover.yaml (not on the list); CNAME target: https://redirect.pizza/support/dns-type"},
+	{"Simplebooklet", []string{"simplebooklet.com"}, false, words(`We can't find this <a href="https://simplebooklet.com`), false,
+		"nuclei-templates: simplebooklet-takeover.yaml (not on the list); CNAME target: https://docs.simplebooklet.com/en/article/custom-domains-and-cloudflare-1gne661/"},
+	{"Sprintful", []string{"proxy.sprintful.com"}, false, words("The user account associated with this calendar has been deactivated.",
+		"Please contact the owner of this calendar directly in order to book a meeting.", "This domain name does not have a default page configured."), false,
+		"nuclei-templates: sprintful-takeover.yaml (not on the list; status too); CNAME target: https://support.sprintful.com/article/77-appointment-scheduling-custom-domain-name"},
+	{"Teamwork", []string{"sslproxy.teamwork.com", "sslproxy.eu.teamwork.com"}, false, words("Oops - We didn't find your site."), false,
+		"nuclei-templates: teamwork-takeover.yaml (not on the list); CNAME target: https://support.teamwork.com/desk/site-settings/adding-a-custom-domain-for-your-customer-portal"},
+	{"Better Stack Uptime", []string{"statuspage.betteruptime.com"}, false,
+		words(`<html><body>You are being <a href="https://uptime.betterstack.com">redirected</a>.</body></html>`), false,
+		"nuclei-templates: uptime-takeover.yaml (not on the list; status too); CNAME target: https://betterstack.com/docs/uptime/custom-subdomain/"},
 }
 
 // listEntry is the public list's entry behind each suffix of a dangling
@@ -279,7 +393,24 @@ func ByCNAME(host string, chain []string, targetGone, registered bool) (Finding,
 // DNS answer then says more); beside a CNAME elsewhere it says nothing,
 // unless the table knows no CNAME of the service: then the page alone
 // stands, as a candidate.
+//
+// It has the body only. A service whose template also names a status or a
+// response header (see needs) is not shown by the body alone: beside a CNAME
+// to it that is a candidate, and with no CNAME it says nothing, so a body
+// that another service shows too (Wasabi's is S3's) is left to that one.
+// ByPageAnswer is for a caller that has the answer's status and headers.
 func ByPage(chain []string, body []byte) (Finding, bool) {
+	return byPage(chain, body, nil)
+}
+
+// ByPageAnswer is ByPage for a caller that has the status and the response
+// headers the body came with: a service that names a status or a header is
+// verified only when the answer has them.
+func ByPageAnswer(chain []string, body []byte, status int, header http.Header) (Finding, bool) {
+	return byPage(chain, body, &answer{status: status, header: headerText(header)})
+}
+
+func byPage(chain []string, body []byte, a *answer) (Finding, bool) {
 	if len(body) == 0 {
 		return Finding{}, false
 	}
@@ -291,15 +422,88 @@ func ByPage(chain []string, body []byte) (Finding, bool) {
 		if s.page == nil || !s.page.Match(body) {
 			continue
 		}
-		evidence := s.name + "'s page for a name nobody claimed: " + quote(s.page.Find(body))
-		switch {
-		case target != "" && s.on(target):
-			return Finding{Service: s.name, Target: target, Strength: "strong", Status: Verified, Evidence: "CNAME to " + target + "; " + evidence + " (verified: the service's own documented answer)"}, true
-		case target == "" && s.alone:
-			return Finding{Service: s.name, Strength: "page", Status: Candidate, Evidence: evidence + " (candidate: no CNAME known, so the name is not shown to be on the service; check where it points)"}, true
-		case target != "" && s.alone && !s.hasTargets():
-			return Finding{Service: s.name, Target: target, Strength: "page", Status: Candidate, Evidence: evidence + " (candidate: CNAME to " + target + ", and no CNAME of this service is known, so the name is not shown to be on it; check where it points)"}, true
+		n := needs[s.name]
+		if !n.holds(body, a) {
+			continue
 		}
+		evidence := pageEvidence(s.name, quote(s.page.Find(body)))
+		seen := ""
+		if a != nil && n.asks() {
+			seen = answerSeen
+		}
+		switch {
+		case target != "" && s.on(target) && a == nil && n.asks():
+			return Finding{Service: s.name, Target: target, Strength: "page", Status: Candidate, Evidence: "CNAME to " + target + "; " + evidence +
+				" (candidate: the service also answers with a status or a header the page alone does not show, and none was given)"}, true
+		case target != "" && s.on(target):
+			return verifiedBeside(s.name, target, evidence+seen), true
+		case a == nil && n.asks():
+			continue // the body alone does not name the service
+		case target == "" && s.alone:
+			return Finding{Service: s.name, Strength: "page", Status: Candidate, Evidence: evidence + seen + " (candidate: no CNAME known, so the name is not shown to be on the service; check where it points)"}, true
+		case target != "" && s.alone && !s.hasTargets():
+			return Finding{Service: s.name, Target: target, Strength: "page", Status: Candidate, Evidence: evidence + seen + " (candidate: CNAME to " + target + ", and no CNAME of this service is known, so the name is not shown to be on it; check where it points)"}, true
+		}
+	}
+	return Finding{}, false
+}
+
+const answerSeen = " (status and headers as the service's template names them)"
+
+func pageEvidence(service, quoted string) string {
+	return service + "'s page for a name nobody claimed: " + quoted
+}
+
+func verifiedBeside(service, target, evidence string) Finding {
+	return Finding{Service: service, Target: target, Strength: "strong", Status: Verified, Evidence: "CNAME to " + target + "; " + evidence + " (verified: the service's own documented answer)"}
+}
+
+// Page is a service's page a front page held, kept with the row that was read
+// so that it can be judged beside the name's CNAME later, once DNS has
+// answered: a page no other site shows is a finding by itself (Finding), a page
+// others show too says something only beside a CNAME to the service.
+type Page struct {
+	Service string `json:"service"`
+	Text    string `json:"text"`   // the provider's words the page held, quoted as Finding.Evidence quotes them
+	Answer  bool   `json:"answer"` // the answer's status and headers were the ones the service's template names, or it names none
+}
+
+// PageSeen is the first service (in table order, so Wasabi before AWS S3)
+// whose page text and whose status and header needs all hold for this answer,
+// whether or not its page counts alone.
+func PageSeen(body []byte, status int, header http.Header) (Page, bool) {
+	if len(body) == 0 {
+		return Page{}, false
+	}
+	a := &answer{status: status, header: headerText(header)}
+	for _, s := range services {
+		if s.page != nil && s.page.Match(body) && needs[s.name].holds(body, a) {
+			return Page{Service: s.name, Text: quote(s.page.Find(body)), Answer: true}, true
+		}
+	}
+	return Page{}, false
+}
+
+// Beside judges the page against a CNAME chain: verified when its last name is
+// on the page's service, nothing otherwise. A generic page with no CNAME to its
+// service says nothing.
+func (p Page) Beside(chain []string) (Finding, bool) {
+	if len(chain) == 0 || !p.Answer {
+		return Finding{}, false
+	}
+	target := chain[len(chain)-1]
+	for _, s := range services {
+		if s.name != p.Service {
+			continue
+		}
+		if !s.on(target) {
+			return Finding{}, false
+		}
+		seen := ""
+		if needs[s.name].asks() {
+			seen = answerSeen
+		}
+		return verifiedBeside(s.name, target, pageEvidence(s.name, p.Text)+seen), true
 	}
 	return Finding{}, false
 }

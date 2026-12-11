@@ -237,6 +237,7 @@ Every number of the summary is the count of one kind of row or of one class of l
 - The text summary prints each as `! takeover candidate` or `! takeover verified`.
 - With `-silent` and nothing else to report, each is printed alone on stderr as `[takeover] name -> target (service, strength, status)`.
 - `dns` and `subs -live` rows carry the same object as `takeover`.
+- A web row (`probe`, `run`) whose answer is a provider's page carries `takeover_page`: `{service, text, answer}`, the provider, its words the page held and whether the status and headers were the ones the provider's template names. It is not a finding: the summary judges it beside the name's CNAME chain.
 ### dangling
 
 - `dns` rows carry `dangling` on a name whose CNAME chain ends at a name that answered `NXDOMAIN`: `{chain, target, rcode, server}`, whether or not the target is on a provider's list. It is the measured fact, and the source of the `dangling-dns` record of `azhaq report -findings`: kind `dangling-dns`, tier lead, label `candidate`, severity info, with the chain, the answer, the resolver that gave it (`server`) and a `dig` command in `reproduce`. It is tier finding, label `observed-dangling`, severity low, only when the service's own answer shows the name unclaimed (a verified `takeover`).

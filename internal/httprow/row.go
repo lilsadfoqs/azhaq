@@ -27,7 +27,7 @@ import (
 //   - "application" (an answer): URL, Status, FinalURL, ContentType, Server,
 //     Title, Location, BodyHash, Length, Words, Lines, MS and the fetch.Evidence
 //     fields; when they apply Generator, Realm, Head and HeadKept, Login,
-//     Takeover, FinalStatus, StackTrace and the trace excerpt, ErrorText and
+//     Takeover, TakeoverPage, FinalStatus, StackTrace and the trace excerpt, ErrorText and
 //     ErrorSample, Tech, Detected, IP, Cookies, Headers (the X- headers),
 //     Truncated, the JSON* fields, Hops, Auth, and Catchall with Control for
 //     an answer a catch-all gave, PrefixCatchall, and the Favicon fields. Evidence fields are
@@ -73,6 +73,7 @@ type Row struct {
 	ErrorSample string `json:"error_sample,omitempty"`
 
 	Takeover     *takeover.Finding   `json:"takeover,omitempty"`
+	TakeoverPage *takeover.Page      `json:"takeover_page,omitempty"` // a provider's page, to be judged beside the name's CNAME
 	StackTrace   *Trace              `json:"stack_trace,omitempty"`
 	TraceExcerpt string              `json:"trace_excerpt,omitempty"`
 	TraceOffset  *int                `json:"trace_offset,omitempty"`

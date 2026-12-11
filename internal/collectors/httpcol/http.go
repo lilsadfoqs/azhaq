@@ -895,9 +895,20 @@ func describe(reqURL, final string, res fetch.Result, title string, noTech, ever
 		out["login"] = true
 	}
 	if isRoot(reqURL) {
-		// A hosting service's page for a name nobody claimed.
-		if f, ok := takeover.ByPage(nil, res.Body[:min(len(res.Body), 64<<10)]); ok {
+		// A hosting service's page for a name nobody claimed, with the status
+		// and headers of the answer the body came from.
+		status := res.Status
+		if n := len(res.Hops); n > 1 {
+			status = res.Hops[n-1].Status
+		}
+		body := res.Body[:min(len(res.Body), 64<<10)]
+		if f, ok := takeover.ByPageAnswer(nil, body, status, lastHeader(res)); ok {
 			out["takeover"] = f
+		}
+		// Kept for any provider, to be judged beside the name's CNAME: with no
+		// chain here, a page other sites show too is no finding by itself.
+		if pg, ok := takeover.PageSeen(body, status, lastHeader(res)); ok {
+			out["takeover_page"] = pg
 		}
 	}
 	if n := len(res.Hops); n > 1 {
