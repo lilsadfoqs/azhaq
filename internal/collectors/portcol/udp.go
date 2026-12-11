@@ -398,3 +398,9 @@ func plural(n int, word string) string {
 	}
 	return word + "s"
 }
+
+// udpHeld: a stopped UDP scan has something to keep, a port that answered,
+// refused or was asked and stayed silent.
+func udpHeld(r portscan.UDPReport) bool {
+	return len(r.Open) > 0 || len(r.OpenFiltered) > 0 || r.Closed > 0
+}

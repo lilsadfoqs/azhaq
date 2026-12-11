@@ -260,11 +260,9 @@ func (n *nameScan) row(ctx context.Context, a *addrScan) (over bool, meta types.
 	if len(c.UDPPorts) > 0 && !n.edge && s.up && c.Discover != DiscoverOnly {
 		var uerr error
 		if udp, uerr = c.scanUDPOnce(ctx, host, ip); uerr != nil {
-			if ctx.Err() != nil {
-				n.park(uerr)
-				return true, types.RunMeta{Status: types.StatusCancelled}, uerr
-			}
-			if stopped(uerr) {
+			// A deadline or a signal keeps what the scan held, as a limit does.
+			cut := ctx.Err() != nil
+			if !cut && stopped(uerr) || cut && udpHeld(udp) {
 				// What the UDP scan found and asked is kept; azhaq resume asks the rest.
 				c.forget(ip)
 				n.park(uerr)
@@ -272,7 +270,15 @@ func (n *nameScan) row(ctx context.Context, a *addrScan) (over bool, meta types.
 				c.udpRow(row, udp, len(c.UDPPorts))
 				c.markPartial(row, ports)
 				n.keep(row)
-				return true, types.RunMeta{Status: types.StatusCapped}, uerr
+				status := types.StatusCapped
+				if cut {
+					status = types.StatusCancelled
+				}
+				return true, types.RunMeta{Status: status}, uerr
+			}
+			if cut {
+				n.park(uerr)
+				return true, types.RunMeta{Status: types.StatusCancelled}, uerr
 			}
 		}
 	}
