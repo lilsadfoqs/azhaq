@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"net"
+	"net/url"
+	"path"
 	"slices"
 	"strings"
 
@@ -30,6 +32,11 @@ const (
 	// a page holds that no request asked for (past -depth, a limit, or
 	// fetched by no crawl step). Scripts are code, and stay listed.
 	FoldBeyondDepth = "beyond-depth"
+	// FoldAnsweredAsset: a script, stylesheet, image, font or media file (or a
+	// map or manifest) that a request asked and that answered, and no finding
+	// is behind. Only a Folder asked with FoldAnswered classes it, as only the
+	// default text list counts them.
+	FoldAnsweredAsset = "answered-asset"
 	// FoldUnrequested: a string or call only scripts name, that nothing
 	// requested and no page, form or description holds.
 	FoldUnrequested = "unrequested"
@@ -40,7 +47,7 @@ const (
 )
 
 // FoldClasses is the classes in the order they are listed.
-var FoldClasses = []string{FoldCatchAll, FoldNotFound, FoldBeyondDepth, FoldUnrequested, FoldSilentUDP}
+var FoldClasses = []string{FoldCatchAll, FoldNotFound, FoldBeyondDepth, FoldAnsweredAsset, FoldUnrequested, FoldSilentUDP}
 
 // Folder sorts the URL rows of a run into the default view's classes. The
 // zero value folds nothing it needs the run for (the rows held back for a
@@ -50,6 +57,10 @@ type Folder struct {
 	exact    map[string]bool // entity IDs of URLs whose answer was the control's own page
 	exactURL map[string]bool // the same for the URLs a path sweep found, by URL: its rows are stored on the page swept
 	controls map[string][]fetch.Control
+	// answered: the assets that answered are a class (see FoldAnswered); behind
+	// are the routes of the URLs a finding is about (see Behind).
+	answered bool
+	behind   map[string]bool
 }
 
 // NewFolder reads from the run's observations which URLs were held back
@@ -103,10 +114,131 @@ func (f *Folder) Class(r MapEntry) string {
 		return FoldNotFound
 	case (r.Coverage == "hint" || r.Coverage == "capped") && assetRole(r.Role):
 		return FoldBeyondDepth
+	case f.answeredAsset(r):
+		return FoldAnsweredAsset
 	case scriptHint(r):
 		return FoldUnrequested
 	}
 	return ""
+}
+
+// Behind says which URLs a finding is about: their rows are never folded as
+// answered assets, and RoutesFirst puts them with the routes.
+func (f *Folder) Behind(findingURLs []string) {
+	f.behind = map[string]bool{}
+	for _, u := range findingURLs {
+		f.behind[webextract.RouteKey(u)] = true
+	}
+}
+
+// FoldAnswered makes the assets a request asked and that answered a class of
+// their own, except those behind a finding. Only the default text list asks
+// it; the fold marks of -json and the stored rows stay what they were.
+func (f *Folder) FoldAnswered() { f.answered = true }
+
+func (f *Folder) behindFinding(r MapEntry) bool {
+	return f != nil && len(f.behind) > 0 && f.behind[webextract.RouteKey(r.Entity.Key)]
+}
+
+func (f *Folder) answeredAsset(r MapEntry) bool {
+	return f != nil && f.answered && f.AnsweredAsset(r)
+}
+
+// AnsweredAsset says a request asked the row's asset and it answered, and no
+// finding is about it (see Behind), whether or not FoldAnswered is on.
+func (f *Folder) AnsweredAsset(r MapEntry) bool {
+	if r.Entity.Type != types.TypeURL || r.Coverage != "visited" || r.Status < 200 || r.Status >= 400 {
+		return false
+	}
+	return (r.Role == "script" || assetRole(r.Role)) && !f.behindFinding(r)
+}
+
+// AnsweredAssets counts the rows that are answered assets, by kind; false when
+// there are none. It leaves nothing out of any list.
+func (f *Folder) AnsweredAssets(rows []MapEntry) (FoldGroup, bool) {
+	g := FoldGroup{Class: FoldAnsweredAsset, Kinds: map[string]int{}}
+	for _, r := range rows {
+		if f.AnsweredAsset(r) {
+			g.Count++
+			g.Kinds[assetKind(r)]++
+		}
+	}
+	return g, g.Count > 0
+}
+
+// AnsweredLine is "200 assets that answered: 120 scripts, 80 styles".
+func (g FoldGroup) AnsweredLine() string {
+	what := fmt.Sprintf("%d assets", g.Count)
+	if g.Count == 1 {
+		what = "1 asset"
+	}
+	return what + " that answered" + g.kindList()
+}
+
+// RoutesFirst puts the URL rows that are routes or behind a finding before the
+// scripts, assets and templated rows, each in the order it had; the rows of
+// other kinds keep their places. A row of role app, api, auth or forbidden is
+// a route whatever it is named.
+func (f *Folder) RoutesFirst(rows []MapEntry) []MapEntry {
+	var slots []int
+	var head, tail []MapEntry
+	for i, r := range rows {
+		if r.Entity.Type != types.TypeURL {
+			continue
+		}
+		slots = append(slots, i)
+		if f.listedLast(r) {
+			tail = append(tail, r)
+		} else {
+			head = append(head, r)
+		}
+	}
+	if len(head) == 0 || len(tail) == 0 {
+		return rows
+	}
+	out := slices.Clone(rows)
+	for k, r := range append(head, tail...) {
+		out[slots[k]] = r
+	}
+	return out
+}
+
+func (f *Folder) listedLast(r MapEntry) bool {
+	switch r.Role {
+	case "app", "api", "auth", "forbidden":
+		return false
+	}
+	return (r.Role == "script" || assetRole(r.Role) || r.Template != "") && !f.behindFinding(r)
+}
+
+// assetKinds are the kinds of asset a line counts, in the order they tie.
+var assetKinds = []string{"script", "style", "image", "font", "media file", "source map", "manifest", "other asset"}
+
+var assetExts = map[string]string{
+	".js": "script", ".mjs": "script", ".cjs": "script", ".css": "style",
+	".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image", ".svg": "image", ".ico": "image",
+	".webp": "image", ".avif": "image", ".apng": "image", ".bmp": "image", ".heic": "image",
+	".woff": "font", ".woff2": "font", ".ttf": "font", ".eot": "font", ".otf": "font",
+	".mp4": "media file", ".webm": "media file", ".mp3": "media file", ".ogg": "media file", ".wav": "media file",
+	".map": "source map",
+}
+
+// assetKind is what an asset row is, by its role or the extension of its path.
+func assetKind(r MapEntry) string {
+	switch r.Role {
+	case "script":
+		return "script"
+	case "sourcemap":
+		return "source map"
+	case "manifest":
+		return "manifest"
+	}
+	if u, err := url.Parse(r.Entity.Key); err == nil {
+		if k := assetExts[strings.ToLower(path.Ext(u.Path))]; k != "" {
+			return k
+		}
+	}
+	return "other asset"
 }
 
 func assetRole(role string) bool {
@@ -173,6 +305,8 @@ type FoldGroup struct {
 	Templates []FoldTemplate `json:"templates,omitempty"`
 	Templated int            `json:"templated,omitempty"`
 	Origins   int            `json:"origins,omitempty"` // origins the rows are of, when more than one
+	// Kinds (answered-asset): how many of each kind of asset the rows are.
+	Kinds map[string]int `json:"kinds,omitempty"`
 	// Rows are the folded rows the line stands for, for the summary's audit.
 	Rows []MapEntry `json:"-"`
 }
@@ -207,6 +341,9 @@ func (f *Folder) Groups(rows []MapEntry) []FoldGroup {
 			if class == FoldNotFound {
 				g.Statuses = map[int]int{}
 			}
+			if class == FoldAnsweredAsset {
+				g.Kinds = map[string]int{}
+			}
 			idx[k] = g
 			tmpl[k] = map[string]int{}
 			order = append(order, k)
@@ -219,6 +356,9 @@ func (f *Folder) Groups(rows []MapEntry) []FoldGroup {
 		}
 		if r.Status > 0 && g.Statuses != nil {
 			g.Statuses[r.Status]++
+		}
+		if g.Kinds != nil {
+			g.Kinds[assetKind(r)]++
 		}
 		tmpl[k][webextract.Template(r.Entity.Key)]++
 	}
@@ -296,10 +436,31 @@ func (g FoldGroup) Line() string {
 		return line
 	case FoldBeyondDepth:
 		return fmt.Sprintf("folded beyond-depth: %s (images, fonts, media, maps) pages hold that no request asked for", n(g.Count, "asset"))
+	case FoldAnsweredAsset:
+		return "folded answered-asset: " + g.AnsweredLine()
 	case FoldSilentUDP:
 		return fmt.Sprintf("folded silent-udp: %s of %s answered no datagram (open|filtered)", n(g.Count, "UDP port"), g.Origin)
 	}
 	return fmt.Sprintf("folded unrequested: %s only scripts name, that nothing requested", n(g.Count, "URL"))
+}
+
+// kindList is ": 120 scripts, 50 images", the most common kind first.
+func (g FoldGroup) kindList() string {
+	kinds := slices.Clone(assetKinds)
+	slices.SortStableFunc(kinds, func(a, b string) int { return cmp.Compare(g.Kinds[b], g.Kinds[a]) })
+	var parts []string
+	for _, k := range kinds {
+		switch c := g.Kinds[k]; {
+		case c == 1:
+			parts = append(parts, "1 "+k)
+		case c > 1:
+			parts = append(parts, fmt.Sprintf("%d %ss", c, k))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return ": " + strings.Join(parts, ", ")
 }
 
 // short is the template without its origin, when the rows are of one.
