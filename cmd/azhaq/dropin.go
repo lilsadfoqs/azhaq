@@ -248,7 +248,7 @@ func runPreset(c *common, args []string, rep *report, see func(types.Entity, typ
 	}
 	if err != nil {
 		if dir != "" {
-			os.RemoveAll(dir)
+			os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 		}
 		return nil, nil, err
 	}
@@ -268,9 +268,9 @@ func runPreset(c *common, args []string, rep *report, see func(types.Entity, typ
 		rep.lateHint(func() string { return runHint(st, c.db, t) })
 	}
 	return st, func() {
-		st.Close()
+		st.Close() //nolint:errcheck // Release the database handle after the operation.
 		if dir != "" {
-			os.RemoveAll(dir)
+			os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 		}
 	}, nil
 }
@@ -281,6 +281,7 @@ func runPreset(c *common, args []string, rep *report, see func(types.Entity, typ
 // by the next reader within that is as live as one written at once, and a
 // write per line of a list of thousands costs as much as finding them.
 type writer struct {
+	err   error
 	mu    sync.Mutex
 	w     *bufio.Writer
 	f     *os.File
@@ -322,10 +323,19 @@ func newWriterMode(c *common, appendOut bool) (*writer, error) {
 	return &writer{w: bufio.NewWriter(dst), f: f, json: c.json}, nil
 }
 
+// Caller holds mu. Timer-driven flushes must also reach close.
+func (w *writer) recordError(err error) {
+	if w.err == nil {
+		w.err = err
+	}
+}
+
+func (w *writer) recordWrite(_ int, err error) { w.recordError(err) }
+
 func (w *writer) line(s string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.w.WriteString(s + "\n")
+	w.recordWrite(w.w.WriteString(s + "\n"))
 	w.flushSoon()
 	w.n++
 }
@@ -334,8 +344,8 @@ func (w *writer) line(s string) {
 func (w *writer) lineRaw(raw []byte) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.w.Write(append(raw, '\n'))
-	w.w.Flush()
+	w.recordWrite(w.w.Write(append(raw, '\n')))
+	w.recordError(w.w.Flush())
 	w.n++
 }
 
@@ -343,7 +353,7 @@ func (w *writer) obj(v any) {
 	raw, _ := json.Marshal(v)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.w.Write(append(raw, '\n'))
+	w.recordWrite(w.w.Write(append(raw, '\n')))
 	w.flushSoon()
 	w.n++
 }
@@ -352,7 +362,7 @@ func (w *writer) obj(v any) {
 // else leaves it to a timer; call it with mu held.
 func (w *writer) flushSoon() {
 	if time.Since(w.last) >= flushEvery {
-		w.w.Flush()
+		w.recordError(w.w.Flush())
 		w.last = time.Now()
 		return
 	}
@@ -360,7 +370,7 @@ func (w *writer) flushSoon() {
 		w.timer = time.AfterFunc(flushEvery, func() {
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			w.w.Flush()
+			w.recordError(w.w.Flush())
 			w.last = time.Now()
 			w.timer = nil
 		})
@@ -380,7 +390,8 @@ func (w *writer) close() error {
 		w.timer.Stop()
 		w.timer = nil
 	}
-	err := w.w.Flush()
+	w.recordError(w.w.Flush())
+	err := w.err
 	if w.f != nil {
 		if cerr := w.f.Close(); err == nil {
 			err = cerr
@@ -401,7 +412,7 @@ func tempList(lines []string) (string, func(), error) {
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
-	return f.Name(), func() { os.Remove(f.Name()) }, err
+	return f.Name(), func() { os.Remove(f.Name()) }, err //nolint:errcheck // Best-effort cleanup of temporary data.
 }
 
 func payloads(st *store.Store, collector string) []map[string]any {
@@ -745,8 +756,8 @@ func cmdURLs(args []string) error {
 		if err != nil {
 			return err
 		}
-		f.Close()
-		defer os.Remove(f.Name())
+		f.Close()                 //nolint:errcheck // Read handle or cleanup after an earlier error.
+		defer os.Remove(f.Name()) //nolint:errcheck // Best-effort cleanup of temporary data.
 		run = append(run, "-urls", f.Name(), "-urls-source")
 		flush = func() {
 			// The file holds what the archives gave, a stopped run's too.
@@ -1216,7 +1227,7 @@ func resumeDirs(db, id string, runArgs, rest []string) error {
 	}
 	st.UseRun(id)
 	obs, err := st.Observations()
-	st.Close()
+	st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if err != nil {
 		return err
 	}
@@ -1360,9 +1371,7 @@ func cmdShots(args []string) error {
 		return usagef("-skip-port: %v", err)
 	}
 	opt := targets.Options{Ports: portList, Hostnames: *hostnames, OpenOnly: *openOnly, Contains: *serviceHas, SkipPorts: skipList}
-	for _, s := range splitList(*service) {
-		opt.Services = append(opt.Services, s)
-	}
+	opt.Services = append(opt.Services, splitList(*service)...)
 	scanPorts := 0                 // ports the scan files gave, each tried over the schemes the scan left open
 	guessedHP := map[string]bool{} // host:port nobody asked for as a web target
 	askedHP := map[string]bool{}   // host:port someone did
@@ -1436,7 +1445,7 @@ func cmdShots(args []string) error {
 		if csvf, err = os.Create(*csvOut); err != nil {
 			return err
 		}
-		defer csvf.Close()
+		defer func() { cliOutput.check(csvf.Close()) }()
 		csvw = csv.NewWriter(csvf)
 		_ = csvw.Write([]string{"url", "final_url", "response_code", "title", "technologies", "file", "format", "bytes", "phash", "partial", "error"})
 	}
@@ -1649,7 +1658,7 @@ func scanFile(path string, read func(io.Reader) ([]string, error)) ([]string, er
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	lines, err := read(f)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)

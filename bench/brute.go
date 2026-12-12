@@ -54,9 +54,10 @@ func benchBrute() *bruteRow {
 	words := src
 	if polite() {
 		words = firstWords(src, 300, filepath.Join(dir, "words-polite.txt"))
-		f, _ := os.OpenFile(words, os.O_APPEND|os.O_WRONLY, 0o644)
-		fmt.Fprintln(f, strings.Join(labLabels, "\n"))
-		f.Close()
+		f, err := os.OpenFile(words, os.O_APPEND|os.O_WRONLY, 0o644)
+		must(err)
+		reportWrite(fmt.Fprintln(f, strings.Join(labLabels, "\n")))
+		must(f.Close())
 	}
 	lab, stop := labAddr()
 	defer stop()
@@ -129,7 +130,7 @@ func wildcardCheck(dir, stamp string, row *bruteRow) {
 		_ = w.WriteMsg(m)
 	})}
 	go func() { _ = srv.ActivateAndServe() }()
-	defer srv.Shutdown()
+	defer srv.Shutdown() //nolint:errcheck // Fixture server ends when the test closes its listener.
 
 	var words []string
 	for w := range real {

@@ -101,10 +101,10 @@ func sendMail(ctx context.Context, o *SMTPOptions, text string) error {
 	_ = conn.SetDeadline(time.Now().Add(60 * time.Second))
 	c, err := smtp.NewClient(conn, host)
 	if err != nil {
-		conn.Close()
+		conn.Close() //nolint:errcheck // Best-effort resource teardown.
 		return fmt.Errorf("smtp greeting: %w", err)
 	}
-	defer c.Close()
+	defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 	if err := c.Hello("localhost"); err != nil {
 		return fmt.Errorf("smtp hello: %w", err)
 	}

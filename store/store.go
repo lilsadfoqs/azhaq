@@ -222,7 +222,7 @@ func (s *Store) ensureErrorIndex() {
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	if _, err := conn.ExecContext(ctx, `PRAGMA busy_timeout = 0`); err != nil {
 		return
 	}
@@ -335,7 +335,7 @@ func (s *Store) ensureColumn(table, col, decl string) error {
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	for rows.Next() {
 		var cid int
 		var name, ctype string
@@ -388,7 +388,7 @@ func (s *Store) Runs() ([]Run, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var out []Run
 	for rows.Next() {
 		var r Run
@@ -468,22 +468,22 @@ ON CONFLICT(type, key) DO UPDATE SET last_seen = excluded.last_seen`)
 	if err != nil {
 		return err
 	}
-	defer ent.Close()
+	defer ent.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	runEnt, err := tx.Prepare(`INSERT OR IGNORE INTO run_entities (run_id, entity_id) VALUES (?, ?)`)
 	if err != nil {
 		return err
 	}
-	defer runEnt.Close()
+	defer runEnt.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	edge, err := tx.Prepare(`INSERT OR IGNORE INTO edges (from_id, to_id, type, observed_at) VALUES (?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
-	defer edge.Close()
+	defer edge.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	runEdge, err := tx.Prepare(`INSERT OR IGNORE INTO run_edges (run_id, from_id, to_id, type) VALUES (?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
-	defer runEdge.Close()
+	defer runEdge.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	for _, k := range keys {
 		id := EntityID(t, k)
 		if _, err := ent.Exec(id, string(t), k, ts, ts); err != nil {
@@ -689,7 +689,7 @@ JOIN run_entities r ON r.entity_id = e.id AND r.run_id = ? ORDER BY e.type, e.ke
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var out []types.Entity
 	for rows.Next() {
 		var e types.Entity
@@ -718,7 +718,7 @@ func (s *Store) Observations() ([]types.StoredObservation, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var out []types.StoredObservation
 	for rows.Next() {
 		var so types.StoredObservation
@@ -766,7 +766,7 @@ func (s *Store) ObservationsOf(collectors, kinds []string) ([]types.StoredObserv
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var out []types.StoredObservation
 	for rows.Next() {
 		var so types.StoredObservation
@@ -795,7 +795,7 @@ JOIN run_edges r ON r.from_id = e.from_id AND r.to_id = e.to_id AND r.type = e.t
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var out []types.Edge
 	for rows.Next() {
 		var e types.Edge
@@ -870,10 +870,10 @@ func (s *Store) Stats() (Stats, error) {
 		Capped:       s.GetMeta("capped") == "1",
 	}
 	if n := s.GetMeta("depth"); n != "" {
-		fmt.Sscanf(n, "%d", &st.Depth)
+		fmt.Sscanf(n, "%d", &st.Depth) //nolint:errcheck // An unparseable value leaves the default in place.
 	}
 	if n := s.GetMeta("max_items"); n != "" {
-		fmt.Sscanf(n, "%d", &st.MaxItems)
+		fmt.Sscanf(n, "%d", &st.MaxItems) //nolint:errcheck // An unparseable value leaves the default in place.
 	}
 	return st, nil
 }
@@ -898,7 +898,7 @@ func (s *Store) statsForRun(id string) (Stats, error) {
 	if err != nil {
 		return Stats{}, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var obs []types.StoredObservation
 	for rows.Next() {
 		var so types.StoredObservation
@@ -1005,7 +1005,7 @@ func asInt(v any) int {
 		return int(i)
 	default:
 		var i int
-		fmt.Sscanf(fmt.Sprint(v), "%d", &i)
+		fmt.Sscanf(fmt.Sprint(v), "%d", &i) //nolint:errcheck // An unparseable value leaves the default in place.
 		return i
 	}
 }

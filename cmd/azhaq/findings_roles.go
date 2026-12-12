@@ -25,7 +25,7 @@ func readRolesFiles(files []string) ([]hunt.RoleRow, error) {
 		}
 		rs, err := hunt.ReadRoles(fh)
 		seen := fileTime(fh)
-		fh.Close()
+		fh.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 		if err != nil {
 			return nil, fmt.Errorf("-roles %s: %v", f, err)
 		}
@@ -81,7 +81,7 @@ func roleFindings(rows []hunt.RoleRow, command string) []findingRecord {
 	defer func() {
 		for _, e := range ev {
 			if e != nil {
-				e.Close()
+				e.Close() //nolint:errcheck // Release the database handle after the operation.
 			}
 		}
 	}()

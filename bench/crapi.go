@@ -62,7 +62,7 @@ func fetchCrapi() error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return err

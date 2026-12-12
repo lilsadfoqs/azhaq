@@ -81,7 +81,7 @@ func cmdResume(args []string) error {
 				}
 			}
 			fuzzDropped, fuzzStored = storedDropped(st), slices.Clone(args)
-			st.Close()
+			st.Close() //nolint:errcheck // Release the database handle after the operation.
 			fuzzResuming = true
 			// The stored command has no -db (and no secret): the workspace is this one.
 			return cmdFuzz(append(append(args, "-db", db), fuzzSpelling(rest)...))
@@ -94,7 +94,7 @@ func cmdResume(args []string) error {
 	if retry {
 		n, run, err := retryFailed(st, db, retryRun)
 		if err != nil {
-			st.Close()
+			st.Close() //nolint:errcheck // Release the database handle after the operation.
 			return err
 		}
 		retriedID = run
@@ -128,7 +128,7 @@ func cmdResume(args []string) error {
 			keepSubsAnswers(st, id) // the sources that answered are not asked again
 		}
 	}
-	st.Close()
+	st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if err != nil {
 		return err
 	}
@@ -435,7 +435,7 @@ func listFromWorkspace(db, id string, args []string) ([]string, error) {
 			return nil, err
 		}
 		kept := st.GetMeta("list:" + id)
-		st.Close()
+		st.Close() //nolint:errcheck // Release the database handle after the operation.
 		if kept == "" {
 			if _, err := os.Stat(val); val != "-" && err == nil {
 				continue // a run from before workspaces kept their lists
@@ -599,7 +599,7 @@ func keptArgs(args []string) []string {
 					continue
 				}
 			}
-			if val != "-" && val != "" && !(name == "ledger" && val == "off") && (name != "resolvers" || isFile(val)) && !(name == "params" && builtinNames(val)) && !(name == "dirs" && val == dirscol.Builtin) && !(name == "dns-brute" && (val == "none" || val == "default")) {
+			if val != "-" && val != "" && !(name == "ledger" && val == "off") && (name != "resolvers" || isFile(val)) && !(name == "params" && builtinNames(val)) && !(name == "dirs" && val == dirscol.Builtin) && !(name == "dns-brute" && (val == "none" || val == "default")) { //nolint:staticcheck // Keep the negated group together as a single exclusion.
 				if abs, err := filepath.Abs(val); err == nil {
 					val = abs
 				}

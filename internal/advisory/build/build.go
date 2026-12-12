@@ -242,7 +242,7 @@ var genericWords = map[string]bool{
 }
 
 func words(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') })
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }) //nolint:staticcheck // Keep the negated group together as a single exclusion.
 }
 
 func alnum(s string) string { return strings.Join(words(s), "") }
@@ -779,7 +779,7 @@ func (a *acc) add(c nvdCVE, wanted map[string]bool, rep *Report) error {
 					continue
 				}
 				key := vendor + ":" + product
-				if !wanted[key] && !(isKEV && (part == "a" || part == "o")) {
+				if !wanted[key] && !(isKEV && (part == "a" || part == "o")) { //nolint:staticcheck // Keep the negated group together as a single exclusion.
 					continue
 				}
 				rng, exact, na, err := versionOf(m, ver, upd)

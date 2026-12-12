@@ -816,7 +816,7 @@ func (s *search) once(base *url.URL, q []pair, quiet bool, tries *int) (a answer
 		if err == nil {
 			var cut bool
 			body, cut, err = fetch.ReadAnswer(resp, 2<<20) // a stream that never ends is cut
-			resp.Body.Close()
+			resp.Body.Close()                              //nolint:errcheck // Response cleanup after the read.
 			cutBody = cut
 			if cut {
 				s.cut.Store(true)

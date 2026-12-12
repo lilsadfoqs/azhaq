@@ -263,7 +263,7 @@ func compileBlock(t *template, b map[string]any) (u *detect.Unit, dropped int, r
 		}
 	}
 	for _, k := range keys {
-		if !blockKeys[k] && !(pay && payloadKeys[k]) {
+		if !blockKeys[k] && (!pay || !payloadKeys[k]) {
 			return nil, 0, "unsupported request key " + k
 		}
 	}
@@ -514,7 +514,7 @@ func compileExtractor(raw any) (x *detect.Extractor, internal, ok bool) {
 		for _, v := range list(mm["regex"]) {
 			x.Vals = append(x.Vals, str(v))
 		}
-		fmt.Sscanf(str(mm["group"]), "%d", &x.Group)
+		fmt.Sscanf(str(mm["group"]), "%d", &x.Group) //nolint:errcheck // An unparseable value leaves the default in place.
 	case "kval":
 		for _, v := range list(mm["kval"]) {
 			x.Vals = append(x.Vals, str(v))

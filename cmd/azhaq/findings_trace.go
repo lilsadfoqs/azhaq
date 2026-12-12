@@ -44,7 +44,7 @@ func traceFindingsOf(obs []types.StoredObservation, command string) []findingRec
 		rec.Host, rec.Port = hostPort(row.URL)
 		if i, seen := at[key]; seen {
 			// One record per URL and exception: the answer that kept the bytes wins.
-			if row.TraceExcerpt != "" && out[i].Proof.ExcerptOffset == nil {
+			if row.TraceExcerpt != "" && out[i].ExcerptOffset == nil {
 				out[i] = rec
 			}
 			continue

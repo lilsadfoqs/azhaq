@@ -110,7 +110,7 @@ func ParseResolvers(spec string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer f.Close()
+		defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 		sc := bufio.NewScanner(f)
 		for sc.Scan() {
 			if l := strings.TrimSpace(sc.Text()); l != "" && !strings.HasPrefix(l, "#") {

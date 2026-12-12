@@ -224,7 +224,7 @@ func (cp *CmdProxy) refuse(w http.ResponseWriter, what string, err error) {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(code)
-	fmt.Fprintf(w, "azhaq refused %s: %v%s\n", what, err, note)
+	fmt.Fprintf(w, "azhaq refused %s: %v%s\n", what, err, note) //nolint:errcheck // The client can disconnect before reading the fixture response.
 }
 
 func (cp *CmdProxy) fail(w http.ResponseWriter, what string, err error) {
@@ -310,7 +310,7 @@ func (cp *CmdProxy) forward(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	dropHop(resp.Header)
 	h := w.Header()
 	for k, vs := range resp.Header {
@@ -383,17 +383,17 @@ func (cp *CmdProxy) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	hj, ok := w.(http.Hijacker)
 	if !ok {
-		up.Close()
+		up.Close() //nolint:errcheck // Best-effort resource teardown.
 		http.Error(w, "azhaq: cannot tunnel on this connection", http.StatusInternalServerError)
 		return
 	}
 	c, brw, err := hj.Hijack()
 	if err != nil {
-		up.Close()
+		up.Close() //nolint:errcheck // Best-effort resource teardown.
 		return
 	}
-	defer c.Close()
-	defer up.Close()
+	defer c.Close()  //nolint:errcheck // Best-effort resource teardown.
+	defer up.Close() //nolint:errcheck // Best-effort resource teardown.
 	stop := context.AfterFunc(cp.ctx, func() { _ = c.Close(); _ = up.Close() })
 	defer stop()
 	if _, err := io.WriteString(c, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {

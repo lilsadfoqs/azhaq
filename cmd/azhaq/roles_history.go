@@ -136,7 +136,7 @@ func readBurp(path string) ([]histEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	dec := xml.NewDecoder(f)
 	dec.Strict = false
 	var out []histEntry
@@ -294,7 +294,7 @@ func histOrigin(raw string) string {
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	if p := u.Port(); p != "" && !(scheme == "http" && p == "80") && !(scheme == "https" && p == "443") {
+	if p := u.Port(); p != "" && (scheme != "http" || p != "80") && (scheme != "https" || p != "443") {
 		host += ":" + p
 	}
 	return scheme + "://" + host

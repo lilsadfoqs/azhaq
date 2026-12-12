@@ -245,7 +245,7 @@ func ioTarget(script string, pos int, args []string, bare, strict bool) (Socket,
 		}
 		// Options any client takes (timeout, query) do not make a call
 		// socket.io's; its transports or its handshake path do.
-		if strict && !hasAny(props, []string{"transports"}) && !(given && SocketPath(path)) {
+		if strict && !hasAny(props, []string{"transports"}) && (!given || !SocketPath(path)) {
 			return Socket{}, false
 		}
 	}

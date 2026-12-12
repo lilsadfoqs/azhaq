@@ -195,7 +195,7 @@ func (r Row) tierRank() int {
 		return 0
 	case r.claimable:
 		return 1
-	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.Version != "":
+	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Version != "":
 		return 2
 	case r.Tier == proof.TierIdentification:
 		return 3

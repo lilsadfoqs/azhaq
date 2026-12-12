@@ -899,7 +899,7 @@ const permuteOpen = "variations of the names the sources and lookups find (-perm
 
 // printEstimate says the estimate in plain text, one line a stage.
 func printEstimate(w io.Writer, lead string, est costEstimate) {
-	fmt.Fprintln(w, lead+atLeastPrefix(est.AtLeast)+est.Total.String()+atLeastWord(est.AtLeast)+ceilingWord(est.AtMost, est.AtMostBy, est.AtMostOwn, est.NoCeiling, "", est.cap))
+	cliOutput.wrote(fmt.Fprintln(w, lead+atLeastPrefix(est.AtLeast)+est.Total.String()+atLeastWord(est.AtLeast)+ceilingWord(est.AtMost, est.AtMostBy, est.AtMostOwn, est.NoCeiling, "", est.cap)))
 	for _, st := range est.Stages {
 		line := fmt.Sprintf("  %-12s %s%s", st.Stage, atLeastPrefix(st.AtLeast), st.Estimate)
 		var by []string
@@ -915,16 +915,16 @@ func printEstimate(w io.Writer, lead string, est costEstimate) {
 		if st.NotCounted != "" {
 			line += "; not counted: " + st.NotCounted
 		}
-		fmt.Fprintln(w, line)
+		cliOutput.wrote(fmt.Fprintln(w, line))
 	}
 	if est.Permute != nil {
-		fmt.Fprintln(w, "  permute      "+est.Permute.text())
+		cliOutput.wrote(fmt.Fprintln(w, "  permute      "+est.Permute.text()))
 	}
 	if est.LedgerBytes > 0 {
-		fmt.Fprintf(w, "  ledger: about %s for the %s connects (about %d bytes each; the requests, probes and queries add their own lines)\n",
-			ledgerSize(est.LedgerBytes), commas(est.Total.Connects), ledger.BytesPerConnect)
+		cliOutput.wrote(fmt.Fprintf(w, "  ledger: about %s for the %s connects (about %d bytes each; the requests, probes and queries add their own lines)\n",
+			ledgerSize(est.LedgerBytes), commas(est.Total.Connects), ledger.BytesPerConnect))
 	}
-	fmt.Fprintln(w, "  "+est.Basis)
+	cliOutput.wrote(fmt.Fprintln(w, "  "+est.Basis))
 }
 
 // ledgerSize is n bytes in the largest unit that keeps it at 1 or more, to one

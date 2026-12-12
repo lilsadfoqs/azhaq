@@ -350,8 +350,8 @@ func (f *Folder) Groups(rows []MapEntry) []FoldGroup {
 		}
 		g.Count++
 		g.Rows = append(g.Rows, r)
-		switch {
-		case r.Coverage == "skipped" || r.Coverage == "hint" || r.Coverage == "capped":
+		switch r.Coverage {
+		case "skipped", "hint", "capped":
 			g.NotAsked++
 		}
 		if r.Status > 0 && g.Statuses != nil {

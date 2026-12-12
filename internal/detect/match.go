@@ -591,7 +591,7 @@ func (idx *index) match(r Response) []Hit {
 		rf := g.refs[cid]
 		u := g.units[rf.unit].u
 		if !u.spec.And && u.ms[rf.matcher].eval(c) {
-			s.picked = append(s.picked, pick{rf.unit, rf.matcher})
+			s.picked = append(s.picked, pick(rf))
 		}
 	}
 	sort.Slice(s.picked, func(i, j int) bool {

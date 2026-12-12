@@ -63,7 +63,7 @@ func keptFuzzArgs(args []string) (kept, dropped []string) {
 		default:
 			if fuzzFileFlags[name] {
 				v := value()
-				if v != "" && !(name == "ledger" && v == "off") && !(name == "scope" && isPlatform(v)) && !strings.Contains(v, "://") {
+				if v != "" && (name != "ledger" || v != "off") && (name != "scope" || !isPlatform(v)) && !strings.Contains(v, "://") {
 					if abs, err := filepath.Abs(v); err == nil {
 						v = abs
 					}

@@ -220,7 +220,7 @@ func cidrListeners() (map[string]bool, string, func()) {
 				if err != nil {
 					return
 				}
-				c.Close()
+				c.Close() //nolint:errcheck // Best-effort resource teardown.
 			}
 		}()
 		return ln.Addr().(*net.TCPAddr).Port
@@ -246,7 +246,7 @@ func cidrListeners() (map[string]bool, string, func()) {
 	}
 	return truth, strings.Join(ports, ","), func() {
 		for _, l := range lns {
-			l.Close()
+			l.Close() //nolint:errcheck // Best-effort resource teardown.
 		}
 	}
 }

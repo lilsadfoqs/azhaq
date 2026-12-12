@@ -444,7 +444,7 @@ func (s *Scanner) webProduct(ctx context.Context, o *Open, head []byte, status i
 	html := strings.Contains(h.contentType, "text/html")
 	switch status {
 	case 200, 401:
-		if !(typed && small || html && o.Product == "") {
+		if (!typed || !small) && (!html || o.Product != "") {
 			return asked
 		}
 	case 403, 404, 405, 501:
@@ -669,7 +669,7 @@ func (s *Scanner) getPath(ctx context.Context, port int, host, ip string, https 
 	if err != nil {
 		return nil
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	_ = conn.SetDeadline(time.Now().Add(s.Timeout + s.Banner))
 	hostHdr := host
 	switch {

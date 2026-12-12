@@ -192,10 +192,10 @@ func (h *hunter) url(r engine.MapEntry) {
 	}
 	for sig, pw := range words {
 		how := "answers " + fmt.Sprint(st)
-		switch {
-		case st == 401 || st == 403:
+		switch st {
+		case 401, 403:
 			how += ": guarded, but there"
-		case st == 0:
+		case 0:
 			how = "named, not requested"
 		}
 		c.addW(sig, pw.w, fmt.Sprintf("%q in %s, %s", wordOf[sig], path, how))

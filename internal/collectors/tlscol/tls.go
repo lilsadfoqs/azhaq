@@ -120,7 +120,7 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		}
 		return types.RunMeta{Status: types.StatusError, Error: err.Error()}, err
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 
 	tlsConn, ok := conn.(*tls.Conn)
 	if !ok {

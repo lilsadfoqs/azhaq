@@ -40,7 +40,7 @@ func (c *Collector) appendArchive(lines []byte) error {
 		return err
 	}
 	if _, err := f.Write(lines); err != nil {
-		f.Close()
+		f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 		return err
 	}
 	return f.Close()
@@ -66,7 +66,7 @@ func ReadArchive(path, run string, fn func(url, source string)) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	r := bufio.NewReaderSize(f, 1<<20)
 	for {
 		line, err := r.ReadBytes('\n')

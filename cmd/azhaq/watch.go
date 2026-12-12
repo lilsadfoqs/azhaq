@@ -184,12 +184,12 @@ func diffRuns(path string) (changes, error) {
 	if err != nil {
 		return changes{}, err
 	}
-	defer old.Close()
+	defer old.Close() //nolint:errcheck // Release the database handle after the operation.
 	neu, err := store.OpenExisting(path)
 	if err != nil {
 		return changes{}, err
 	}
-	defer neu.Close()
+	defer neu.Close() //nolint:errcheck // Release the database handle after the operation.
 	runs, err := old.Runs()
 	if err != nil || len(runs) == 0 {
 		return changes{}, err
@@ -480,7 +480,7 @@ func cmdNew(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	// What the newest run still saw: a page removed since is not new.
 	if runs, err := st.Runs(); err == nil && len(runs) > 0 {
 		st.UseRun(runs[len(runs)-1].ID)

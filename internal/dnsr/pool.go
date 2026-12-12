@@ -630,7 +630,7 @@ func (p *Pool) resolve(ctx context.Context, name string) Answer {
 	// Any other is asked up to emptyAgain times: a name behind a traffic
 	// manager can answer empty about one question in two at every resolver,
 	// and with one second opinion it was missed about one run in four.
-	if !a.Live() && !(bulk(ctx) && len(a.CNAME) == 0) {
+	if !a.Live() && (!bulk(ctx) || len(a.CNAME) != 0) {
 		for i := 0; i < emptyAgain; i++ {
 			if second() || !asked {
 				break

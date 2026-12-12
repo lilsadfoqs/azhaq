@@ -79,7 +79,7 @@ func radbRoutes(asn string) map[string]bool {
 	if err != nil {
 		return out
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	_ = conn.SetDeadline(time.Now().Add(60 * time.Second))
 	_, _ = conn.Write([]byte("-i origin " + asn + "\r\n"))
 	sc := bufio.NewScanner(conn)

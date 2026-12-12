@@ -112,7 +112,7 @@ func newCountProxy(upstream string) (*countProxy, error) {
 		p.record(r)
 		rp.ServeHTTP(w, r)
 	})}
-	go p.srv.Serve(ln)
+	go p.srv.Serve(ln) //nolint:errcheck // Fixture server ends when the test closes its listener.
 	return p, nil
 }
 
@@ -568,9 +568,9 @@ func (c *claims) selfCheck() {
 	status, detail := "", ""
 	conn, err := net.DialTimeout("tcp", strings.TrimPrefix(px.origin, "http://"), 5*time.Second)
 	if err == nil {
-		defer conn.Close()
+		defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
-		fmt.Fprintf(conn, "GET /socket.io/?EIO=4&transport=websocket HTTP/1.1\r\nHost: %s\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", strings.TrimPrefix(px.origin, "http://"))
+		fmt.Fprintf(conn, "GET /socket.io/?EIO=4&transport=websocket HTTP/1.1\r\nHost: %s\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", strings.TrimPrefix(px.origin, "http://")) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		status, _ = bufio.NewReader(conn).ReadString('\n')
 	} else {
 		detail = err.Error()
@@ -687,7 +687,7 @@ func vampiUsers() (t1, t2 string, err error) {
 	if resp, err := cli.Get(claimVampi + "/createdb"); err != nil {
 		return "", "", err
 	} else {
-		resp.Body.Close()
+		resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	}
 	post := func(path string, body map[string]string, out any) error {
 		raw, _ := json.Marshal(body)
@@ -695,7 +695,7 @@ func vampiUsers() (t1, t2 string, err error) {
 		if err != nil {
 			return err
 		}
-		defer resp.Body.Close()
+		defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		if resp.StatusCode >= 300 {
 			return &httpError{path, resp.Status}
 		}
@@ -937,7 +937,7 @@ func startTCP(mode string) *tcpL {
 }
 
 func (l *tcpL) serve(conn net.Conn) {
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	_ = conn.SetDeadline(time.Now().Add(6 * time.Second))
 	switch l.mode {
 	case "ssh":
@@ -1004,7 +1004,7 @@ func freePorts(n int) []int {
 		ports = append(ports, ln.Addr().(*net.TCPAddr).Port)
 	}
 	for _, ln := range ls {
-		ln.Close()
+		ln.Close() //nolint:errcheck // Best-effort resource teardown.
 	}
 	return ports
 }
@@ -1101,7 +1101,7 @@ func (c *claims) casePorts() {
 		}
 		t.note = fmt.Sprintf("accepts %v; HTTP requests answered %d, http ledger lines %d", counts, httpReqs, httpLed)
 		for _, l := range ls {
-			l.ln.Close()
+			l.ln.Close() //nolint:errcheck // Best-effort resource teardown.
 		}
 		c.finish("ports -p", p.name, t)
 
@@ -1126,7 +1126,7 @@ func (c *claims) casePorts() {
 		t = portTally("", r, db+".ledger.jsonl", "udp", ucounts, []string{fmt.Sprintf("127.0.0.1:%d", uclosed[0])})
 		t.note = fmt.Sprintf("datagrams %v", ucounts)
 		for _, u := range us {
-			u.pc.Close()
+			u.pc.Close() //nolint:errcheck // Best-effort resource teardown.
 		}
 		c.finish("ports -pu", p.name, t)
 	}
@@ -1307,7 +1307,7 @@ func (c *claims) caseMCP() {
 		t3.extra = append(t3.extra, "its result does not say it was refused: "+clip(ptext, 200))
 	}
 	t3.note = "result: " + clip(ptext, 160)
-	tl.ln.Close()
+	tl.ln.Close() //nolint:errcheck // Best-effort resource teardown.
 	m.stop()
 	px.close()
 	c.finish("mcp budget 60", "unpaced", t, t2, t3)

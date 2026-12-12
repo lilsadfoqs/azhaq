@@ -36,15 +36,15 @@ func benchOpenAPI() *openAPIRow {
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/":
-			fmt.Fprint(w, `<html><a href="/blog">blog</a> <a href="/blog/">blog dir</a> <a href="/blog/post?postId=1">p</a> <a href="/blog/post?postId=2">p2</a><form action="/search" method="get"><input name="q"></form></html>`)
+			fmt.Fprint(w, `<html><a href="/blog">blog</a> <a href="/blog/">blog dir</a> <a href="/blog/post?postId=1">p</a> <a href="/blog/post?postId=2">p2</a><form action="/search" method="get"><input name="q"></form></html>`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/blog", "/blog/", "/blog/post", "/search":
-			fmt.Fprint(w, "<html>"+r.URL.Path+"</html>")
+			fmt.Fprint(w, "<html>"+r.URL.Path+"</html>") //nolint:errcheck // The client can disconnect before reading the fixture response.
 		default:
 			http.NotFound(w, r)
 		}
 	})}
-	go srv.Serve(ln)
-	defer srv.Close()
+	go srv.Serve(ln)  //nolint:errcheck // Fixture server ends when the test closes its listener.
+	defer srv.Close() //nolint:errcheck // Best-effort resource teardown.
 	apps := []struct {
 		name, url string
 		slow      bool

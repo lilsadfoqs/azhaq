@@ -80,6 +80,9 @@ func init() {
 
 func main() {
 	err := run(os.Args[1:])
+	if err == nil {
+		err = cliOutput.err()
+	}
 	reportError(os.Args[1:], err)
 	os.Exit(exitCode(err))
 }
@@ -570,7 +573,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	// -ports as the run has it: a range or an address among the targets and no -ports is -ports default.
 	portsEff := *portsSpec
 	defaulted := func() string {
-		if !(rep.Command == "run" || out.plan) || out.embedded && !out.plan || *demo {
+		if (rep.Command != "run" && !out.plan) || out.embedded && !out.plan || *demo {
 			return *portsSpec
 		}
 		return defaultedPorts(*portsSpec, *portsUDP, *passive, seeds)
@@ -783,7 +786,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		if err != nil {
 			return err
 		}
-		defer os.RemoveAll(dir)
+		defer os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 		path = filepath.Join(dir, "plan.db")
 	} else {
 		path, remember = resolveDB(*dbPath)
@@ -816,7 +819,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if input != "" && !*demo {
 		if err := st.SaveInput(input); err != nil {
 			return err
@@ -1715,35 +1718,35 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		}
 	case *probe:
 		for _, r := range engine.ProbeRows(obs) {
-			fmt.Fprintln(sink, r.Line())
+			cliOutput.wrote(fmt.Fprintln(sink, r.Line()))
 		}
 		for _, r := range rows {
 			if r.Entity.Type == types.TypePort {
-				fmt.Fprintln(sink, r.Line())
+				cliOutput.wrote(fmt.Fprintln(sink, r.Line()))
 			}
 		}
 		for _, lead := range advLeads {
-			fmt.Fprintln(sink, lead.Line())
+			cliOutput.wrote(fmt.Fprintln(sink, lead.Line()))
 		}
 		for _, r := range verifyResults {
-			fmt.Fprintln(sink, r.Line())
+			cliOutput.wrote(fmt.Fprintln(sink, r.Line()))
 		}
 	default:
 		printMap(sink, shown, rep, group)
 		for _, g := range foldGroups {
 			rep.emitted().addGroup(g.Rows, countKey)
-			fmt.Fprintf(sink, "  %s\n", g.Line())
+			cliOutput.wrote(fmt.Fprintf(sink, "  %s\n", g.Line()))
 		}
 		for _, lead := range advLeads {
-			fmt.Fprintf(sink, "  %s\n", lead.Line())
+			cliOutput.wrote(fmt.Fprintf(sink, "  %s\n", lead.Line()))
 		}
 		for _, r := range verifyResults {
-			fmt.Fprintf(sink, "  %s\n", r.Line())
+			cliOutput.wrote(fmt.Fprintf(sink, "  %s\n", r.Line()))
 		}
 		if *showObs {
-			fmt.Fprintln(sink, "observations")
+			cliOutput.wrote(fmt.Fprintln(sink, "observations"))
 			for _, o := range obs {
-				fmt.Fprintf(sink, "  %s %s %s\n", o.Collector, o.Kind, compact(o.Payload))
+				cliOutput.wrote(fmt.Fprintf(sink, "  %s %s %s\n", o.Collector, o.Kind, compact(o.Payload)))
 			}
 		}
 	}
@@ -2055,8 +2058,8 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 				skip = *portSkip + "," + skip
 			}
 			var cmd string
-			switch {
-			case unanswered == addresses:
+			switch unanswered {
+			case addresses:
 				cmd = "azhaq run " + shellJoin(append(withoutFlag(withoutFlag(args, "ports"), "port-skip"), "-ports", "full", "-port-skip", skip, "-db", path))
 				if n := len(portHosts); n > 0 && n <= 8 {
 					cmd = "azhaq ports -host " + hostsOf(portHosts) + " -p full -ep " + skip + " -db " + path
@@ -2213,12 +2216,12 @@ func heldBy(r engine.MapEntry) int {
 func printMap(w io.Writer, rows []engine.MapEntry, rep *report, group func([]engine.MapEntry) []engine.MapEntry) {
 	for _, row := range group(rows) {
 		rep.emitted().add(countKey(row), heldBy(row))
-		fmt.Fprintf(w, "  %s\n", row.Line())
+		cliOutput.wrote(fmt.Fprintf(w, "  %s\n", row.Line()))
 		for _, d := range row.Details() {
-			fmt.Fprintf(w, "      %s\n", d)
+			cliOutput.wrote(fmt.Fprintf(w, "      %s\n", d))
 		}
 		if wt := engine.Watch(row); len(wt) > 0 {
-			fmt.Fprintf(w, "      watch: %s\n", strings.Join(wt, ", "))
+			cliOutput.wrote(fmt.Fprintf(w, "      watch: %s\n", strings.Join(wt, ", ")))
 		}
 	}
 }
@@ -2281,7 +2284,7 @@ func cmdIngest(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	// Into the newest run of a workspace, so query, show and export see
 	// it with what that run found; a new database gets a run of its own.
 	runs, err := st.Runs()
@@ -2330,12 +2333,12 @@ func cmdBench(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 	st, err := store.Open(filepath.Join(dir, "bench.db"))
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 
 	cat := catalog.New()
 	collectors.RegisterAll(cat, srv.Client())
@@ -2391,7 +2394,7 @@ func cmdDiff(args []string) error {
 			return err
 		}
 		runs, _ := st.Runs()
-		st.Close()
+		st.Close() //nolint:errcheck // Release the database handle after the operation.
 		if *runF != "" {
 			run, err := pickRun(runs, *runF)
 			if err != nil {
@@ -2454,12 +2457,12 @@ func printDiff(oldPath, newPath string, opts diffOpts) error {
 	if err != nil {
 		return err
 	}
-	defer old.Close()
+	defer old.Close() //nolint:errcheck // Release the database handle after the operation.
 	neu, err := store.OpenExisting(newPath)
 	if err != nil {
 		return err
 	}
-	defer neu.Close()
+	defer neu.Close() //nolint:errcheck // Release the database handle after the operation.
 	return printDiffStores(old, neu, oldPath, opts)
 }
 
@@ -2470,7 +2473,7 @@ func printRunDiff(path, last string, opts diffOpts) error {
 	if err != nil {
 		return err
 	}
-	defer old.Close()
+	defer old.Close() //nolint:errcheck // Release the database handle after the operation.
 	runs, err := old.Runs()
 	if err != nil {
 		return err
@@ -2489,7 +2492,7 @@ func printRunDiff(path, last string, opts diffOpts) error {
 	if err != nil {
 		return err
 	}
-	defer neu.Close()
+	defer neu.Close() //nolint:errcheck // Release the database handle after the operation.
 	prev, newest := runs[len(runs)-2], runs[len(runs)-1]
 	old.UseRun(prev.ID)
 	neu.UseRun(newest.ID)
@@ -2700,7 +2703,7 @@ func cmdExport(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if *runID != "" {
 		runs, err := st.Runs()
 		if err != nil {
@@ -3053,7 +3056,9 @@ func uniqueDB() string {
 		}
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL, 0o644)
 		if err == nil {
-			f.Close()
+			if err := f.Close(); err != nil {
+				cliOutput.check(err)
+			}
 			return path
 		}
 		if !os.IsExist(err) {
@@ -3117,7 +3122,7 @@ func loadLines(path string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	return readLines(f)
 }
 

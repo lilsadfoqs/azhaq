@@ -32,7 +32,7 @@ func stoppedSubsRun(db string, domains []string, skip string) (s stoppedSubs, ok
 	if err != nil {
 		return s, false
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	runs, err := st.Runs()
 	if err != nil || len(runs) == 0 {
 		return s, false

@@ -61,7 +61,7 @@ func readGraphRun(path, want string) (*graphView, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	// A workspace exports its newest run; a one-run database is the same.
 	if runs, err := st.Runs(); err == nil && (len(runs) > 0 || want != "") {
 		run, err := pickRun(runs, want)
@@ -194,7 +194,7 @@ func exportToList(path, format, origin string, safe bool, lo listOpts, w io.Writ
 		}
 		sort.Strings(names)
 		for _, n := range names {
-			fmt.Fprintln(w, n)
+			cliOutput.wrote(fmt.Fprintln(w, n))
 		}
 	case "targets":
 		// Web services, one origin each, whatever path the answer was read
@@ -208,7 +208,7 @@ func exportToList(path, format, origin string, safe bool, lo listOpts, w io.Writ
 				continue
 			}
 			seen[o] = true
-			fmt.Fprintln(w, o)
+			cliOutput.wrote(fmt.Fprintln(w, o))
 		}
 	case "openapi":
 		doc, err := openAPI(g, origin)
@@ -247,7 +247,7 @@ func exportToList(path, format, origin string, safe bool, lo listOpts, w io.Writ
 		return graphML(path, g.run, g.rules, w)
 	case "secrets":
 		for _, s := range secretRows(g.obs) {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", s.Severity, s.Kind, s.Value, s.Where, s.Name, s.Rule)
+			cliOutput.wrote(fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", s.Severity, s.Kind, s.Value, s.Where, s.Name, s.Rule))
 		}
 	case "findings":
 		// The findings records of the workspace, as JSON Lines: the
@@ -1429,7 +1429,7 @@ func graphML(path, run string, rules *scope.Rules, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if run != "" {
 		st.UseRun(run)
 	}
@@ -1446,28 +1446,28 @@ func graphML(path, run string, rules *scope.Rules, w io.Writer) error {
 		_ = xml.EscapeText(&b, []byte(s))
 		return b.String()
 	}
-	fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?>
+	cliOutput.wrote(fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?>
 <graphml xmlns="http://graphml.graphdrawing.org/xmlns">
   <key id="type" for="node" attr.name="type" attr.type="string"/>
   <key id="label" for="node" attr.name="label" attr.type="string"/>
   <key id="first_seen" for="node" attr.name="first_seen" attr.type="string"/>
   <key id="rel" for="edge" attr.name="type" attr.type="string"/>
   <graph id="azhaq" edgedefault="directed">
-`)
+`))
 	known := map[string]bool{}
 	for _, e := range ents {
 		if rules != nil && e.Type == types.TypeURL && !rules.AllowsURL(e.Key) {
 			continue
 		}
 		known[e.ID] = true
-		fmt.Fprintf(w, "    <node id=\"%s\"><data key=\"type\">%s</data><data key=\"label\">%s</data><data key=\"first_seen\">%s</data></node>\n",
-			esc(e.ID), esc(string(e.Type)), esc(e.Key), e.FirstSeen.UTC().Format(time.RFC3339))
+		cliOutput.wrote(fmt.Fprintf(w, "    <node id=\"%s\"><data key=\"type\">%s</data><data key=\"label\">%s</data><data key=\"first_seen\">%s</data></node>\n",
+			esc(e.ID), esc(string(e.Type)), esc(e.Key), e.FirstSeen.UTC().Format(time.RFC3339)))
 	}
 	for i, e := range edges {
 		if !known[e.From] || !known[e.To] {
 			continue
 		}
-		fmt.Fprintf(w, "    <edge id=\"e%d\" source=\"%s\" target=\"%s\"><data key=\"rel\">%s</data></edge>\n", i, esc(e.From), esc(e.To), esc(e.Type))
+		cliOutput.wrote(fmt.Fprintf(w, "    <edge id=\"e%d\" source=\"%s\" target=\"%s\"><data key=\"rel\">%s</data></edge>\n", i, esc(e.From), esc(e.To), esc(e.Type)))
 	}
 	_, err = fmt.Fprint(w, "  </graph>\n</graphml>\n")
 	return err

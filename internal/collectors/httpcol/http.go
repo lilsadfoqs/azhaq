@@ -372,7 +372,7 @@ const FallbackKey = "fallback"
 // scheme asked for.
 func (c *Collector) targets(seed types.Seed) [][]string {
 	groups := c.baseTargets(seed)
-	if c.Only != "" && !(seed.Type == types.TypeURL && seed.Keys[FallbackKey] == "") {
+	if c.Only != "" && (seed.Type != types.TypeURL || seed.Keys[FallbackKey] != "") {
 		// -no-http, -no-https: one scheme only.
 		var only [][]string
 		for _, g := range groups {

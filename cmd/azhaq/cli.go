@@ -522,7 +522,7 @@ func flagToken(a string) (string, bool) {
 // read back from the database.
 func printResumeHelp(w io.Writer) {
 	c, _ := lookup("resume")
-	fmt.Fprintf(w, "azhaq resume: %s\n\nusage: azhaq resume %s\n\nThe run's flags are read back from the database; flags given here are added and win.\n", c.summary, c.usage)
+	cliOutput.wrote(fmt.Fprintf(w, "azhaq resume: %s\n\nusage: azhaq resume %s\n\nThe run's flags are read back from the database; flags given here are added and win.\n", c.summary, c.usage))
 }
 
 // flagsOf returns a command's flag set without running it.
@@ -543,7 +543,7 @@ func describe(run func([]string) error) *flag.FlagSet {
 	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err == nil {
 		os.Stdout, os.Stderr = null, null
-		defer func() { os.Stdout, os.Stderr = stdout, stderr; null.Close() }()
+		defer func() { os.Stdout, os.Stderr = stdout, stderr; null.Close() }() //nolint:errcheck // Best-effort resource teardown.
 	}
 	_ = run([]string{"-h"})
 	fs := described
@@ -612,23 +612,23 @@ func printHelp(w io.Writer, name string, fs *flag.FlagSet, all bool) {
 	if !ok {
 		return
 	}
-	fmt.Fprintf(w, "azhaq %s: %s", c.name, c.summary)
+	cliOutput.wrote(fmt.Fprintf(w, "azhaq %s: %s", c.name, c.summary))
 	if c.like != "" {
-		fmt.Fprintf(w, " (like %s)", c.like)
+		cliOutput.wrote(fmt.Fprintf(w, " (like %s)", c.like))
 	}
-	fmt.Fprintf(w, "\n\nusage: azhaq %s %s\n", c.name, c.usage)
+	cliOutput.wrote(fmt.Fprintf(w, "\n\nusage: azhaq %s %s\n", c.name, c.usage))
 	if name == "run" {
-		fmt.Fprintf(w, "A default map sends about %d requests per web service before following links. Use azhaq plan to estimate requests for your target before sending any.\n", webServiceCost(nil, nil, false, ""))
+		cliOutput.wrote(fmt.Fprintf(w, "A default map sends about %d requests per web service before following links. Use azhaq plan to estimate requests for your target before sending any.\n", webServiceCost(nil, nil, false, "")))
 	}
 	if c.output != "" {
-		fmt.Fprintf(w, "output: %s\n", c.output)
+		cliOutput.wrote(fmt.Fprintf(w, "output: %s\n", c.output))
 	}
 	// The exit codes come before the flags, so -h ends with its "-h all" line.
-	fmt.Fprintf(w, "exit: %s (azhaq docs output: Exit codes says when)\n", exitCodesLine())
+	cliOutput.wrote(fmt.Fprintf(w, "exit: %s (azhaq docs output: Exit codes says when)\n", exitCodesLine()))
 	if len(c.examples) > 0 {
-		fmt.Fprintf(w, "\nexamples:\n")
+		cliOutput.wrote(fmt.Fprintf(w, "\nexamples:\n"))
 		for _, e := range c.examples {
-			fmt.Fprintf(w, "  %s\n", e)
+			cliOutput.wrote(fmt.Fprintf(w, "  %s\n", e))
 		}
 	}
 	printFlags(w, name, flagInfos(fs), all)
@@ -637,10 +637,10 @@ func printHelp(w io.Writer, name string, fs *flag.FlagSet, all bool) {
 // printOverview is azhaq help.
 // all lists the commands left out of the list too (azhaq help all).
 func printOverview(w io.Writer, all bool) {
-	fmt.Fprintf(w, "azhaq %s: one recon engine for names, services, applications and APIs, in one graph\n\n", version)
-	fmt.Fprintf(w, "usage: azhaq TARGET (a first map: the plan and its cost, the map, how to go deeper)\n       azhaq COMMAND [flags]    azhaq help COMMAND    azhaq help -json    azhaq docs\n")
+	cliOutput.wrote(fmt.Fprintf(w, "azhaq %s: one recon engine for names, services, applications and APIs, in one graph\n\n", version))
+	cliOutput.wrote(fmt.Fprintf(w, "usage: azhaq TARGET (a first map: the plan and its cost, the map, how to go deeper)\n       azhaq COMMAND [flags]    azhaq help COMMAND    azhaq help -json    azhaq docs\n"))
 	for _, g := range groups {
-		fmt.Fprintf(w, "\n%s:\n", g)
+		cliOutput.wrote(fmt.Fprintf(w, "\n%s:\n", g))
 		for _, c := range commands {
 			if c.group != g || (c.hidden != "" && !all) {
 				continue
@@ -649,10 +649,10 @@ func printOverview(w io.Writer, all bool) {
 			if c.like != "" {
 				line += " (like " + c.like + ")"
 			}
-			fmt.Fprintf(w, "  %-8s %s\n", c.name, line)
+			cliOutput.wrote(fmt.Fprintf(w, "  %-8s %s\n", c.name, line))
 		}
 	}
-	fmt.Fprintf(w, `
+	cliOutput.wrote(fmt.Fprintf(w, `
 Every command:
   results on stdout, one per line (-json: one JSON object per line);
   progress and a summary on stderr (-json: the summary is one JSON object,
@@ -663,9 +663,9 @@ Every command:
 Active techniques (-dirs, -params, -ports, -dns-brute, -permute, -graphql)
 reach only the targets given, or the scope -allow or -scope names. azhaq
 plan shows what a run would send.
-`)
+`))
 	if !all {
-		fmt.Fprintf(w, "\nmore commands: azhaq help all\n")
+		cliOutput.wrote(fmt.Fprintf(w, "\nmore commands: azhaq help all\n"))
 	}
 }
 

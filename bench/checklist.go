@@ -93,17 +93,17 @@ func newCLSite() (*clSite, error) {
 	}
 	tl, err := net.Listen("tcp", "127.0.0.2:0")
 	if err != nil {
-		ln.Close()
+		ln.Close() //nolint:errcheck // Best-effort resource teardown.
 		return nil, err
 	}
 	s := &clSite{origin: "http://" + ln.Addr().String(), trap: "http://" + tl.Addr().String()}
 	s.trapSrv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.trapHits.Add(1)
-		fmt.Fprint(w, "<html><title>trap</title></html>")
+		fmt.Fprint(w, "<html><title>trap</title></html>") //nolint:errcheck // The client can disconnect before reading the fixture response.
 	})}
 	s.srv = &http.Server{Handler: http.HandlerFunc(s.serve)}
-	go s.trapSrv.Serve(tl)
-	go s.srv.Serve(ln)
+	go s.trapSrv.Serve(tl) //nolint:errcheck // Fixture server ends when the test closes its listener.
+	go s.srv.Serve(ln)     //nolint:errcheck // Fixture server ends when the test closes its listener.
 	return s, nil
 }
 
@@ -161,7 +161,7 @@ func (s *clSite) serve(w http.ResponseWriter, r *http.Request) {
 		s.revoked, s.revokedAt = true, time.Now()
 	}
 	s.mu.Unlock()
-	html := func(body string) { fmt.Fprintf(w, "<html><title>checklist</title>%s</html>", body) }
+	html := func(body string) { fmt.Fprintf(w, "<html><title>checklist</title>%s</html>", body) } //nolint:errcheck // The client can disconnect before reading the fixture response.
 	if c != nil && (revoked || r.URL.Path == "/logout") {
 		// A logout, and every answer after it, ends the cookie.
 		http.SetCookie(w, &http.Cookie{Name: "sid", Value: "", Path: "/", MaxAge: -1})
@@ -181,21 +181,21 @@ func (s *clSite) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		html("ok " + r.URL.Path)
 	case "/robots.txt":
-		fmt.Fprint(w, "User-agent: *\n")
+		fmt.Fprint(w, "User-agent: *\n") //nolint:errcheck // The client can disconnect before reading the fixture response.
 	case "/app.js":
 		w.Header().Set("Content-Type", "application/javascript")
-		fmt.Fprint(w, `fetch("/api/items",{method:"POST",body:JSON.stringify({name:"a"})});fetch("/api/items/1",{method:"DELETE"});`)
+		fmt.Fprint(w, `fetch("/api/items",{method:"POST",body:JSON.stringify({name:"a"})});fetch("/api/items/1",{method:"DELETE"});`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 	case "/openapi.json":
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"openapi":"3.0.0","info":{"title":"t","version":"1"},"paths":{"/api/items":{"get":{"responses":{"200":{"description":"ok"}}},"post":{"responses":{"200":{"description":"ok"}}}},"/api/items/{id}":{"put":{"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok"}}},"delete":{"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok"}}}}}}`)
+		fmt.Fprint(w, `{"openapi":"3.0.0","info":{"title":"t","version":"1"},"paths":{"/api/items":{"get":{"responses":{"200":{"description":"ok"}}},"post":{"responses":{"200":{"description":"ok"}}}},"/api/items/{id}":{"put":{"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok"}}},"delete":{"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok"}}}}}}`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 	case "/graphql":
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodPost {
-			fmt.Fprint(w, `{"data":{"__schema":{"queryType":{"name":"Query"},"types":[{"kind":"OBJECT","name":"Query","fields":[{"name":"ping","args":[],"type":{"kind":"SCALAR","name":"String"}}]}]}}}`)
+			fmt.Fprint(w, `{"data":{"__schema":{"queryType":{"name":"Query"},"types":[{"kind":"OBJECT","name":"Query","fields":[{"name":"ping","args":[],"type":{"kind":"SCALAR","name":"String"}}]}]}}}`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			return
 		}
 		w.WriteHeader(http.StatusBadRequest)
-		fmt.Fprint(w, `{"errors":[{"message":"POST only"}]}`)
+		fmt.Fprint(w, `{"errors":[{"message":"POST only"}]}`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 	case "/search":
 		if r.URL.Query().Has("debug") {
 			html("debug output with a very different body, longer than the plain one, so a parameter that changes the answer shows")
@@ -206,7 +206,7 @@ func (s *clSite) serve(w http.ResponseWriter, r *http.Request) {
 		html("thanks")
 	case "/api/items", "/api/items/1":
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"ok":true}`)
+		fmt.Fprint(w, `{"ok":true}`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 	default:
 		http.NotFound(w, r)
 	}

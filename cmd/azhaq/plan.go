@@ -710,29 +710,29 @@ func printPlan(p runPlan, asJSON bool) error {
 // printPlanText is the plan in plain text on w.
 func printPlanText(w io.Writer, p runPlan) {
 	if len(p.Targets) == 0 {
-		fmt.Fprintln(w, "targets (0): nothing to do")
+		cliOutput.wrote(fmt.Fprintln(w, "targets (0): nothing to do"))
 	}
-	fmt.Fprintf(w, "targets (%d)\n", len(p.Targets))
+	cliOutput.wrote(fmt.Fprintf(w, "targets (%d)\n", len(p.Targets)))
 	for _, t := range p.Targets {
-		fmt.Fprintf(w, "  %s %s: %s\n", t.Type, t.Key, strings.Join(t.Collectors, " "))
+		cliOutput.wrote(fmt.Fprintf(w, "  %s %s: %s\n", t.Type, t.Key, strings.Join(t.Collectors, " ")))
 	}
 	if len(p.AXFR) > 0 {
-		fmt.Fprintf(w, "zone transfers (%d, -axfr)\n", len(p.AXFR))
+		cliOutput.wrote(fmt.Fprintf(w, "zone transfers (%d, -axfr)\n", len(p.AXFR)))
 		for _, x := range p.AXFR {
-			fmt.Fprintf(w, "  %s: %s; then %s", x.Zone, x.Lookups, x.Transfer)
+			cliOutput.wrote(fmt.Fprintf(w, "  %s: %s; then %s", x.Zone, x.Lookups, x.Transfer))
 			if len(x.Resolvers) > 0 {
-				fmt.Fprintf(w, "; also each resolver named: %s", strings.Join(x.Resolvers, ", "))
+				cliOutput.wrote(fmt.Fprintf(w, "; also each resolver named: %s", strings.Join(x.Resolvers, ", ")))
 			}
 			if len(x.Denied) > 0 {
-				fmt.Fprintf(w, "; not the resolvers -deny names, which still get every lookup: %s", strings.Join(x.Denied, ", "))
+				cliOutput.wrote(fmt.Fprintf(w, "; not the resolvers -deny names, which still get every lookup: %s", strings.Join(x.Denied, ", ")))
 			}
-			fmt.Fprintln(w)
+			cliOutput.wrote(fmt.Fprintln(w))
 		}
 	}
 	if len(p.Skipped) > 0 {
-		fmt.Fprintf(w, "left out (%d)\n", len(p.Skipped))
+		cliOutput.wrote(fmt.Fprintf(w, "left out (%d)\n", len(p.Skipped)))
 		for _, s := range p.Skipped {
-			fmt.Fprintf(w, "  %s: %s\n", s.Target, s.Reason)
+			cliOutput.wrote(fmt.Fprintf(w, "  %s: %s\n", s.Target, s.Reason))
 		}
 	}
 	if len(p.StateChanging) > 0 {
@@ -740,9 +740,9 @@ func printPlanText(w io.Writer, p runPlan) {
 		if p.StateChanging[0].Status == stateHeld {
 			why = "and held back, not sent: " + neterr.SendFlag + " sends them"
 		}
-		fmt.Fprintf(w, "requests that may change state (%d; named by their own path, %s)\n", len(p.StateChanging), why)
+		cliOutput.wrote(fmt.Fprintf(w, "requests that may change state (%d; named by their own path, %s)\n", len(p.StateChanging), why))
 		for _, e := range p.StateChanging {
-			fmt.Fprintf(w, "  %s\n", e.line())
+			cliOutput.wrote(fmt.Fprintf(w, "  %s\n", e.line()))
 		}
 	}
 	if p.Scope != nil {
@@ -753,51 +753,51 @@ func printPlanText(w io.Writer, p runPlan) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	fmt.Fprintln(w, "collectors")
+	cliOutput.wrote(fmt.Fprintln(w, "collectors"))
 	for _, n := range names {
-		fmt.Fprintf(w, "  %-18s %s\n", n, p.Collectors[n])
+		cliOutput.wrote(fmt.Fprintf(w, "  %-18s %s\n", n, p.Collectors[n]))
 	}
 	if len(p.Paths) > 0 {
-		fmt.Fprintf(w, "built-in path checks on each web service (%d; -no-paths turns them off): %s\n", len(p.Paths), strings.Join(p.Paths, " "))
+		cliOutput.wrote(fmt.Fprintf(w, "built-in path checks on each web service (%d; -no-paths turns them off): %s\n", len(p.Paths), strings.Join(p.Paths, " ")))
 	}
 	if p.ProductChecks > 0 {
-		fmt.Fprintf(w, "product checks on each web service (%d; -no-paths turns them off): the paths published detection templates ask, to name the product\n", p.ProductChecks)
+		cliOutput.wrote(fmt.Fprintf(w, "product checks on each web service (%d; -no-paths turns them off): the paths published detection templates ask, to name the product\n", p.ProductChecks))
 	}
 	if p.ExposureChecks > 0 {
-		fmt.Fprintf(w, "exposure checks on each web service (%d; -no-paths turns them off): configuration, secret, backup, version-control and development files, debug and status pages, logs, API descriptions and directory listings that published templates name, GET only, once each, in the order of the severity of their template (credentials and secrets first: %s ...); a hit needs the template's own words or patterns in the answer\n", p.ExposureChecks, strings.Join(p.ExposureFirst, " "))
+		cliOutput.wrote(fmt.Fprintf(w, "exposure checks on each web service (%d; -no-paths turns them off): configuration, secret, backup, version-control and development files, debug and status pages, logs, API descriptions and directory listings that published templates name, GET only, once each, in the order of the severity of their template (credentials and secrets first: %s ...); a hit needs the template's own words or patterns in the answer\n", p.ExposureChecks, strings.Join(p.ExposureFirst, " ")))
 	}
 	active := "none"
 	if len(p.Active) > 0 {
 		active = strings.Join(p.Active, " ")
 	}
-	fmt.Fprintf(w, "active techniques (wordlists, ports, introspection; besides the built-in path checks): %s\n", active)
+	cliOutput.wrote(fmt.Fprintf(w, "active techniques (wordlists, ports, introspection; besides the built-in path checks): %s\n", active))
 	var lim []string
 	for _, k := range []string{"depth", "max-items", "max-requests", "rate", "timeout", "daily-requests"} {
 		lim = append(lim, k+" "+p.Limits[k])
 	}
-	fmt.Fprintf(w, "limits: %s\n", strings.Join(lim, ", "))
+	cliOutput.wrote(fmt.Fprintf(w, "limits: %s\n", strings.Join(lim, ", ")))
 	if p.Limits["connects-pace"] != "" {
-		fmt.Fprintf(w, "pace: requests %s, connects %s, datagrams %s, DNS queries to the targets' name servers %s",
-			p.Limits["requests-pace"], p.Limits["connects-pace"], p.Limits["datagrams-pace"], p.Limits["dns-pace"])
+		cliOutput.wrote(fmt.Fprintf(w, "pace: requests %s, connects %s, datagrams %s, DNS queries to the targets' name servers %s",
+			p.Limits["requests-pace"], p.Limits["connects-pace"], p.Limits["datagrams-pace"], p.Limits["dns-pace"]))
 		if r := p.Limits["resolver-pace"]; r != "" {
-			fmt.Fprintf(w, ", resolver queries: %s", r)
+			cliOutput.wrote(fmt.Fprintf(w, ", resolver queries: %s", r))
 		}
-		fmt.Fprintln(w)
+		cliOutput.wrote(fmt.Fprintln(w))
 		if line := connectTime(p.Estimate.Total.Connects, p.Limits["connects-pace"]); line != "" && !onlyLoopback(p.Targets) {
-			fmt.Fprintln(w, line)
+			cliOutput.wrote(fmt.Fprintln(w, line))
 		}
 	}
 	for _, s := range p.Sends {
-		fmt.Fprintf(w, "sends: %s\n", s)
+		cliOutput.wrote(fmt.Fprintf(w, "sends: %s\n", s))
 	}
 	for _, l := range p.Lookups {
-		fmt.Fprintf(w, "lookups: %s: %s; the scope holds them: %s\n", l.Kind, l.Asks, l.Held)
+		cliOutput.wrote(fmt.Fprintf(w, "lookups: %s: %s; the scope holds them: %s\n", l.Kind, l.Asks, l.Held))
 	}
 	if p.PortsLeftOut != nil {
-		fmt.Fprintf(w, "ports left out: %s\n", p.PortsLeftOut.line("-ports", p.portsSpec))
+		cliOutput.wrote(fmt.Fprintf(w, "ports left out: %s\n", p.PortsLeftOut.line("-ports", p.portsSpec)))
 	}
 	if p.Advisories != "" {
-		fmt.Fprintf(w, "advisories: %s\n", p.Advisories)
+		cliOutput.wrote(fmt.Fprintf(w, "advisories: %s\n", p.Advisories))
 	}
 	printRequests(w, p)
 	printEstimate(w, "estimate: ", p.Estimate)
@@ -813,29 +813,29 @@ func printRequests(w io.Writer, p runPlan) {
 	}
 	switch {
 	case len(by) > 0:
-		fmt.Fprintf(w, "source queries: %d about the targets above (%s)\n", r.Total, strings.Join(by, ", "))
+		cliOutput.wrote(fmt.Fprintf(w, "source queries: %d about the targets above (%s)\n", r.Total, strings.Join(by, ", ")))
 	case len(r.NotCounted) > 0:
-		fmt.Fprintln(w, "source queries:")
+		cliOutput.wrote(fmt.Fprintln(w, "source queries:"))
 	default:
-		fmt.Fprintln(w, "source queries: none")
+		cliOutput.wrote(fmt.Fprintln(w, "source queries: none"))
 	}
 	for _, n := range r.NotCounted {
-		fmt.Fprintf(w, "  %s: not counted; it does not say which sources it asks before it runs\n", n)
+		cliOutput.wrote(fmt.Fprintf(w, "  %s: not counted; it does not say which sources it asks before it runs\n", n))
 	}
 	switch {
 	case r.Found && r.scoped:
-		fmt.Fprintln(w, "  domains found on the way are asked about too, inside the scope")
+		cliOutput.wrote(fmt.Fprintln(w, "  domains found on the way are asked about too, inside the scope"))
 	case r.Found:
-		fmt.Fprintln(w, "  domains found on the way are asked about too (no scope: -depth bounds how far, and -allow keeps them to yours)")
+		cliOutput.wrote(fmt.Fprintln(w, "  domains found on the way are asked about too (no scope: -depth bounds how far, and -allow keeps them to yours)"))
 	}
 	if r.Passive {
-		fmt.Fprintln(w, "requests to the targets: none (-passive)")
+		cliOutput.wrote(fmt.Fprintln(w, "requests to the targets: none (-passive)"))
 		return
 	}
 	if r.Cap > 0 {
-		fmt.Fprintf(w, "requests to the targets: at most %d (%s)\n", r.Cap, r.CapBy)
+		cliOutput.wrote(fmt.Fprintf(w, "requests to the targets: at most %d (%s)\n", r.Cap, r.CapBy))
 	} else {
-		fmt.Fprintln(w, "requests to the targets: no cap (-max-requests sets one)")
+		cliOutput.wrote(fmt.Fprintln(w, "requests to the targets: no cap (-max-requests sets one)"))
 	}
 	if r.PerService > 0 {
 		names := "the names that resolve and answer"
@@ -852,15 +852,15 @@ func printRequests(w io.Writer, p runPlan) {
 		if p.ExposureChecks > 0 {
 			what += fmt.Sprintf(", %d exposure checks", p.ExposureChecks)
 		}
-		fmt.Fprintf(w, "  how many depends on %s: about %d per web service (%s), then what its pages, scripts and archived URLs lead to\n", names, r.PerService, what)
+		cliOutput.wrote(fmt.Fprintf(w, "  how many depends on %s: about %d per web service (%s), then what its pages, scripts and archived URLs lead to\n", names, r.PerService, what))
 	}
 	if len(p.Active) > 0 {
-		fmt.Fprintf(w, "  %s add their own\n", strings.Join(p.Active, " "))
+		cliOutput.wrote(fmt.Fprintf(w, "  %s add their own\n", strings.Join(p.Active, " ")))
 	}
 	if len(r.Guesses) > 0 {
-		fmt.Fprintln(w, "guesses sent to each host (requests for names nobody gave):")
+		cliOutput.wrote(fmt.Fprintln(w, "guesses sent to each host (requests for names nobody gave):"))
 		for _, g := range r.Guesses {
-			fmt.Fprintf(w, "  %s\n", g)
+			cliOutput.wrote(fmt.Fprintf(w, "  %s\n", g))
 		}
 	}
 }

@@ -172,11 +172,11 @@ func remember(dir, domain string, names []string, foundBy map[string][]string, u
 		werr = cerr
 	}
 	if werr != nil {
-		os.Remove(tmp.Name())
+		os.Remove(tmp.Name()) //nolint:errcheck // Best-effort cleanup of temporary data.
 		return stored, werr
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
-		os.Remove(tmp.Name())
+		os.Remove(tmp.Name()) //nolint:errcheck // Best-effort cleanup of temporary data.
 		return stored, err
 	}
 	return stored, nil

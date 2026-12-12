@@ -661,7 +661,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 		if rec.Proof == nil {
 			return ""
 		}
-		return hashes[rec.Proof.Target]
+		return hashes[rec.Target]
 	}
 	// foldedInto says an identification record is the listener's row seen under
 	// another name, with the same answer, and notes the name on that row.

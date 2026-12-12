@@ -254,13 +254,13 @@ func Open(path string) (*Ledger, error) {
 	// Taking the lock here shows a file that cannot be locked before the run
 	// sends anything.
 	if err := lockFn(f); err != nil {
-		f.Close()
+		err = errors.Join(err, f.Close())
 		return nil, fmt.Errorf("ledger %s: cannot be locked for appending (%v): use a path on a local disk", path, err)
 	}
 	err = l.readTail()
 	unlockFile(f)
 	if err != nil {
-		f.Close()
+		err = errors.Join(err, f.Close())
 		return nil, fmt.Errorf("ledger %s: the last line is not an entry (%v): azhaq ledger -verify %s", path, err, path)
 	}
 	l.opened = l.seq
@@ -336,7 +336,7 @@ func unsealed(path string) []Entry {
 	if err != nil {
 		return nil
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	r := bufio.NewReaderSize(f, 1<<16)
 	for {
 		raw, err := r.ReadBytes('\n')
@@ -705,7 +705,7 @@ func Read(path string, fn func(e Entry) error) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	r := bufio.NewReaderSize(f, 1<<16)
 	for line := 1; ; line++ {
 		raw, err := r.ReadBytes('\n')
@@ -752,7 +752,7 @@ func verifyChain(path string, onSeal func(Entry)) (c Check, err error) {
 	if err != nil {
 		return c, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	r := bufio.NewReaderSize(f, 1<<16)
 	prev := ""
 	var n int64

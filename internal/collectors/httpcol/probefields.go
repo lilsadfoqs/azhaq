@@ -313,12 +313,12 @@ func jarmHash(ctx context.Context, raw string) string {
 		}
 		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
 		if _, err := c.Write(jarm.BuildProbe(probe)); err != nil {
-			c.Close()
+			c.Close() //nolint:errcheck // Best-effort resource teardown.
 			return ""
 		}
 		buf := make([]byte, 1484)
 		_, _ = c.Read(buf)
-		c.Close()
+		c.Close() //nolint:errcheck // Best-effort resource teardown.
 		ans, err := jarm.ParseServerHello(buf, probe)
 		if err != nil {
 			return ""
@@ -353,7 +353,7 @@ func (c *Collector) supportsHTTP2(ctx context.Context, raw string) bool {
 		}
 		fetch.BoundNote(resp, "h2c probe "+raw) // a stream that never ends is cut, and the run says so
 		_, _ = io.CopyN(io.Discard, resp.Body, 64<<10)
-		resp.Body.Close()
+		resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		return resp.StatusCode == http.StatusSwitchingProtocols
 	}
 	h2 := egress.H2Client(10 * time.Second)
@@ -369,7 +369,7 @@ func (c *Collector) supportsHTTP2(ctx context.Context, raw string) bool {
 	}
 	fetch.BoundNote(resp, "HTTP/2 probe "+raw) // a stream that never ends is cut, and the run says so
 	_, _ = io.CopyN(io.Discard, resp.Body, 64<<10)
-	resp.Body.Close()
+	resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	return resp.ProtoMajor == 2
 }
 
@@ -406,7 +406,7 @@ func supportsPipeline(ctx context.Context, raw string) bool {
 	if err != nil {
 		return false
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	req := fmt.Sprintf("GET / HTTP/1.1\nHost: %s\n\n", net.JoinHostPort(u.Hostname(), port))
 	for i := 0; i < n; i++ {
 		if _, err := conn.Write([]byte(req)); err != nil {

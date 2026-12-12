@@ -488,7 +488,7 @@ func cmdProbe(args []string) error {
 	rep.what = "web services"
 	maxIPs := 4096
 	if v := fs.Lookup("max-ips"); v != nil && v.Value.String() != "" {
-		fmt.Sscanf(v.Value.String(), "%d", &maxIPs)
+		fmt.Sscanf(v.Value.String(), "%d", &maxIPs) //nolint:errcheck // An unparseable value leaves the default in place.
 	}
 	if len(urls) == 0 && *list == "" && (pf.noStdin || !stdinPiped()) {
 		return usagef("give -u TARGET, -l FILE or targets on stdin")
@@ -557,12 +557,12 @@ func cmdProbe(args []string) error {
 			if err != nil {
 				return err
 			}
-			defer fh.Close()
+			defer func() { cliOutput.check(fh.Close()) }()
 			switch f.format {
 			case "csv":
-				fmt.Fprintln(fh, csvHeader())
+				cliOutput.wrote(fmt.Fprintln(fh, csvHeader()))
 			case "md":
-				fmt.Fprintln(fh, mdHeader())
+				cliOutput.wrote(fmt.Fprintln(fh, mdHeader()))
 			}
 			out.extra = append(out.extra, rowSink{w: fh, format: f.format})
 		}

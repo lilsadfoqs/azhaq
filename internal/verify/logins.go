@@ -114,7 +114,7 @@ func (d HTTPDoer) do(ctx context.Context, req *http.Request) (*http.Response, []
 		return nil, nil, err
 	}
 	fetch.BoundNote(resp, req.Method+" "+req.URL.Path) // a stream that never ends is cut, and the run says so
-	defer resp.Body.Close()
+	defer resp.Body.Close()                            //nolint:errcheck // Response cleanup after the read.
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	return resp, body, nil
 }

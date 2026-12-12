@@ -54,8 +54,8 @@ func benchScale(target string) *scaleRow {
 	proxy := httputil.NewSingleHostReverseProxy(up)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	must(err)
-	defer ln.Close()
-	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	defer ln.Close()                                                                  //nolint:errcheck // Best-effort resource teardown.
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { //nolint:errcheck // Fixture server ends when the test closes its listener.
 		received.Add(1)
 		proxy.ServeHTTP(w, r)
 	}))
@@ -123,7 +123,7 @@ func benchScale(target string) *scaleRow {
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	must(err)
 	addr := free.Addr().String()
-	free.Close()
+	free.Close() //nolint:errcheck // Best-effort resource teardown.
 	t0 := time.Now()
 	coord := exec.Command(azhaq, "run", "-url", site, "-db", db("workers"), "-parallel", "2", "-serve", addr, "-worker-token", "bench", "-quiet")
 	coord.Dir = dir
@@ -136,7 +136,7 @@ func benchScale(target string) *scaleRow {
 		w.Stderr = &buf
 		for try := 0; try < 20; try++ {
 			if c, err := net.Dial("tcp", addr); err == nil {
-				c.Close()
+				c.Close() //nolint:errcheck // Best-effort resource teardown.
 				break
 			}
 			time.Sleep(100 * time.Millisecond)

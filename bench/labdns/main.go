@@ -518,7 +518,7 @@ func main() {
 		})
 		mux.HandleFunc("/reset", func(w http.ResponseWriter, _ *http.Request) {
 			stats.reset()
-			fmt.Fprintln(w, "ok")
+			fmt.Fprintln(w, "ok") //nolint:errcheck // The client can disconnect before reading the fixture response.
 		})
 		go func() { log.Fatal(http.ListenAndServe(*statsAddr, mux)) }()
 	}

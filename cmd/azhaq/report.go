@@ -234,7 +234,7 @@ func (r *report) settle() {
 	}
 	r.TakeoverCandidates, r.TakeoverVerified = 0, 0
 	for i, t := range r.Takeover {
-		r.Takeover[i].Finding = t.Finding.Settled()
+		r.Takeover[i].Finding = t.Settled()
 		if r.Takeover[i].Status == takeover.Verified {
 			r.TakeoverVerified++
 		} else {
@@ -372,19 +372,19 @@ func (r *report) print(w io.Writer) {
 	if r.DB != "" {
 		head = append(head, "db "+r.DB)
 	}
-	fmt.Fprintf(w, "azhaq %s: %s\n", r.Command, strings.Join(head, " · "))
+	cliOutput.wrote(fmt.Fprintf(w, "azhaq %s: %s\n", r.Command, strings.Join(head, " · ")))
 	if r.Tiers != nil {
-		fmt.Fprintf(w, "  tiers: %s\n", r.Tiers)
+		cliOutput.wrote(fmt.Fprintf(w, "  tiers: %s\n", r.Tiers))
 		if c := r.Tiers.Counted(); c != "" {
-			fmt.Fprintf(w, "    counted: %s\n", c)
+			cliOutput.wrote(fmt.Fprintf(w, "    counted: %s\n", c))
 		}
 	}
 	for _, u := range r.Unreachable {
-		fmt.Fprintf(w, "  ! did not answer: %s\n", u)
+		cliOutput.wrote(fmt.Fprintf(w, "  ! did not answer: %s\n", u))
 	}
 	for i, f := range r.Failed {
 		if i == 8 {
-			fmt.Fprintf(w, "  ! … %d more kinds of failure (-json lists them)\n", len(r.Failed)-8)
+			cliOutput.wrote(fmt.Fprintf(w, "  ! … %d more kinds of failure (-json lists them)\n", len(r.Failed)-8))
 			break
 		}
 		who := f.Collector
@@ -418,7 +418,7 @@ func (r *report) print(w io.Writer) {
 		if len(tags) > 0 {
 			line += " [" + strings.Join(tags, "; ") + "]"
 		}
-		fmt.Fprintln(w, line)
+		cliOutput.wrote(fmt.Fprintln(w, line))
 	}
 	if len(r.Skipped) > 0 {
 		byReason := map[string][]string{}
@@ -435,7 +435,7 @@ func (r *report) print(w io.Writer) {
 			if len(ts) > 3 {
 				line += fmt.Sprintf(" and %d more", len(ts)-3)
 			}
-			fmt.Fprintln(w, line)
+			cliOutput.wrote(fmt.Fprintln(w, line))
 		}
 	}
 	for _, t := range r.Takeover {
@@ -443,26 +443,26 @@ func (r *report) print(w io.Writer) {
 		if t.List != "" {
 			line += " [" + t.List + "]"
 		}
-		fmt.Fprintln(w, line)
+		cliOutput.wrote(fmt.Fprintln(w, line))
 	}
 	for _, n := range r.Notes {
-		fmt.Fprintf(w, "  note: %s\n", n)
+		cliOutput.wrote(fmt.Fprintf(w, "  note: %s\n", n))
 	}
 	if len(r.RequestsBy) > 0 && (r.Command == "crawl" || r.Command == "run" && !r.hushCost) {
-		fmt.Fprintf(w, "  requests by purpose: %s\n", purposeLine(r.RequestsBy))
+		cliOutput.wrote(fmt.Fprintf(w, "  requests by purpose: %s\n", purposeLine(r.RequestsBy)))
 	}
 	if b := r.BrowserRequests; b != nil {
-		fmt.Fprintf(w, "  %s\n", b.line())
+		cliOutput.wrote(fmt.Fprintf(w, "  %s\n", b.line()))
 	}
 	if r.ConnectRate != nil {
-		fmt.Fprintf(w, "  %s\n", r.ConnectRate.line())
+		cliOutput.wrote(fmt.Fprintf(w, "  %s\n", r.ConnectRate.line()))
 	}
 	if len(r.Wrote) > 0 {
-		fmt.Fprintf(w, "  wrote: %s\n", strings.Join(r.Wrote, ", "))
+		cliOutput.wrote(fmt.Fprintf(w, "  wrote: %s\n", strings.Join(r.Wrote, ", ")))
 	}
 	if r.Cost != nil && !r.hushCost && (r.Command == "run" || r.Command == "roles") {
 		for _, l := range r.Cost.lines() {
-			fmt.Fprintf(w, "  cost: %s\n", l)
+			cliOutput.wrote(fmt.Fprintf(w, "  cost: %s\n", l))
 		}
 	}
 	if r.Stopped != "" {
@@ -470,37 +470,37 @@ func (r *report) print(w io.Writer) {
 		if r.Resume != "" {
 			line += "; " + r.Resume + " continues"
 		}
-		fmt.Fprintln(w, line)
+		cliOutput.wrote(fmt.Fprintln(w, line))
 	}
 	for _, n := range r.Next {
-		fmt.Fprintf(w, "  next: %s\n", n)
+		cliOutput.wrote(fmt.Fprintf(w, "  next: %s\n", n))
 	}
 	for _, h := range r.shownHints() {
-		fmt.Fprintf(w, "  next: %s\n", h)
+		cliOutput.wrote(fmt.Fprintf(w, "  next: %s\n", h))
 	}
 	if r.Sources != nil && r.Sources.failures() > 0 {
-		fmt.Fprintf(w, "  %s\n", r.Sources.line(r.Exit, r.Command == "urls"))
+		cliOutput.wrote(fmt.Fprintf(w, "  %s\n", r.Sources.line(r.Exit, r.Command == "urls")))
 	}
 	if r.SourcesComplete != nil && !*r.SourcesComplete {
 		for _, h := range r.sourceKinds() {
 			if !h.complete() {
-				fmt.Fprintf(w, "  sources incomplete: %s\n", h.incompleteLine())
+				cliOutput.wrote(fmt.Fprintf(w, "  sources incomplete: %s\n", h.incompleteLine()))
 			}
 		}
 	}
 	switch r.Exit {
 	case exitError:
 		if r.Error != "" {
-			fmt.Fprintf(w, "  ERROR: %s\n", r.Error)
+			cliOutput.wrote(fmt.Fprintf(w, "  ERROR: %s\n", r.Error))
 		}
 	case exitOK:
 		if r.hasFailure() {
-			fmt.Fprintf(w, "  exit 0: %s; the results are usable (-strict-exit makes any failure exit 3)\n", r.doneWith())
+			cliOutput.wrote(fmt.Fprintf(w, "  exit 0: %s; the results are usable (-strict-exit makes any failure exit 3)\n", r.doneWith()))
 		}
 	case exitPartial:
-		fmt.Fprintf(w, "  exit 3: %s\n", r.failedBecause())
+		cliOutput.wrote(fmt.Fprintf(w, "  exit 3: %s\n", r.failedBecause()))
 	case exitLimit:
-		fmt.Fprintf(w, "  exit 4: stopped by a limit with work left\n")
+		cliOutput.wrote(fmt.Fprintf(w, "  exit 4: stopped by a limit with work left\n"))
 	}
 }
 

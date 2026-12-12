@@ -244,8 +244,10 @@ func cmdParams(args []string) error {
 		}
 		raw, _ := json.Marshal(imported)
 		_, werr := tf.Write(raw)
-		tf.Close()
-		defer os.Remove(tf.Name())
+		if cerr := tf.Close(); werr == nil {
+			werr = cerr
+		}
+		defer os.Remove(tf.Name()) //nolint:errcheck // Best-effort cleanup of temporary data.
 		if werr != nil {
 			return werr
 		}
@@ -303,7 +305,7 @@ func cmdParams(args []string) error {
 	if *outBurp != "" {
 		rate := 0.0
 		if f := fs.Lookup("rate"); f != nil {
-			fmt.Sscan(f.Value.String(), &rate)
+			fmt.Sscan(f.Value.String(), &rate) //nolint:errcheck // An unparseable value leaves the default in place.
 		}
 		if note := replayToProxy(*outBurp, rows, rate); note != "" {
 			rep.Notes = append(rep.Notes, note)
@@ -574,8 +576,8 @@ func passiveNames(c *common, pages, extra []string, rep *report) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	f.Close()
-	defer os.Remove(f.Name())
+	f.Close()                 //nolint:errcheck // Read handle or cleanup after an earlier error.
+	defer os.Remove(f.Name()) //nolint:errcheck // Best-effort cleanup of temporary data.
 	pc := common{json: c.json, silent: c.silent}
 	urep := newReport("urls")
 	run := []string{"-passive", "-depth", "0", "-skip", skipAllBut("azhaq-urls"), "-urls", f.Name()}
@@ -733,8 +735,8 @@ func replayToProxy(hostport string, rows []paramsRow, rate float64) string {
 			last = err
 			continue
 		}
-		fetch.ReadAnswer(resp, 1<<20) // the answer is dropped; a stream that never ends is cut
-		resp.Body.Close()
+		fetch.ReadAnswer(resp, 1<<20) //nolint:errcheck // Discarding the remaining response before closing it. the answer is dropped; a stream that never ends is cut
+		resp.Body.Close()             //nolint:errcheck // Response cleanup after the read.
 		sent++
 	}
 	if failed > 0 {

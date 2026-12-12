@@ -148,7 +148,7 @@ func (s *source) load(label bool) ([]*Shot, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Best-effort resource teardown.
 	byURL := map[string]*Shot{}
 	var order []string
 	for rows.Next() {
@@ -265,7 +265,7 @@ func isPicture(path string) bool {
 	if err != nil {
 		return false
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	head := make([]byte, 512)
 	n, _ := f.Read(head)
 	switch http.DetectContentType(head[:n]) {
@@ -299,7 +299,7 @@ WHERE o.collector = 'azhaq-shots' AND o.kind IN ('error', 'note') ORDER BY o.obs
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Best-effort resource teardown.
 	byKey := map[string]Failed{}
 	for rows.Next() {
 		var key, kind, payload string

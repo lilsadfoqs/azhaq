@@ -84,9 +84,9 @@ func cmdQuickstart(args []string) error {
 			return err
 		}
 		w := os.Stderr
-		fmt.Fprintf(w, "azhaq: a first map of %s. The plan comes first; nothing is sent until it is printed.\n", value)
+		cliOutput.wrote(fmt.Fprintf(w, "azhaq: a first map of %s. The plan comes first; nothing is sent until it is printed.\n", value))
 		printPlanText(w, plan)
-		fmt.Fprintf(w, "azhaq: mapping now, as `azhaq run %s` does: the scope is the target given (-allow widens it), no wordlist, port scan or login (each is a flag of run, and the lines at the end say what they would cost)\n", shellJoin(runArgs))
+		cliOutput.wrote(fmt.Fprintf(w, "azhaq: mapping now, as `azhaq run %s` does: the scope is the target given (-allow widens it), no wordlist, port scan or login (each is a flag of run, and the lines at the end say what they would cost)\n", shellJoin(runArgs)))
 	}
 	rep := newReport("run")
 	out := runOut{estimated: true}

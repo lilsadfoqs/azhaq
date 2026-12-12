@@ -89,7 +89,7 @@ func (e *Evidence) schema() error {
 	if err != nil {
 		return err
 	}
-	defer rs.Close()
+	defer rs.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	has := false
 	for rs.Next() {
 		var cid, notnull, pk int
@@ -121,7 +121,7 @@ func (e *Evidence) Save(roles []string, rows []EvidenceRow) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer tx.Rollback() //nolint:errcheck // Fallback for early returns. Commit errors are handled directly.
 	if e.legacy {
 		for _, q := range []string{`DROP TABLE rows`, `DROP TABLE answers`, evidenceTables} {
 			if _, err := tx.Exec(q); err != nil {
@@ -144,12 +144,12 @@ func (e *Evidence) Save(roles []string, rows []EvidenceRow) error {
 	if err != nil {
 		return err
 	}
-	defer insRow.Close()
+	defer insRow.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	insAns, err := tx.Prepare(`INSERT OR REPLACE INTO answers (url, method, owner, role, kind, asked, status, length, content_type, curl, body, truncated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
-	defer insAns.Close()
+	defer insAns.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	for _, r := range rows {
 		if _, err := insRow.Exec(r.URL, r.Method, r.Owner, string(r.Row)); err != nil {
 			return err
@@ -241,7 +241,7 @@ func (e *Evidence) answers(r EvidenceRow) ([]EvidenceAnswer, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rs.Close()
+	defer rs.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var out []EvidenceAnswer
 	for rs.Next() {
 		var a EvidenceAnswer
@@ -267,7 +267,7 @@ func (e *Evidence) Keys() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rs.Close()
+	defer rs.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var out []string
 	for rs.Next() {
 		var m, u string

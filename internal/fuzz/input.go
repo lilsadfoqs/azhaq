@@ -70,7 +70,7 @@ func ReadList(path, keyword string, o ListOptions) (List, error) {
 		if f, err = os.Open(path); err != nil {
 			return List{}, err
 		}
-		defer f.Close()
+		defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	}
 	l := List{Keyword: keyword}
 	sc := bufio.NewScanner(f)
