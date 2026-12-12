@@ -83,12 +83,13 @@ func (a amount) String() string {
 // costStage is one stage of a command: what it was estimated to send before
 // it started and what it sent.
 type costStage struct {
-	Stage      string          `json:"stage"`
-	Estimate   *amount         `json:"estimate,omitempty"`
-	AtLeast    bool            `json:"estimate_at_least,omitempty"` // the estimate leaves out what the answers lead to (see NotCounted)
-	NotCounted string          `json:"not_counted,omitempty"`
-	Actual     *amount         `json:"actual,omitempty"`
-	Collectors []costCollector `json:"collectors,omitempty"`
+	BudgetRefused bool            `json:"budget_refused,omitempty"`
+	Stage         string          `json:"stage"`
+	Estimate      *amount         `json:"estimate,omitempty"`
+	AtLeast       bool            `json:"estimate_at_least,omitempty"` // the estimate leaves out what the answers lead to (see NotCounted)
+	NotCounted    string          `json:"not_counted,omitempty"`
+	Actual        *amount         `json:"actual,omitempty"`
+	Collectors    []costCollector `json:"collectors,omitempty"`
 	// AtMost is the most the stage sends to the targets and the resolvers
 	// (requests, connects, datagrams and DNS queries) whatever the answers are,
 	// from the flags that bound it. It is absent when nothing does: NoCeiling
@@ -900,6 +901,9 @@ const permuteOpen = "variations of the names the sources and lookups find (-perm
 // printEstimate says the estimate in plain text, one line a stage.
 func printEstimate(w io.Writer, lead string, est costEstimate) {
 	cliOutput.wrote(fmt.Fprintln(w, lead+atLeastPrefix(est.AtLeast)+est.Total.String()+atLeastWord(est.AtLeast)+ceilingWord(est.AtMost, est.AtMostBy, est.AtMostOwn, est.NoCeiling, "", est.cap)))
+	if est.cap > 0 {
+		cliOutput.wrote(fmt.Fprintf(w, "  shared budget: %d across stages. Stage ceilings are not reservations.\n", est.cap))
+	}
 	for _, st := range est.Stages {
 		line := fmt.Sprintf("  %-12s %s%s", st.Stage, atLeastPrefix(st.AtLeast), st.Estimate)
 		var by []string
@@ -1229,12 +1233,30 @@ func accountCostBy(est *costEstimate, then map[ledger.SpentKey]int64, order []st
 	return out
 }
 
+// markRefused includes stages that exhausted the shared cap before their first send.
+func (c *costReport) markRefused(collectors []string) {
+	for _, collector := range collectors {
+		stage := stageOfCollector(collector)
+		found := false
+		for i := range c.Stages {
+			if c.Stages[i].Stage == stage {
+				c.Stages[i].BudgetRefused = true
+				found = true
+				break
+			}
+		}
+		if !found {
+			c.Stages = append(c.Stages, costStage{Stage: stage, BudgetRefused: true, Actual: &amount{}})
+		}
+	}
+}
+
 // line says the account in one line for the text summary: each stage's
 // estimate beside what it sent.
 func (c *costReport) lines() []string {
 	var out []string
 	for _, st := range c.Stages {
-		if st.Actual == nil && st.Estimate == nil {
+		if st.Actual == nil && st.Estimate == nil && !st.BudgetRefused {
 			continue
 		}
 		act := amount{}
@@ -1242,6 +1264,9 @@ func (c *costReport) lines() []string {
 			act = *st.Actual
 		}
 		line := fmt.Sprintf("%s: sent %s", st.Stage, act)
+		if st.BudgetRefused {
+			line += " (request budget exhausted)"
+		}
 		if st.Estimate != nil {
 			line += fmt.Sprintf(" (estimated %s%s%s%s)", atLeastPrefix(st.AtLeast), st.Estimate, map[bool]string{true: " and what the answers lead to"}[st.AtLeast], ceilingWordIn(st.AtMost, st.AtMostBy, st.AtMostOwn, st.NoCeiling, st.NotCounted, c.cap, true)+expectedWord(st.Expected))
 		}

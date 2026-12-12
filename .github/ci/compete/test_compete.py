@@ -40,6 +40,20 @@ class Rows(unittest.TestCase):
 
 
 class PassivePool(unittest.TestCase):
+    def test_names_comparison(self):
+        from passive_pool import compare_names
+        ref = dict(seconds=10, max_peak_mb=5, reported=250, confirmed=200, runs=2, failed_runs=0)
+        ours = dict(ref, seconds=19, max_peak_mb=9)
+        summary = dict(names={"azhaq-subs": ours, "subfinder": ref}, domains=2, unverified_domains=[])
+        self.assertTrue(all(compare_names(summary, [(95, 100), (105, 100)]).values()))
+        ours.update(seconds=20, max_peak_mb=10, reported=251)
+        result = compare_names(summary, [(94, 100), (106, 100)])
+        self.assertTrue(result.pop("complete"))
+        self.assertFalse(any(result.values()))
+        summary["unverified_domains"].append("private")
+        self.assertEqual(compare_names(summary, [(200, 200)]), {"complete": False})
+
+
     def test_pool_and_grade(self):
         with tempfile.TemporaryDirectory() as d:
             res, out = os.path.join(d, "res"), os.path.join(d, "out")
