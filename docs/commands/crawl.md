@@ -53,6 +53,20 @@ Every row has a class, and `-json` prints it as `class`:
 | `hint` | A route a script, a description or the app's router says exists, that no GET observed: a route with a parameter (`/api/Cards/{id}`), a view or a socket, or a route given a method other than GET. |
 | `named` | A URL a script or a description names and the crawl did not ask for, or one only scripts name, with no call to say how it is used (its GET fails). |
 
+Every row also says where its URL comes from, one word from a fixed list, and `-json` prints it as `provenance`; `class` and `evidence_from` are as they were:
+
+| Provenance | The URL |
+| --- | --- |
+| `given` | Is one you passed with `-u`, `-l` or on stdin, whether or not it answered. |
+| `answered` | Was requested by the crawl and got an answer that is not a 404, a 410 or the page every unknown path gets. |
+| `linked` | Is held by a page, a form or a stylesheet, and no such answer came. |
+| `named-by-script` | Is named by a script or by an API description, and no page holds it and no such answer came. `provenance_from` lists the scripts that name it (the ones `found_in` lists) and the URLs of the API descriptions that name it. |
+| `archived` | Is held by an archive and nothing stronger holds it. `provenance_from` lists the archives. `crawl` asks no archive, so this word shows only on a row whose archive source a workspace holds. |
+
+The word `answered` on a row (an answer that is not a 404, a 410 or the catch-all page) is not the summary's count `answered` (every requested row that got any answer, a 404 too): the count that goes with the word is `from_answered`.
+
+When several hold, the first in the order `given`, `answered`, `linked`, `named-by-script`, `archived` is the word: a URL you passed that answered is `given`, a linked page that answered is `answered`. A row none of them places, a built-in path asked with `-builtin-paths` that did not answer, has no `provenance`. The word does not depend on `-hints`: a `named-by-script` row is listed only with `-hints`, and it carries its word then. On a terminal the text list prints the word after each URL, separated by a tab, and for a `named-by-script` or `archived` row a third column with `provenance_from`. Piped, or with `-silent`, `-f`, `-ot` or `-o`, the text list stays one bare URL per line, as katana prints it; `-json` has the word on every row.
+
 Plain output and `-json` list the `observed` and `linked` rows; `-hints` adds the `hint` and `named` ones. A `linked` row is a URL a page holds, as katana lists it, but the crawl did not ask it: it may answer 404, and the row says so by its class. The summary's `counts` has `observed routes`, `linked routes`, `hint routes` and `named strings`, which add up to every URL row, and a note says exactly how many of the listed URLs are `linked` (`-silent` prints it on stderr too). Filter them with `-json`: `jq 'select(.class=="observed")'`. A page that holds hundreds of script strings does not bury the URLs the crawl saw: those strings are `named` and wait for `-hints`. The images, fonts and media an explicit `-assets`, `-ndef` or `-em` asks for are listed as `linked` rows, requested or not.
 
 - `-json` prints one object per row, with the map's fields and its `class`, and `fold` on a row the text list folds. `-jsonl` prints katana's lines instead.
@@ -61,7 +75,7 @@ Plain output and `-json` list the `observed` and `linked` rows; `-hints` adds th
 
 | Flag | Output |
 | --- | --- |
-| `-json` | One object per row: `url`, `class`, `coverage`, `role`, `status`, `methods`, `params`, `forms`, `found_in` and `tech` on a page. See below. |
+| `-json` | One object per row: `url`, `class`, `provenance`, `coverage`, `role`, `status`, `methods`, `params`, `forms`, `found_in` and `tech` on a page. See below. |
 | `-hints` | Also the `hint` and `named` rows, which are left out by default. See [Output](#output). |
 | `-jsonl` (`-j`) | katana's lines, with a `request` and a `response`. See [Katana lines](#katana-lines). |
 | `-f url,path,…` | Katana's URL fields, and `method`. See [Field output](#field-output). |
@@ -79,6 +93,7 @@ The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.
 - names a host that answered 429 or 503, and what was done about it;
 - counts the rows by class, `observed routes`, `linked routes`, `hint routes` and `named strings`, says how many listed URLs are `linked` (links or loads a page holds that the crawl did not request), and how many hints and named URLs were left out of the list (`-hints` lists them);
 - with `-hints`, counts both kinds of listed URL, and says where to look: routes that scripts call with other methods, and strings that scripts only name;
+- counts the rows by provenance, `from_given`, `from_answered`, `from_linked`, `from_script` and `from_archive`, and `from_none` for a row no word places (only when above 0), which add up to `stored`, the number of URL rows;
 - counts what the rows are, apart: see [What the counts compare](#what-the-counts-compare);
 - with `-interact`, counts the routes only a click named: a trailing-slash variant of a route something else names is that route, and an address that answered with the page every unknown path gets is not a route, so the count leaves both out and says how many addresses that was;
 - says how many POST forms `-submit-forms` sent, and which POST forms it did not send and why.

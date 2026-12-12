@@ -334,6 +334,10 @@ func crawlCounts() map[string]counted {
 	for key, class := range map[string]string{"observed routes": "observed", "linked routes": "linked", "hint routes": "hint", "named strings": "named"} {
 		m[key] = viaRows(rowField("class", class))
 	}
+	// Where a row's URL comes from is a field of the rows crawl prints, one word each, and none for a row no word places.
+	for key, word := range map[string]string{"from_given": "given", "from_answered": "answered", "from_linked": "linked", "from_script": "named-by-script", "from_archive": "archived", "from_none": ""} {
+		m[key] = viaRows(rowField("provenance", word))
+	}
 	why := "URL rows that are in the map and left out of the list: query lists them, the list does not"
 	m["left out as not URLs"], m["left out by the extension list"], m["left out by -em, -ef, -mr, -fr"] = none(why), none(why), none(why)
 	m["rejected strings"] = none("strings read from scripts and pages and kept out of the URLs: `-rejected` lists them, no map row holds them")
@@ -637,6 +641,9 @@ func TestEveryPrintedCountMapsToARowOrLedgerCount(t *testing.T) {
 				s := r.Summary.Counts
 				v.Equal("observed + linked + hint + named routes, against every URL row query lists",
 					int64(s["observed routes"]+s["linked routes"]+s["hint routes"]+s["named strings"]), int64(e.q("-type", "URL")))
+				v.Equal("the from_* counts, against every URL row query lists",
+					int64(s["from_given"]+s["from_answered"]+s["from_linked"]+s["from_script"]+s["from_archive"]+s["from_none"]), int64(e.q("-type", "URL")))
+				v.Equal("stored, against every URL row query lists", int64(r.Summary.Stored), int64(e.q("-type", "URL")))
 			}
 			v.Done()
 		})
