@@ -16,6 +16,7 @@ program's hosts), so they are compared by overlap only.
 """
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -88,16 +89,20 @@ def ratio(a, b):
     return round(a / b, 3) if b else None
 
 
+def measured(value):
+    return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
 def compare_names(summary, pairs):
     """Compare numeric observations only, without emitting domain names."""
     names = summary["names"]
-    if summary["unverified_domains"] or not pairs:
+    if summary["unverified_domains"] or not pairs or len(pairs) != summary["domains"]:
         return {"complete": False}
     ours, ref = names.get("azhaq-subs"), names.get("subfinder")
     if not ours or not ref or any(t["runs"] != summary["domains"] or t["failed_runs"]
                                  or not t["reported"] for t in (ours, ref)):
         return {"complete": False}
-    if not ref["seconds"] or not ref["max_peak_mb"]:
+    if any(not measured(t.get(k)) for t in (ours, ref) for k in ("seconds", "max_peak_mb")):
         return {"complete": False}
     return {"complete": True,
             "confirmed": all(x * 100 >= y * 95 for x, y in pairs),
@@ -117,7 +122,9 @@ def cmd_grade(a):
         if v is None:
             summary["unverified_domains"].append(d)
         truth[d] = v or set()
+    confirmed = {}
     for tool, per in sets["names"].items():
+        confirmed[tool] = {}
         t = {"reported": 0, "confirmed": 0, "pool_confirmed": 0, "unique_confirmed": 0, "per_domain_recall": {}}
         for d in domains:
             mine = set(per.get(d, []))
@@ -126,6 +133,7 @@ def cmd_grade(a):
                 if other != tool:
                     others.update(p2.get(d, []))
             conf = mine & truth[d]
+            confirmed[tool][d] = len(conf)
             t["reported"] += len(mine)
             t["confirmed"] += len(conf)
             t["pool_confirmed"] += len(truth[d])
@@ -150,15 +158,19 @@ def cmd_grade(a):
         summary["urls"][tool] = t
     for kind in ("names", "urls"):
         for tool, t in summary[kind].items():
-            ms = [m for m in sets["measure"].get(tool, {}).values() if m]
-            t["seconds"] = round(sum(m["seconds"] for m in ms), 1)
-            t["max_peak_mb"] = max((m["peak_mb"] for m in ms), default=0)
-            t["failed_runs"] = sum(1 for m in ms if m["exit"] != 0 or m["timed_out"])
+            per = sets["measure"].get(tool, {})
+            ms = [per[d] for d in domains if isinstance(per.get(d), dict)]
+            # Check each sample before summing or taking a maximum. A valid
+            # domain can otherwise mask a missing measurement on another.
+            t["seconds"] = round(sum(m["seconds"] for m in ms), 1) if all(measured(m.get("seconds")) for m in ms) else 0
+            t["max_peak_mb"] = max((m["peak_mb"] for m in ms), default=0) if all(measured(m.get("peak_mb")) for m in ms) else 0
+            t["failed_runs"] = sum(1 for m in ms if m.get("exit") != 0 or m.get("timed_out", True))
             t["runs"] = len(ms)
     for t in summary["names"].values():
         t["unverified_share"] = ratio(t["reported"] - t["confirmed"], t["reported"])
-    pairs = [tuple(len(set(sets["names"].get(tool, {}).get(d, [])) & truth[d])
-                   for tool in ("azhaq-subs", "subfinder")) for d in domains]
+    ours = confirmed.get("azhaq-subs", {})
+    reference = confirmed.get("subfinder", {})
+    pairs = [(ours[d], reference[d]) for d in domains if d in ours and d in reference]
     summary["comparison"] = compare_names(summary, pairs)
     with open(os.path.join(a.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)

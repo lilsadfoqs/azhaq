@@ -46,6 +46,14 @@ class PassivePool(unittest.TestCase):
         ours = dict(ref, seconds=19, max_peak_mb=9)
         summary = dict(names={"azhaq-subs": ours, "subfinder": ref}, domains=2, unverified_domains=[])
         self.assertTrue(all(compare_names(summary, [(95, 100), (105, 100)]).values()))
+        for row in (ours, ref):
+            for metric in ("seconds", "max_peak_mb"):
+                original = row.pop(metric)
+                self.assertEqual(compare_names(summary, [(100, 100)] * 2), {"complete": False})
+                for invalid in (0, None, -1, float("nan")):
+                    row[metric] = invalid
+                    self.assertEqual(compare_names(summary, [(100, 100)] * 2), {"complete": False})
+                row[metric] = original
         ours.update(seconds=20, max_peak_mb=10, reported=251)
         result = compare_names(summary, [(94, 100), (106, 100)])
         self.assertTrue(result.pop("complete"))
@@ -53,6 +61,42 @@ class PassivePool(unittest.TestCase):
         summary["unverified_domains"].append("private")
         self.assertEqual(compare_names(summary, [(200, 200)]), {"complete": False})
 
+
+    def test_required_comparison_uses_both_tools_and_every_sample(self):
+        with tempfile.TemporaryDirectory() as d:
+            domains = ["one.example", "two.example"]
+            path = os.path.join(d, "domains.txt")
+            write(path, "\n".join(domains))
+            tools = ("azhaq-subs", "subfinder")
+            data = {"names": {}, "urls": {}, "measure": {}}
+            for tool in tools:
+                data["names"][tool] = {domain: ["a." + domain, "b." + domain] for domain in domains}
+                data["measure"][tool] = {domain: dict(seconds=3, peak_mb=9, exit=0, timed_out=False)
+                                         for domain in domains}
+            for domain in domains:
+                write(os.path.join(d, "verified", domain + ".jsonl"),
+                      "".join(json.dumps(dict(host=h, a=["192.0.2.1"])) + "\n"
+                              for h in data["names"]["subfinder"][domain]))
+
+            def grade(code):
+                write(os.path.join(d, "sets.json"), json.dumps(data))
+                result = subprocess.run([sys.executable, "-I", os.path.join(here, "passive_pool.py"),
+                                         "grade", d, path, "--require-comparison"], capture_output=True, text=True)
+                self.assertEqual(result.returncode, code, result.stderr)
+                with open(os.path.join(d, "summary.json")) as f:
+                    return json.load(f)["comparison"]
+
+            self.assertTrue(grade(0)["confirmed"])
+            names = data["names"]["azhaq-subs"][domains[0]]
+            missing = names.pop()
+            self.assertFalse(grade(1)["confirmed"])
+            names.append(missing)
+            sample = data["measure"]["azhaq-subs"][domains[0]]
+            sample["peak_mb"] = 0
+            self.assertFalse(grade(1)["complete"])
+            sample["peak_mb"] = 9
+            del sample["seconds"]
+            self.assertFalse(grade(1)["complete"])
 
     def test_pool_and_grade(self):
         with tempfile.TemporaryDirectory() as d:
