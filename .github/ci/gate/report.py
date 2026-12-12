@@ -198,6 +198,8 @@ def estate_value(metric, pairs):
             raise Missing("no comparable reference issues")
         total = sum(p["stack"]["of"] for p in pairs)
         return f"{a} of {total} against {b} of {total} ({a/b:.0%})", a * 100 >= b * 95
+    if not b:
+        raise Missing("no reference identifications for " + field)
     return f"{a} against {b}", a >= b
 
 
@@ -239,6 +241,8 @@ def passive_value(metric, windows):
         ours, theirs = a["per_domain"], b["per_domain"]
         if not size or w["domains"] != size or len(ours) != size or len(theirs) != size or None in ours + theirs:
             raise Missing("incomplete per-domain counts")
+        if any(x == y == 0 for x, y in zip(ours, theirs)):
+            raise Missing("no confirmed names for either tool on a domain")
         ok += all(x * 100 >= y * 95 for x, y in zip(ours, theirs))
     return f"{ok} of 3 windows", ok >= 2
 
@@ -250,7 +254,7 @@ def sites_value(metric, sites):
             raise Missing("no reference routes confirmed")
         ok = sum(r >= .95 for r in ratios)
         return f"{ok} of {len(ratios)} sites at 95% or more (lowest {min(ratios):.2f})", ok == len(ratios)
-    measured = [s["tools"] for s in sites if s["site_routes_confirmed"] and "arjun" in s["tools"]]
+    measured = [s["tools"] for s in sites if s["site_routes_confirmed"] and s["tools"].get("arjun", {}).get("params", 0) > 0]
     if not measured:
         raise Missing("no parameter comparison on a confirmed site")
     ok = sum(t["azhaq-params"]["params"] >= t["arjun"]["params"] for t in measured)

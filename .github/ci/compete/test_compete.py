@@ -72,6 +72,15 @@ class PassivePool(unittest.TestCase):
             self.assertEqual((az["confirmed"], az["recall"], az["unique_confirmed"], az["failed_runs"]), (2, 1.0, 1, 1))
             self.assertEqual(s["urls"]["azhaq-urls"]["pool_share"], 1.0)
             self.assertEqual(s["urls"]["gau"]["unique"], 0)
+            verified = os.path.join(out, "verified", "example.com.jsonl")
+            for path, data in ((verified + ".failed", "124"), (verified, "")):
+                write(path, data)
+                subprocess.run([sys.executable, "-I", script, "grade", out, doms], check=True, capture_output=True)
+                with open(os.path.join(out, "summary.json")) as f:
+                    public = counts.counts("passive", json.load(f))
+                for name in ("azhaq-subs", "subfinder"):
+                    self.assertEqual(public["names"][name]["per_domain"], [None])
+                os.remove(path)
 
 
 KEY = {"estates": [{"index": 1, "domain": "acme.test", "ns": [{"host": "ns1.acme.test", "address": "127.9.9.2"}], "wildcard": None,

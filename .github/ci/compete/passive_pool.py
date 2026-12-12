@@ -71,7 +71,7 @@ def cmd_pool(a):
 def verified(out, domain):
     ok = set()
     path = os.path.join(out, "verified", domain + ".jsonl")
-    if not os.path.exists(path):
+    if not os.path.exists(path) or os.path.exists(path + ".failed"):
         return None
     with open(path) as f:
         for line in f:
@@ -96,7 +96,7 @@ def cmd_grade(a):
     truth = {}
     for d in domains:
         v = verified(a.out, d)
-        if v is None:
+        if v is None or (not v and any(per.get(d) for per in sets["names"].values())):
             summary["unverified_domains"].append(d)
         truth[d] = v or set()
     for tool, per in sets["names"].items():

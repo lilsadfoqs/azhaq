@@ -58,7 +58,11 @@ read-only detections against the reference tool, the size of the headline
 list, the export's archive-only URLs (#758), the roles job (#768, its bar is
 `null` until the first number exists). A missing head-to-head group reads
 "no value". Supply both sides of every range in a run. For the per-domain
-comparison supply three windows at least six hours apart.
+comparison supply three windows at least six hours apart. A domain with
+zero confirmed names on both sides leaves the comparison undecided (no value).
+Identification counts need a nonzero reference total. Only sites with confirmed
+routes and at least one reference parameter count toward T34-3. The s0 records
+have two such sites, although the historical g0 note reports none.
 
 ## The release
 

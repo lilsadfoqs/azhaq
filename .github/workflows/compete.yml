@@ -188,8 +188,11 @@ jobs:
           files=("$HOME/pub/passive.tgz.age")
           if [ -s "$HOME/graded/summary.json" ]; then
             age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/graded/summary.json"
-            STARTED="${{ needs.params.outputs.started }}" python3 -I .github/ci/compete/counts.py passive "$HOME/graded/summary.json" "$HOME/pub/counts.json"
-            files+=("$HOME/pub/counts.json")
+            if STARTED="${{ needs.params.outputs.started }}" python3 -I .github/ci/compete/counts.py passive "$HOME/graded/summary.json" "$HOME/pub/counts.json"; then
+              files+=("$HOME/pub/counts.json")
+            else
+              echo "::warning::Could not generate counts.json. Publishing encrypted results only."
+            fi
             files+=("$HOME/pub/summary.json.age")
           fi
           .github/ci/compete/pub.sh "compete/${GITHUB_REF_NAME#compete-}/passive" "${files[@]}"
@@ -246,8 +249,11 @@ jobs:
           files=("$HOME/pub/out.tgz.age")
           if [ -s "$HOME/out/summary.json" ]; then
             age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/out/summary.json"
-            STARTED="${{ needs.params.outputs.started }}" python3 -I .github/ci/compete/counts.py sites "$HOME/out/summary.json" "$HOME/pub/counts.json"
-            files+=("$HOME/pub/counts.json")
+            if STARTED="${{ needs.params.outputs.started }}" python3 -I .github/ci/compete/counts.py sites "$HOME/out/summary.json" "$HOME/pub/counts.json"; then
+              files+=("$HOME/pub/counts.json")
+            else
+              echo "::warning::Could not generate counts.json. Publishing encrypted results only."
+            fi
             files+=("$HOME/pub/summary.json.age")
           fi
           name=$(echo "${{ matrix.site }}" | sed -E 's#https?://##; s#[/:]+#_#g; s#_$##')
@@ -346,8 +352,11 @@ jobs:
           [ -s "$HOME/pub/key.json.age" ] && files+=("$HOME/pub/key.json.age")
           if [ -s "$HOME/out/summary.json" ]; then
             age -r "$AGE_RECIPIENT" -o "$HOME/pub/summary.json.age" "$HOME/out/summary.json"
-            STARTED="${{ needs.params.outputs.started }}" python3 -I .github/ci/compete/counts.py estate "$HOME/out/summary.json" "$HOME/pub/counts.json"
-            files+=("$HOME/pub/counts.json")
+            if STARTED="${{ needs.params.outputs.started }}" python3 -I .github/ci/compete/counts.py estate "$HOME/out/summary.json" "$HOME/pub/counts.json"; then
+              files+=("$HOME/pub/counts.json")
+            else
+              echo "::warning::Could not generate counts.json. Publishing encrypted results only."
+            fi
             files+=("$HOME/pub/summary.json.age")
           fi
           .github/ci/compete/pub.sh "compete/${GITHUB_REF_NAME#compete-}/estate/s${{ matrix.sample }}-${{ matrix.group }}" "${files[@]}"

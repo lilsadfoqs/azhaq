@@ -151,6 +151,8 @@ run id (`seal.sh`). The log shows counts only.
 
 Each graded group also publishes a public `counts.json` beside its encrypted summary.
 It holds the commit, the run start time in Unix seconds and numeric measurements.
-Per-domain counts follow the input list order. A missing verification is null.
+Per-domain counts follow the input list order. Missing or failed verification and an empty answer for a nonempty pool are
+reported as null. If public count generation fails, the publish step emits
+a warning and still uploads the encrypted files.
 The sites table counts the union of confirmed reference routes and its overlap
 with the default map. [The release report](../gate/README.md) reads these files.

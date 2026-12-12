@@ -19,15 +19,21 @@ resolve() { # IN OUT RESOLVERS
 while read -r d; do
   case $d in '' | '#'*) continue ;; esac
   pool=$out/pool/$d.txt
+  failed="$out/verified/$d.jsonl.failed"
+  rm -f -- "$failed"
   : > "$out/verified/$d.jsonl"
   [ -s "$pool" ] || continue
   p=$out/pass1/$d
-  resolve "$pool" "$p.jsonl" 1.1.1.1,1.0.0.1
-  python3 -I "$here/wildcards.py" probes "$p.jsonl" "$d" > "$p.probes"
+  resolve "$pool" "$p.jsonl" 1.1.1.1,1.0.0.1 || echo "$?" >> "$failed"
+  python3 -I "$here/wildcards.py" probes "$p.jsonl" "$d" > "$p.probes" || echo "$?" >> "$failed"
   : > "$p.wild.jsonl"
-  [ -s "$p.probes" ] && resolve "$p.probes" "$p.wild.jsonl" 8.8.8.8,8.8.4.4
-  python3 -I "$here/wildcards.py" keep "$p.jsonl" "$p.wild.jsonl" > "$p.txt"
-  [ -s "$p.txt" ] && resolve "$p.txt" "$out/verified/$d.jsonl" 8.8.8.8,8.8.4.4,9.9.9.9
+  if [ -s "$p.probes" ]; then
+    resolve "$p.probes" "$p.wild.jsonl" 8.8.8.8,8.8.4.4 || echo "$?" >> "$failed"
+  fi
+  python3 -I "$here/wildcards.py" keep "$p.jsonl" "$p.wild.jsonl" > "$p.txt" || echo "$?" >> "$failed"
+  if [ -s "$p.txt" ]; then
+    resolve "$p.txt" "$out/verified/$d.jsonl" 8.8.8.8,8.8.4.4,9.9.9.9 || echo "$?" >> "$failed"
+  fi
   echo "verify: $(wc -l < "$pool") pooled, $(jq -r '.host' "$p.jsonl" 2> /dev/null | sort -u | wc -l) resolved," \
     "$(grep -c . "$p.wild.jsonl") made-up names answered, $(wc -l < "$p.txt") past the wildcard filter," \
     "$(jq -r 'select((.a // []) + (.aaaa // []) + (.cname // []) | length > 0) | .host' "$out/verified/$d.jsonl" 2> /dev/null | sort -u | wc -l) confirmed"

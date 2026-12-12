@@ -154,13 +154,40 @@ class Compete(unittest.TestCase):
             self.add("s0", "sites/%d" % i, dict(kind="sites", matched_routes=hits, tools={},
                                               site_routes_confirmed=hits, reference_routes=100 if hits else 0))
         for metric, b in self.bars.items():
-            if b["check"] == "compete":
+            if b["check"] == "compete" and metric != "T34-3":
                 with self.subTest(metric=metric):
                     row = self.result(metric)
                     self.assertEqual(row["value"] or "-", b["g0"]["value"])
                     self.assertEqual(row["result"], b["g0"]["result"])
         with self.assertRaises(report.Missing):
             report.read_compete(self.inputs.items(), "wrong")
+
+    def test_recorded_parameter_counts(self):
+        # The archived g0 note says no reference data. The actual s0
+        # annotations include two nonzero reference counts (1 and 6).
+        path = Path(HERE).parents[2] / "bench/compete/s0.json"
+        samples = json.loads(path.read_text())["samples"]
+        for i, row in enumerate(samples):
+            if not row["tools"]["arjun"]["params"]:
+                self.add("s0", "sites/%d" % i, row)
+        self.assertEqual(self.result("T34-3")["result"], "no value")
+        for i, row in enumerate(samples):
+            self.add("s0", "sites/%d" % i, row)
+        self.assertEqual(self.result("T34-3")["value"], "2 of 2 sites")
+
+    def test_no_reference_identifications(self):
+        for n in (0, 52):
+            self.add("e", "estate/s1-azhaq", dict(kind="estate", product=n, version=n))
+            self.add("e", "estate/s1-stack", dict(kind="estate", product=0, version=0))
+            for metric in ("T31-4a", "T31-4b"):
+                self.assertEqual(self.result(metric)["result"], "no value")
+
+    def test_unconfirmed_domain_is_not_a_pass(self):
+        for count in (0, None):
+            names = {name: dict(per_domain=[count]) for name in ("azhaq-subs", "subfinder")}
+            for i in range(3):
+                self.add(str(i), "passive", dict(kind="passive", domains=1, started=21600*i, names=names))
+            self.assertEqual(self.result("T32-1")["result"], "no value")
 
     def test_each_domain_and_window(self):
         for i, n in enumerate([94, 95, 100]):
