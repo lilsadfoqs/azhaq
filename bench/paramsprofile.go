@@ -27,20 +27,48 @@ func paramsProfile(dir, page, words string) string {
 		ledgerTimeline(es, time.Duration(r.seconds*float64(time.Second)), 16), summaryFailures(r.stderr), slowestAnswers(replayEach(replayGETs(es)), 3))
 }
 
-// pageAnswer asks page once, plainly, and says what answered and how long
-// it took: an app still busy with the check before this one shows here,
-// before either tool is timed.
-func pageAnswer(page string) string {
-	client := &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// settleQuick is how many plain GETs in a row must each be answered within a
+// second for an app to count as settled, and settlePause the wait between them:
+// an app that answers one request between two long jobs is not settled.
+const (
+	settleQuick = 5
+	settlePause = 200 * time.Millisecond
+)
+
+// appSettled asks url plainly until settleQuick answers in a row each come
+// within a second, or limit passes, and returns the seconds that took. A
+// timing taken while the app is still busy with the run before it measures
+// that run, not the tool being timed.
+func appSettled(url string, limit time.Duration) (float64, bool) {
+	client := &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
 	t0 := time.Now()
-	resp, err := client.Get(page)
-	if err != nil {
-		return fmt.Sprintf("no answer in %.1fs", time.Since(t0).Seconds())
+	for quick := 0; time.Since(t0) < limit; {
+		t := time.Now()
+		resp, err := client.Get(url)
+		if err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+		}
+		if err == nil && time.Since(t) < time.Second {
+			if quick++; quick == settleQuick {
+				// The pauses of a settled app are the check's own, not the app's.
+				return max(0, time.Since(t0).Seconds()-float64(settleQuick-1)*settlePause.Seconds()), true
+			}
+		} else {
+			quick = 0
+		}
+		time.Sleep(settlePause)
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	resp.Body.Close()
-	return fmt.Sprintf("%d in %.1fs", resp.StatusCode, time.Since(t0).Seconds())
+	return time.Since(t0).Seconds(), false
+}
+
+// settledNote says how long the app took to settle before a tool's timed run.
+func settledNote(tool string, waited float64, ok bool) string {
+	if !ok {
+		return fmt.Sprintf("the app had not settled %.0fs before %s's run", waited, tool)
+	}
+	return fmt.Sprintf("the app settled in %.1fs before %s's run", waited, tool)
 }
 
 // oneAnswer is how long one replayed request took, and whether it was answered.
