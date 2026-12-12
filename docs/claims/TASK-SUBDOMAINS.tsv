@@ -1,0 +1,16 @@
+@cover docs/TASK-SUBDOMAINS.md
+docs-task-subdomains.servers-asked-nothing	docs/TASK-SUBDOMAINS.md	The domain's own servers are asked for nothing.	test:cmd/azhaq:TestTaskSubdomainsPage
+docs-task-subdomains.no-dns-no-request	docs/TASK-SUBDOMAINS.md	It looks nothing up in DNS, so no query reaches a resolver, and it sends no request to `example.com` or to any name it lists. The names are what the sources say, not proof that they resolve.	test:cmd/azhaq:TestTaskSubdomainsPage,TestSubsWithoutLiveLooksNothingUp
+docs-task-subdomains.source-address	docs/TASK-SUBDOMAINS.md	- Each source is asked at its own address, not at `example.com`.	test:cmd/azhaq:TestTaskSubdomainsPage
+docs-task-subdomains.ls-lists-sources	docs/TASK-SUBDOMAINS.md	- `azhaq subs -ls` lists the sources, one a line. A `*` marks a source that needs a token, and a `~` one that gives more with a token. A source that needs a token and has none is skipped.	test:cmd/azhaq:TestTaskSubdomainsListAndPlan,TestSubsASourceWithoutItsKeyIsNotAsked
+docs-task-subdomains.plan-source-queries	docs/TASK-SUBDOMAINS.md	- `azhaq plan -domain example.com` sends nothing and prints a `source queries:` line for the passive sources a `run` would ask about that domain.	test:cmd/azhaq:TestTaskSubdomainsListAndPlan,TestEgressContract
+docs-task-subdomains.sources-block	docs/TASK-SUBDOMAINS.md	- After the run, the `sources` block of the `-json` summary says what each source was sent (`requests`), and how long it took (`seconds`).	test:cmd/azhaq:TestTaskSubdomainsPage
+docs-task-subdomains.row-fields	docs/TASK-SUBDOMAINS.md	With `-json`, each row has `host`, `input`, `source` (the first source that gave it), `sources` (all of them) and `tier`.	test:cmd/azhaq:TestTaskSubdomainsPage
+docs-task-subdomains.unverified	docs/TASK-SUBDOMAINS.md	- `unverified`, `true` on a name that no source asserted and no lookup checked: one that only the name history held, or only a source that guesses gave.	test:cmd/azhaq:TestTaskSubdomainsPage,TestSubsGuessesFlagPrintsThemUnverified
+docs-task-subdomains.degraded-line	docs/TASK-SUBDOMAINS.md	- The text `N of M sources answered, K failed`, and the line that opens with `DEGRADED:` when a source of the default set failed.	test:cmd/azhaq:TestTaskSubdomainsPage,TestSubsSummaryLineSaysWhatTheExitCodeMeans
+docs-task-subdomains.coverage	docs/TASK-SUBDOMAINS.md	It estimates what the sources know, not every name that exists.	test:cmd/azhaq:TestTaskSubdomainsPage,TestCoverageNoteTesla
+docs-task-subdomains.next-live	docs/TASK-SUBDOMAINS.md	- The `next:` line that offers `-live`.	test:cmd/azhaq:TestTaskSubdomainsPage,TestSubsNextPermuteThenRun
+docs-task-subdomains.exit-0	docs/TASK-SUBDOMAINS.md	At least one source answered for the domain, even when others failed.	test:cmd/azhaq:TestTaskSubdomainsPage,TestSubsSourcesCompleteFalseWhenOneFailed
+docs-task-subdomains.exit-2	docs/TASK-SUBDOMAINS.md	No domain was given, or none looks like a domain. Nothing was sent.	test:cmd/azhaq:TestTaskSubdomainsPage
+docs-task-subdomains.exit-3	docs/TASK-SUBDOMAINS.md	Every source failed for a domain, so the results are short.	test:cmd/azhaq:TestTaskSubdomainsPage,TestSubsEverySourceFailedExits3
+docs-task-subdomains.strict-exit	docs/TASK-SUBDOMAINS.md	`-strict-exit` makes any failed source exit 3.	test:cmd/azhaq:TestTaskSubdomainsPage,TestSubsStrictExitUnchangedBySourcesComplete

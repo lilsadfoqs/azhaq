@@ -35,6 +35,7 @@ archives:
       - README.md
       - CHANGELOG.md
       - docs/START.md
+      - docs/TASK-*.md
       - docs/OUTPUT.md
       - docs/MCP.md
       - docs/CONNECTOR.md

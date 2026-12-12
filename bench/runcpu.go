@@ -27,6 +27,7 @@ type runCPU struct {
 	Stages   []runStage `json:"stages,omitempty"`
 	// Replay is the app, started anew each time, answering that run's GETs again with no tool between.
 	Replay []appReplay `json:"replay,omitempty"`
+	Parts  []runPart   `json:"parts,omitempty"` // the same map with a group of checks off
 }
 
 type alsoCPU struct {
@@ -91,6 +92,7 @@ func benchRunCPU(app string) *runCPU {
 			row.Replay = append(row.Replay, replayApp(urls, n))
 		}
 	}
+	row.Parts = runParts(app, dir)
 	also := ""
 	for j, b := range alsoBins {
 		a := alsoCPU{Ref: b.Ref}

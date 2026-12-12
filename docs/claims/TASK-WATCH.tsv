@@ -1,0 +1,11 @@
+@cover docs/TASK-WATCH.md
+docs-task-watch.plan-sends-nothing	docs/TASK-WATCH.md	`azhaq plan` with the options after `--` prints it, and sends nothing:	test:cmd/azhaq:TestTaskWatchPageNumbersAndExitCodes,TestEgressContract
+docs-task-watch.plan-numbers	docs/TASK-WATCH.md	For that command `plan` prints `source queries: none`, an estimate of at least 1 request, 1 connect and 2 DNS queries, and requests to the app of at most 300 (`-max-requests`).	test:cmd/azhaq:TestTaskWatchPageNumbersAndExitCodes
+docs-task-watch.prints-and-stops	docs/TASK-WATCH.md	With `-notify` and `-every` off, it prints the change set and stops.	test:cmd/azhaq:TestTaskWatchPageNumbersAndExitCodes
+docs-task-watch.every-loop	docs/TASK-WATCH.md	`-every 24h` makes `watch` run again after that time, and again, until a signal stops it.	test:cmd/azhaq:TestWatchEveryRunsAgainUntilASignalAndOnlyASignalEndsIt
+docs-task-watch.first-run	docs/TASK-WATCH.md	The first run has nothing to compare with: all it finds is new.	test:cmd/azhaq:TestTaskWatchPageNumbersAndExitCodes
+docs-task-watch.json-empty-left-out	docs/TASK-WATCH.md	A field with nothing in it is left out.	test:cmd/azhaq:TestTaskWatchPageNumbersAndExitCodes
+docs-task-watch.exit-2	docs/TASK-WATCH.md	`-db` or the options after `--` are missing. Nothing was sent.	test:cmd/azhaq:TestTaskWatchPageNumbersAndExitCodes,TestWatchUsageAndARunThatCannotStart
+docs-task-watch.exit-3	docs/TASK-WATCH.md	The run's own job failed: nothing it was given answered.	test:cmd/azhaq:TestTaskWatchPageNumbersAndExitCodes,TestWatchWithoutEveryExitsWithTheCodeOfItsRun
+docs-task-watch.exit-4	docs/TASK-WATCH.md	The run was stopped by a limit, or a signal cut it.	test:cmd/azhaq:TestTaskWatchPageNumbersAndExitCodes,TestWatchInterruptedDuringARunExitsStopped
+docs-task-watch.exits-with-run	docs/TASK-WATCH.md	Without `-every`, `watch` exits with the code of its run.	test:cmd/azhaq:TestTaskWatchPageNumbersAndExitCodes,TestWatchWithoutEveryExitsWithTheCodeOfItsRun

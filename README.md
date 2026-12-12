@@ -39,6 +39,15 @@ azhaq is one Go binary for reconnaissance. For the [measured jobs](docs/FIT.md),
 
 New here? [Start here](docs/START.md) walks the four first jobs in order: a first map, a comparison of two sessions, a check of one service and the hand-over, each with its commands, what to look at and the exit codes to expect. `azhaq docs start` prints it.
 
+One short page for each job, with its safest command, the requests it sends, what to look at and its exit codes:
+
+- [Passive subdomains](docs/TASK-SUBDOMAINS.md)
+- [Archive URLs](docs/TASK-URLS.md)
+- [One app's map](docs/TASK-MAP.md)
+- [Ports of a range](docs/TASK-PORTS.md)
+- [A roles comparison](docs/TASK-ROLES.md)
+- [A watch](docs/TASK-WATCH.md)
+
 ```
 go install github.com/lilsadfoqs/azhaq/cmd/azhaq@main
 azhaq run -demo      # maps a small fixture site that azhaq serves itself on 127.0.0.1
