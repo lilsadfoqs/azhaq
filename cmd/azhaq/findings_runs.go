@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/engine"
+	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
@@ -102,7 +103,7 @@ func mergedFindings(g *graphView) findingSet {
 	var out findingSet
 	lists := []*[]findingRecord{&out.Findings, &out.Identifications, &out.Leads}
 	at := map[string]string{} // what a record is -> the run that first held it
-	folds := map[string]engine.FoldGroup{}
+	adv := advisoryRuns{}
 	for _, p := range g.parts {
 		part := *p
 		part.roles = nil // a roles verdict is no run's: added once below
@@ -110,6 +111,10 @@ func mergedFindings(g *graphView) findingSet {
 		for li, recs := range [][]findingRecord{set.Findings, set.Identifications, set.Leads} {
 			for _, r := range recs {
 				r.Run = p.run
+				if r.AdvisoryID != "" {
+					adv.add(li, r)
+					continue
+				}
 				k := recordKey(r)
 				if first, ok := at[k]; ok && first != r.Run {
 					continue
@@ -118,28 +123,16 @@ func mergedFindings(g *graphView) findingSet {
 				*lists[li] = append(*lists[li], r)
 			}
 		}
-		for _, f := range set.Folds {
-			// A fold counts the hints of one run and the runs overlap: the
-			// largest count is the one never above what a run held.
-			k := f.Class + "\x00" + f.Origin
-			if f.Count > folds[k].Count {
-				folds[k] = f
-			}
-		}
 	}
+	adv.keep(lists)
 	if len(g.roles) > 0 {
 		only := graphView{roles: g.roles, args: g.args} // no rows, so only the verdicts' records
 		out.Findings = append(out.Findings, buildFindings(&only).Findings...)
 	}
-	for _, f := range folds {
-		out.Folds = append(out.Folds, f)
-	}
-	sort.Slice(out.Folds, func(i, j int) bool {
-		if out.Folds[i].Class != out.Folds[j].Class {
-			return out.Folds[i].Class < out.Folds[j].Class
-		}
-		return out.Folds[i].Origin < out.Folds[j].Origin
-	})
+	// The hints are folded over the rows of every run, each URL once.
+	whole := *g
+	whole.parts, whole.roles = nil, nil
+	out.Folds = buildFindings(&whole).Folds
 	// The order buildFindings gives one run.
 	sort.SliceStable(out.Findings, func(i, j int) bool { return findingLess(out.Findings[i], out.Findings[j]) })
 	sort.SliceStable(out.Identifications, func(i, j int) bool { return findingLess(out.Identifications[i], out.Identifications[j]) })
@@ -151,6 +144,52 @@ func mergedFindings(g *graphView) findingSet {
 	})
 	g.merged = &out
 	return out
+}
+
+// advisoryRuns holds the records of each advisory of a service, by the run
+// that made them. A later run may read what an earlier one only matched, so
+// the run whose label is strongest keeps the advisory (the earlier on a tie),
+// with every record that run made for it.
+type advisoryRuns struct {
+	order []string
+	by    map[string]map[string][]advisoryRec
+	runs  map[string][]string
+}
+
+type advisoryRec struct {
+	tier int
+	rec  findingRecord
+}
+
+func (a *advisoryRuns) add(tier int, r findingRecord) {
+	if a.by == nil {
+		a.by, a.runs = map[string]map[string][]advisoryRec{}, map[string][]string{}
+	}
+	k := strings.Join([]string{r.AdvisoryID, r.Host, strconv.Itoa(r.Port), advisory.ProductKey(r.Product), r.Component}, "\x00")
+	if a.by[k] == nil {
+		a.by[k] = map[string][]advisoryRec{}
+		a.order = append(a.order, k)
+	}
+	if _, ok := a.by[k][r.Run]; !ok {
+		a.runs[k] = append(a.runs[k], r.Run)
+	}
+	a.by[k][r.Run] = append(a.by[k][r.Run], advisoryRec{tier, r})
+}
+
+func (a *advisoryRuns) keep(lists []*[]findingRecord) {
+	for _, k := range a.order {
+		best, bestRank := "", 1<<30
+		for _, run := range a.runs[k] {
+			for _, x := range a.by[k][run] {
+				if rank := labelRank[x.rec.Label]; rank < bestRank {
+					best, bestRank = run, rank
+				}
+			}
+		}
+		for _, x := range a.by[k][best] {
+			*lists[x.tier] = append(*lists[x.tier], x.rec)
+		}
+	}
 }
 
 // rowRuns is the run each hunt row names, by the name it shows: the run whose

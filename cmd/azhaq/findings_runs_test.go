@@ -10,8 +10,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
+	"github.com/lilsadfoqs/azhaq/store"
+	"github.com/lilsadfoqs/azhaq/types"
 )
 
 func twoRunWorkspace(t *testing.T) (a, b, db, runA, runB string) {
@@ -367,5 +371,72 @@ func TestHuntServiceRowNamesTheRunThatMappedIt(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Fatalf("no row for port %d in %s", fx.port, out)
+	}
+}
+
+func advisoryPart(run string, l advisory.Lead) *graphView {
+	raw, _ := json.Marshal(l)
+	o := types.StoredObservation{Observation: types.Observation{Collector: "azhaq-advisories", Kind: "advisory", Payload: raw}}
+	return &graphView{run: run, args: []string{"-url", "http://127.0.0.1/"}, obs: []types.StoredObservation{o}}
+}
+
+// One advisory of one service that an earlier run only matched by version and
+// a later run read the version of is one record, the stronger label's, not one
+// for each run.
+func TestAdvisoryAnsweredInALaterRunIsListedOnce(t *testing.T) {
+	lead := advisory.Lead{AdvisoryID: "CVE-1", URL: "https://example.com/CVE-1", Target: "127.0.0.1", Host: "127.0.0.1", Port: 80,
+		Product: "nginx", VersionSeen: "1.18.0", Label: advisory.LabelAffected}
+	read := lead
+	read.Confidence, read.ConfirmReq, read.Read = advisory.Observed, "GET /version", "GET /version answered 200"
+	g := &graphView{args: []string{"-url", "http://127.0.0.1/"}, parts: []*graphView{advisoryPart("run-a", lead), advisoryPart("run-b", read)}}
+	set := buildFindings(g)
+	var got []string
+	for _, rs := range [][]findingRecord{set.Findings, set.Identifications, set.Leads} {
+		for _, r := range rs {
+			if r.AdvisoryID == "CVE-1" {
+				got = append(got, r.Label+"@"+r.Run)
+			}
+		}
+	}
+	if len(got) != 1 || got[0] != "version-read@run-b" {
+		t.Errorf("CVE-1 is listed as %v, want once, as the version-read of run-b", got)
+	}
+}
+
+// Two runs that each folded some of the same class of hints fold the distinct
+// hints of both, not the larger count of one run.
+func TestFoldedHintsOfTwoRunsAreTheirUnion(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "x.db")
+	st, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, imgs := range [][]string{{"a.png", "b.png"}, {"b.png", "c.png"}} {
+		if err := st.BeginRun(fmt.Sprintf("run-%d", i), 3, 0); err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now().UTC()
+		page, _ := st.UpsertEntity(types.TypeURL, "http://app.example.com/", now)
+		if _, err := st.AddObservation(page.ID, types.Observation{Collector: "azhaq-http", Kind: "http", Payload: json.RawMessage(`{"status":200}`), ObservedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		for _, img := range imgs {
+			key := "http://app.example.com/img/" + img
+			e, _ := st.UpsertEntity(types.TypeURL, key, now)
+			_ = st.AddEdge(page.ID, e.ID, "FOUND", now)
+			if _, err := st.AddObservation(page.ID, types.Observation{Collector: "azhaq-crawl", Kind: "url", Payload: json.RawMessage(fmt.Sprintf(`{"url":%q,"via":"js-string"}`, key)), ObservedAt: now}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	st.Close()
+	got := 0
+	for _, l := range reportLines(t, db, "-format", "jsonl") {
+		if l["type"] == "folded" && l["class"] == "beyond-depth" {
+			got = int(l["count"].(float64))
+		}
+	}
+	if got != 3 {
+		t.Errorf("beyond-depth folds %d hints after two runs of 2 (one shared), want the 3 distinct", got)
 	}
 }
