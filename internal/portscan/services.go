@@ -55,7 +55,8 @@ var greetings = []greeting{
 	{lazyre.New(`(?i)\bKerio (?:MailServer|Connect) (?P<v>\d[\w.]*)`), "Kerio Connect"},
 	{lazyre.New(`(?i)\bESMTP IceWarp (?P<v>\d[\w.]*)`), "IceWarp smtpd"},
 	{lazyre.New(`(?i)\bESMTP CommuniGate Pro (?P<v>\d[\w.]*)`), "CommuniGate Pro SMTP"},
-	{lazyre.New(`(?i)\bESMTP MailEnable Service, Version: (?P<v>\d[\w.]*)`), "MailEnable smtpd"},
+	// The number sits between dashes: "0-3.13-", "1.54--", "0--6.83"; a leading edition digit and its dashes are not the version.
+	{lazyre.New(`(?i)\bESMTP Mail ?Enable (?:SMTP )?Service, Version: (?:\d+-+)?(?P<v>\d[\w.]*)`), "MailEnable smtpd"},
 	{lazyre.New(`(?i)\bESMTP Service \(Lotus Domino (?:Release )?(?P<v>\d[\w. ]*?)\)`), "Lotus Domino smtpd"},
 	{lazyre.New(`(?i)\bESMTP \S+ - gsmtp\b`), "Google gsmtp"},
 	{lazyre.New(`(?i)\bMicrosoft Exchange Server \d+ POP3 server version (?P<v>\d[\w.]*)`), "Microsoft Exchange pop3d"},

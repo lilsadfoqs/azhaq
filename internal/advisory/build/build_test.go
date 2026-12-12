@@ -383,6 +383,42 @@ func TestBuildNamesTakeTheBestSource(t *testing.T) {
 	}
 }
 
+// The catalogues' "pure-ftpd" and "pureftpd" are two NVD products (pureftpd:pure-ftpd,
+// pureftpd:pureftpd) whose names fold to one key. Both come from a guessing source, so
+// the name answers to two products and reaches none: a Pure-FTPd service at any version
+// got no advisory. A line of source service for each product reaches both.
+func TestBuildNamesThatFoldToOneKeyReachNothingUntilAServiceLineIsWritten(t *testing.T) {
+	rec := func(id, product, version string) string {
+		return `{"cve":{"id":"` + id + `","vulnStatus":"Analyzed","configurations":[{"nodes":[{"cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:` + product + `:` + version + `:*:*:*:*:*:*:*"}]}]}]}}`
+	}
+	build := func(m ...MapLine) *Result {
+		o := pinned(t)
+		o.Map = m
+		o.Feeds = feed(`{"timestamp":"2026-11-11T00:00:00","vulnerabilities":[` +
+			rec("CVE-2011-0418", "pureftpd:pure-ftpd", "1.0.11") + "," + rec("CVE-2004-0656", "pureftpd:pureftpd", "1.0.18") + `]}`)
+		res, err := Build(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	catalogue := []MapLine{{"pure-ftpd", "pureftpd:pure-ftpd", SourceCPEDetect}, {"pureftpd", "pureftpd:pureftpd", SourceCPEDetect}}
+	if advisory.ProductKey("pure-ftpd") != advisory.ProductKey("Pure-FTPd") || advisory.ProductKey("pureftpd") != advisory.ProductKey("Pure-FTPd") {
+		t.Fatal("the names do not fold to one key")
+	}
+	res := build(catalogue...)
+	if got, ok := res.Meta.Names[advisory.ProductKey("Pure-FTPd")]; ok {
+		t.Errorf("catalogue lines alone reach %v, want none (two products answer to one key)", got)
+	}
+	if len(res.Report.AmbiguousNames) != 1 {
+		t.Errorf("ambiguous names %v", res.Report.AmbiguousNames)
+	}
+	res = build(append(catalogue, MapLine{"Pure-FTPd", "pureftpd:pure-ftpd", SourceService}, MapLine{"Pure-FTPd", "pureftpd:pureftpd", SourceService})...)
+	if got := res.Meta.Names[advisory.ProductKey("Pure-FTPd")]; len(got) != 2 {
+		t.Errorf("with service lines Pure-FTPd reaches %v, want both products", got)
+	}
+}
+
 // A record whose own CNA names another product than the one it is filed
 // under keeps that name; a record whose CNA names the product, names it under
 // another spelling, or names nothing ("n/a") keeps none, and another source's
@@ -471,5 +507,15 @@ func TestGenericNamesNameNoComponent(t *testing.T) {
 		if (len(got) > 0) != c.comp {
 			t.Errorf("%q for %s:%s: %v", c.name, c.vendor, c.product, got)
 		}
+	}
+}
+
+func TestParseMapNotesReadsTheHeaderReasons(t *testing.T) {
+	n, err := ParseMapNotes(strings.NewReader("# left-out: A b: not a product\n# no-record: C: none found\n# no-version: D: no release\nx\tv:p\tservice\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.LeftOut["A b"] != "not a product" || n.NoRecord["C"] != "none found" || n.NoVersion["D"] != "no release" || len(n.LeftOut)+len(n.NoRecord)+len(n.NoVersion) != 3 {
+		t.Errorf("notes %+v", n)
 	}
 }

@@ -44,6 +44,23 @@ func TestGreetingProduct(t *testing.T) {
 		{"* OK mail Cyrus IMAP 3.4.1 server ready\r\n", "", "Cyrus", "3.4.1"},
 		{string(mysql("8.0.35-0ubuntu0.22.04.1")), "mysql", "MySQL", "8.0.35"},
 		{string(mysql("5.5.5-10.11.6-MariaDB-0+deb12u1")), "mysql", "MariaDB", "10.11.6"},
+		// MailEnable states "Version: " and then a number cut by dashes: "0-3.13-" (exploit-db.com/raw/5235,
+		// MailEnable 3.13), "3.13- ready", "1.54-- ready" and "0--6.83 ready" are the shapes of
+		// nmap-service-probes (nmap/nmap, lines for MailEnable smtpd, read 2026-12-12).
+		{"220 test.local ESMTP MailEnable Service, Version: 0-3.13- ready at 03/12/08 10:00:00\r\n", "", "MailEnable smtpd", "3.13"},
+		{"220 host ESMTP MailEnable Service, Version: 3.13- ready at 03/12/08 10:00:00\r\n", "", "MailEnable smtpd", "3.13"},
+		{"220 host ESMTP Mail Enable SMTP Service, Version: 1.54-- ready at 03/12/08 10:00:00\r\n", "", "MailEnable smtpd", "1.54"},
+		{"220 host ESMTP MailEnable Service, Version: 0--6.83 ready at 03/12/08 10:00:00\r\n", "", "MailEnable smtpd", "6.83"},
+		// Greetings of mapped products that state no release; the map's header says so for each.
+		// Cerberus: nmap-service-probes (Home Edition, edition and no number). NcFTPd: the
+		// greeting of banner_parity_test.go. Mailpit: its smtpd.go writes
+		// "220 %s %s ESMTP Service ready" with the host name and "Mailpit"
+		// (github.com/axllent/mailpit, internal/smtpd/smtpd.go). Courier: the greeting names the
+		// copyright years of the package (nmap-service-probes).
+		{"220-Cerberus FTP Server - Home Edition\r\n220-This is the UNLICENSED Home Edition and may be used for home, personal use only\r\n220-Welcome to Cerberus FTP Server\r\n220 Created by Cerberus, LLC\r\n", "", "Cerberus ftpd", ""},
+		{"220 mypc NcFTPd Server (licensed copy) ready.\r\n", "", "NcFTPd", ""},
+		{"220 mail.example.com Mailpit ESMTP Service ready\r\n", "", "Mailpit", ""},
+		{"* OK [CAPABILITY IMAP4rev1 UIDPLUS CHILDREN NAMESPACE THREAD=ORDEREDSUBJECT THREAD=REFERENCES SORT QUOTA IDLE ACL ACL2=UNION] Courier-IMAP ready. Copyright 1998-2008 Double Precision, Inc.  See COPYING for distribution information.\r\n", "", "Courier", ""},
 		{"220 smtp.example.com ESMTP ready\r\n", "", "", ""},
 		{"hello\r\n", "", "", ""},
 	}

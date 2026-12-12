@@ -29,6 +29,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/advisory/build"
+	"github.com/lilsadfoqs/azhaq/internal/portscan"
 	"github.com/lilsadfoqs/azhaq/internal/wappalyzer"
 )
 
@@ -56,7 +57,7 @@ func run() error {
 	refresh := flag.Bool("refresh", false, "download again what the cache holds")
 	minCVSS := flag.Float64("min-cvss", 0, "keep a record below this CVSS score only when it is on KEV (0: keep all); for a size budget")
 	draft := flag.String("draft-map", "", "write FILE with a map line for each product the catalogues name with a CPE and the map lacks, and stop")
-	unmapped := flag.String("unmapped", "", "write FILE with the catalogue products the map has no line for")
+	unmapped := flag.String("unmapped", "", "write FILE with the catalogue products the map has no line for, and the port scan's names with no line that reaches records and no reason in the map's header")
 	built := flag.String("built", time.Now().UTC().Format("2006-01-02"), "the day to record as the build day")
 	flag.Parse()
 
@@ -122,7 +123,21 @@ func run() error {
 		return err
 	}
 	report(res, buf.Len(), *out)
-	return unmappedFile(*unmapped, cat, lines)
+	notes, err := mapNotes(*mapFile)
+	if err != nil {
+		return err
+	}
+	return unmappedFile(*unmapped, cat, lines, scanUnmapped(portscan.ProductNames(), res.Meta.Names, notes))
+}
+
+// mapNotes reads the reasons in the header of the product map.
+func mapNotes(path string) (build.MapNotes, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return build.MapNotes{}, err
+	}
+	defer f.Close()
+	return build.ParseMapNotes(f)
 }
 
 func report(res *build.Result, size int, out string) {
@@ -259,8 +274,9 @@ func writeDraft(path string, cat []product, lines []build.MapLine) error {
 	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
-// unmappedFile lists the catalogue products the map has no line for.
-func unmappedFile(path string, cat []product, lines []build.MapLine) error {
+// unmappedFile lists the catalogue products the map has no line for and the
+// port scan's names (scan, one a line) that reach no record and have no reason.
+func unmappedFile(path string, cat []product, lines []build.MapLine, scan []string) error {
 	named := map[string]bool{}
 	for _, l := range lines {
 		named[l.Source+"\x00"+l.Name] = true
@@ -274,6 +290,10 @@ func unmappedFile(path string, cat []product, lines []build.MapLine) error {
 		}
 	}
 	fmt.Printf("catalogue products %d; with a line in the map %d; with none %d\n", total, total-n, n)
+	fmt.Printf("port scan names with no line that reaches records and no reason in the header: %d\n", len(scan))
+	for _, name := range scan {
+		fmt.Fprintf(&b, "scan\t%s\t\n", name)
+	}
 	if path == "" {
 		return nil
 	}

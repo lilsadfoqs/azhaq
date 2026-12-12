@@ -18,25 +18,45 @@
 # Apache-Coyote (the connector's version, not Tomcat's), operating systems
 # and firmware (a banner names no patch level), hosted services and the
 # Office document generators wappalyzer names. `go run ./scripts/advindex
-# -unmapped FILE` lists the catalogue products this table has no line for.
+# -unmapped FILE` lists the catalogue products this table has no line for, and the port
+# scan's names with no line that reaches records and no reason below.
 #
 # The names azhaq's port scan reports (internal/portscan) with no line below, one a
 # line, each with the reason; a test reads them, so a scan name has a line or is here:
 # left-out: Cisco SSH: the version is the SSH stack's own (Cisco-1.25), not an IOS release
 # left-out: Google gsmtp: a hosted service, not a release of a product
 # left-out: HP Integrated Lights-Out mpSSH: the version is mpSSH's own, not an iLO firmware release
+# left-out: Java Debug Wire Protocol: a protocol, not a product; no NVD product is named for it (its records are for the products that expose it) and the handshake states no version
+# left-out: Java RMI: a protocol, not a product; no NVD product is named for it and the registry's answer states no version
 # left-out: Microsoft Exchange imapd: the greeting states no version
 # left-out: Microsoft Exchange pop3d: the version is a build number (15.01.2308.008); NVD names a release "2016" with a cumulative update
 # left-out: Microsoft Exchange smtpd: the version is the Windows SMTP service build, not an Exchange release
 # left-out: Microsoft ftpd: the version is the IIS level, as for Microsoft IIS
+# left-out: Microsoft SQL Server Browser: the scan names it only when the answer states no version (with one it names Microsoft SQL Server), and the Browser is a service of SQL Server, not a release
+# left-out: Microsoft Windows Active Directory LDAP: the scan reads a domain functional level, the least the Windows Server can be, not an Active Directory release
 # left-out: MikroTik RouterOS sshd: an operating system whose SSH greeting states no release
 # left-out: ProFTPD mod_sftp: a version the greeting states is the module's own, not ProFTPD's
 # left-out: SunSSH: the version is SunSSH's own, not a Solaris release, and no NVD record names SunSSH
+# left-out: Ubiquiti: a discovery answer's version is the firmware of one of many device models, and NVD files firmware per model (ubnt:edgeos, ubnt:edgeswitch_firmware, ubiquiti_networks:unifi_ap_ac_lite_firmware), not under one product
 # left-out: VNC: the version is the RFB protocol version, not a release of any product
 # The names no NVD record was found for, searched in the NVD feeds on 2026-12-12 (no
 # vendor:product of an application, operating system or device names them):
 # no-record: FortiSSH: no NVD record found on 2026-12-12
 # no-record: MailHog: no NVD record found on 2026-12-12
+# no-record: Nping echo: no NVD record found on 2026-12-12 (no vendor:product or description names Nping)
+# no-record: Riak: no NVD record found on 2026-12-12 (no vendor:product or description names Riak or Basho)
+#
+# The names that have a line but whose greeting, on every answer azhaq reads, states no
+# release, so a lead for them needs a version from another stage:
+# no-version: Apache Hadoop: the IPC answer states the protocol's version, not Hadoop's
+# no-version: Cerberus ftpd: the FTP greeting names the edition (Home, Personal) and no number (nmap-service-probes, Cerberus FTP Server entries)
+# no-version: Courier: the IMAP greeting names the package's copyright years ("1998-2008"), no release (nmap-service-probes, Courier-IMAP entries)
+# no-version: Erlang epmd: the names answer lists node names and ports, no erts or OTP release
+# no-version: Mailpit: the SMTP greeting is "220 HOST Mailpit ESMTP Service ready" (github.com/axllent/mailpit, internal/smtpd/smtpd.go); the release is in the web page only
+# no-version: NcFTPd: the greeting reads "NcFTPd Server (licensed copy) ready", no release (internal/portscan/banner_parity_test.go)
+# no-version: Net-SNMP: the name comes from the enterprise number of an SNMPv3 engine id (RFC 3411, SnmpEngineID), which holds no release
+# no-version: OpenLDAP: the recorded rootDSE (internal/portscan/testdata/ldap.hex) holds no vendorVersion, and slapd's root_dse.c sets none
+# no-version: Pure-FTPd: the greeting reads "Welcome to Pure-FTPd [privsep] [TLS]", no release (internal/portscan/services_test.go)
 #
 # The wappalyzer and cpedetect lines were drafted by `go run ./scripts/advindex
 # -draft-map FILE` from those catalogues' own vendor and product fields, then
@@ -1828,6 +1848,7 @@ Zimbra	zimbra:collaboration	hand
 ActiveMQ	apache:activemq	service
 Apache	apache:http_server	service
 Apache ActiveMQ	apache:activemq	service
+Apache Hadoop	apache:hadoop	service
 Apache HTTP Server	apache:http_server	service
 Apache httpd	apache:http_server	service
 Apache Tomcat	apache:tomcat	service
@@ -1863,6 +1884,7 @@ dropbear	dropbear_ssh_project:dropbear_ssh	service
 Drupal	drupal:drupal	service
 Elasticsearch	elastic:elasticsearch	service
 Envoy	envoyproxy:envoy	service
+Erlang epmd	erlang:erts	service
 Exim	exim:exim	service
 FileZilla Server	filezilla-project:filezilla_server	service
 FileZilla Server	filezilla:filezilla_server	service
@@ -1906,6 +1928,7 @@ MDaemon smtpd	altn:mdaemon	service
 memcached	memcached:memcached	service
 Memcached	memcached:memcached	service
 MikroTik router ftpd	mikrotik:routeros	service
+Minecraft	minecraft:minecraft	service
 MiniUPnPd	miniupnp.free:miniupnpd	service
 MiniUPnPd	miniupnp_project:miniupnpd	service
 mod_ssl	modssl:mod_ssl	service
@@ -1930,6 +1953,8 @@ OpenSMTPD	openbsd:opensmtpd	service
 OpenSMTPD	opensmtpd:opensmtpd	service
 OpenSSH	openbsd:openssh	service
 OpenSSL	openssl:openssl	service
+Oracle TNS Listener	oracle:listener	service
+Oracle TNS Listener	oracle:rdbms_listener	service
 Perl	perl:perl	service
 PHP	php:php	service
 phpMyAdmin	phpmyadmin:phpmyadmin	service
@@ -1937,6 +1962,8 @@ Postfix	postfix:postfix	service
 PostgreSQL	postgresql:postgresql	service
 ProFTPD	proftpd:proftpd	service
 ProFTPD	proftpd_project:proftpd	service
+Pure-FTPd	pureftpd:pure-ftpd	service
+Pure-FTPd	pureftpd:pureftpd	service
 Python	python:python	service
 RabbitMQ	broadcom:rabbitmq_server	service
 RabbitMQ	pivotal_software:rabbitmq	service
