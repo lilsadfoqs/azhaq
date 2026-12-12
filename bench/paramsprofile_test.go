@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -48,5 +51,41 @@ func TestSummaryFailuresAreRead(t *testing.T) {
 	}
 	if summaryFailures("no json here") != "no JSON summary on stderr" {
 		t.Errorf("no summary: %s", summaryFailures("no json here"))
+	}
+}
+
+// A replay names the request the app itself is slow on, and a plain GET says
+// how long the page took.
+func TestReplayNamesTheRequestTheAppIsSlowOn(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.URL.RawQuery) > 100 {
+			time.Sleep(300 * time.Millisecond)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	long := srv.URL + "/s?" + strings.Repeat("a=1&", 50)
+	as := replayEach([]string{srv.URL + "/s?x=1", long, srv.URL + "/s?y=1"})
+	if len(as) != 3 || as[1].seconds < 0.3 || as[0].seconds > 0.2 || as[2].seconds > 0.2 || !as[1].answered {
+		t.Fatalf("replay: %+v", as)
+	}
+	got := slowestAnswers(as, 1)
+	if !strings.HasPrefix(got, "its 3 GETs asked again one at a time with no tool between: ") || !strings.Contains(got, "0 not answered") ||
+		!strings.Contains(got, fmt.Sprintf("s for request 2 (%d chars)", len(long))) {
+		t.Errorf("slowest: %s", got)
+	}
+	if got := pageAnswer(srv.URL + "/s"); !strings.HasPrefix(got, "200 in 0.") {
+		t.Errorf("a plain GET: %s", got)
+	}
+	// Nothing listening: said, not a number.
+	srv.Close()
+	if got := pageAnswer(srv.URL + "/s"); !strings.HasPrefix(got, "no answer in ") {
+		t.Errorf("a plain GET of a closed port: %s", got)
+	}
+	if got := slowestAnswers(replayEach([]string{srv.URL + "/s"}), 3); !strings.Contains(got, "1 not answered") || !strings.Contains(got, "not answered") {
+		t.Errorf("a replay nobody answers: %s", got)
+	}
+	if slowestAnswers(nil, 3) != "nothing to replay" {
+		t.Errorf("an empty replay: %s", slowestAnswers(nil, 3))
 	}
 }

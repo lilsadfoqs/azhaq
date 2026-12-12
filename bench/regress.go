@@ -253,12 +253,16 @@ func (r *regressRow) dirsTime(dir string) {
 		return
 	}
 	page := regressJuice + "rest/products/search"
+	// One plain GET before each timed run: how long the page takes to
+	// answer when neither tool has asked it yet.
+	beforeAz := pageAnswer(page)
 	_, am := run(page, 20*time.Minute, dir, azhaq, "params", "-u", page, "-w", pwords, "-silent")
+	beforeArjun := pageAnswer(page)
 	_, jm := run(page, 20*time.Minute, dir, arjun, "-u", page, "-w", pwords, "-q", "-oJ", filepath.Join(dir, "arjun.json"))
 	met := am.Seconds <= 2*jm.Seconds
-	why := ""
+	why := fmt.Sprintf("; a plain GET of the page answered %s before azhaq's run and %s before arjun's", beforeAz, beforeArjun)
 	if !met || am.Error != "" {
-		why = "; " + paramsProfile(dir, page, pwords)
+		why += "; " + paramsProfile(dir, page, pwords)
 	}
 	r.record("PRB-13", false, met,
 		"params at default flags on %s: azhaq %.1fs, arjun %.1fs (azhaq <= 2x arjun)%s", page, am.Seconds, jm.Seconds, why)

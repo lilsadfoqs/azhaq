@@ -3,8 +3,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,8 +22,80 @@ func paramsProfile(dir, page, words string) string {
 	led := filepath.Join(dir, "params-profile.ledger.jsonl")
 	_ = os.Remove(led)
 	r := azStart(dir, "params", "-u", page, "-w", words, "-json", "-ledger", led).wait(20 * time.Minute)
-	return fmt.Sprintf("the same again with its ledger on: %s; %s",
-		ledgerTimeline(readLedger(led), time.Duration(r.seconds*float64(time.Second)), 16), summaryFailures(r.stderr))
+	es := readLedger(led)
+	return fmt.Sprintf("the same again with its ledger on: %s; %s; %s",
+		ledgerTimeline(es, time.Duration(r.seconds*float64(time.Second)), 16), summaryFailures(r.stderr), slowestAnswers(replayEach(replayGETs(es)), 3))
+}
+
+// pageAnswer asks page once, plainly, and says what answered and how long
+// it took: an app still busy with the check before this one shows here,
+// before either tool is timed.
+func pageAnswer(page string) string {
+	client := &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer client.CloseIdleConnections()
+	t0 := time.Now()
+	resp, err := client.Get(page)
+	if err != nil {
+		return fmt.Sprintf("no answer in %.1fs", time.Since(t0).Seconds())
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	return fmt.Sprintf("%d in %.1fs", resp.StatusCode, time.Since(t0).Seconds())
+}
+
+// oneAnswer is how long one replayed request took, and whether it was answered.
+type oneAnswer struct {
+	n        int // its place among the requests, from 1
+	chars    int // the length of its URL
+	seconds  float64
+	answered bool
+}
+
+// replayEach asks urls in order, one at a time, with no tool between: the
+// seconds each took are the app's own.
+func replayEach(urls []string) []oneAnswer {
+	client := &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer client.CloseIdleConnections()
+	out := make([]oneAnswer, 0, len(urls))
+	for i, u := range urls {
+		a := oneAnswer{n: i + 1, chars: len(u)}
+		t0 := time.Now()
+		if resp, err := client.Get(u); err == nil {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			a.answered = true
+		}
+		a.seconds = time.Since(t0).Seconds()
+		out = append(out, a)
+	}
+	return out
+}
+
+// slowestAnswers says how long the replay took in all and names its top
+// slowest requests.
+func slowestAnswers(as []oneAnswer, top int) string {
+	if len(as) == 0 {
+		return "nothing to replay"
+	}
+	total, unanswered := 0.0, 0
+	for _, a := range as {
+		total += a.seconds
+		if !a.answered {
+			unanswered++
+		}
+	}
+	by := slices.Clone(as)
+	sort.SliceStable(by, func(i, j int) bool { return by[i].seconds > by[j].seconds })
+	var parts []string
+	for _, a := range by[:min(top, len(by))] {
+		s := fmt.Sprintf("%.1fs for request %d (%d chars)", a.seconds, a.n, a.chars)
+		if !a.answered {
+			s += ", not answered"
+		}
+		parts = append(parts, s)
+	}
+	return fmt.Sprintf("its %d GETs asked again one at a time with no tool between: %.1fs in all, %d not answered, the slowest %s",
+		len(as), total, unanswered, strings.Join(parts, ", "))
 }
 
 // ledgerTimeline is the requests of a ledger in the order sent, each with
