@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 )
 
@@ -16,6 +17,7 @@ import (
 // Ident is the part of a row that says what the run named on a listener. With
 // -json its fields are the row's own.
 type Ident struct {
+	*advisory.Remediation
 	Kind        string `json:"kind"`           // identification, or finding for a listener a read proved
 	What        string `json:"what,omitempty"` // the record's kind: software-version, advisory-precondition…
 	Host        string `json:"host"`
@@ -55,11 +57,13 @@ type Ident struct {
 // NextAdvisory is an advisory of a listener's product and version that follows
 // the row's top one.
 type NextAdvisory struct {
-	ID    string   `json:"id"`
-	Label string   `json:"label"`
-	Needs []string `json:"needs,omitempty"` // what a conditional one waits on: HTTP/2, mod_rewrite
-	KEV   bool     `json:"kev,omitempty"`
-	CVSS  float64  `json:"cvss,omitempty"`
+	*advisory.Remediation
+	Settled string   `json:"settled,omitempty"`
+	ID      string   `json:"id"`
+	Label   string   `json:"label"`
+	Needs   []string `json:"needs,omitempty"` // what a conditional one waits on: HTTP/2, mod_rewrite
+	KEV     bool     `json:"kev,omitempty"`
+	CVSS    float64  `json:"cvss,omitempty"`
 }
 
 // Tags are what the row says of it beside its id.
@@ -129,7 +133,8 @@ func (l Listener) row(db string) Row {
 		if id.CVSS > 0 {
 			d += fmt.Sprintf(", CVSS %.1f", id.CVSS)
 		}
-		if id.Label == "conditional" && id.Precondition != "" {
+		d += id.Remediation.Text()
+		if id.Remediation == nil && id.Label == "conditional" && id.Precondition != "" {
 			d += "; precondition: " + id.Precondition
 		}
 		if id.Settled != "" {
@@ -140,7 +145,11 @@ func (l Listener) row(db string) Row {
 			if len(id.Next) > 0 {
 				var next []string
 				for _, n := range id.Next {
-					next = append(next, n.ID+" ("+n.Tags()+")")
+					detail := n.ID + " (" + n.Tags() + ")" + n.Remediation.Text()
+					if n.Settled != "" {
+						detail += "; settled: " + n.Settled
+					}
+					next = append(next, detail)
 				}
 				d += ", then " + strings.Join(next, ", ")
 				if more := id.Advisories - 1 - len(id.Next); more > 0 {
