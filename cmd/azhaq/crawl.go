@@ -225,6 +225,12 @@ func cmdCrawl(args []string) error {
 	// lists every row and marks it. What the user asked to list stays.
 	folder := engine.NewFolder(obs)
 	foldView := !*allRows && !c.json && !outOpts.jsonl
+	if foldView {
+		// The routes and the rows behind a finding come first; nothing is left out.
+		folder.Behind(findingURLs(rows, obs))
+		rows = folder.RoutesFirst(rows)
+	}
+	var listedAssets []engine.MapEntry        // scripts and assets that answered, listed after the routes
 	var foldedRows, classed []engine.MapEntry // the rows left out of the list; every listed or left out row with a class
 	counts := map[string]int{}
 	var otherMethod, scriptsOnly, linkedListed, extLeft, filterLeft int
@@ -275,6 +281,9 @@ func cmdCrawl(args []string) error {
 		}
 		counts[r.Coverage]++
 		listedRows++
+		if foldView && folder.AnsweredAsset(r) {
+			listedAssets = append(listedAssets, r)
+		}
 		if crawlClass(r) == classLinked {
 			linkedListed++
 		}
@@ -338,6 +347,14 @@ func cmdCrawl(args []string) error {
 			}
 		}
 	}
+	if g, ok := folder.AnsweredAssets(listedAssets); ok {
+		// Said once, so the order is no silent change: every row is still listed.
+		note := "listed after the routes: " + g.AnsweredLine()
+		rep.Notes = append(rep.Notes, note)
+		if c.silent && !c.json {
+			fmt.Fprintln(os.Stderr, "azhaq crawl: "+note)
+		}
+	}
 	if filterLeft > 0 {
 		counts["left out by -em, -ef, -mr, -fr"] = filterLeft
 	}
@@ -393,6 +410,17 @@ func cmdCrawl(args []string) error {
 		rep.holds("results, against the rows listed and the other lines printed", rep.Results, listedRows+extraLines)
 	}
 	return rep.finish(c.json, c.silent)
+}
+
+// findingURLs are the URLs the findings of the crawl's rows are about.
+func findingURLs(rows []engine.MapEntry, obs []types.StoredObservation) []string {
+	var urls []string
+	for _, rec := range buildFindings(&graphView{obs: obs, rows: rows, args: []string{}}).Findings {
+		if rec.URL != "" {
+			urls = append(urls, rec.URL)
+		}
+	}
+	return urls
 }
 
 // crawlKinds sorts every URL row of the crawl's scope into what it is, so a
