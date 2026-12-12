@@ -19,13 +19,15 @@ import (
 	"github.com/lilsadfoqs/azhaq/types"
 )
 
-const oneReadNotTested = "writes, broader access, and exploitability"
-
 func capVerifyResult(r verify.Result) verify.Result {
 	r.Severity = hunt.CapSeverity(r.Label, r.Kind, r.Severity)
-	if r.NotTested == "" && r.Label == verify.Proved &&
-		(r.Kind == verify.KindUnauthenticatedRead || r.Kind == verify.KindUnauthenticatedBypass || r.Kind == verify.KindDefaultLogin) {
-		r.NotTested = oneReadNotTested + " were not tested"
+	if r.NotTested == "" && r.Label == verify.Proved {
+		switch r.Kind {
+		case verify.KindUnauthenticatedRead, verify.KindUnauthenticatedBypass:
+			r.NotTested = "writes, broader access, and exploitability were not tested"
+		case verify.KindDefaultLogin:
+			r.NotTested = "other credentials, authorization scope, and exploitability were not tested"
+		}
 	}
 	return r
 }

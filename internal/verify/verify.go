@@ -63,6 +63,11 @@ const (
 	Conditional = "conditional"
 )
 
+// Labels returns every label a verification result can carry.
+func Labels() []string {
+	return []string{Proved, Handshake, VersionRead, VersionOnly, Conditional}
+}
+
 // Kinds of result.
 const (
 	// KindUnauthenticatedRead: the answer holds state or information the

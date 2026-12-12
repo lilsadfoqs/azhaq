@@ -69,6 +69,16 @@ const (
 	Claimed  = "claimed"
 )
 
+// Labels returns the stored and user-facing labels of advisory matches.
+func Labels() []string {
+	return []string{LabelAffected, LabelNotAffected, LabelConditional, WordVersionOnly, WordVersionRead}
+}
+
+// ConfidenceLabels returns every label a confirmation read can carry.
+func ConfidenceLabels() []string {
+	return []string{Observed, Inferred, Claimed}
+}
+
 // Reference is one link of an advisory record.
 type Reference struct {
 	Type string `json:"type"`

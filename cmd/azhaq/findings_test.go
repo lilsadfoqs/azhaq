@@ -13,6 +13,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
+	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/store"
@@ -268,6 +269,7 @@ func TestBuildFindings(t *testing.T) {
 		raw, _ := json.Marshal(r)
 		return types.StoredObservation{Observation: types.Observation{Collector: "azhaq-verify", Kind: "verify", Payload: raw}}
 	}
+
 	leadObs := func(l advisory.Lead) types.StoredObservation {
 		raw, _ := json.Marshal(l)
 		return types.StoredObservation{Observation: types.Observation{Collector: "azhaq-advisories", Kind: "advisory", Payload: raw}}
@@ -343,6 +345,66 @@ func TestBuildFindings(t *testing.T) {
 		if f.Label == verify.Proved && f.Evidence == "" {
 			t.Errorf("a proved record with no evidence: %+v", f)
 		}
+	}
+}
+
+func TestProofSeverityAndDisclosureStayConsistentAcrossOutputs(t *testing.T) {
+	raw, _ := json.Marshal(verify.Result{Kind: verify.KindUnauthenticatedRead, Label: verify.Proved, Severity: "critical",
+		Host: "127.0.0.1", Port: 6379, Target: "127.0.0.1:6379", Product: "Redis", Request: "INFO server", Evidence: "redis_version:7.2.0",
+		Proof: &proof.Proof{ObservedAt: "2026-12-12T00:00:00Z", Method: "INFO server", Target: "127.0.0.1:6379",
+			Excerpt: "redis_version:7.2.0", ExcerptPart: "response", How: "azhaq-verify", Reproduce: "nc 127.0.0.1 6379"}})
+	g := &graphView{args: []string{"-verify"}, obs: []types.StoredObservation{
+		{Observation: types.Observation{Collector: "azhaq-verify", Kind: "verify", Payload: raw}},
+	}}
+	set := buildFindings(g)
+	if len(set.Findings) != 1 {
+		t.Fatalf("findings %+v, want one proved read", set.Findings)
+	}
+	rec := set.Findings[0]
+	if rec.Severity != "medium" || rec.NotTested == "" {
+		t.Fatalf("finding severity/scope %q / %q, want medium and a not-tested note", rec.Severity, rec.NotTested)
+	}
+	if text := string(findingsMarkdown(set)); !strings.Contains(text, "**medium**") || !strings.Contains(text, "not tested") {
+		t.Errorf("findings text omits capped severity or limits: %s", text)
+	}
+	findings, _, _ := parseTiers(t, findingsJSONL(set))
+	if len(findings) != 1 || findings[0]["severity"] != "medium" || findings[0]["not_tested"] == "" {
+		t.Errorf("findings JSONL row %v, want capped severity and limits", findings)
+	}
+	rows := hunt.Build(hunt.Input{Listeners: listenersOf(set)})
+	if len(rows) != 1 || rows[0].Ident.Severity != rec.Severity || rows[0].Ident.NotTested != rec.NotTested {
+		t.Errorf("hunt rows %+v, want the same severity and disclosure as report -findings", rows)
+	}
+	if got, want := countRows(rows).Findings, set.counts().Findings; got != want {
+		t.Errorf("hunt finding count %d, report finding count %d", got, want)
+	}
+	verifyJSON := verifyRow(verify.Result{Kind: verify.KindUnauthenticatedRead, Label: verify.Proved, Severity: "critical"})
+	if verifyJSON["severity"] != "medium" || verifyJSON["not_tested"] == "" {
+		t.Errorf("run JSON verify row %v, want capped severity and limits", verifyJSON)
+	}
+}
+
+func TestRunAdvisoryLinesAndSummaryCarryCappedSeverity(t *testing.T) {
+	lead := advisory.Lead{AdvisoryID: "CVE-1", Target: "redis.test:6379", Host: "redis.test", Port: 6379,
+		Product: "Redis", VersionSeen: "7.2.0", Label: advisory.LabelAffected, Confidence: advisory.Claimed,
+		Severity: "critical"}
+	got := withAdvisorySeverity([]advisory.Lead{lead})
+	if len(got) != 1 || got[0].Severity != "info" {
+		t.Fatalf("advisory summary severity %+v, want the generated version-only severity", got)
+	}
+	if line := got[0].Line(); !strings.Contains(line, "severity info") {
+		t.Errorf("run advisory line lacks its severity: %s", line)
+	}
+	raw, err := json.Marshal(got[0].WithoutList())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var summary map[string]any
+	if err := json.Unmarshal(raw, &summary); err != nil {
+		t.Fatal(err)
+	}
+	if summary["severity"] != "info" {
+		t.Errorf("run advisory JSON severity %v, want info", summary["severity"])
 	}
 }
 

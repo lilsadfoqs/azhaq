@@ -59,6 +59,15 @@ func TestListenerNextIsTheReproduceCommand(t *testing.T) {
 	}
 }
 
+func TestListenerSeverityUsesItsProofCeiling(t *testing.T) {
+	l := Listener{Ident: Ident{Kind: "finding", What: "unauthenticated-read", Host: "redis.test", Port: 6379,
+		Label: "proved", Severity: "critical"}}
+	rows := ListenerRows([]Listener{l}, "w.db")
+	if len(rows) != 1 || rows[0].Ident.Severity != "medium" {
+		t.Fatalf("listener severity %+v, want medium", rows)
+	}
+}
+
 // A version a service stated inside an advisory's range ranks below a read that
 // proved something and above a range match nothing read: version-read sits
 // between proved and version-only.

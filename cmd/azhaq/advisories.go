@@ -373,6 +373,7 @@ func advisoryLeadsIn(obs []types.StoredObservation, expand bool) []advisory.Lead
 
 func withAdvisorySeverity(leads []advisory.Lead) []advisory.Lead {
 	for i := range leads {
+		leads[i].Severity = ""
 		request := ""
 		if leads[i].Confidence != "" {
 			request = leads[i].ConfirmReq

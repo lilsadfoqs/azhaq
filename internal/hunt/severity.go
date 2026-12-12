@@ -103,7 +103,7 @@ func CapSeverity(label, kind, severity string) string {
 	}
 	got, known := severityRank[severity]
 	if !known {
-		return severity
+		return ceiling
 	}
 	if got > severityRank[ceiling] {
 		return ceiling

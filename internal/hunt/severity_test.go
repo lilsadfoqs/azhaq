@@ -8,14 +8,14 @@ import (
 )
 
 func TestEveryVerificationAndAdvisoryLabelHasSeverityCeilings(t *testing.T) {
-	labels := []string{verify.Proved, verify.Handshake, verify.VersionRead, verify.VersionOnly, verify.Conditional,
-		advisory.Observed, advisory.Inferred, advisory.Claimed, advisory.LabelAffected, advisory.LabelConditional, advisory.LabelNotAffected}
+	labels := append(verify.Labels(), advisory.Labels()...)
+	labels = append(labels, advisory.ConfidenceLabels()...)
 	kinds := []string{verify.KindDefaultLogin, verify.KindUnauthenticatedBypass, verify.KindAdvisoryPrecond}
 	for _, check := range verify.Checks() {
 		kinds = append(kinds, check.Kind)
 	}
 	kinds = uniqueStrings(kinds)
-	for _, label := range labels {
+	for _, label := range uniqueStrings(labels) {
 		for _, kind := range kinds {
 			ceiling, ok := SeverityCeiling(label, kind)
 			if !ok {
@@ -37,6 +37,31 @@ func TestEveryVerificationAndAdvisoryLabelHasSeverityCeilings(t *testing.T) {
 }
 
 func TestSeverityCeilingsBoundProofLevels(t *testing.T) {
+	kinds := []string{verify.KindDefaultLogin, verify.KindUnauthenticatedBypass, verify.KindAdvisoryPrecond}
+	for _, check := range verify.Checks() {
+		kinds = append(kinds, check.Kind)
+	}
+	kinds = uniqueStrings(kinds)
+	for label, maxSeverity := range map[string]string{
+		verify.VersionOnly:       "medium",
+		advisory.LabelAffected:   "medium",
+		advisory.Claimed:         "medium",
+		advisory.Inferred:        "medium",
+		verify.Conditional:       "medium",
+		advisory.Observed:        "low",
+		advisory.WordVersionRead: "low",
+	} {
+		for _, kind := range kinds {
+			ceiling, ok := SeverityCeiling(label, kind)
+			if !ok {
+				t.Errorf("no severity ceiling for %q and %q", label, kind)
+				continue
+			}
+			if severityRank[ceiling] > severityRank[maxSeverity] {
+				t.Errorf("%s ceiling for %q and %q exceeds %s", ceiling, label, kind, maxSeverity)
+			}
+		}
+	}
 	for _, tc := range []struct {
 		label, kind, severity, want string
 	}{
@@ -47,6 +72,7 @@ func TestSeverityCeilingsBoundProofLevels(t *testing.T) {
 		{verify.Conditional, verify.KindAdvisoryPrecond, "high", "medium"},
 		{advisory.Observed, verify.KindAdvisoryPrecond, "medium", "low"},
 		{verify.Proved, verify.KindUnauthenticatedRead, "info", "info"},
+		{verify.Proved, verify.KindUnauthenticatedRead, "unranked", "medium"},
 		{"unrelated", verify.KindUnauthenticatedRead, "critical", "critical"},
 	} {
 		if got := CapSeverity(tc.label, tc.kind, tc.severity); got != tc.want {

@@ -542,10 +542,8 @@ func TestVerifySendsNothingMoreForAnAdvisoryLead(t *testing.T) {
 	}
 }
 
-// A proved result names the read it made and nothing about exploitability,
-// which is not tested: its request is the read, the one request sent is
-// that read, no printed field calls the service exploitable, and the summary
-// says what proved names.
+// A proved result names the read it made and states what was not tested,
+// without calling the service exploitable.
 func TestAProvedResultNamesTheReadAndNeverExploitability(t *testing.T) {
 	egress.Reset()
 	t.Cleanup(egress.Reset)
@@ -561,8 +559,11 @@ func TestAProvedResultNamesTheReadAndNeverExploitability(t *testing.T) {
 		t.Fatalf("verify results %+v, want one proved by INFO server", rep.Verify)
 	}
 	raw, _ := json.Marshal(rep.Verify)
-	if re := regexp.MustCompile(`(?i)exploit|vulnerab|payload`); re.Match(raw) || re.MatchString(out) {
+	if re := regexp.MustCompile(`(?i)exploitable|vulnerab|payload`); re.Match(raw) || re.MatchString(out) {
 		t.Errorf("a result speaks of exploitability: %s", raw)
+	}
+	if !strings.Contains(rep.Verify[0].NotTested, "exploitability were not tested") {
+		t.Errorf("result does not say what was not tested: %+v", rep.Verify[0])
 	}
 	if !strings.Contains(strings.Join(rep.Notes, " "), "proved names that read only, never exploitability") {
 		t.Errorf("the summary does not say what proved names: %q", rep.Notes)
@@ -598,7 +599,7 @@ func TestVerifySeverityIsTheStatedRankingNotACVSSScore(t *testing.T) {
 	}
 	rep := lastReport(t, errOut)
 	raw, _ := json.Marshal(rep.Verify)
-	if len(rep.Verify) != 1 || rep.Verify[0].Severity != "info" || strings.Contains(strings.ToLower(string(raw)), "cvss") {
+	if len(rep.Verify) != 1 || rep.Verify[0].Severity != "info" || rep.Verify[0].NotTested == "" || strings.Contains(strings.ToLower(string(raw)), "cvss") {
 		t.Errorf("a proved unauthenticated Redis read: %s, want severity info (the read shows a version) and no CVSS", raw)
 	}
 }
