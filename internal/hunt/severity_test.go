@@ -1,7 +1,9 @@
 package hunt
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
@@ -85,5 +87,24 @@ func TestOneReadSaysWhatWasNotTested(t *testing.T) {
 		if n := NotTested(c.label, c.kind); n != "" {
 			t.Errorf("%s %s: %q", c.label, c.kind, n)
 		}
+	}
+}
+
+// A secret row takes its severity through the table: a key of a known format
+// is a proved finding capped at high, a guess from a name is a lead at info.
+func TestSecretRowsTakeTheirSeverityThroughTheCeiling(t *testing.T) {
+	rows := Build(Input{DB: "w.db", Now: now, Since: 7 * 24 * time.Hour, Secrets: []Secret{
+		{Kind: "aws-key", Severity: "critical", Where: "https://a.test/a.js", Known: true},
+		{Kind: "generic-secret", Severity: "medium", Where: "https://a.test/b.js", Name: "token", Entropy: 3.5},
+	}})
+	got := map[string]string{}
+	for _, r := range rows {
+		got[r.Key] = r.Reasons[0].Detail
+	}
+	if d := got["https://a.test/a.js"]; !strings.Contains(d, "aws-key (high)") {
+		t.Errorf("known key: %q, want high", d)
+	}
+	if d := got["https://a.test/b.js"]; !strings.Contains(d, "generic-secret (info)") {
+		t.Errorf("guess from a name: %q, want info", d)
 	}
 }
