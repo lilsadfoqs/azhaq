@@ -95,6 +95,11 @@ each replay (default 30). `estates=NAME` builds the estates of the earlier tag
 answer key, azhaq's raw output, the leads and `graded/grade.md` stay in
 `DIR/sK` for you. It needs `~/.config/azhaq/age.key` (or `AZHAQ_AGE_KEY`).
 
+Both `fetch.sh` scripts (this one and `.github/ci/fetch.sh`) list the results branch through the GitHub API and send
+`GH_TOKEN` (else `GITHUB_TOKEN`) to it when one is set; without a token the API allows 60 calls an hour. On a spent limit
+the script says when it resets, removes the folder it made and exits 75 (samples fetched before it stay, marked by
+`DIR/INCOMPLETE.txt`); set `GH_TOKEN` to raise the limit.
+
 ## Run pairs
 
 `pairs=1` in the tag's message keeps two runs of each sample's lab network, to
