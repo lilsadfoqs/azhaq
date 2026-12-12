@@ -31,7 +31,9 @@ curl -s http://127.0.0.1:7190/api/runs
 
 ## The page
 
-On the left are the runs, newest first. A run shows three sentences:
+**Run history** lists the newest runs first. Use the sidebar button to open or hide the list. Select a run to see its status and a three-line summary. **Asked** shows the command, **Did** shows traffic and duration, and **Got** counts entities, those with a finding or lead, and map hints. Use the chevron beside **Details** to hide the summary.
+
+**Details** opens a side panel with the full command and a breakdown of the run.
 
 | Line | Where it comes from |
 | --- | --- |
@@ -39,9 +41,9 @@ On the left are the runs, newest first. A run shows three sentences:
 | Did | The ledger lines written while the run ran: requests to targets and to how many hosts, queries to third-party sources, DNS queries, the time and the exit code with its meaning. With no ledger, the summary's own counts. |
 | Got | The entities of the run's workspace by type, how many were new, the findings and leads, and the map hints. |
 
-**Details** lists the folder, the workspace, the files written, the requests by purpose and by host, and the summary's failures, notes and next commands.
+Expand the sections below those lines for the folder, workspace, files written, requests by purpose and by host, failures, notes and next commands. Press Escape to close the panel.
 
-Below the story, two views of the run share the canvas: **Results**, what the run found, and **Execution**, what ran to find it. The toolbar switches between them, folds the run list and the story away, and sets the theme (system, light or dark; the choice is kept in the browser).
+Switch between **Results** and **Execution** above the graph. The theme selector in the top bar remembers your choice of System, Light or Dark in this browser.
 
 ### Results
 
@@ -55,7 +57,11 @@ The run's graph, in columns: organisations and prefixes, domains, hosts, address
 - A dashed outline is an entity seen through third-party sources only.
 - A node carries the glyph of the capability whose collectors observed it, and `+N` when more than one did.
 
-Drag to move, scroll to zoom, hover to light a node's links. A click on a node opens its observations: what saw it, from where, and what it recorded, with cookies, tokens and authorization values masked. A route also gets a `curl` line to check it by hand. The search box lights the matching nodes and opens the folds that hold them.
+Drag to move, scroll or use the − and + buttons to zoom, and hover to highlight a node's links. A large graph can extend beyond the initial view. Use **Fit graph** beside the zoom buttons to see the whole graph. On smaller screens, open **Legend** for the key. With the canvas focused, use the arrow keys to select a node and Enter to open it.
+
+Use the layers button beside the search field to open the remaining groups. Press it again to restore the original groups and clear the search.
+
+A click on a node opens its observations: what saw it, from where, and what it recorded, with cookies, tokens and authorization values masked. A route also gets a `curl` line to check it by hand. The search box lights the matching nodes and opens the folds that hold them.
 
 ### Execution
 

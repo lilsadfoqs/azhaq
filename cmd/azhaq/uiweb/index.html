@@ -3,42 +3,78 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>azhaq runs</title>
+<title>Azhaq · Run history</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<aside id="runs">
-  <header><strong>azhaq</strong> runs <span id="home" class="muted"></span></header>
+<svg hidden aria-hidden="true">
+  <symbol id="sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+  <symbol id="theme-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="magnify" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="fit-icon" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><rect x="8" y="9" width="8" height="6" rx="1"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+</svg>
+<div id="scrim" hidden></div>
+<aside id="runs" aria-label="Run history">
+  <header>
+    <svg id="brand" role="img" viewBox="0 0 250 64"><title>Azhaq</title><path d="M20 6H42Q44 6 46 8L56 18Q58 20 58 23V58H44V46L34 56Q32 58 29 58H21Q18 58 16 56L6 46Q4 44 4 41V23Q4 20 6 18L16 8Q18 6 20 6Z M24 20H36L44 28V36L36 44H24L18 38V26Z" fill="currentColor" fill-rule="evenodd"/><g fill="currentColor" fill-rule="evenodd" transform="translate(82 20) scale(.7)"><path transform="translate(0 0)" d="M12 0H39V40H30V34L24 40H12Q9 40 7 38L2 33Q0 31 0 28V12Q0 9 2 7L7 2Q9 0 12 0Z M14 9Q12 9 11 10L10 11Q9 12 9 14V26Q9 28 10 29L11 30Q12 31 14 31H21L30 22V9Z"/><path transform="translate(48 0)" d="M1 0H37V8L14 31H37V40H0V32L23 9H1Z"/><path transform="translate(94 0)" d="M0 -14H9V7L16 0H27Q30 0 32 2L37 7Q39 9 39 12V40H30V15Q30 13 29 12L27 10Q26 9 24 9H19L9 19V40H0Z"/><path transform="translate(143 0)" d="M12 0H39V40H30V34L24 40H12Q9 40 7 38L2 33Q0 31 0 28V12Q0 9 2 7L7 2Q9 0 12 0Z M14 9Q12 9 11 10L10 11Q9 12 9 14V26Q9 28 10 29L11 30Q12 31 14 31H21L30 22V9Z"/><path transform="translate(192 0)" d="M12 0H39V54L30 45V34L24 40H12Q9 40 7 38L2 33Q0 31 0 28V12Q0 9 2 7L7 2Q9 0 12 0Z M14 9Q12 9 11 10L10 11Q9 12 9 14V26Q9 28 10 29L11 30Q12 31 14 31H21L30 22V9Z"/></g></svg>
+    <button id="dismiss-runs" aria-label="Close run history"><svg><use href="#x"/></svg></button>
+  </header>
+  <h2>Run history <span id="total"></span></h2>
   <ol id="runlist"></ol>
+  <footer><svg><use href="#folder"/></svg><span id="home"></span></footer>
 </aside>
 <main>
-  <section id="story" aria-live="polite">
-    <p class="muted">Pick a run on the left.</p>
-  </section>
-  <div id="toolbar">
-    <button id="collapse-runs" type="button" aria-controls="runs" aria-expanded="true" aria-label="Toggle run list">Runs</button>
-    <button id="collapse-story" type="button" aria-controls="story" aria-expanded="true" aria-label="Toggle run story">Story</button>
-    <select id="theme" aria-label="Theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
-    <div class="views" role="group" aria-label="Graph view"><button id="execution" type="button" aria-pressed="false">Execution</button><button id="results" type="button" aria-pressed="true">Results</button></div>
-    <button id="execution-back" type="button" hidden>← All capabilities</button>
-    <input id="search" type="search" placeholder="Find a host, address, route…" autocomplete="off">
-    <button id="fit" type="button">Fit</button>
-    <button id="unfold" type="button">Unfold all</button>
-    <span id="legend">
-      <span class="key lead"></span>lead or finding
-      <span class="key new"></span>new in this run
-      <span class="key passive"></span>from third-party sources only
-      <span class="key hint"></span>map hint (a place to look)
-      <span class="key fold"></span>folded: click to open
-    </span>
+  <header id="top">
+    <button id="collapse-runs" aria-controls="runs" aria-expanded="true" aria-label="Toggle run history" title="Toggle run history"><svg><use href="#sidebar"/></svg></button>
+    <h1 id="target">Loading runs…</h1>
+    <span id="status" hidden></span>
+    <time id="started"></time>
+    <button id="details" aria-label="Run details" hidden>Details</button>
+    <button id="collapse-story" hidden aria-controls="story" aria-expanded="true" aria-label="Toggle summary" title="Toggle summary"><svg><use href="#chevron"/></svg></button>
+    <label class="theme"><svg><use href="#theme-icon"/></svg>
+      <select id="theme" aria-label="Theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      <svg><use href="#chevron"/></svg>
+    </label>
+  </header>
+  <section id="story" aria-label="Summary" aria-live="polite"></section>
+  <div id="toolbar" hidden>
+    <div class="views" role="group" aria-label="Graph view">
+      <button id="results" aria-pressed="true">Results</button>
+      <button id="execution" aria-pressed="false">Execution</button>
+    </div>
+    <button id="execution-back" hidden>← All capabilities</button>
+    <div id="tools">
+      <label class="search"><svg><use href="#magnify"/></svg><input id="search" type="search" aria-label="Search graph" placeholder="Search graph…" autocomplete="off"><output id="matches" for="search"></output></label>
+      <button id="unfold"><svg><use href="#layers"/></svg><span>Unfold all</span></button>
+    </div>
   </div>
   <div id="stage">
-    <canvas id="canvas" tabindex="0" aria-label="Graph. Use arrow keys to choose a node and Enter to open it."></canvas><span id="graph-focus" class="sr-only" role="status" aria-live="polite"></span>
-    <p id="empty" class="muted" hidden></p>
+    <canvas id="canvas" tabindex="0" aria-label="Graph. Use arrow keys to choose a node and Enter to open it."></canvas>
+    <span id="graph-focus" class="sr-only" role="status"></span>
+    <div id="empty" role="status" hidden></div>
+  </div>
+  <div id="controls" hidden>
+    <div class="zoom">
+      <button id="minus" aria-label="Zoom out">−</button><output id="scale" aria-label="Zoom level"></output><button id="plus" aria-label="Zoom in">+</button>
+      <button id="fit" title="Fit graph" aria-label="Fit graph"><svg><use href="#fit-icon"/></svg></button>
+    </div>
+    <button id="legend-toggle" aria-expanded="false" aria-controls="legend">Legend <svg><use href="#chevron"/></svg></button>
+    <div id="legend">
+      <span><i class="lead"></i>Finding or lead</span>
+      <span><i class="new"></i>New</span>
+      <span><i class="passive"></i>Third-party only</span>
+      <span><i class="hint"></i>Map hint</span>
+      <span><i class="fold">+</i>Folded</span>
+    </div>
   </div>
 </main>
-<aside id="panel" hidden>
-  <header><button id="close" type="button" aria-label="Close">×</button><span id="ptitle"></span></header>
+<aside id="panel" hidden aria-labelledby="ptitle" tabindex="-1">
+  <header><h2 id="ptitle"></h2><button id="close" aria-label="Close details"><svg><use href="#x"/></svg></button></header>
   <div id="pbody"></div>
 </aside>
 <script src="app.js"></script>
