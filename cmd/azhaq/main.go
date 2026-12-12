@@ -79,16 +79,43 @@ func init() {
 }
 
 func main() {
-	err := run(os.Args[1:])
-	if err == nil {
-		err = cliOutput.err()
+	args := os.Args[1:]
+	err := run(args)
+	os.Exit(finishCommand(args, err, cliOutput.err()))
+}
+
+// Keep partial and capped exit codes. reportError handles exitErr and help
+// specially, so joining either with an output error would hide the latter.
+func finishCommand(args []string, err, outputErr error) int {
+	if outputErr != nil {
+		var ee exitErr
+		switch {
+		case errors.Is(err, flag.ErrHelp):
+			err = outputErr
+		case errors.As(err, &ee):
+			code := ee.code
+			if code == exitOK {
+				code = exitCode(outputErr)
+			}
+			if ee.msg != "" {
+				outputErr = errors.Join(errors.New(ee.msg), outputErr)
+			}
+			reportErrorCode(args, outputErr, code)
+			return code
+		default:
+			err = errors.Join(err, outputErr)
+		}
 	}
-	reportError(os.Args[1:], err)
-	os.Exit(exitCode(err))
+	reportError(args, err)
+	return exitCode(err)
 }
 
 // reportError says on stderr why run failed, unless a summary already did.
 func reportError(args []string, err error) {
+	reportErrorCode(args, err, exitCode(err))
+}
+
+func reportErrorCode(args []string, err error, code int) {
 	if err != nil && !errors.Is(err, flag.ErrHelp) {
 		var ee exitErr
 		switch {
@@ -102,7 +129,7 @@ func reportError(args []string, err error) {
 			if len(args) > 0 {
 				cmd = args[0]
 			}
-			raw, _ := json.Marshal(map[string]any{"type": "summary", "command": cmd, "version": version, "complete": false, "exit": exitCode(err), "error": err.Error()})
+			raw, _ := json.Marshal(map[string]any{"type": "summary", "command": cmd, "version": version, "complete": false, "exit": code, "error": err.Error()})
 			fmt.Fprintf(os.Stderr, "%s\n", raw)
 		default:
 			fmt.Fprintf(os.Stderr, "azhaq: %v\n", err)
