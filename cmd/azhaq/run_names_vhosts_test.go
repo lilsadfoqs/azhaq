@@ -275,14 +275,14 @@ func TestPlanShowsTheGuessesAndTheVhostRequests(t *testing.T) {
 	lab := newNamesLab(t)
 	t.Chdir(t.TempDir())
 	text, _, _ := cli(t, append([]string{"plan"}, lab.args()...)...)
-	for _, want := range []string{"5000 words of the built-in list", "5000 DNS queries", "virtual host requests"} {
+	for _, want := range []string{"110000 words of the built-in list", "109998 DNS queries", "virtual host requests"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the plan lacks %q:\n%s", want, text)
 		}
 	}
 	st := planCost(t, lab.args()...)
-	if got := stageAmount(st["names"], "estimate", "dns_queries"); got < 5000 {
-		t.Errorf("the names stage counts %v queries, want the 5000 guesses at least", got)
+	if got := stageAmount(st["names"], "estimate", "dns_queries"); got < 109998 {
+		t.Errorf("the names stage counts %v queries, want the 109998 guesses at least", got)
 	}
 	if !strings.Contains(fmt.Sprint(st["web"]["not_counted"]), "virtual host requests") {
 		t.Errorf("the web stage does not say what the virtual host requests are: %v", st["web"])
