@@ -870,6 +870,7 @@ func takeovers(ents []types.Entity, obs []types.StoredObservation) []takeoverRow
 		URL      string            `json:"url"`
 		CNAMEs   []string          `json:"cnames"`
 		Takeover *takeover.Finding `json:"takeover"`
+		Page     *takeover.Page    `json:"takeover_page"` // a provider's page, judged beside the host's CNAME
 		at       time.Time
 	}
 	var found []finding
@@ -884,7 +885,7 @@ func takeovers(ents []types.Entity, obs []types.StoredObservation) []takeoverRow
 			if err != nil {
 				continue
 			}
-			p = finding{URL: row.URL, Takeover: row.Takeover}
+			p = finding{URL: row.URL, Takeover: row.Takeover, Page: row.TakeoverPage}
 		} else if json.Unmarshal(o.Payload, &p) != nil {
 			continue
 		}
@@ -894,7 +895,7 @@ func takeovers(ents []types.Entity, obs []types.StoredObservation) []takeoverRow
 		if len(p.CNAMEs) > 0 {
 			chains[normalize.Hostname(p.FQDN)] = p.CNAMEs
 		}
-		if p.Takeover != nil {
+		if p.Takeover != nil || p.Page != nil {
 			p.at = o.ObservedAt
 			found = append(found, p)
 		}
@@ -905,8 +906,19 @@ func takeovers(ents []types.Entity, obs []types.StoredObservation) []takeoverRow
 		if host == "" {
 			host = normalize.HostFromURL(p.URL)
 		}
-		f := p.Takeover.Settled()
-		if f.Strength == "page" {
+		var f takeover.Finding
+		var v takeover.Finding
+		var held bool
+		if p.Page != nil {
+			v, held = p.Page.Beside(chains[host])
+		}
+		if held {
+			// The provider's own page beside a CNAME to it, with the status and
+			// headers its template names.
+			f = v
+		} else if p.Takeover == nil {
+			continue
+		} else if f = p.Takeover.Settled(); f.Strength == "page" {
 			// A service's page, judged again by where DNS says the name
 			// points: to that service, strong; elsewhere, nothing.
 			if chain := chains[host]; len(chain) > 0 {
