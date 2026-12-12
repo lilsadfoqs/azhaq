@@ -37,7 +37,7 @@ func ReportedNames(detectPack string) ([]Reported, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // a read handle: nothing is lost if its close fails
 	zr, err := gzip.NewReader(f)
 	if err != nil {
 		return nil, err
