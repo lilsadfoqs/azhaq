@@ -115,6 +115,12 @@ func (p *pageStandIn) paths() []string {
 
 func runTiki(t *testing.T, readme string, args ...string) ([]hunt.Row, *pageStandIn) {
 	t.Helper()
+	return runTikiAs(t, readme, "text/plain", args...)
+}
+
+// runTikiAs is runTiki with README served under the Content-Type given.
+func runTikiAs(t *testing.T, readme, ctype string, args ...string) ([]hunt.Row, *pageStandIn) {
+	t.Helper()
 	useBuiltinIndex(t)
 	st := &pageStandIn{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +132,7 @@ func runTiki(t *testing.T, readme string, args ...string) ([]hunt.Row, *pageStan
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = w.Write([]byte("<!DOCTYPE html><html><head><title>Welcome</title></head><body><p>Welcome to our site.</p></body></html>"))
 		case r.URL.Path == "/README" && readme != "":
-			w.Header().Set("Content-Type", "text/plain")
+			w.Header().Set("Content-Type", ctype)
 			_, _ = w.Write([]byte(readme))
 		default:
 			http.NotFound(w, r)
