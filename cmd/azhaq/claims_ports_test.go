@@ -162,7 +162,7 @@ func TestPortsSAndIVChooseWhichAddressesOfANameAreScanned(t *testing.T) {
 // three seconds at -rate 500. -min-rate sizes nothing: it keeps every core.
 func TestPortsRateIsACeilingAndMinRateKeepsEveryCore(t *testing.T) {
 	t.Chdir(t.TempDir())
-	args := []string{"ports", "-host", "127.0.0.1", "-p", "1-1500", "-detect", "none", "-silent", "-ledger", "off"}
+	args := []string{"ports", "-host", "127.0.0.1", "-p", closedPortList(t, 1, 1500), "-detect", "none", "-silent", "-ledger", "off"}
 	was := runtime.GOMAXPROCS(0)
 	t.Cleanup(func() { runtime.GOMAXPROCS(was) })
 	cli(t, append(slices.Clone(args), "-min-rate", "5000")...)

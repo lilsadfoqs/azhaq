@@ -73,7 +73,7 @@ func TestPortsEstimateCountsEveryAddressOfARange(t *testing.T) {
 		want  float64 // connects, by hand
 	}{
 		{"one port", []string{"-ports", open, "-allow", "127.0.0.0/28"}, 16},
-		{"a list", []string{"-ports", open + ",1,2,3,4-9", "-allow", "127.0.0.0/28"}, 16 * 10},
+		{"a list", []string{"-ports", open + "," + closedPortList(t, 1, 9), "-allow", "127.0.0.0/28"}, 16 * 10},
 		{"-deny", []string{"-ports", open + ",1,2", "-allow", "127.0.0.0/28", "-deny", "127.0.0.8/29", "-deny", "127.0.0.1"}, 7 * 3},
 		{"a smaller -allow", []string{"-ports", open + ",1", "-allow", "127.0.0.0/30"}, 4 * 2},
 		{"-ports-on", []string{"-ports", open + ",1,2", "-ports-on", "127.0.0.4=" + open, "-allow", "127.0.0.0/28"}, 15*3 + 1},

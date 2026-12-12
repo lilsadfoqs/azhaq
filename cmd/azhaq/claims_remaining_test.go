@@ -67,7 +67,7 @@ func TestFuzzEncodersAreTheListTheDocsName(t *testing.T) {
 // without it -rate sizes it.
 func TestPortsGOMAXPROCSInTheEnvironmentIsYours(t *testing.T) {
 	t.Chdir(t.TempDir())
-	args := []string{"ports", "-host", "127.0.0.1", "-p", "1-1500", "-detect", "none", "-silent", "-ledger", "off"}
+	args := []string{"ports", "-host", "127.0.0.1", "-p", closedPortList(t, 1, 1500), "-detect", "none", "-silent", "-ledger", "off"}
 	was := runtime.GOMAXPROCS(0)
 	gc := debug.SetGCPercent(100)
 	t.Cleanup(func() { runtime.GOMAXPROCS(was); debug.SetGCPercent(gc) })
@@ -468,7 +468,8 @@ func TestTheNextPortPassCountsConnectsAsPlanDoesAndLeavesTheProbesOut(t *testing
 	defer srv.Close()
 	port := portOfURL(srv.URL)
 	t.Chdir(t.TempDir())
-	_, errOut, code := cli(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-no-paths", "-no-tech", "-no-favicon", "-ledger", "off", "-db", "n.db", "-ports", "top-100,"+port, "-quiet", "-json")
+	// The listener and ports seen closed: no listener of this machine is asked.
+	_, errOut, code := cli(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-no-paths", "-no-tech", "-no-favicon", "-ledger", "off", "-db", "n.db", "-ports", closedPortList(t, 20000, 20)+","+port, "-quiet", "-json")
 	if code != exitOK {
 		t.Fatalf("exit %d\n%s", code, errOut)
 	}

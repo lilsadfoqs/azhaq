@@ -109,7 +109,7 @@ func TestBudgetBetweenTheSweepAndTheWebStage(t *testing.T) {
 	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
 	first, _ := strconv.Atoi(port)
 	t.Chdir(t.TempDir())
-	_, rep, code := runContract(t, "run", "-cidr", "127.0.0.1/32", "-allow", "127.0.0.1", "-ports", fmt.Sprintf("%d-%d", first, first+400),
+	_, rep, code := runContract(t, "run", "-cidr", "127.0.0.1/32", "-allow", "127.0.0.1", "-ports", port+","+closedPortList(t, first+1, 400),
 		"-port-order", "asc", "-port-rate", "400", "-rate", "50", "-max-requests", "130", "-sources", "none", "-no-takeover", "-db", "b.db")
 	if code != exitLimit {
 		t.Fatalf("exit %d: stopped %q failed %+v", code, rep.Stopped, rep.Failed)

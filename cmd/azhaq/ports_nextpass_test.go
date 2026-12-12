@@ -131,11 +131,12 @@ func TestRunNamesTheCatalogPortsItsListLeftOut(t *testing.T) {
 	defer srv.Close()
 	port := portOfURL(srv.URL)
 	t.Chdir(t.TempDir())
-	_, errOut, code := cli(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-no-paths", "-no-tech", "-no-favicon", "-ledger", "off", "-db", "n.db", "-ports", "top-100,"+port, "-quiet", "-json")
+	list := closedPortList(t, 1, 100) + "," + port
+	_, errOut, code := cli(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-no-paths", "-no-tech", "-no-favicon", "-ledger", "off", "-db", "n.db", "-ports", list, "-quiet", "-json")
 	if code != exitOK {
 		t.Fatalf("exit %d\n%s", code, errOut)
 	}
-	asked, _ := portscan.Ports("top-100," + port)
+	asked, _ := portscan.Ports(list)
 	want := 0
 	for _, p := range portscan.UsualPorts() {
 		if !slices.Contains(asked, p) {
@@ -235,10 +236,14 @@ func TestPortsNamesVerifyAndItsCostIsMeasured(t *testing.T) {
 		t.Errorf("-verify sent %v requests more for one service, the pass says 1 connect", more)
 	}
 	// Nothing found: nothing said.
-	dead, _ := strconv.Atoi(deadPort(t))
+	dead := closedPortList(t, 20000, 1)
 	t.Chdir(t.TempDir())
-	_, errOut, _ := cli(t, "ports", "-host", "127.0.0.1", "-p", strconv.Itoa(dead), "-json", "-ledger", "off", "-db", filepath.Join(t.TempDir(), "d.db"))
-	for _, n := range nextOf(sumMap(t, errOut)) {
+	_, errOut, _ := cli(t, "ports", "-host", "127.0.0.1", "-p", dead, "-json", "-ledger", "off", "-db", filepath.Join(t.TempDir(), "d.db"))
+	none := sumMap(t, errOut)
+	if none["requests"].(float64) != 1 || none["results"].(float64) != 0 {
+		t.Fatalf("the scan of one closed port sent %v connects for %v results, want 1 and 0", none["requests"], none["results"])
+	}
+	for _, n := range nextOf(none) {
 		if strings.Contains(n, "read-only check") {
 			t.Errorf("no service was found and the run names -verify: %q", n)
 		}
@@ -252,7 +257,7 @@ func TestRunNamesVerifyWhenAServiceWithACheckWasFound(t *testing.T) {
 	defer srv.Close()
 	fx := newRedisFixture(t, redisInfoResp())
 	t.Chdir(t.TempDir())
-	_, errOut, code := cli(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-no-paths", "-no-tech", "-no-favicon", "-ledger", "off", "-db", "n.db", "-ports", "top-100,"+strconv.Itoa(fx.port), "-quiet", "-json")
+	_, errOut, code := cli(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-no-paths", "-no-tech", "-no-favicon", "-ledger", "off", "-db", "n.db", "-ports", closedPortList(t, 20000, 20)+","+strconv.Itoa(fx.port), "-quiet", "-json")
 	if code != exitOK {
 		t.Fatalf("exit %d\n%s", code, errOut)
 	}

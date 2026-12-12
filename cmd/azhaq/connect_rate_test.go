@@ -93,9 +93,10 @@ func ledgerRate(t *testing.T, path string) (windows, peak, lowest int, mean floa
 func TestSummaryStatesTheConnectRateAchievedAtAGivenRate(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var most int
+	ports := closedPortList(t, 50000, 1300)
 	for try := 0; try < 2; try++ {
 		led := filepath.Join(t.TempDir(), "l.jsonl")
-		_, errOut, code := cli(t, "ports", "-host", "127.0.0.1", "-p", "50000-51299", "-detect", "none", "-rate", "500", "-allow", "127.0.0.1", "-ledger", led, "-json")
+		_, errOut, code := cli(t, "ports", "-host", "127.0.0.1", "-p", ports, "-detect", "none", "-rate", "500", "-allow", "127.0.0.1", "-ledger", led, "-json")
 		if code != exitOK {
 			t.Fatalf("exit %d:\n%s", code, errOut)
 		}

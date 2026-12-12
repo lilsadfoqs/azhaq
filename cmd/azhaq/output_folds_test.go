@@ -244,7 +244,7 @@ func TestPortsRangePrintsAnOpenPortBeforeTheScanEnds(t *testing.T) {
 			}
 		}()
 	}
-	spec := fmt.Sprintf("%d,50001-50300", port)
+	spec := fmt.Sprintf("%d,%s", port, closedPortList(t, 50001, 300))
 	at, text, end, err := stamped(t, func() error {
 		return run([]string{"ports", "-host", "127.0.0.0/29", "-p", spec, "-rate", "1000", "-connect-timeout", "200ms", "-detect", "none", "-db", filepath.Join(t.TempDir(), "w.db")})
 	})

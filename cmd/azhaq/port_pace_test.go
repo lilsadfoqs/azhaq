@@ -41,7 +41,7 @@ func timedRun(t *testing.T, args ...string) time.Duration {
 func TestRatePacesTheConnectsOfARun(t *testing.T) {
 	t.Chdir(t.TempDir())
 	url := webOn127(t)
-	base := []string{"run", "-url", url, "-allow", "127.0.0.1", "-skip", skipAllBut("azhaq-ports"), "-ports", "55555-55564", "-ledger", "off", "-db", filepath.Join(t.TempDir(), "r.db"), "-json"}
+	base := []string{"run", "-url", url, "-allow", "127.0.0.1", "-skip", skipAllBut("azhaq-ports"), "-ports", closedPortList(t, 55555, 10), "-ledger", "off", "-db", filepath.Join(t.TempDir(), "r.db"), "-json"}
 	for _, c := range []struct {
 		name  string
 		extra []string
@@ -67,7 +67,7 @@ func TestRatePacesTheConnectsOfARun(t *testing.T) {
 func TestRatePacesTheConnectsOfASweep(t *testing.T) {
 	t.Chdir(t.TempDir())
 	url := webOn127(t)
-	args := []string{"run", "-url", url, "-allow", "127.0.0.0/29", "-sweep", "-skip", skipAllBut("azhaq-ports"), "-ports", "55555-55556", "-rate", "8",
+	args := []string{"run", "-url", url, "-allow", "127.0.0.0/29", "-sweep", "-skip", skipAllBut("azhaq-ports"), "-ports", closedPortList(t, 55555, 2), "-rate", "8",
 		"-ledger", "off", "-db", filepath.Join(t.TempDir(), "r.db"), "-json"}
 	if d := timedRun(t, args...); d < 1800*time.Millisecond {
 		t.Errorf("16 connects at 8 a second took %s, want at least 1.8 s", d)
@@ -151,7 +151,7 @@ func TestANamedAddressInASweptRangeIsAskedOnce(t *testing.T) {
 	t.Chdir(t.TempDir())
 	url := webOn127(t)
 	led := filepath.Join(t.TempDir(), "l.jsonl")
-	_, errOut, code := cli(t, "run", "-url", url, "-allow", "127.0.0.0/29", "-sweep", "-ports", "55555-55559", "-skip", skipAllBut("azhaq-ports"),
+	_, errOut, code := cli(t, "run", "-url", url, "-allow", "127.0.0.0/29", "-sweep", "-ports", closedPortList(t, 55555, 5), "-skip", skipAllBut("azhaq-ports"),
 		"-ledger", led, "-db", filepath.Join(t.TempDir(), "r.db"), "-json")
 	if code != exitOK && code != exitPartial {
 		t.Fatalf("exit %d", code)
@@ -225,7 +225,7 @@ func TestADefaultScanAsksANamedAddressOfTheRangeOnce(t *testing.T) {
 // ports -rate already paces the connects, on loopback too.
 func TestPortsRatePacesTheConnects(t *testing.T) {
 	t.Chdir(t.TempDir())
-	d := timedRun(t, "ports", "-host", "127.0.0.1", "-p", "55555-55564", "-rate", "5", "-detect", "none", "-ledger", "off", "-json")
+	d := timedRun(t, "ports", "-host", "127.0.0.1", "-p", closedPortList(t, 55555, 10), "-rate", "5", "-detect", "none", "-ledger", "off", "-json")
 	if d < 1800*time.Millisecond {
 		t.Errorf("10 connects at -rate 5 took %s, want at least 1.8 s", d)
 	}
