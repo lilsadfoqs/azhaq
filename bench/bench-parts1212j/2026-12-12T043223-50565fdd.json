@@ -1,0 +1,982 @@
+{
+  "date": "2026-12-12T04:32:23Z",
+  "commit": "50565fdd",
+  "version": "azhaq 0.30.1-0.20261212042746-50565fddfee0+dirty\nadvisory index 2026-12-12 (54248 records)\n  CISA Known Exploited Vulnerabilities catalogue, 2026-12-10\n  NVD CVE records, feed 2.0 (with CPE configurations), 2026-12-10",
+  "go": "go1.27.5",
+  "tools": [
+    {
+      "name": "katana",
+      "version": "1.8.0"
+    },
+    {
+      "name": "subfinder",
+      "version": "2.17.0"
+    },
+    {
+      "name": "httpx",
+      "version": "1.12.0"
+    },
+    {
+      "name": "dnsx",
+      "version": "1.3.1"
+    },
+    {
+      "name": "naabu",
+      "version": "2.6.1"
+    },
+    {
+      "name": "gau",
+      "version": "2.2.4"
+    },
+    {
+      "name": "ffuf",
+      "version": "2.3.0"
+    },
+    {
+      "name": "alterx",
+      "version": "0.1.0"
+    },
+    {
+      "name": "gowitness",
+      "version": "3.2.2"
+    },
+    {
+      "name": "jsluice",
+      "version": "v0.0.0-20240110145140-0ddfab153e06"
+    },
+    {
+      "name": "notify",
+      "version": "v1.0.7"
+    }
+  ],
+  "profile": "default",
+  "apps": [
+    {
+      "name": "juice-shop",
+      "url": "http://127.0.0.1:3101/",
+      "azhaq": {
+        "routes": 103,
+        "truth": 70,
+        "truth_of": 77,
+        "shell": 0,
+        "seconds": 16.584972618,
+        "rss_mb": 233.53125
+      },
+      "katana": {
+        "routes": 5,
+        "truth": 1,
+        "truth_of": 77,
+        "shell": 3,
+        "seconds": 14.044987826,
+        "rss_mb": 1303.89453125
+      },
+      "jsluice": {
+        "routes": 0,
+        "truth_of": 77,
+        "shell": 0,
+        "seconds": 0.930030292,
+        "rss_mb": 175.04296875
+      },
+      "katana_jsluice": {
+        "routes": 5,
+        "truth": 1,
+        "truth_of": 77,
+        "shell": 3,
+        "seconds": 14.975018118,
+        "rss_mb": 1303.89453125
+      },
+      "bundle_grep": {
+        "routes": 101,
+        "truth": 37,
+        "truth_of": 77,
+        "shell": 0,
+        "seconds": 0,
+        "rss_mb": 0
+      },
+      "crawl": {
+        "routes": 60,
+        "truth": 53,
+        "truth_of": 77,
+        "shell": 0,
+        "styles": 1,
+        "seconds": 1.581221244,
+        "rss_mb": 192.69140625,
+        "requests": 81,
+        "request_routes": 60
+      },
+      "crawl_katana": {
+        "routes": 5,
+        "truth": 1,
+        "truth_of": 77,
+        "shell": 0,
+        "styles": 1,
+        "seconds": 13.82790953,
+        "rss_mb": 1394.3359375,
+        "requests": 39,
+        "request_routes": 5
+      },
+      "ffuf": {
+        "words": 51,
+        "azhaq_hits": 3,
+        "ffuf_hits": 4,
+        "shared": 3,
+        "azhaq_shell": 0,
+        "ffuf_shell": 0,
+        "seconds": 0.257936379
+      },
+      "roles": {
+        "rows": 39,
+        "expected": [
+          "/api/Users",
+          "/rest/user/authentication-details"
+        ],
+        "found": [
+          "/api/Users",
+          "/rest/user/authentication-details"
+        ],
+        "seconds": 38.500339412,
+        "chrome_rows": 41,
+        "chrome_found": [
+          "/api/Users",
+          "/rest/user/authentication-details"
+        ],
+        "chrome_seconds": 44.730983174
+      },
+      "browser": {
+        "azhaq": {
+          "routes": 104,
+          "truth": 70,
+          "truth_of": 77,
+          "shell": 0,
+          "seconds": 22.565017122,
+          "rss_mb": 220.89453125
+        },
+        "katana": {
+          "routes": 31,
+          "truth": 7,
+          "truth_of": 77,
+          "shell": 4,
+          "seconds": 8.152190729,
+          "rss_mb": 75.83984375
+        },
+        "limit_seconds": 300
+      },
+      "run_cpu": {
+        "target": "http://127.0.0.1:3101/",
+        "runs": 5,
+        "azhaq_cpu_seconds": 3.40946,
+        "katana_cpu_seconds": 4.682417,
+        "azhaq_seconds": 16.216512963,
+        "katana_seconds": 13.893675367,
+        "also": [
+          {
+            "ref": "v0.29.0",
+            "cpu_seconds": 4.261609,
+            "seconds": 11.709719377
+          },
+          {
+            "ref": "v0.30.0",
+            "cpu_seconds": 3.354385,
+            "seconds": 16.439021414
+          }
+        ],
+        "before": "v0.30.0",
+        "azhaq_requests": 2092,
+        "stages": [
+          {
+            "collector": "azhaq-http",
+            "requests": 89,
+            "seconds": 15.961638771
+          },
+          {
+            "collector": "azhaq-paths",
+            "requests": 1966,
+            "seconds": 6.8149224440000005
+          },
+          {
+            "collector": "azhaq-js",
+            "requests": 29,
+            "seconds": 3.576735292
+          },
+          {
+            "collector": "azhaq-openapi",
+            "requests": 8,
+            "seconds": 0.075176637
+          }
+        ],
+        "replay": [
+          {
+            "in_flight": 1,
+            "requests": 2092,
+            "answered": 2092,
+            "seconds": 15.662130862
+          },
+          {
+            "in_flight": 10,
+            "requests": 2092,
+            "answered": 2092,
+            "seconds": 15.788615581
+          },
+          {
+            "in_flight": 25,
+            "requests": 2092,
+            "answered": 2092,
+            "seconds": 15.671127388
+          }
+        ],
+        "parts": [
+          {
+            "flags": "",
+            "requests": 2092,
+            "seconds": 16.291329392,
+            "results": 734,
+            "findings": 19,
+            "identifications": 2,
+            "leads": 81
+          },
+          {
+            "flags": "-no-tech",
+            "requests": 819,
+            "seconds": 6.942028608,
+            "results": 734,
+            "findings": 19,
+            "identifications": 0,
+            "leads": 81
+          },
+          {
+            "flags": "-no-paths",
+            "requests": 96,
+            "seconds": 1.887416887,
+            "results": 705,
+            "findings": 8,
+            "identifications": 1,
+            "leads": 77
+          },
+          {
+            "ref": "v0.29.0",
+            "flags": "",
+            "requests": 1421,
+            "seconds": 12.714814031,
+            "results": 734,
+            "findings": 19,
+            "identifications": 1,
+            "leads": 81
+          },
+          {
+            "ref": "v0.30.0",
+            "flags": "",
+            "requests": 2092,
+            "seconds": 18.372595012,
+            "results": 734,
+            "findings": 19,
+            "identifications": 2,
+            "leads": 81
+          }
+        ]
+      },
+      "slow_host": {
+        "answer_ms": 50,
+        "runs": 3,
+        "azhaq_seconds": 5.281301329,
+        "azhaq_requests": 2063,
+        "also": [
+          {
+            "ref": "v0.29.0",
+            "seconds": 8.907172737,
+            "requests": 1393
+          },
+          {
+            "ref": "v0.30.0",
+            "seconds": 12.409099223,
+            "requests": 2063
+          }
+        ],
+        "before": "v0.30.0"
+      }
+    },
+    {
+      "name": "vampi",
+      "url": "http://127.0.0.1:5102/",
+      "azhaq": {
+        "routes": 13,
+        "truth": 12,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 2.775816709,
+        "rss_mb": 184.3984375
+      },
+      "katana": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 10.522708422000001,
+        "rss_mb": 49.1640625
+      },
+      "jsluice": {
+        "routes": 0,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 0,
+        "rss_mb": 0
+      },
+      "katana_jsluice": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 10.522708422000001,
+        "rss_mb": 49.1640625
+      },
+      "bundle_grep": {
+        "routes": 0,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 0,
+        "rss_mb": 0
+      },
+      "crawl": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 0.441081011,
+        "rss_mb": 171.11328125,
+        "requests": 1,
+        "request_routes": 1
+      },
+      "crawl_katana": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 12,
+        "shell": 0,
+        "seconds": 10.492806465,
+        "rss_mb": 49.01171875,
+        "requests": 1,
+        "request_routes": 1
+      }
+    },
+    {
+      "name": "ginandjuice.shop",
+      "url": "https://ginandjuice.shop/",
+      "azhaq": {
+        "routes": 37,
+        "truth": 3,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 416.93878671,
+        "rss_mb": 232.4140625
+      },
+      "katana": {
+        "routes": 14,
+        "truth": 2,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 20.666860579,
+        "rss_mb": 730.89453125
+      },
+      "jsluice": {
+        "routes": 1,
+        "truth": 1,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 0.207672322,
+        "rss_mb": 50.578125
+      },
+      "katana_jsluice": {
+        "routes": 14,
+        "truth": 2,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 20.874532901000002,
+        "rss_mb": 730.89453125
+      },
+      "bundle_grep": {
+        "routes": 3,
+        "truth": 1,
+        "truth_of": 3,
+        "shell": 0,
+        "seconds": 0,
+        "rss_mb": 0
+      },
+      "crawl": {
+        "routes": 11,
+        "truth": 2,
+        "truth_of": 3,
+        "shell": 0,
+        "styles": 4,
+        "seconds": 12.636613317,
+        "rss_mb": 198.9296875
+      },
+      "crawl_katana": {
+        "routes": 14,
+        "truth": 2,
+        "truth_of": 3,
+        "shell": 0,
+        "styles": 4,
+        "seconds": 20.651017914,
+        "rss_mb": 733.765625
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "[default] juice-shop: ≥ 90% of the server routes its frontend calls",
+      "pass": true,
+      "detail": "azhaq 70/77, katana 1/77, jsluice 0/77"
+    },
+    {
+      "name": "[default] juice-shop: no catch-all page reported as visited",
+      "pass": true,
+      "detail": "0 visited URLs return the SPA index"
+    },
+    {
+      "name": "[default] crawl juice-shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)",
+      "pass": true,
+      "detail": "azhaq 53, reference 1; routes found azhaq 60, katana 5; stylesheets listed azhaq 1, katana 1; known 53 and 1 of 77; time ×0.11 of the reference, memory ×0.14 of the reference (193 MB against 1394 MB) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] crawl juice-shop: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 1.6s, reference 13.8s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] crawl juice-shop: requests per route found ≤ katana's",
+      "pass": true,
+      "detail": "azhaq 81 requests for 60 routes (1.35 a route), katana 39 for 5 (7.80) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] juice-shop run: time ≤ 1.05× the release before's on this machine",
+      "pass": true,
+      "detail": "azhaq 16.2 s, azhaq at v0.30.0 16.4 s (0.99×, the median of 5 runs in turn) | azhaq run -url http://127.0.0.1:3101/ -db /home/runner/work/azhaq/azhaq/bench/.work/runcpu1272676344/cpu.db -quiet"
+    },
+    {
+      "name": "[default] juice-shop run: CPU ≤ katana -jc -jsl's",
+      "pass": true,
+      "detail": "azhaq 3.41 CPU s in 16.2 s, katana 4.68 CPU s in 13.9 s (0.73×, the median of 5 runs in turn); in the same turns, azhaq at v0.29.0 4.26 CPU s in 11.7 s (5 runs); in the same turns, azhaq at v0.30.0 3.35 CPU s in 16.4 s (5 runs) | azhaq run -url http://127.0.0.1:3101/ -db /home/runner/work/azhaq/azhaq/bench/.work/runcpu1272676344/cpu.db -quiet vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] a host that answers in 50 ms: time ≤ 1.05× the release before's on this machine",
+      "pass": true,
+      "detail": "azhaq 5.3 s for 2063 requests, azhaq at v0.30.0 12.4 s for 2063 (0.43×, the median of 3 runs in turn) | azhaq run -url http://127.0.0.1:46073/ -quiet"
+    },
+    {
+      "name": "[default] roles: Juice Shop anonymous → user",
+      "pass": true,
+      "detail": "39 endpoints differ; 401 → 200 on 2/2 of /api/Users, /rest/user/authentication-details"
+    },
+    {
+      "name": "[default] roles: Juice Shop anonymous → user, signed in with Chrome",
+      "pass": true,
+      "detail": "41 endpoints differ; 401 → 200 on 2/2 (with a token: 39 endpoints) "
+    },
+    {
+      "name": "[default] juice-shop: -browser finds the known routes katana -headless finds",
+      "pass": true,
+      "detail": "azhaq -browser 70/77 in 23s, katana -headless 7/77 in 8s"
+    },
+    {
+      "name": "[default] identical runs diff empty",
+      "pass": true,
+      "detail": "added=0 removed=0 observations=0"
+    },
+    {
+      "name": "[default] crawl vampi: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)",
+      "pass": true,
+      "detail": "azhaq 1, reference 1; routes found azhaq 1, katana 1; stylesheets listed azhaq 0, katana 0; known 1 and 1 of 12; time ×0.04 of the reference, memory ×3.49 of the reference (171 MB against 49 MB) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] crawl vampi: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 0.4s, reference 10.5s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] crawl vampi: requests per route found ≤ katana's",
+      "pass": true,
+      "detail": "azhaq 1 requests for 1 routes (1.00 a route), katana 1 for 1 (1.00) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10"
+    },
+    {
+      "name": "[default] vampi: paths from /openapi.json",
+      "pass": true,
+      "detail": "azhaq 12/12, katana 1/12"
+    },
+    {
+      "name": "[default] diff across different seeds is labelled",
+      "pass": true,
+      "detail": "seeds_differ=true"
+    },
+    {
+      "name": "[default] crawl ginandjuice.shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)",
+      "pass": true,
+      "detail": "azhaq 2, reference 2; routes found azhaq 11, katana 14; stylesheets listed azhaq 4, katana 4; known 2 and 2 of 3; time ×0.61 of the reference, memory ×0.27 of the reference (199 MB against 734 MB) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    },
+    {
+      "name": "[default] crawl ginandjuice.shop: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 12.6s, reference 20.7s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5"
+    },
+    {
+      "name": "[default] ginandjuice: page scripts parsed",
+      "pass": true,
+      "detail": "4/4 page scripts, 3/3 routes only in page scripts or script-driven forms"
+    },
+    {
+      "name": "[default] ginandjuice: product and blog pages are one template each",
+      "pass": true,
+      "detail": "map lines: product 1, blog post 1"
+    },
+    {
+      "name": "[default] known routes ≥ katana ∪ jsluice on every app",
+      "pass": true,
+      "detail": "juice-shop 70/77 vs 1, vampi 12/12 vs 1, ginandjuice.shop 3/3 vs 2"
+    },
+    {
+      "name": "[default] no catch-all page reported as visited on any app",
+      "pass": true,
+      "detail": "3 apps"
+    }
+  ],
+  "runs": [
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 16.584972618,
+      "rss_mb": 233.53125,
+      "anon_mb": 188.109375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 15.846809149,
+      "rss_mb": 235.62109375,
+      "anon_mb": 189.71875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 14.044987826,
+      "rss_mb": 1303.89453125,
+      "anon_mb": 1268.921875,
+      "profile": "default"
+    },
+    {
+      "tool": "jsluice",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 0.930030292,
+      "rss_mb": 175.04296875,
+      "anon_mb": 166.8203125,
+      "profile": "default"
+    },
+    {
+      "tool": "ffuf",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 0.257936379,
+      "rss_mb": 14.625,
+      "anon_mb": 6.2265625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.591357192,
+      "rss_mb": 218.60546875,
+      "anon_mb": 173.609375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.588732114,
+      "rss_mb": 223.2265625,
+      "anon_mb": 178.234375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.572960622,
+      "rss_mb": 192.703125,
+      "anon_mb": 147.7109375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.537651135,
+      "rss_mb": 183.3984375,
+      "anon_mb": 137.92578125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.535533822,
+      "rss_mb": 192.69140625,
+      "anon_mb": 147.69921875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.584317162,
+      "rss_mb": 191.765625,
+      "anon_mb": 146.7890625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.7001575660000001,
+      "rss_mb": 207.3359375,
+      "anon_mb": 162.34375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.50683448,
+      "rss_mb": 189.74609375,
+      "anon_mb": 144.75,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 1.581221244,
+      "rss_mb": 183.25,
+      "anon_mb": 138.2578125,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 12.980065343,
+      "rss_mb": 1441.203125,
+      "anon_mb": 1405.9140625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 13.843543962,
+      "rss_mb": 1733.5390625,
+      "anon_mb": 1698.25390625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 13.816851193,
+      "rss_mb": 1407.16796875,
+      "anon_mb": 1371.56640625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 13.814308688,
+      "rss_mb": 1443.4296875,
+      "anon_mb": 1408.64453125,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 13.812382369,
+      "rss_mb": 1394.3359375,
+      "anon_mb": 1359.5546875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 13.964480124,
+      "rss_mb": 1372.09765625,
+      "anon_mb": 1337.1875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 13.82790953,
+      "rss_mb": 942.2734375,
+      "anon_mb": 907.3671875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 13.894398375,
+      "rss_mb": 1384.21875,
+      "anon_mb": 1349.1796875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 13.832519892,
+      "rss_mb": 1185.015625,
+      "anon_mb": 1149.98046875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 16.291329392,
+      "rss_mb": 213.50390625
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 6.942028608,
+      "rss_mb": 179.16796875
+    },
+    {
+      "tool": "azhaq",
+      "target": "claims",
+      "seconds": 1.887416887,
+      "rss_mb": 190.50390625
+    },
+    {
+      "tool": "azhaq",
+      "target": "roles",
+      "seconds": 38.500339412,
+      "rss_mb": 231.5234375,
+      "anon_mb": 186.23046875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "roles-login",
+      "seconds": 44.730983174,
+      "rss_mb": 231.8359375,
+      "anon_mb": 186.60546875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 22.565017122,
+      "rss_mb": 220.89453125,
+      "anon_mb": 175.7890625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:3101/",
+      "seconds": 8.152190729,
+      "rss_mb": 75.83984375,
+      "anon_mb": 38.87109375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 2.775816709,
+      "rss_mb": 184.3984375,
+      "anon_mb": 139.09765625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.522708422000001,
+      "rss_mb": 49.1640625,
+      "anon_mb": 15.12890625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.578719845,
+      "rss_mb": 174.234375,
+      "anon_mb": 129.046875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.491666863,
+      "rss_mb": 164.3984375,
+      "anon_mb": 119.21484375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.47077414,
+      "rss_mb": 163.27734375,
+      "anon_mb": 118.09375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.486094071,
+      "rss_mb": 172.91796875,
+      "anon_mb": 127.73046875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.441081011,
+      "rss_mb": 164.68359375,
+      "anon_mb": 119.4921875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.404991642,
+      "rss_mb": 172.3125,
+      "anon_mb": 127.12890625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.379435594,
+      "rss_mb": 165.3046875,
+      "anon_mb": 120.125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.409135813,
+      "rss_mb": 174.08984375,
+      "anon_mb": 128.8984375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 0.392271833,
+      "rss_mb": 171.11328125,
+      "anon_mb": 125.921875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.527654352,
+      "rss_mb": 48.515625,
+      "anon_mb": 14.84765625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.492806465,
+      "rss_mb": 48.90625,
+      "anon_mb": 15.1171875,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.721923052,
+      "rss_mb": 49.12109375,
+      "anon_mb": 15.203125,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.458354832,
+      "rss_mb": 49.26171875,
+      "anon_mb": 15.09375,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.53014515,
+      "rss_mb": 49.01171875,
+      "anon_mb": 15.09765625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.513435641000001,
+      "rss_mb": 49,
+      "anon_mb": 15.0859375,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.472806156,
+      "rss_mb": 49.0078125,
+      "anon_mb": 15.28125,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.472648113,
+      "rss_mb": 49.37109375,
+      "anon_mb": 15.14453125,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "http://127.0.0.1:5102/",
+      "seconds": 10.470913848,
+      "rss_mb": 49.61328125,
+      "anon_mb": 15.3203125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 416.93878671,
+      "rss_mb": 232.4140625,
+      "anon_mb": 184.5078125,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 20.666860579,
+      "rss_mb": 730.89453125,
+      "anon_mb": 695.48828125,
+      "profile": "default"
+    },
+    {
+      "tool": "jsluice",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 0.207672322,
+      "rss_mb": 50.578125,
+      "anon_mb": 42.48046875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 12.636613317,
+      "rss_mb": 198.9296875,
+      "anon_mb": 151.87890625,
+      "profile": "default"
+    },
+    {
+      "tool": "katana",
+      "target": "https://ginandjuice.shop/",
+      "seconds": 20.651017914,
+      "rss_mb": 733.765625,
+      "anon_mb": 698.30078125,
+      "profile": "default"
+    }
+  ],
+  "units": [
+    {
+      "name": "default:apps",
+      "checks": 23,
+      "runs": 55
+    }
+  ]
+}
