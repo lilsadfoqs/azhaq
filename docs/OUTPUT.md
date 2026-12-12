@@ -288,7 +288,7 @@ Every number of the summary is the count of one kind of row or of one class of l
 
 ### next
 
-`next` suggests a command to run after this one. A `run` that stored rows starts it with `azhaq hunt -db DB   (F findings, I identifications, L leads)`, whether or not stderr is a terminal; see [run](commands/run.md#next-in-the-summary), which lists the next-pass lines too: a run that identified a product the default-login catalog lists and was not given `-verify-logins` is told what that flag would send, with the command. In the text summary each is a line `next: COMMAND   (why)`. A suggestion is not an instruction: nothing runs it, and it may widen what azhaq sends, so read the command before you run it.
+`next` suggests a command to run after this one. A `run` that stored rows starts it with `azhaq hunt -db DB   (F findings, I identifications, L leads)`, with `; it lists N to read first` before the bracket closes when `hunt`'s default list leaves rows out, whether or not stderr is a terminal; see [run](commands/run.md#next-in-the-summary), which lists the next-pass lines too: a run that identified a product the default-login catalog lists and was not given `-verify-logins` is told what that flag would send, with the command. In the text summary each is a line `next: COMMAND   (why)`. A suggestion is not an instruction: nothing runs it, and it may widen what azhaq sends, so read the command before you run it.
 
 A second kind of `next:` line follows from what this run measured. It is for a person at a terminal, and it is not in the JSON summary. At most two are printed. It is not printed with `-silent`, `-json` or `-jsonl`, and not when stderr is not a terminal unless `-v` is given. `AZHAQ_NO_HINTS=1` hides it everywhere.
 

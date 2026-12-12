@@ -7,7 +7,7 @@ A map of thousands of routes does not say where to start. `hunt` ranks the mappe
 ## Synopsis
 
 ```
-azhaq hunt -db FILE [-roles roles.jsonl] [-limit 25] [-since 168h] [-json]
+azhaq hunt -db FILE [-roles roles.jsonl] [-limit N] [-since 168h] [-json]
 ```
 
 ## Examples
@@ -32,7 +32,7 @@ azhaq hunt -db app.db -roles roles.jsonl -limit 10
 4. Scores each row as the sum of its signals, and drops rows with no signal.
 5. Adds a row for each listener the run named: the product, the version or `no version seen`, the top advisory with its label, the proof and the command that shows it again. [Listeners](#listeners) says which.
 6. Puts each row in a tier: a **finding** when a signal of it is shown by the answer (see [Findings and leads](#findings-and-leads)), an **identification** for a listener the run named, a **lead** otherwise.
-7. Sorts the findings first, then a `dangling-dns` lead whose target is under a zone of the takeover table, then the identifications, then the other leads, each by score, and prints the best `-limit` rows (default 25). A lead names the check that would prove it, and every row a command to run next.
+7. Sorts the findings first, then a `dangling-dns` lead whose target is under a zone of the takeover table, then the identifications, then the other leads, each by score, and prints the rows to read first (see [Score and order](#score-and-order)), or the best `-limit` rows when the flag is given. A lead names the check that would prove it, and every row a command to run next.
 
 ## Output
 
@@ -49,7 +49,7 @@ rank  score  key  reason; reason  → check: WHAT WOULD PROVE IT  → next: COMM
 
 A `dangling-dns` lead whose target is under a zone of the takeover table is listed before the identifications, under `leads ranked ahead of the identifications (K of N)`; the header above then reads `leads (M of N)`.
 
-A reason is `signal: detail`. With `-json`, stdout holds one object per row. The summary goes to stderr, as JSON with `-json`, and counts `rows` and, apart, the `tiers` of the rows printed: `findings`, `identifications` and `leads`. When `-limit` cut the list, a note says how many rows had a signal, counts them by tier, says how many the limit left out and gives the `-limit` that prints them all.
+A reason is `signal: detail`. With `-json`, stdout holds one object per row. The summary goes to stderr, as JSON with `-json`, and counts `rows` and, apart, the `tiers` of the rows printed: `findings`, `identifications` and `leads`. When the list leaves rows out, a note says how many rows had a signal, counts them by tier, says how many are left out, counts those by label (an identification by its label, any other row by its heaviest signal) and gives the `-limit` that prints them all.
 
 The tier counts are `report -findings`' own function, run on hunt's rows, so a finding is one in both and a row both list has the same tier; every finding is a row of a record `report -findings` lists, one for each (a stack trace, SQL error text or a debug page in a 5xx, a directory listing, a GraphQL schema read, a dangling name the service's own answer showed unclaimed, a `-roles` verdict), so the run's summary, its `next` line, `hunt` and `report -findings` count the same findings on one workspace, each with the same severity, excerpt, `reproduce` command and tier. A `-roles` verdict is in the count when `report -findings -roles` is given the same file. The three counts are not of the same rows: `hunt` counts listeners (one for each product) and the routes and hosts with a signal, and `report -findings` counts issues (an advisory a read settled, a service's unchecked matches) and the hints and checks it lists, including scripts and routes that hunt never ranks. The summary says which in `identifications_of` and `leads_of`, and the text summary in a `counted:` line, so 889 leads in one and 671 in the other are not a disagreement. `hunt` prints one row for each listener it counts, so its counts have no second number; the headline of `report -findings` gives the issues and, in brackets, the records its JSONL lists where a tier has more (`2 identifications (17 records)`), and does not call a count a stored row.
 
@@ -179,7 +179,9 @@ A product named only by the hash of an icon is not an identification but a lead 
 - Rows only a script names and the server did not confirm, and a `takeover-candidate` that is the row's only signal, come after every other row, whatever their score: see [Routes only a script names](#routes-only-a-script-names).
 - A path whose answer is also its prefix's catch-all (the map row's `answer` says `the answer of /api/<random> too: this prefix's catch-all`) comes after the rows the server answered for themselves, before the ones only a script names: it says least of whether the route behind it exists, and it is a row all the same.
 - Ties go to the target before fan-out, then to the row with more distinct signals, then by key. [Concepts](../CONCEPTS.md#reading-a-map-row) explains target and fan-out.
-- `-limit` (default 25) keeps the best rows. The summary counts what it left out.
+- Without `-limit` the list is the rows to read first: every finding, every `dangling-dns` lead whose target an outsider can register and every identification, 49 rows at most, of which 19 version-only advisory candidates at most (an identification whose advisory rests on the version alone). When that is fewer than 25 rows, the best other leads fill the list up to 25.
+- `-limit N` lists the best N rows instead.
+- The summary counts what the list left out, by label.
 
 ### Weights
 
@@ -289,7 +291,7 @@ When none is found, the row's command is `azhaq show`.
 | --- | --- | --- | --- |
 | `-db` | string |  | workspace database; a run that is still going may be writing it (default: the last run's) |
 | `-roles` | string, repeatable |  | the JSONL azhaq roles -json printed: rows where one role reached another's data rank first |
-| `-limit` | int | `25` | rows at most, best first |
+| `-limit` | int |  | rows at most, best first (default: every finding, name an outsider can register and identification, 49 rows at most, then leads up to 25 rows) |
 | `-since` | duration | `168h0m0s` | first seen within this long is new: a bonus, never the reason a row ranks |
 | `-json` | bool |  | one JSON object per row, and the summary as JSON on stderr |
 <!-- flags:end -->
