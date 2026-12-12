@@ -1,9 +1,13 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -109,4 +113,65 @@ func replayApp(urls []string, flight int) appReplay {
 	wg.Wait()
 	r.Seconds = time.Since(t0).Seconds()
 	return r
+}
+
+// runPart is one run of the whole map with a group of its checks turned off:
+// what the group costs (requests, seconds) and what the run still finds.
+type runPart struct {
+	Flags           string  `json:"flags"` // "" for the default run
+	Requests        int     `json:"requests"`
+	Seconds         float64 `json:"seconds"`
+	Results         int     `json:"results"`
+	Findings        int     `json:"findings"`
+	Identifications int     `json:"identifications"`
+	Leads           int     `json:"leads"`
+}
+
+// runPartFlags are the runs compared: the default, without the product
+// checks, and without any of the path, product and exposure checks.
+var runPartFlags = []string{"", "-no-tech", "-no-paths"}
+
+// summaryPart reads a run's JSON summary on stderr into a runPart.
+func summaryPart(flags, stderr string, seconds float64) runPart {
+	p := runPart{Flags: flags, Seconds: seconds}
+	ls := strings.Split(stderr, "\n")
+	for i := len(ls) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(ls[i])
+		if !strings.HasPrefix(l, "{") {
+			continue
+		}
+		var s struct {
+			Requests *int `json:"requests"`
+			Results  int  `json:"results"`
+			Tiers    struct {
+				Findings        int `json:"findings"`
+				Identifications int `json:"identifications"`
+				Leads           int `json:"leads"`
+			} `json:"tiers"`
+		}
+		if json.Unmarshal([]byte(l), &s) != nil || s.Requests == nil {
+			continue
+		}
+		p.Requests, p.Results = *s.Requests, s.Results
+		p.Findings, p.Identifications, p.Leads = s.Tiers.Findings, s.Tiers.Identifications, s.Tiers.Leads
+		break
+	}
+	return p
+}
+
+// runParts runs the whole map of app once for each of runPartFlags, the app
+// started anew each time.
+func runParts(app, dir string) []runPart {
+	var out []runPart
+	for i, f := range runPartFlags {
+		db := filepath.Join(dir, fmt.Sprintf("part%d.db", i))
+		args := []string{"run", "-url", app, "-db", db, "-json"}
+		if f != "" {
+			args = append(args, f)
+		}
+		freshApp(app)
+		r := azExec(dir, 10*time.Minute, append(args, azPace(app)...)...)
+		out = append(out, summaryPart(f, r.stderr, r.seconds))
+	}
+	return out
 }

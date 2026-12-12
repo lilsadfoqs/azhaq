@@ -114,3 +114,20 @@ func TestRunRowKeepsItsStagesAndTheAppsOwnTime(t *testing.T) {
 		t.Errorf("an older record prints the table:\n%s", b.String())
 	}
 }
+
+// A run's JSON summary gives the requests, the results and the three tiers.
+func TestSummaryPartReadsRequestsResultsAndTiers(t *testing.T) {
+	stderr := "progress\n" + `{"type":"summary","command":"run","requests":2092,"results":734,"tiers":{"findings":3,"identifications":12,"leads":40}}` + "\n"
+	got := summaryPart("-no-tech", stderr, 12.5)
+	want := runPart{Flags: "-no-tech", Requests: 2092, Seconds: 12.5, Results: 734, Findings: 3, Identifications: 12, Leads: 40}
+	if got != want {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	// No summary: the time alone, nothing invented.
+	if got := summaryPart("", "no json", 3); got != (runPart{Seconds: 3}) {
+		t.Errorf("no summary: %+v", got)
+	}
+	if partName("") != "azhaq run" || !strings.Contains(partName("-no-paths"), "no path, product or exposure checks") {
+		t.Errorf("names: %q, %q", partName(""), partName("-no-paths"))
+	}
+}
