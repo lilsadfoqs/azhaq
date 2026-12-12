@@ -235,6 +235,37 @@ and ten more (`wire.py leak-size`). The `wire` step must fail, on the `requests`
 row, and the table says by how much. Without the word nothing is sent. The word
 takes 0 or 1.
 
+## The default list
+
+Each job grades two views of one range. The wide view reads `azhaq hunt -json
+-limit 1000`; the worklist view reads `azhaq hunt -json` with the default limit,
+the list a user reads first, and only its rows are the leads. Issue 738 asks
+that this list stay short and miss no planted problem, so the job's `headline`
+step (`summary.py headline`) reads the two summaries of the range and fails when:
+
+| Condition | Limit | Where it comes from |
+| --- | --- | --- |
+| the default list has 50 rows or more | `HEADLINE_MAX_ROWS` = 50 | "fewer than 50 items" |
+| it holds 20 or more version-only advisory candidates | `HEADLINE_MAX_VERSION_ONLY` = 20 | "fewer than 20 version-only advisory candidates" |
+| it recognises fewer planted problems than the wide view (`identified at the end`) | none: the wide view's count | "every issue the list of planted problems names is in the headline" |
+
+The counts are made by `summary.py sample --worklist-rows worklist.jsonl`, which
+puts them in `summary-worklist.json` as `worklist rows` (the rows that have a
+`key`) and `version-only advisory candidates` (rows of kind `identification`,
+labelled `version-only`, with an `advisory_id`). `summary.py agg`, `compare` and
+`fetch.sh` show both. The step prints one line per condition, counts only:
+
+```
+headline: 39 rows (fewer than 50): ok
+headline: 9 version-only advisory candidates (fewer than 20): ok
+headline: recognised 12 of the 12 the wide view recognised: ok
+```
+
+It exits 1 when one line says FAIL, and when the worklist summary has no counts
+(a summary made before the check, or a run with no `hunt` output). It runs
+beside the `wire` step: neither stops the other, and the files are still
+published when one fails.
+
 ## Comparing two builds
 
 A tag built with `estates=NAME` has the estate of `parity-NAME` in each `sK`, so
