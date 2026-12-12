@@ -338,3 +338,53 @@ func TestWordShapeKeepsRandomLetters(t *testing.T) {
 		}
 	}
 }
+
+// A name written with a two-letter word or an acronym reads as words too: a
+// tokenizer's state (js-tokens, which build tools bundle) and application
+// names under a property that sounds secret are left out and counted.
+func TestGenericSecretLeavesOutTwoLetterWordsAndAcronyms(t *testing.T) {
+	for _, x := range []struct{ name, v string }{
+		{"nextLastSignificantToken", "?NoLineTerminatorHere"}, {"lastSignificantToken", "?InterpolationInTemplate"},
+		{"lastSignificantToken", "?InterpolationInJSX"}, {"tokenAction", "signInWithPassword"},
+		{"passwordRoute", "goToCheckoutPage"}, {"tokenState", "isLoggedInAlready"},
+		{"secretSource", "loadFromRemoteURL"},
+	} {
+		got, left := SecretsCounted(fmt.Sprintf("var c = {%q: %q};", x.name, x.v))
+		if len(got) != 0 || left.Total() != 1 {
+			t.Errorf("%s: %q is listed or not counted: %+v, left %+v", x.name, x.v, got, left)
+		}
+	}
+	// Not words: a capital with one letter that is no word, an acronym before
+	// the end, a lone capital at the end.
+	for _, v := range []string{"QzWxEcRvTbYnUmIk", "aBcDeFgHiJkLmNoP", "getHTTPSResponseXY", "planBvitaminCzzQ", "XKCDQWERTYtoken", "JSXElementOpening"} {
+		if wordShaped(v) {
+			t.Errorf("%q reads as words", v)
+		}
+	}
+}
+
+// The two-letter words are real letters, so the patterns of capitals alone do
+// not measure them: 100,000 random values of 16 and of 20 letters (a fixed
+// source) are tried, and the share read as words is what the check leaves out.
+// Every pattern of capitals (the test above) gives 0.91% of 16 letters and
+// 0.26% of 20 with the acronym that may end a run.
+func TestWordShapeKeepsRandomLettersOfBothCases(t *testing.T) {
+	const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	rng := rand.New(rand.NewSource(1031))
+	// The counts docs/commands/hunt.md states.
+	for _, x := range []struct{ n, want int }{{16, 953}, {20, 266}} {
+		words := 0
+		b := make([]byte, x.n)
+		for i := 0; i < 100000; i++ {
+			for j := range b {
+				b[j] = letters[rng.Intn(len(letters))]
+			}
+			if wordShaped(string(b)) {
+				words++
+			}
+		}
+		if words != x.want || words > 1000 {
+			t.Errorf("%d letters: %d of 100000 random values read as words, want %d (the page says so) and at most 1%%", x.n, words, x.want)
+		}
+	}
+}
