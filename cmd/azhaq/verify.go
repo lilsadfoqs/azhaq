@@ -12,11 +12,23 @@ import (
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
+	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
 )
+
+const oneReadNotTested = "writes, broader access, and exploitability"
+
+func capVerifyResult(r verify.Result) verify.Result {
+	r.Severity = hunt.CapSeverity(r.Label, r.Kind, r.Severity)
+	if r.NotTested == "" && r.Label == verify.Proved &&
+		(r.Kind == verify.KindUnauthenticatedRead || r.Kind == verify.KindUnauthenticatedBypass || r.Kind == verify.KindDefaultLogin) {
+		r.NotTested = oneReadNotTested + " were not tested"
+	}
+	return r
+}
 
 // verifyFlags is -verify, shared by run and ports (ports passes it to
 // the run it makes). Off unless given: a plain run sends no
@@ -260,6 +272,7 @@ func verifyResultsOf(obs []types.StoredObservation) []verify.Result {
 				// data, as it is now named.
 				r.Label = verify.Handshake
 			}
+			r = capVerifyResult(r)
 			out = append(out, r)
 		}
 	}
@@ -268,6 +281,7 @@ func verifyResultsOf(obs []types.StoredObservation) []verify.Result {
 
 // verifyRow is a result as a -json line: its fields and its type.
 func verifyRow(r verify.Result) map[string]any {
+	r = capVerifyResult(r)
 	raw, _ := json.Marshal(r)
 	var row map[string]any
 	_ = json.Unmarshal(raw, &row)

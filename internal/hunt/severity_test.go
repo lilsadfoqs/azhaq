@@ -24,6 +24,13 @@ func TestEveryVerificationAndAdvisoryLabelHasSeverityCeilings(t *testing.T) {
 			}
 			if _, ok := severityRank[ceiling]; !ok {
 				t.Errorf("unknown ceiling %q for label %q and check kind %q", ceiling, label, kind)
+				continue
+			}
+			for severity := range severityRank {
+				capped := CapSeverity(label, kind, severity)
+				if severityRank[capped] > severityRank[ceiling] {
+					t.Errorf("%s exceeds %s for label %q and check kind %q", capped, ceiling, label, kind)
+				}
 			}
 		}
 	}

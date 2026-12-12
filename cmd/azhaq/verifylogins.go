@@ -118,6 +118,9 @@ func loginsStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 
 	leads := hostLeads(obs, loginWebServices(obs), done)
 
+	for i := range results {
+		results[i] = capVerifyResult(results[i])
+	}
 	now := time.Now().UTC()
 	for _, r := range results {
 		raw, _ := json.Marshal(r)

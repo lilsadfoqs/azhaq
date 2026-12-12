@@ -306,6 +306,9 @@ func TestBuildFindings(t *testing.T) {
 	if len(findings) != 1 || findings[0].Product != "Redis" || findings[0].Tier != "finding" {
 		t.Fatalf("%d findings, want 1 (the redis read, with its proof): %+v", len(findings), findings)
 	}
+	if findings[0].Severity != "medium" || findings[0].NotTested == "" {
+		t.Errorf("one-read finding severity/scope = %q / %q, want medium and an explicit not-tested note", findings[0].Severity, findings[0].NotTested)
+	}
 	idents := set.Identifications
 	if len(idents) != 2 || idents[0].Label != verify.VersionRead || idents[1].Label != verify.Conditional {
 		t.Fatalf("%d identifications, want 2 (CVE-1 version-read once, CVE-2 conditional): %+v", len(idents), idents)

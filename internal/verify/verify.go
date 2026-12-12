@@ -90,6 +90,7 @@ type Result struct {
 	AdvisoryID   string `json:"advisory_id,omitempty"`
 	AdvisoryURL  string `json:"advisory_url,omitempty"`
 	Precondition string `json:"precondition,omitempty"`
+	NotTested    string `json:"not_tested,omitempty"`
 	Request      string `json:"request"`
 	Evidence     string `json:"evidence"`
 	// Declined: the service refused the read and nothing was identified, so
@@ -130,6 +131,9 @@ func (r Result) Line() string {
 	}
 	if r.Precondition != "" {
 		s += "; precondition: " + r.Precondition
+	}
+	if r.NotTested != "" {
+		s += "; not tested: " + r.NotTested
 	}
 	s += "; request: " + r.Request + "; evidence: " + r.Evidence
 	return s

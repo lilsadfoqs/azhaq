@@ -128,8 +128,8 @@ func TestVerifyLoginsAcceptedFixtureIsAProvedFinding(t *testing.T) {
 	if found == nil {
 		t.Fatalf("no default-login row in output:\n%s\nstderr:\n%s", out, errOut)
 	}
-	if found["label"] != "proved" || found["product"] != "Harbor" || found["severity"] != "critical" {
-		t.Errorf("default-login row %v, want proved Harbor, critical", found)
+	if found["label"] != "proved" || found["product"] != "Harbor" || found["severity"] != "medium" || found["not_tested"] == "" {
+		t.Errorf("default-login row %v, want proved Harbor, medium, with a not-tested note", found)
 	}
 	req, _ := found["request"].(string)
 	if !strings.Contains(req, "the published default credential pair") || strings.Contains(req, "Harbor12345") {

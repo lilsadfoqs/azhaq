@@ -16,8 +16,10 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
+	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/neterr"
+	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
 )
@@ -297,7 +299,7 @@ func advisoryStage(ctx context.Context, st *store.Store, obs []types.StoredObser
 	if unread != "" {
 		note += "; " + strings.TrimPrefix(unread, "advisories: ")
 	}
-	return leads, failures, note
+	return withAdvisorySeverity(leads), failures, note
 }
 
 // unreadNote says which listeners a stage named by product alone: no version
@@ -366,7 +368,20 @@ func advisoryLeadsIn(obs []types.StoredObservation, expand bool) []advisory.Lead
 			}
 		}
 	}
-	return out
+	return withAdvisorySeverity(out)
+}
+
+func withAdvisorySeverity(leads []advisory.Lead) []advisory.Lead {
+	for i := range leads {
+		request := ""
+		if leads[i].Confidence != "" {
+			request = leads[i].ConfirmReq
+		}
+		if result, ok := verify.AdvisoryResult(leads[i], request); ok {
+			leads[i].Severity = hunt.CapSeverity(result.Label, result.Kind, result.Severity)
+		}
+	}
+	return leads
 }
 
 // advisoryPlan is what a plan says of the matching: the index in use with

@@ -37,6 +37,7 @@ type Ident struct {
 	// answers one of the record's preconditions.
 	Precondition string  `json:"precondition,omitempty"`
 	Settled      string  `json:"settled,omitempty"`
+	NotTested    string  `json:"not_tested,omitempty"`
 	Severity     string  `json:"severity"`
 	KEV          bool    `json:"kev,omitempty"`
 	CVSS         float64 `json:"cvss,omitempty"`
@@ -100,6 +101,7 @@ var listenerScore = map[string]int{"proved": 90, "version-read": 70, "version-on
 
 func (l Listener) row(db string) Row {
 	id := l.Ident
+	id.Severity = CapSeverity(id.Label, id.What, id.Severity)
 	key := id.Host
 	if id.Port > 0 {
 		key = fmt.Sprintf("%s:%d", id.Host, id.Port)
@@ -152,6 +154,9 @@ func (l Listener) row(db string) Row {
 		rs = append(rs, Reason{"advisory", d})
 	} else if id.Kind == proof.TierFinding {
 		rs = append(rs, Reason{"read", id.Evidence})
+	}
+	if id.NotTested != "" {
+		rs = append(rs, Reason{"not-tested", id.NotTested})
 	}
 	next := id.Command
 	if l.Proof != nil {
@@ -213,13 +218,14 @@ func (r Row) Claimable() bool { return r.claimable }
 // finding ranked by its severity beside the others, never merged with a lead
 // about the same name or route.
 type Measured struct {
-	Kind     string // dangling-dns, error-disclosure, sql-error, debug-page, directory-listing, api-description, cross-role-access, exposed-file (a file of the exposure pack)
-	Type     string // the row's type: Hostname when empty, URL for a route
-	Host     string // the row's key: the name, or the URL
-	Severity string
-	Evidence string
-	Command  string
-	Proof    *proof.Proof
+	Kind      string // dangling-dns, error-disclosure, sql-error, debug-page, directory-listing, api-description, cross-role-access, exposed-file (a file of the exposure pack)
+	Type      string // the row's type: Hostname when empty, URL for a route
+	Host      string // the row's key: the name, or the URL
+	Severity  string
+	Evidence  string
+	NotTested string
+	Command   string
+	Proof     *proof.Proof
 	// Score and Next, when set, replace the rank the severity gives and the
 	// command the proof reproduces: a roles verdict ranks as it always has and
 	// is shown again by roles show.
@@ -252,6 +258,9 @@ func (m Measured) row(db string) Row {
 		next = "azhaq report -findings -db " + quote(db)
 	}
 	rs := []Reason{{m.Kind, m.Evidence}}
+	if m.NotTested != "" {
+		rs = append(rs, Reason{"not-tested", m.NotTested})
+	}
 	typ := m.Type
 	if typ == "" {
 		typ = "Hostname"

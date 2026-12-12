@@ -41,15 +41,16 @@ import (
 // that have one. A map hint is a lead, listed separately, unless the map's own view folds it (see
 // foldedHint): then it is counted in the line of its fold class.
 type findingRecord struct {
-	Tier     string `json:"tier"` // finding, identification or lead
-	Kind     string `json:"kind"`
-	Label    string `json:"label"` // proved, handshake, observed-dangling, observed-certificate, version-read, version-only, conditional; lead for a lead, candidate for a dangling CNAME not shown claimable
-	Severity string `json:"severity"`
-	Host     string `json:"host"`
-	Port     int    `json:"port,omitempty"`
-	URL      string `json:"url,omitempty"`
-	Product  string `json:"product,omitempty"`
-	Version  string `json:"version,omitempty"`
+	Tier      string `json:"tier"` // finding, identification or lead
+	Kind      string `json:"kind"`
+	Label     string `json:"label"` // proved, handshake, observed-dangling, observed-certificate, version-read, version-only, conditional; lead for a lead, candidate for a dangling CNAME not shown claimable
+	Severity  string `json:"severity"`
+	NotTested string `json:"not_tested,omitempty"`
+	Host      string `json:"host"`
+	Port      int    `json:"port,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Product   string `json:"product,omitempty"`
+	Version   string `json:"version,omitempty"`
 	// Template is the id of the published template an exposed file was read by.
 	Template string `json:"template,omitempty"`
 	// Source says what named the product of an identification a name's root
@@ -200,6 +201,7 @@ func buildFindings(g *graphView) findingSet {
 	command := runCommand(g)
 	set, addrs, hashes := listenerRecords(g.obs, command)
 	add := func(rec findingRecord) {
+		rec.Severity = hunt.CapSeverity(rec.Label, rec.Kind, rec.Severity)
 		switch rec.Tier {
 		case proof.TierFinding:
 			set.Findings = append(set.Findings, rec)
@@ -504,6 +506,9 @@ func findingMarkdown(r findingRecord, group ...findingRecord) string {
 	if r.Precondition != "" {
 		b.WriteString("; precondition: " + r.Precondition)
 	}
+	if r.NotTested != "" {
+		b.WriteString("; not tested: " + r.NotTested)
+	}
 	if r.Settled != "" {
 		b.WriteString("; settled: " + r.Settled)
 	}
@@ -713,7 +718,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 	identified := map[string]bool{} // host:port + product a record already identifies
 	for _, r := range verifyResultsOf(obs) {
 		rec := findingRecord{
-			Kind: r.Kind, Label: r.Label, Severity: r.Severity, Host: r.Host, Port: r.Port,
+			Kind: r.Kind, Label: r.Label, Severity: r.Severity, NotTested: r.NotTested, Host: r.Host, Port: r.Port,
 			URL: r.URL, Product: r.Product, Version: r.Version, AdvisoryID: r.AdvisoryID,
 			AdvisoryURL: r.AdvisoryURL, Precondition: r.Precondition, Request: r.Request,
 			Evidence: r.Evidence, Command: r.Command, Collector: "azhaq-verify", Proof: r.Proof, names: r.Names,
@@ -764,7 +769,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 			continue
 		}
 		rec := findingRecord{
-			Kind: r.Kind, Label: r.Label, Severity: r.Severity, Host: r.Host, Port: r.Port,
+			Kind: r.Kind, Label: r.Label, Severity: r.Severity, NotTested: r.NotTested, Host: r.Host, Port: r.Port,
 			URL: r.URL, Product: r.Product, Version: r.Version, AdvisoryID: r.AdvisoryID,
 			AdvisoryURL: r.AdvisoryURL, Precondition: r.Precondition, Request: r.Request,
 			Evidence: r.Evidence, Command: command, Collector: "azhaq-advisories", KEV: lead.KEV, CVSS: lead.CVSS, Component: lead.Component,

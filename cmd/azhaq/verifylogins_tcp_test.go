@@ -141,7 +141,7 @@ func TestVerifyLoginsMySQLEmptyUserAcceptedIsAProvedFinding(t *testing.T) {
 		t.Fatalf("results %+v failed %d, note %q", results, failed, note)
 	}
 	r := results[0]
-	if r.Kind != verify.KindDefaultLogin || r.Label != verify.Proved || r.Port != fx.port || r.Severity != "critical" ||
+	if r.Kind != verify.KindDefaultLogin || r.Label != verify.Proved || r.Port != fx.port || r.Severity != "medium" ||
 		!strings.Contains(r.Request, "empty user name and no password") || r.Proof == nil || !r.Proof.Complete() {
 		t.Errorf("result %+v", r)
 	}

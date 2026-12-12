@@ -79,6 +79,7 @@ func (r *verifyRun) FirstProved() (string, time.Duration) {
 // keep stores a result as one observation of its host, the moment it is made,
 // so a run that streams names it then and not when every check is done.
 func (r *verifyRun) keep(res verify.Result) {
+	res = capVerifyResult(res)
 	r.mu.Lock()
 	r.results = append(r.results, res)
 	if res.Label == verify.Proved && r.firstProved == "" {
