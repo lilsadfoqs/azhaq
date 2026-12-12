@@ -118,7 +118,7 @@ func readLines(raw []byte, each func(line []byte) error) error {
 	if err != nil {
 		return err
 	}
-	defer zr.Close()
+	defer zr.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	br := bufio.NewReaderSize(zr, 1<<20)
 	for {
 		line, err := br.ReadBytes('\n')
@@ -178,7 +178,7 @@ func ReadIndexMeta(raw []byte) (IndexMeta, error) {
 	if err != nil {
 		return IndexMeta{}, err
 	}
-	defer zr.Close()
+	defer zr.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	dec := json.NewDecoder(zr)
 	if t, err := dec.Token(); err == io.EOF {
 		return IndexMeta{}, fmt.Errorf("the index is empty")

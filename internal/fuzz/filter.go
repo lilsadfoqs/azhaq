@@ -386,7 +386,7 @@ func (s *Set) KeptBy(r *Response) bool {
 			return true
 		}
 	}
-	return !(len(fs) > 0 && s.FilterAnd)
+	return len(fs) <= 0 || !s.FilterAnd
 }
 
 // AddFilterFor adds a filter of kind for one host and directory (see HostKey).
@@ -462,7 +462,7 @@ func (s *Set) Matches(r *Response) bool {
 			return true
 		}
 	}
-	return !(len(filters) > 0 && s.FilterAnd)
+	return len(filters) <= 0 || !s.FilterAnd
 }
 
 // Evidence is the matchers that hold for r and what each held on, in the

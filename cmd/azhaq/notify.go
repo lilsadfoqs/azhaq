@@ -347,7 +347,7 @@ func (o *notifyOpts) input() (io.Reader, func(), error) {
 		if err != nil {
 			return nil, nil, usagef("%v", err)
 		}
-		return f, func() { f.Close() }, nil
+		return f, func() { f.Close() }, nil //nolint:errcheck // Read handle or cleanup after an earlier error.
 	case stdinPiped():
 		return os.Stdin, func() {}, nil
 	}

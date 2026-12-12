@@ -107,7 +107,7 @@ func fetchWordlist(w wordlist) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", err
@@ -157,7 +157,7 @@ func install(t tool, dir string) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("GET %s: %s", t.url(), resp.Status)
 	}
@@ -197,7 +197,7 @@ func fromZip(data []byte, name string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer rc.Close()
+		defer rc.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 		return io.ReadAll(rc)
 	}
 	return nil, fmt.Errorf("%s not in archive", name)

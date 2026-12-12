@@ -69,10 +69,10 @@ func Describe(rule string, deny bool) Entry {
 
 // addrs is a count of addresses in words; CountAddrs caps a huge range at 2^63.
 func addrs(n uint64) string {
-	switch {
-	case n == 1<<63:
+	switch n {
+	case 1 << 63:
 		return "at least 2^63 addresses"
-	case n == 1:
+	case 1:
 		return "1 address"
 	}
 	return fmt.Sprintf("%d addresses", n)

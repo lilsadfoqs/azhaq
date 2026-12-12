@@ -58,7 +58,7 @@ func cmdUI(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer l.Close()
+	defer l.Close() //nolint:errcheck // Best-effort resource teardown.
 	fmt.Fprintf(os.Stderr, "azhaq: ui: the runs of %s at http://%s/ (read-only; Ctrl-C stops)\n", runs.Dir(home), l.Addr())
 	srv := &http.Server{Handler: uiHandler(home), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := stopContext()
@@ -327,13 +327,13 @@ func uiGraph(w http.ResponseWriter, home, id string) {
 	}
 	ents, err := st.Entities()
 	if err != nil {
-		st.Close()
+		st.Close() //nolint:errcheck // Release the database handle after the operation.
 		uiError(w, http.StatusInternalServerError, err)
 		return
 	}
 	obs, _ := st.Observations()
 	edges, _ := st.Edges()
-	st.Close()
+	st.Close() //nolint:errcheck // Release the database handle after the operation.
 
 	passive := passiveCollectors()
 	nodes := make([]uiGraphNode, 0, len(ents))
@@ -411,7 +411,7 @@ func uiNode(w http.ResponseWriter, home, id, node string) {
 		uiError(w, http.StatusNotFound, err)
 		return
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	ents, err := st.Entities()
 	if err != nil {
 		uiError(w, http.StatusInternalServerError, err)

@@ -947,7 +947,7 @@ func statusOf(raw json.RawMessage) int {
 		return int(n)
 	default:
 		var i int
-		fmt.Sscanf(fmt.Sprint(n), "%d", &i)
+		fmt.Sscanf(fmt.Sprint(n), "%d", &i) //nolint:errcheck // An unparseable value leaves the default in place.
 		return i
 	}
 }

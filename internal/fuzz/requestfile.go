@@ -20,7 +20,7 @@ func ParseRequestFile(path, proto string) (Template, error) {
 	if err != nil {
 		return Template{}, fmt.Errorf("could not open request file: %v", err)
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	r := bufio.NewReader(f)
 	line, err := r.ReadString('\n')
 	if err != nil && line == "" {

@@ -78,13 +78,13 @@ func cmdRuns(args []string) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tWHEN\tSTATUS\tTIME\tREQUESTS\tGOT")
+	cliOutput.wrote(fmt.Fprintln(tw, "ID\tWHEN\tSTATUS\tTIME\tREQUESTS\tGOT"))
 	for _, r := range list {
 		s := runSummaryOf(r)
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Started.Local().Format("2006-01-02 15:04"),
-			runStatus(r), runTime(r), s.requestsText(), s.gotText())
+		cliOutput.wrote(fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Started.Local().Format("2006-01-02 15:04"),
+			runStatus(r), runTime(r), s.requestsText(), s.gotText()))
 	}
-	tw.Flush()
+	cliOutput.check(tw.Flush())
 	fmt.Fprintf(os.Stderr, "azhaq: %d runs in %s (azhaq ui shows them)\n", len(list), runs.Dir(home))
 	return nil
 }

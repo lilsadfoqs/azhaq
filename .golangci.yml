@@ -11,6 +11,8 @@ linters:
   default: none
   enable:
     - forbidigo
+    - staticcheck
+    - errcheck
   settings:
     forbidigo:
       analyze-types: true
@@ -49,6 +51,6 @@ linters:
           pkg: ^database/sql$
           msg: "open a source database with egress.OpenSourceDB"
   exclusions:
-    paths:
-      - internal/egress
-      - bench
+    rules:
+      - linters: [forbidigo]
+        path: ^(internal/egress|bench)/

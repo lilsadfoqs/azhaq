@@ -89,12 +89,12 @@ func graphqlExport(g *graphView, format, origin string, w io.Writer) error {
 	if format == "sdl" {
 		for i, ep := range eps {
 			if i > 0 {
-				fmt.Fprintln(w)
+				cliOutput.wrote(fmt.Fprintln(w))
 			}
 			if ep.Recovered != nil {
-				fmt.Fprintf(w, "# %s\n# mapped by azhaq %s\n%s\n", ep.Recovered.Mark(), version, recoveredSDLNotes(ep))
+				cliOutput.wrote(fmt.Fprintf(w, "# %s\n# mapped by azhaq %s\n%s\n", ep.Recovered.Mark(), version, recoveredSDLNotes(ep)))
 			} else {
-				fmt.Fprintf(w, "# %s\n# read by introspection; mapped by azhaq %s\n\n", ep.URL, version)
+				cliOutput.wrote(fmt.Fprintf(w, "# %s\n# read by introspection; mapped by azhaq %s\n\n", ep.URL, version))
 			}
 			if _, err := io.WriteString(w, ep.Schema.SDL()); err != nil {
 				return err

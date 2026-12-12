@@ -118,7 +118,7 @@ func startLab(bin string) (addr, why string) {
 		return "", "found no free port: " + err.Error()
 	}
 	addr = l.LocalAddr().String()
-	l.Close()
+	l.Close() //nolint:errcheck // Best-effort resource teardown.
 	cmd := labCommand(bin, addr)
 	var errb syncBuf
 	cmd.Stderr = &errb
@@ -142,7 +142,7 @@ func startLab(bin string) (addr, why string) {
 		}
 	}
 	_ = cmd.Process.Kill()
-	<-exited
+	<-exited //nolint:errcheck // The client can disconnect before reading the fixture response.
 	return addr, fmt.Sprintf("on %s: no answer for www.%s in %s%s", addr, labDomain, labWait, errb.said())
 }
 

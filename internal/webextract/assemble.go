@@ -238,8 +238,8 @@ func objectStrings(body string) map[string]string {
 	props := map[string]string{}
 	depth := 0
 	for i := 0; i < len(body); i++ {
-		switch c := body[i]; {
-		case c == '"' || c == '\'' || c == '`':
+		switch c := body[i]; c {
+		case '"', '\'', '`':
 			k := i + 1
 			for k < len(body) && body[k] != c {
 				if body[k] == '\\' {
@@ -258,9 +258,9 @@ func objectStrings(body string) map[string]string {
 				}
 			}
 			i = k
-		case c == '{' || c == '[' || c == '(':
+		case '{', '[', '(':
 			depth++
-		case c == '}' || c == ']' || c == ')':
+		case '}', ']', ')':
 			depth--
 		}
 		if depth == 1 && (body[i] == ',' || body[i] == '{') {
@@ -290,9 +290,10 @@ func balanced(s string) string {
 		c := s[i]
 		switch {
 		case quote != 0:
-			if c == '\\' {
+			switch c {
+			case '\\':
 				i++
-			} else if c == quote {
+			case quote:
 				quote = 0
 			}
 		case c == '"' || c == '\'' || c == '`':

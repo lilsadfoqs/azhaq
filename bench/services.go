@@ -149,7 +149,7 @@ func servingAs(port int, r serviceReady) bool {
 	if err != nil {
 		return false
 	}
-	defer c.Close()
+	defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 	wait := 2 * time.Second
 	if r.ok == nil {
 		wait = 400 * time.Millisecond // a closed connection is closed at once

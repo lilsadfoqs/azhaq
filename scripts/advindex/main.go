@@ -66,7 +66,7 @@ func run() error {
 		return err
 	}
 	lines, err := build.ParseMap(mf)
-	mf.Close()
+	mf.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	if err != nil {
 		return fmt.Errorf("%s: %w", *mapFile, err)
 	}
@@ -89,7 +89,7 @@ func run() error {
 	var closers []io.Closer
 	defer func() {
 		for _, c := range closers {
-			c.Close()
+			c.Close() //nolint:errcheck // Best-effort resource teardown.
 		}
 	}()
 	for y := *from; y <= *to; y++ {
@@ -104,7 +104,7 @@ func run() error {
 		}
 		zr, err := gzip.NewReader(f)
 		if err != nil {
-			f.Close()
+			f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		closers = append(closers, f, zr)
@@ -136,7 +136,7 @@ func mapNotes(path string) (build.MapNotes, error) {
 	if err != nil {
 		return build.MapNotes{}, err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	return build.ParseMapNotes(f)
 }
 
@@ -312,7 +312,7 @@ func download(url, to string) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s answered %d", url, resp.StatusCode)
 	}
@@ -321,7 +321,7 @@ func download(url, to string) error {
 		return err
 	}
 	if _, err := io.Copy(f, resp.Body); err != nil {
-		f.Close()
+		f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 		return err
 	}
 	if err := f.Close(); err != nil {

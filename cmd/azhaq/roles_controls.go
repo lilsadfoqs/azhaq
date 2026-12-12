@@ -329,7 +329,7 @@ func askFresh(ctx context.Context, h http.Header, u string, own map[string]bool)
 	if err != nil {
 		return answer{}, nil, err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close()                                 //nolint:errcheck // Response cleanup after the read.
 	body, cut, err := fetch.ReadAnswer(resp, fetch.MaxBody) // a stream that never ends is cut
 	if err != nil {
 		return answer{}, nil, fmt.Errorf("the answer was cut: %w", err)

@@ -27,15 +27,15 @@ func benchSecrets() *secretsRow {
 	script := bytes.ReplaceAll(raw, []byte("@@"), nil) // the split that keeps secret scanners off the fixture
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	must(err)
-	defer ln.Close()
+	defer ln.Close() //nolint:errcheck // Best-effort resource teardown.
 	site := "http://" + ln.Addr().String() + "/"
-	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { //nolint:errcheck // Fixture server ends when the test closes its listener.
 		if r.URL.Path == "/app.js" {
 			w.Header().Set("Content-Type", "application/javascript")
-			w.Write(script)
+			w.Write(script) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			return
 		}
-		fmt.Fprint(w, `<html><title>secrets</title><script src="/app.js"></script></html>`)
+		fmt.Fprint(w, `<html><title>secrets</title><script src="/app.js"></script></html>`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 	}))
 	dir, _ := filepath.Abs(filepath.Join(work, "secrets"))
 	must(os.MkdirAll(dir, 0o755))

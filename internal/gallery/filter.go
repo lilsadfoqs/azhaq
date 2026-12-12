@@ -301,7 +301,7 @@ func pageText(path string, max int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	raw, err := io.ReadAll(io.LimitReader(f, 4<<20))
 	if err != nil {
 		return "", err

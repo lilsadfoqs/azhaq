@@ -488,7 +488,7 @@ func (e *engine) sleepDelay(ctx context.Context) {
 // over 95% of them, or (-sa) 429 over 20%, ends the run.
 func (e *engine) checkStop() string {
 	n := e.dispatched.Load()
-	if n <= 50 || !(e.cfg.StopOn403 || e.cfg.StopOnAll) {
+	if n <= 50 || (!e.cfg.StopOn403 && !e.cfg.StopOnAll) {
 		return ""
 	}
 	if float64(e.n403.Load())/float64(n) > 0.95 {

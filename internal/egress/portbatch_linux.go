@@ -118,7 +118,7 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 		}
 	}
 	var gotBuf [64]bool
-	got := gotBuf[:0]
+	var got []bool
 	if len(ports) <= len(gotBuf) {
 		got = gotBuf[:len(ports)]
 	} else {
@@ -151,7 +151,7 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 		}
 		if local != nil {
 			if err := syscall.Bind(fd, local); err != nil {
-				syscall.Close(fd)
+				syscall.Close(fd) //nolint:errcheck // Best-effort resource teardown.
 				Refund()
 				fail(i, "bind", err, 0)
 				continue
@@ -159,7 +159,7 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 		}
 		if !reserved {
 			if err := ledger.TCP(ctx, host, addr); err != nil { // the socket is about to connect(2)
-				syscall.Close(fd)
+				syscall.Close(fd) //nolint:errcheck // Best-effort resource teardown.
 				Refund()
 				done(i, nil, 0, err)
 				continue
@@ -167,7 +167,7 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 		}
 		at := time.Now()
 		if d.dropped(ip, port) {
-			syscall.Close(fd)
+			syscall.Close(fd)                       //nolint:errcheck // Best-effort resource teardown.
 			wait = append(wait, pending{i, -1, at}) // poll skips a negative fd: it ends by its timeout
 			fds = append(fds, unix.PollFd{Fd: -1, Events: unix.POLLOUT})
 			continue
@@ -183,7 +183,7 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 			wait = append(wait, pending{i, fd, at})
 			fds = append(fds, unix.PollFd{Fd: int32(fd), Events: unix.POLLOUT})
 		default:
-			syscall.Close(fd)
+			syscall.Close(fd) //nolint:errcheck // Best-effort resource teardown.
 			rtt := time.Since(at)
 			if model != nil && err == syscall.ECONNREFUSED {
 				model.add(rtt)
@@ -193,11 +193,11 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 	}
 	endIssue()
 	// ctx ending wakes the poll through an eventfd of this batch's own.
-	var wake int = -1
+	var wake = -1
 	if len(wait) > 0 && ctx.Done() != nil {
 		if fd, err := unix.Eventfd(0, unix.EFD_NONBLOCK|unix.EFD_CLOEXEC); err == nil {
 			wake = fd
-			defer syscall.Close(wake)
+			defer syscall.Close(wake) //nolint:errcheck // Best-effort resource teardown.
 			stop := context.AfterFunc(ctx, func() {
 				var one = [8]byte{1}
 				_, _ = syscall.Write(wake, one[:])
@@ -222,14 +222,14 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 		n, err := unix.Poll(fds, ms)
 		if err != nil && err != syscall.EINTR {
 			for _, w := range wait {
-				syscall.Close(w.fd)
+				syscall.Close(w.fd) //nolint:errcheck // Best-effort resource teardown.
 				fail(w.i, "poll", err, 0)
 			}
 			return
 		}
 		if wake >= 0 && fds[len(fds)-1].Revents != 0 {
 			for _, w := range wait {
-				syscall.Close(w.fd)
+				syscall.Close(w.fd) //nolint:errcheck // Best-effort resource teardown.
 				done(w.i, nil, 0, ctx.Err())
 			}
 			return
@@ -244,10 +244,10 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 				e, gerr := syscall.GetsockoptInt(w.fd, syscall.SOL_SOCKET, syscall.SO_ERROR)
 				switch {
 				case gerr != nil:
-					syscall.Close(w.fd)
+					syscall.Close(w.fd) //nolint:errcheck // Best-effort resource teardown.
 					fail(w.i, "getsockopt", gerr, 0)
 				case e != 0:
-					syscall.Close(w.fd)
+					syscall.Close(w.fd) //nolint:errcheck // Best-effort resource teardown.
 					if model != nil && e == int(syscall.ECONNREFUSED) {
 						model.add(now.Sub(w.at))
 					}
@@ -259,7 +259,7 @@ func (d *PortDialer) TCPBatchAddrs(ctx context.Context, host, ip string, ports [
 					d.opened(w.fd, now.Sub(w.at), w.i, done)
 				}
 			case tmo > 0 && now.Sub(w.at) >= tmo:
-				syscall.Close(w.fd)
+				syscall.Close(w.fd) //nolint:errcheck // Best-effort resource teardown.
 				done(w.i, nil, 0, &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded})
 			default:
 				keep = append(keep, w)
@@ -281,7 +281,7 @@ func (d *PortDialer) dropped(ip string, port int) bool { return d.loss != nil &&
 func (d *PortDialer) opened(fd int, rtt time.Duration, i int, done func(int, net.Conn, time.Duration, error)) {
 	f := os.NewFile(uintptr(fd), "tcp")
 	c, err := net.FileConn(f)
-	f.Close()
+	f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	if err != nil {
 		done(i, nil, 0, err)
 		return

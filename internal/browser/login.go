@@ -408,7 +408,7 @@ func (b *Browser) dialNote() string {
 	var note strings.Builder
 	for _, f := range fails {
 		addr, why, _ := strings.Cut(f, ": ")
-		note.WriteString(fmt.Sprintf(": Chrome's connection to %s failed: %s", addr, why))
+		fmt.Fprintf(&note, ": Chrome's connection to %s failed: %s", addr, why)
 	}
 	return note.String()
 }

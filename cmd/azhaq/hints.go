@@ -186,7 +186,7 @@ func signedWorkspace(path string) bool {
 	if err != nil {
 		return false
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	runs, _ := st.Runs()
 	return slices.ContainsFunc(runs, func(r store.Run) bool { return st.GetMeta(signedInKey(r.ID)) != "" })
 }

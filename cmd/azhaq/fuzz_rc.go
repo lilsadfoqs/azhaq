@@ -108,7 +108,7 @@ func rcArgs(path string) (out, ignored []string, err error) {
 		for _, key := range keys {
 			full := normalizeKey(sec) + "." + normalizeKey(key)
 			if rcIgnored[full] {
-				if v, _ := rcValues(doc[sec][key]); len(v) > 0 && v[0] != "" && v[0] != "false" && !(full == "general.scrapers" && v[0] == "all") {
+				if v, _ := rcValues(doc[sec][key]); len(v) > 0 && v[0] != "" && v[0] != "false" && (full != "general.scrapers" || v[0] != "all") {
 					ignored = append(ignored, key)
 				}
 				continue

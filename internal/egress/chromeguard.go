@@ -187,7 +187,7 @@ const (
 )
 
 func (g *ChromeGuard) handle(c net.Conn) {
-	defer c.Close()
+	defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 	if !g.peers.owns(c) {
 		return // not Chrome's
 	}
@@ -317,7 +317,7 @@ func (g *ChromeGuard) handle(c net.Conn) {
 		}
 		ledger.Chrome(g.ctx, http.MethodGet, wsScheme+"://"+addr+wsPath(r, tls))
 	}
-	defer up.Close()
+	defer up.Close() //nolint:errcheck // Best-effort resource teardown.
 	stop := context.AfterFunc(g.ctx, func() { _ = up.Close() })
 	defer stop()
 	done := make(chan struct{})
@@ -551,7 +551,7 @@ func (g *ChromeGuard) forward(c net.Conn, r *bufio.Reader, p *url.URL, addr stri
 		g.dialFailed(addr, err)
 		return
 	}
-	defer up.Close()
+	defer up.Close() //nolint:errcheck // Best-effort resource teardown.
 	stop := context.AfterFunc(g.ctx, func() { _ = up.Close() })
 	defer stop()
 	from := bufio.NewReader(up)
@@ -580,7 +580,7 @@ func (g *ChromeGuard) forward(c net.Conn, r *bufio.Reader, p *url.URL, addr stri
 			return
 		}
 		err = res.Write(c)
-		res.Body.Close()
+		res.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		if err != nil || res.Close || req.Close {
 			return
 		}
@@ -617,18 +617,18 @@ func connectVia(ctx context.Context, p *url.URL, addr string) (net.Conn, error) 
 		req.Header.Set("Proxy-Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(u.Username()+":"+pass)))
 	}
 	if err := req.Write(c); err != nil {
-		c.Close()
+		c.Close() //nolint:errcheck // Best-effort resource teardown.
 		return nil, err
 	}
 	r := bufio.NewReader(c)
 	res, err := http.ReadResponse(r, req)
 	if err != nil {
-		c.Close()
+		c.Close() //nolint:errcheck // Best-effort resource teardown.
 		return nil, err
 	}
-	res.Body.Close()
+	res.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	if res.StatusCode != http.StatusOK {
-		c.Close()
+		c.Close() //nolint:errcheck // Best-effort resource teardown.
 		return nil, errors.New("proxy " + p.Redacted() + ": CONNECT " + addr + ": " + res.Status)
 	}
 	_ = c.SetDeadline(time.Time{})

@@ -257,7 +257,7 @@ func cmdReport(args []string) error {
 	if err != nil {
 		return usagef("%v: give the -dir of a roles run", err)
 	}
-	defer ev.Close()
+	defer ev.Close() //nolint:errcheck // Release the database handle after the operation.
 	m := strings.ToUpper(*method)
 	if m == http.MethodGet {
 		m = ""
@@ -615,7 +615,7 @@ func replaceHost(s, h, to string) string {
 			return b.String()
 		}
 		end := i + len(h)
-		ok := (i == 0 || !word(s[i-1])) && (end == len(s) || !word(s[end]) && !(s[end] == '.' && end+1 < len(s) && word(s[end+1])))
+		ok := (i == 0 || !word(s[i-1])) && (end == len(s) || !word(s[end]) && (s[end] != '.' || end+1 >= len(s) || !word(s[end+1])))
 		if ok && dotless && i > 0 {
 			// A single-label host stands after // or @, or alone: not as a path segment or a dotted name.
 			p := s[i-1]

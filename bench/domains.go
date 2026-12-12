@@ -131,7 +131,7 @@ func benchDomain(d string) domainRow {
 	// azhaq subs -live: the passive sources and the DNS check, one command.
 	// The ledger names every name azhaq asked, for the reference's time below.
 	led := filepath.Join(dir, d+"-"+prof+".ledger.jsonl")
-	os.Remove(led)
+	os.Remove(led) //nolint:errcheck // Best-effort cleanup of temporary data.
 	aa := []string{"subs", "-d", d, "-live", "-json", "-silent", "-resolvers", resFile, "-ledger", led}
 	if polite() {
 		aa = append(aa, "-dns-rate", politeDNS)

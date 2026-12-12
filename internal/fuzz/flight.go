@@ -475,7 +475,7 @@ func (f *flightSender) step(ctx context.Context, st FlightStep, vars map[string]
 	}
 	jar.take(hr.URL.Hostname(), resp.Header)
 	body, _, err := fetch.ReadAnswer(resp, MaxBody+1) // a stream that never ends is cut
-	resp.Body.Close()
+	resp.Body.Close()                                 //nolint:errcheck // Response cleanup after the read.
 	if err != nil {
 		return fmt.Errorf("%s: reading the answer: %w", st.File, err)
 	}
@@ -635,7 +635,7 @@ func (f *flightSender) extract(v *FlightVar, a *flightAnswer) (string, error) {
 		m := v.Regex.FindSubmatch(a.body)
 		if len(m) < 2 {
 			var hb bytes.Buffer
-			a.header.Write(&hb)
+			a.header.Write(&hb) //nolint:errcheck // The destination is an in-memory buffer.
 			m = v.Regex.FindSubmatch(hb.Bytes())
 		}
 		if len(m) < 2 {

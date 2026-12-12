@@ -101,7 +101,7 @@ func juiceUser(target string) (email, password, token string, err error) {
 		if err != nil {
 			return err
 		}
-		defer resp.Body.Close()
+		defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		if resp.StatusCode >= 300 {
 			return &httpError{path, resp.Status}
 		}

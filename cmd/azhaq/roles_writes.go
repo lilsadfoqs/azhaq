@@ -1787,7 +1787,7 @@ func readAs(ctx context.Context, client *http.Client, r role, u string) (answer,
 	if err != nil {
 		return answer{}, err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close()                         //nolint:errcheck // Response cleanup after the read.
 	body, cut, err := fetch.ReadAnswer(resp, 1<<20) // a stream that never ends is cut
 	if err != nil {
 		return answer{}, fmt.Errorf("the answer was cut: %w", err)
@@ -1830,7 +1830,7 @@ func sendWrite(ctx context.Context, client *http.Client, r role, w writeReq) (an
 	if err != nil {
 		return answer{}, &noAnswerError{err: err}
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close()                          //nolint:errcheck // Response cleanup after the read.
 	body, cut, rerr := fetch.ReadAnswer(resp, 1<<20) // a stream that never ends is cut
 	a, _ := readAnswer(resp.StatusCode, body, resp.Header.Get("Content-Type"))
 	a.Truncated = cut

@@ -170,16 +170,16 @@ func dialVia(ctx context.Context, u *url.URL, addr string) (net.Conn, error) {
 			_ = c.SetDeadline(dl)
 		}
 		if err := req.Write(c); err != nil {
-			c.Close()
+			c.Close() //nolint:errcheck // Best-effort resource teardown.
 			return nil, err
 		}
 		resp, err := http.ReadResponse(bufio.NewReader(c), req)
 		if err != nil {
-			c.Close()
+			c.Close() //nolint:errcheck // Best-effort resource teardown.
 			return nil, err
 		}
 		if resp.StatusCode != http.StatusOK {
-			c.Close()
+			c.Close() //nolint:errcheck // Best-effort resource teardown.
 			return nil, fmt.Errorf("the proxy answered CONNECT %s with %s", addr, resp.Status)
 		}
 		_ = c.SetDeadline(time.Time{})

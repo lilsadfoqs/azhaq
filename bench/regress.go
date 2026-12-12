@@ -159,7 +159,7 @@ func (r *regressRow) saf09(dir string) {
 	must(err)
 	defer px.close()
 	l := startTCP("silent")
-	defer l.ln.Close()
+	defer l.ln.Close() //nolint:errcheck // Best-effort resource teardown.
 	port := fmt.Sprint(l.port())
 	m := startMCP(dir, "-allow", "127.0.0.1", "-max-requests", "60", "-dir", filepath.Join(dir, "mcp-ports.d"))
 	defer m.stop()

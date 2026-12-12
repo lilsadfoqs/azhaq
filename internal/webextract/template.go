@@ -39,7 +39,7 @@ func queryPlaceholder(k, v string) string {
 		return "{n}"
 	case freeText(k):
 		return "{v}"
-	case selectorVal.MatchString(v) && !hexSeg.MatchString(v) && !(len(v) >= 12 && len(digitRun.FindAllString(v, -1)) >= 4) &&
+	case selectorVal.MatchString(v) && !hexSeg.MatchString(v) && (len(v) < 12 || len(digitRun.FindAllString(v, -1)) < 4) &&
 		(fileVal.MatchString(v) || selectorKeys[strings.ToLower(k)]):
 		return url.QueryEscape(v)
 	default:

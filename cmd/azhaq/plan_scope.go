@@ -63,9 +63,9 @@ func (f *planScope) lines() []string {
 }
 
 func (f *planScope) printText(w io.Writer) {
-	fmt.Fprintln(w, "scope (what the run may touch; printing it sends nothing)")
+	cliOutput.wrote(fmt.Fprintln(w, "scope (what the run may touch; printing it sends nothing)"))
 	for _, l := range f.lines() {
-		fmt.Fprintf(w, "  %s\n", l)
+		cliOutput.wrote(fmt.Fprintf(w, "  %s\n", l))
 	}
 }
 

@@ -128,7 +128,7 @@ func appUp(u string) bool {
 	if err != nil {
 		return false
 	}
-	resp.Body.Close()
+	resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	return resp.StatusCode == http.StatusOK
 }
 
@@ -188,7 +188,7 @@ func waitUp(u string, max time.Duration) error {
 	for time.Now().Before(deadline) {
 		resp, err := cli.Get(u)
 		if err == nil {
-			resp.Body.Close()
+			resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 			if resp.StatusCode == http.StatusOK {
 				return nil
 			}
@@ -474,7 +474,7 @@ var quotedPath = regexp.MustCompile("[\"'`](/[A-Za-z][A-Za-z0-9_.~/-]*)")
 func runJsluice(target string, urls []string, truth map[string]bool) (toolScore, []string, toolScore) {
 	dir, err := os.MkdirTemp(work, "jsluice-")
 	must(err)
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 	origin := strings.TrimSuffix(target, "/")
 	var files []string
 	var grepped []string
@@ -518,7 +518,7 @@ func download(u string) ([]byte, bool) {
 	if err != nil {
 		return nil, false
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	return body, err == nil && resp.StatusCode == http.StatusOK
 }
@@ -569,7 +569,7 @@ func get(u string) (int, string) {
 	if err != nil {
 		return 0, ""
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	sum := sha256.Sum256(body)
 	return resp.StatusCode, hex.EncodeToString(sum[:8])
@@ -640,7 +640,7 @@ func readTruth(path string) map[string]bool {
 func specPaths(u string) map[string]bool {
 	resp, err := http.Get(u)
 	must(err)
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	var spec struct {
 		Paths map[string]any `json:"paths"`
 	}
@@ -692,12 +692,12 @@ func explainRows(a, b string, n int) []string {
 	if err != nil {
 		return []string{err.Error()}
 	}
-	defer old.Close()
+	defer old.Close() //nolint:errcheck // Release the database handle after the operation.
 	neu, err := store.OpenExisting(b)
 	if err != nil {
 		return []string{err.Error()}
 	}
-	defer neu.Close()
+	defer neu.Close() //nolint:errcheck // Release the database handle after the operation.
 	d, err := store.Compare(old, neu)
 	if err != nil {
 		return []string{err.Error()}

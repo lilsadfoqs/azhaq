@@ -503,7 +503,7 @@ func findingMarkdown(r findingRecord, group ...findingRecord) string {
 		b.WriteString(" — " + r.AdvisoryID)
 	}
 	if len(group) <= 1 {
-		b.WriteString(r.Remediation.Text())
+		b.WriteString(r.Text())
 	}
 	if r.Precondition != "" && r.Remediation == nil {
 		b.WriteString("; precondition: " + r.Precondition)
@@ -573,7 +573,7 @@ func advisoryFold(group []findingRecord) string {
 		if g.CVSS > 0 {
 			tags = append(tags, fmt.Sprintf("CVSS %.1f", g.CVSS))
 		}
-		top = append(top, fmt.Sprintf("%s (%s)", g.AdvisoryID, strings.Join(tags, ", "))+g.Remediation.Text())
+		top = append(top, fmt.Sprintf("%s (%s)", g.AdvisoryID, strings.Join(tags, ", "))+g.Text())
 	}
 	s := strings.Join(top, ", ")
 	if more := len(group) - len(top); more > 0 {
@@ -665,7 +665,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 		if rec.Proof == nil {
 			return ""
 		}
-		return hashes[rec.Proof.Target]
+		return hashes[rec.Target]
 	}
 	// foldedInto says an identification record is the listener's row seen under
 	// another name, with the same answer, and notes the name on that row.

@@ -151,8 +151,8 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			quoteStatus(req, resp)
 			return resp, nil
 		}
-		io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
-		resp.Body.Close()
+		io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16)) //nolint:errcheck // Discarding the remaining response before closing it.
+		resp.Body.Close()                                     //nolint:errcheck // Response cleanup after the read.
 		select {
 		case <-req.Context().Done():
 			return nil, req.Context().Err()

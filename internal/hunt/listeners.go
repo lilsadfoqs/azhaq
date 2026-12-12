@@ -133,7 +133,7 @@ func (l Listener) row(db string) Row {
 		if id.CVSS > 0 {
 			d += fmt.Sprintf(", CVSS %.1f", id.CVSS)
 		}
-		d += id.Remediation.Text()
+		d += id.Text()
 		if id.Remediation == nil && id.Label == "conditional" && id.Precondition != "" {
 			d += "; precondition: " + id.Precondition
 		}
@@ -145,7 +145,7 @@ func (l Listener) row(db string) Row {
 			if len(id.Next) > 0 {
 				var next []string
 				for _, n := range id.Next {
-					detail := n.ID + " (" + n.Tags() + ")" + n.Remediation.Text()
+					detail := n.ID + " (" + n.Tags() + ")" + n.Text()
 					if n.Settled != "" {
 						detail += "; settled: " + n.Settled
 					}
@@ -204,7 +204,7 @@ func (r Row) tierRank() int {
 		return 0
 	case r.claimable:
 		return 1
-	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.Version != "":
+	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Version != "":
 		return 2
 	case r.Tier == proof.TierIdentification:
 		return 3

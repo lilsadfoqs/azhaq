@@ -132,7 +132,7 @@ func services(obs []types.StoredObservation, needVersion bool) []Service {
 			// A version only a header gave, through a -proxy that could not be
 			// asked for its own answer, is the proxy's to disown: no advisory
 			// is matched to it (the verification still reads it).
-			kept := func(marked bool) bool { return !(needVersion && marked) }
+			kept := func(marked bool) bool { return !needVersion || !marked }
 			if row.Server != "" && kept(slices.Contains(row.ViaProxy, "Server")) {
 				product, version := HeaderProductVersion(row.Server)
 				add(web(product, version, "Server: "+row.Server, SourceServer))
@@ -340,7 +340,7 @@ func (c Confirmer) Read(ctx context.Context, svc Service, path string) (Signal, 
 		return Signal{}, err
 	}
 	fetch.BoundNote(resp, "GET "+path) // a stream that never ends is cut, and the run says so
-	defer resp.Body.Close()
+	defer resp.Body.Close()            //nolint:errcheck // Response cleanup after the read.
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	sig := Signal{Path: path, What: fmt.Sprintf("GET %s answered %d", path, resp.StatusCode)}
 	// The signal: a product and version the answer states, in its
@@ -529,7 +529,7 @@ func refines(a, b string) bool {
 	if a == b || sameVersion(a, b) {
 		return true
 	}
-	return strings.HasPrefix(a, b) && len(a) > len(b) && !(a[len(b)] >= '0' && a[len(b)] <= '9')
+	return strings.HasPrefix(a, b) && len(a) > len(b) && (a[len(b)] < '0' || a[len(b)] > '9')
 }
 
 // firstName is the host a listener's lead names: a name before an address.
@@ -555,6 +555,6 @@ func moreSpecific(a, b string) bool {
 
 func versionParts(v string) int {
 	return len(strings.FieldsFunc(v, func(r rune) bool {
-		return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z')
+		return (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z')
 	}))
 }

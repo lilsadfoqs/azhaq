@@ -16,6 +16,7 @@ program's hosts), so they are compared by overlap only.
 """
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -88,6 +89,28 @@ def ratio(a, b):
     return round(a / b, 3) if b else None
 
 
+def measured(value):
+    return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
+def compare_names(summary, pairs):
+    """Compare numeric observations only, without emitting domain names."""
+    names = summary["names"]
+    if summary["unverified_domains"] or not pairs or len(pairs) != summary["domains"]:
+        return {"complete": False}
+    ours, ref = names.get("azhaq-subs"), names.get("subfinder")
+    if not ours or not ref or any(t["runs"] != summary["domains"] or t["failed_runs"]
+                                 or not t["reported"] for t in (ours, ref)):
+        return {"complete": False}
+    if any(not measured(t.get(k)) for t in (ours, ref) for k in ("seconds", "max_peak_mb")):
+        return {"complete": False}
+    return {"complete": True,
+            "confirmed": all(x * 100 >= y * 95 for x, y in pairs),
+            "unverified_share": ours["confirmed"] * ref["reported"] >= ref["confirmed"] * ours["reported"],
+            "time": ours["seconds"] < 2 * ref["seconds"],
+            "memory": ours["max_peak_mb"] < 2 * ref["max_peak_mb"]}
+
+
 def cmd_grade(a):
     domains = read_domains(a.domains)
     with open(os.path.join(a.out, "sets.json")) as f:
@@ -133,11 +156,20 @@ def cmd_grade(a):
         summary["urls"][tool] = t
     for kind in ("names", "urls"):
         for tool, t in summary[kind].items():
-            ms = [m for m in sets["measure"].get(tool, {}).values() if m]
-            t["seconds"] = round(sum(m["seconds"] for m in ms), 1)
-            t["max_peak_mb"] = max((m["peak_mb"] for m in ms), default=0)
-            t["failed_runs"] = sum(1 for m in ms if m["exit"] != 0 or m["timed_out"])
+            per = sets["measure"].get(tool, {})
+            ms = [per[d] for d in domains if isinstance(per.get(d), dict)]
+            # Check each sample before summing or taking a maximum. A valid
+            # domain can otherwise mask a missing measurement on another.
+            t["seconds"] = round(sum(m["seconds"] for m in ms), 1) if all(measured(m.get("seconds")) for m in ms) else 0
+            t["max_peak_mb"] = max((m["peak_mb"] for m in ms), default=0) if all(measured(m.get("peak_mb")) for m in ms) else 0
+            t["failed_runs"] = sum(1 for m in ms if m.get("exit") != 0 or m.get("timed_out", True))
             t["runs"] = len(ms)
+    for t in summary["names"].values():
+        t["unverified_share"] = ratio(t["reported"] - t["confirmed"], t["reported"])
+    ours = summary["names"].get("azhaq-subs", {}).get("per_domain", [])
+    reference = summary["names"].get("subfinder", {}).get("per_domain", [])
+    pairs = list(zip(ours, reference))
+    summary["comparison"] = compare_names(summary, pairs)
     with open(os.path.join(a.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
     print("names: tool, reported, confirmed, recall, precision, unique confirmed, seconds, max MB, failed runs")
@@ -148,8 +180,14 @@ def cmd_grade(a):
     for tool, t in sorted(summary["urls"].items(), key=lambda kv: -(kv[1]["pool_share"] or 0)):
         print("  %-12s %8d %6s %8d %8.0f %6.0f %d/%d" % (tool, t["reported"], t["pool_share"], t["unique"],
               t["seconds"], t["max_peak_mb"], t["failed_runs"], t["runs"]))
+    for tool in NAME_TOOLS:
+        if tool in summary["names"]:
+            print("unverified share %s: %s" % (tool, summary["names"][tool]["unverified_share"]))
+    print("names comparison: " + json.dumps(summary["comparison"], sort_keys=True))
     if summary["unverified_domains"]:
         print("domains without a DNS check: %d" % len(summary["unverified_domains"]))
+    if a.require_comparison and not all(summary["comparison"].values()):
+        raise SystemExit(1)
 
 
 def main(argv=None):
@@ -160,6 +198,7 @@ def main(argv=None):
     p.add_argument("domains")
     p.add_argument("out")
     g = sub.add_parser("grade")
+    g.add_argument("--require-comparison", action="store_true", help="fail on incomplete or missed names comparisons")
     g.add_argument("out")
     g.add_argument("domains")
     a = ap.parse_args(argv)

@@ -69,7 +69,7 @@ func Serve(t *testing.T, min, max uint16, suites ...uint16) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() { ln.Close() }) //nolint:errcheck // Best-effort resource teardown.
 	s := &Server{Addr: ln.Addr().String()}
 	go func() {
 		for {
@@ -85,7 +85,7 @@ func Serve(t *testing.T, min, max uint16, suites ...uint16) *Server {
 }
 
 func (s *Server) serve(c *ztls.Conn) {
-	defer c.Close()
+	defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 	_ = c.SetDeadline(time.Now().Add(30 * time.Second))
 	if c.Handshake() != nil {
 		return
@@ -115,5 +115,5 @@ func (s *Server) serve(c *ztls.Conn) {
 			}
 		}
 	}
-	io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: "+strconv.Itoa(len(Reply))+"\r\nX-Body: "+strconv.Itoa(n)+"\r\nConnection: close\r\n\r\n"+Reply)
+	io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: "+strconv.Itoa(len(Reply))+"\r\nX-Body: "+strconv.Itoa(n)+"\r\nConnection: close\r\n\r\n"+Reply) //nolint:errcheck // The client can disconnect before reading the fixture response.
 }

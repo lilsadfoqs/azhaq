@@ -198,11 +198,11 @@ func writeAtomic(path string, raw []byte) error {
 	_, werr := f.Write(append(raw, '\n'))
 	cerr := f.Close()
 	if werr != nil || cerr != nil {
-		os.Remove(tmp)
+		os.Remove(tmp) //nolint:errcheck // Best-effort cleanup of temporary data.
 		return errors.Join(werr, cerr)
 	}
 	if err := os.Chmod(tmp, 0o600); err != nil {
-		os.Remove(tmp)
+		os.Remove(tmp) //nolint:errcheck // Best-effort cleanup of temporary data.
 		return err
 	}
 	return os.Rename(tmp, path)

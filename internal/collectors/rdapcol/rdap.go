@@ -240,7 +240,7 @@ func (c *Collector) pull(ctx context.Context, rawURL, span string) (json.RawMess
 		}
 		if isRedirect(resp.StatusCode) {
 			loc := strings.TrimSpace(resp.Header.Get("Location"))
-			resp.Body.Close()
+			resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 			if loc == "" {
 				return nil, current, resp.StatusCode, fmt.Errorf("%s %d", hostOf(current), resp.StatusCode)
 			}
@@ -256,7 +256,7 @@ func (c *Collector) pull(ctx context.Context, rawURL, span string) (json.RawMess
 		}
 		fetch.BoundNote(resp, "RDAP "+hostOf(current)) // a stream that never ends is cut, and the run says so
 		body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-		resp.Body.Close()
+		resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		if err != nil {
 			return nil, current, resp.StatusCode, err
 		}

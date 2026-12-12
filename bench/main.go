@@ -253,7 +253,7 @@ func main() {
 	if v, err := exec.Command(azhaq, "version").Output(); err == nil {
 		rec.Version = strings.TrimSpace(string(v))
 	}
-	if !(len(sel) == 1 && sel["regress"]) && !*checklistRun { // regress uses what $AZHAQ_REFBIN holds; the checklist uses no reference tool
+	if (len(sel) != 1 || !sel["regress"]) && !*checklistRun { // regress uses what $AZHAQ_REFBIN holds; the checklist uses no reference tool
 		if err := installTools(binDir); err != nil {
 			setupFailed(*out, "installing the reference tools", err, nil, planned)
 		}
@@ -502,7 +502,7 @@ func watchMem(pid int, done <-chan struct{}) (hwm, anon int64) {
 				}{{"VmHWM:", &hwm}, {"RssAnon:", &anon}} {
 					if strings.HasPrefix(l, f.key) {
 						var kb int64
-						fmt.Sscanf(strings.TrimSpace(strings.TrimPrefix(l, f.key)), "%d", &kb)
+						fmt.Sscanf(strings.TrimSpace(strings.TrimPrefix(l, f.key)), "%d", &kb) //nolint:errcheck // An unparseable value leaves the default in place.
 						*f.peak = max(*f.peak, kb)
 					}
 				}

@@ -998,7 +998,7 @@ func quietly(on bool, f func() (*report, error)) (*report, error) {
 	}
 	saved := os.Stderr
 	os.Stderr = null
-	defer func() { os.Stderr = saved; null.Close() }()
+	defer func() { os.Stderr = saved; null.Close() }() //nolint:errcheck // Best-effort resource teardown.
 	return f()
 }
 
@@ -1998,7 +1998,7 @@ func endpointAnswers(db string) (map[string]answer, map[string]string, []string,
 	if err != nil {
 		return nil, nil, nil, seen, err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	obs, err := st.Observations()
 	if err != nil {
 		return nil, nil, nil, seen, err

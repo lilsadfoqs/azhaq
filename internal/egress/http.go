@@ -69,7 +69,7 @@ func (g *guarded) RoundTrip(req *http.Request) (*http.Response, error) {
 		if err := Current().learnProxy(req.Context(), pp); err != nil {
 			Refund() // counted by its sender, never sent
 			if req.Body != nil {
-				req.Body.Close()
+				req.Body.Close() //nolint:errcheck // Response cleanup after the read.
 			}
 			return nil, err
 		}
@@ -161,7 +161,7 @@ func (g *guarded) admit(req *http.Request) error {
 		Refund() // counted by its sender, never sent
 	}
 	if err != nil && req.Body != nil {
-		req.Body.Close()
+		req.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	}
 	return err
 }
@@ -456,8 +456,8 @@ func OwnClient(o OwnOptions) *http.Client {
 // certificate, for the probe that asks whether a server does. Its requests
 // are held and recorded like TargetClient's.
 func H2Client(timeout time.Duration) *http.Client {
-	tr := &http2.Transport{
-		DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) {
+	tr := &http2.Transport{ //nolint:staticcheck // This transport needs a scoped HTTP/2 dial callback.
+		DialTLSContext: func(ctx context.Context, network, addr string, cfg *tls.Config) (net.Conn, error) { //nolint:staticcheck // This transport needs a scoped HTTP/2 dial callback.
 			conn, err := dialThrough(ctx, network, addr)
 			if err != nil {
 				return nil, err
@@ -467,7 +467,7 @@ func H2Client(timeout time.Duration) *http.Client {
 			cfg.InsecureSkipVerify, cfg.ServerName = true, host
 			tc := tls.Client(conn, cfg)
 			if err := tc.HandshakeContext(ctx); err != nil {
-				conn.Close()
+				conn.Close() //nolint:errcheck // Best-effort resource teardown.
 				return nil, err
 			}
 			return tc, nil

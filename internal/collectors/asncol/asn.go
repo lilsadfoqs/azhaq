@@ -156,7 +156,7 @@ func (a *ASN) get(ctx context.Context, path string, v any) error {
 		return err
 	}
 	fetch.BoundNote(resp, "RIPEstat "+req.URL.Host) // a stream that never ends is cut, and the run says so
-	defer resp.Body.Close()
+	defer resp.Body.Close()                         //nolint:errcheck // Response cleanup after the read.
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("RIPEstat answered %d", resp.StatusCode)
 	}

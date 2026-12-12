@@ -154,7 +154,7 @@ func bodySum(req *http.Request) string {
 	if err != nil {
 		return ""
 	}
-	defer rc.Close()
+	defer rc.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	h := sha256.New()
 	if _, err := io.Copy(h, rc); err != nil {
 		return ""
@@ -387,7 +387,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if f := Deny; f != nil && req.URL != nil && class == ClassTarget {
 		if err := f(req.URL.String()); err != nil {
 			if req.Body != nil {
-				req.Body.Close()
+				req.Body.Close() //nolint:errcheck // Response cleanup after the read.
 			}
 			if Unsent != nil {
 				Unsent()
@@ -398,7 +398,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if f := Hold; f != nil && req.URL != nil && class == ClassTarget {
 		if err := f(req); err != nil {
 			if req.Body != nil {
-				req.Body.Close()
+				req.Body.Close() //nolint:errcheck // Response cleanup after the read.
 			}
 			if Unsent != nil {
 				Unsent()
@@ -410,7 +410,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// it: a ledger that cannot take the next line is found before it goes.
 	if err := Ready(); err != nil {
 		if req.Body != nil {
-			req.Body.Close()
+			req.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		}
 		if Unsent != nil && (class == ClassTarget || class == ClassProxy) {
 			Unsent()
@@ -419,7 +419,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if l := Active(); l != nil && class == ClassTarget && req.URL != nil && !Safe(req.Method) && l.refused(req.Method, req.URL.Redacted(), bodySum(req), false) {
 		if req.Body != nil {
-			req.Body.Close()
+			req.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		}
 		if Unsent != nil {
 			Unsent()
@@ -465,7 +465,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 				if info.Reused && t.Dead != nil && info.Conn != nil && t.Dead(info.Conn) {
 					// Closed under the pool: nothing is written to it.
 					skipped.Store(true)
-					info.Conn.Close()
+					info.Conn.Close() //nolint:errcheck // Best-effort resource teardown.
 				}
 			},
 			ConnectDone: func(_, _ string, err error) {

@@ -303,11 +303,12 @@ func (r *runLedger) recorded(path string) (what string, targets, dnsLines int) {
 				probes += n // bytes sent on a connection that has its own line: not a request or connection
 				return
 			}
-			if kind == "tcp" {
+			switch kind {
+			case "tcp":
 				conns += n
-			} else if kind == "udp" {
+			case "udp":
 				datagrams += n
-			} else {
+			default:
 				reqs += n
 			}
 			name := strings.TrimPrefix(collector, "azhaq-")
@@ -418,7 +419,7 @@ func sendSeal(dest, ledgerPath, seal string, entries int) error {
 		if err != nil {
 			return err
 		}
-		defer resp.Body.Close()
+		defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		if resp.StatusCode >= 300 {
 			return fmt.Errorf("%s", resp.Status)
 		}
@@ -428,7 +429,7 @@ func sendSeal(dest, ledgerPath, seal string, entries int) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	_, err = f.Write(append(raw, '\n'))
 	return err
 }

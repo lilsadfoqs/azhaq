@@ -430,7 +430,7 @@ func parseHead(head string) http.Header {
 	if err != nil {
 		return http.Header{}
 	}
-	resp.Body.Close()
+	resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	return resp.Header
 }
 
@@ -556,13 +556,13 @@ func (s rowSink) write(p *probeOut, row map[string]any, r engine.ProbeRow) {
 	switch s.format {
 	case "json":
 		raw, _ := json.Marshal(row)
-		fmt.Fprintf(s.w, "%s\n", raw)
+		cliOutput.wrote(fmt.Fprintf(s.w, "%s\n", raw))
 	case "csv":
-		fmt.Fprintf(s.w, "%s\n", csvRow(row))
+		cliOutput.wrote(fmt.Fprintf(s.w, "%s\n", csvRow(row)))
 	case "md":
-		fmt.Fprintf(s.w, "%s\n", mdRow(row))
+		cliOutput.wrote(fmt.Fprintf(s.w, "%s\n", mdRow(row)))
 	default:
-		fmt.Fprintf(s.w, "%s\n", p.text(row, r, "SUCCESS"))
+		cliOutput.wrote(fmt.Fprintf(s.w, "%s\n", p.text(row, r, "SUCCESS")))
 	}
 }
 
@@ -677,7 +677,7 @@ func (p *probeOut) text(row map[string]any, r engine.ProbeRow, status string) st
 	}
 	// The brackets come in httpx's order.
 	var b strings.Builder
-	b.WriteString(fmt.Sprint(row["url"]))
+	fmt.Fprint(&b, row["url"])
 	add := func(s string) { fmt.Fprintf(&b, " [%s]", s) }
 	if pf.probe {
 		add(status)
@@ -887,7 +887,7 @@ func newRespStore(dir string) (*respStore, error) {
 
 func (s *respStore) close() {
 	if s != nil && s.index != nil {
-		s.index.Close()
+		cliOutput.check(s.index.Close())
 	}
 }
 
@@ -924,7 +924,7 @@ func (s *respStore) save(row map[string]any, ev *httpcol.Evidence, pf *probeFlag
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err == nil {
 			_, _ = f.WriteString(data)
-			f.Close()
+			cliOutput.check(f.Close())
 			break
 		}
 		if !os.IsExist(err) {
@@ -934,7 +934,7 @@ func (s *respStore) save(row map[string]any, ev *httpcol.Evidence, pf *probeFlag
 	}
 	abs, _ := filepath.Abs(path)
 	st := numOf(row["status_code"])
-	fmt.Fprintf(s.index, "%s %s (%d %s)\n", abs, row["url"], st, http.StatusText(st))
+	cliOutput.wrote(fmt.Fprintf(s.index, "%s %s (%d %s)\n", abs, row["url"], st, http.StatusText(st)))
 	return abs
 }
 
@@ -975,7 +975,7 @@ func ripeASN(ip string) *asnInfo {
 			return false
 		}
 		fetch.BoundNote(resp, "RIPEstat "+req.URL.Host) // a stream that never ends is cut, and the run says so
-		defer resp.Body.Close()
+		defer resp.Body.Close()                         //nolint:errcheck // Response cleanup after the read.
 		return resp.StatusCode == 200 && json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(v) == nil
 	}
 	var ov struct {

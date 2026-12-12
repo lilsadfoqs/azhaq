@@ -50,7 +50,7 @@ func (s *Scanner) Up(ctx context.Context, host, ip string) (bool, error) {
 				c, err := s.pd.TCP(ctx, host, addr)
 				self := err == nil && selfConnect(c)
 				if err == nil {
-					c.Close()
+					c.Close() //nolint:errcheck // Best-effort resource teardown.
 				}
 				if err != nil && !self && !refused(err) {
 					var pe *egress.ProxyError

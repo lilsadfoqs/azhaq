@@ -19,4 +19,4 @@ func lockFile(f *os.File) error {
 	}
 }
 
-func unlockFile(f *os.File) { syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }
+func unlockFile(f *os.File) { syscall.Flock(int(f.Fd()), syscall.LOCK_UN) } //nolint:errcheck // Closing the descriptor also releases the lock.

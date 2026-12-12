@@ -90,7 +90,7 @@ func scriptMatches(s string) [][]int {
 		}
 		run, open := s[i:j], i-1
 		i = j
-		if open < cursor || !(quoteByte(s[open]) || reSpace(s[open])) || j >= len(s) {
+		if open < cursor || (!quoteByte(s[open]) && !reSpace(s[open])) || j >= len(s) {
 			continue
 		}
 		if strings.IndexByte(run, '/') < 0 && strings.IndexByte(run, '\\') < 0 && !endsWithAny(run, scriptExts) {

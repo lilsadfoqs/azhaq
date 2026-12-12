@@ -175,7 +175,7 @@ func (c *Client) Do(ctx context.Context, build func() (*http.Request, error), ac
 }
 
 // once is a single post. retryAfter is what the server asked for.
-func (c *Client) once(ctx context.Context, req *http.Request, accept func(int) bool) (res Result, err error, retryAfter time.Duration) {
+func (c *Client) once(ctx context.Context, req *http.Request, accept func(int) bool) (res Result, err error, retryAfter time.Duration) { //nolint:staticcheck // Keep the retry delay next to the request outcome in the existing call contract.
 	ctx, cancel := context.WithTimeout(ctx, orDefault(c.Timeout, 30*time.Second))
 	defer cancel()
 	// The ledger lists the host, never the webhook's path or query.
@@ -188,7 +188,7 @@ func (c *Client) once(ctx context.Context, req *http.Request, accept func(int) b
 		}
 		return res, fmt.Errorf("%s %s: %s", req.Method, hostOf(req.URL), c.scrub(err.Error(), req)), 0
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	res = Result{Status: resp.StatusCode, Body: body}
 	if accept(resp.StatusCode) {

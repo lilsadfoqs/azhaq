@@ -735,7 +735,7 @@ func getJSON(ctx context.Context, sess *subscraping.Session, name, u string, hea
 		}
 		return err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s %d", resp.Request.URL.Host, resp.StatusCode)
 	}

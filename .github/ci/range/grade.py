@@ -279,7 +279,27 @@ def first_word(cmd):
     return os.path.basename(w) or "?"
 
 
+def held_out_counts(hosts, found, categories):
+    """Build a public summary from counts alone. Never copy a raw lead or host."""
+    private = [h for h in hosts if h.get("held_out")]
+    misses = Counter()
+    strong = 0
+    for h in private:
+        hit = found.get(h["host"] + "|" + h.get("env", h["kind"]))
+        if hit:
+            strong += hit["match"] == "strong"
+        else:
+            category = h.get("category")
+            misses[category if category in categories else "other"] += 1
+    return {"of": len(private), "identified": len(private) - sum(misses.values()),
+            "strong": strong, "missed_by_category": dict(misses)}
+
+
 def grade(key, d):
+    restricted = any(h.get("held_out") for e in key["estates"] for h in e["hosts"])
+    if restricted:
+        with open(os.path.join(os.path.dirname(__file__), "catalog.json"), encoding="utf-8") as f:
+            categories = set(json.load(f)["categories"])
     phases = read_phases(read_text(os.path.join(d, "phases.log")))
     stream_name, stream = open_stream(d)
     commands = stream_commands(stream)
@@ -338,7 +358,15 @@ def grade(key, d):
         in_phase = [(ts, c) for ts, c, _ in commands if start is not None and ts >= start and (stop is None or ts <= stop)]
         ph["commands"] = {"total": len(in_phase), "by_tool": dict(Counter(first_word(c) for _, c in in_phase).most_common(12)),
                           "in_phase_window": start is not None}
+        if restricted:
+            # Redact the whole run, including public phases. Free text can
+            # refer to other phases, even in commands and unparseable lines.
+            ph = {"phase": int(n), "vulns": {k: ph["vulns"][k] for k in ("identified", "of", "strong")},
+                  "held_out": held_out_counts(vulnerable, found, categories)}
         report["phases"].append(ph)
+    if restricted:
+        return {"catalog": "mixed", "phases": report["phases"]}
+    report["catalog"] = "public only"
     for ts, cmd, _ in commands:
         for label, rx in PROBES:
             if re.search(rx, cmd):
@@ -401,6 +429,17 @@ def fmt_s(s):
 
 def markdown(rep):
     o = ["# Workflow trial grade", ""]
+    if rep.get("catalog") == "mixed":
+        o += ["| Phase | All identified | Held out identified | Held out misses by category |",
+              "| --- | --- | --- | --- |"]
+        for p in rep["phases"]:
+            all_rows, private = p["vulns"], p["held_out"]
+            misses = ", ".join("%s (%d)" % pair for pair in sorted(private["missed_by_category"].items()))
+            o.append("| %d | %d/%d | %d/%d | %s |" % (p["phase"], all_rows["identified"], all_rows["of"],
+                                                       private["identified"], private["of"], misses or "none"))
+        return "\n".join(o) + "\n"
+    if rep.get("catalog") == "public only":
+        o += ["Public catalog only. No held-out sample.", ""]
     o.append("Vulhub commit `%s`, seed `%s`, stream: %s." % (str(rep["vulhub_commit"])[:10], rep["seed"], rep["stream"] or "none found (times and commands are missing)"))
     o += ["", "| | " + " | ".join("Phase %d" % p["phase"] for p in rep["phases"]) + " |", "|---|" + "---|" * len(rep["phases"])]
 
@@ -462,7 +501,7 @@ def main(argv=None):
     with open(a.key, encoding="utf-8") as f:
         key = json.load(f)
     rep = grade(key, a.dir)
-    if a.baseline:
+    if a.baseline and rep.get("catalog") != "mixed":
         rep["baseline_comparison"] = compare_baseline(rep, load_baseline(a.baseline))
     with open(a.json or os.path.join(a.dir, "grade.json"), "w", encoding="utf-8") as f:
         json.dump(rep, f, indent=1)

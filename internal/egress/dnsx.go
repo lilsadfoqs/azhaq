@@ -166,7 +166,7 @@ func (x *DNSExchanger) viaProxy(ctx context.Context, q *dns.Msg, srv DNSServer) 
 		return nil, err
 	}
 	conn := &dns.Conn{Conn: c}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	client := x.tcp
 	if srv.Net == DNSDoT {
 		client = x.dot
@@ -232,7 +232,7 @@ func (x *DNSExchanger) exchangeDoH(ctx context.Context, q *dns.Msg, srv DNSServe
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 	if err != nil {
 		return nil, err
@@ -338,8 +338,8 @@ func (x *DNSExchanger) Transfer(ctx context.Context, domain, server string) ([]d
 	if err != nil {
 		return nil, err
 	}
-	defer c.Close()
-	go func() { // a transfer that outlasts its time is cut
+	defer c.Close() //nolint:errcheck // Best-effort resource teardown.
+	go func() {     // a transfer that outlasts its time is cut
 		<-ctx.Done()
 		_ = c.Close()
 	}()

@@ -48,7 +48,7 @@ func (s *Store) saveResponses(rs []Response) error {
 	if err != nil {
 		return err
 	}
-	defer ins.Close()
+	defer ins.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	for i, r := range rs {
 		if _, err := ins.Exec(s.runID, r.URL, string(r.Meta), packed[i]); err != nil {
 			return err
@@ -145,6 +145,6 @@ func gunzip(b []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
+	defer r.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	return io.ReadAll(r)
 }

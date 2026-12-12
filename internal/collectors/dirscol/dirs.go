@@ -1062,7 +1062,7 @@ func (c *Collector) send(ctx context.Context, target, probe string, page, exact 
 		return response{}, err
 	}
 	cut := fetch.Bound(resp) // a stream that never ends is cut, not read to its end
-	defer resp.Body.Close()
+	defer resp.Body.Close()  //nolint:errcheck // Response cleanup after the read.
 	// Counted as it streams, as ffuf counts the body: words are spaces+1
 	// and lines newlines+1 of the whole of it.
 	r := response{Status: resp.StatusCode, Location: resp.Header.Get("Location"), Words: 1, Lines: 1}

@@ -204,15 +204,15 @@ var smtpEHLO = Check{
 				ext = append(ext, l[4:])
 			}
 		}
-		switch {
-		case code == "250":
+		switch code {
+		case "250":
 			r.Label = Proved
 			list := "no extension"
 			if len(ext) > 0 {
 				list = strings.Join(ext, "; ")
 			}
 			shown(r, "EHLO answered 250: "+list)
-		case code == "530" || code == "535":
+		case "530", "535":
 			r.Label = VersionOnly // asks for a credential
 		default:
 			r.Label = Conditional
