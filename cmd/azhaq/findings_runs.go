@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/engine"
+	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
 )
@@ -149,7 +150,8 @@ func mergedFindings(g *graphView) findingSet {
 }
 
 // rowRuns is the run each hunt row names, by the name it shows: the run whose
-// records name it, else the first run whose map holds it.
+// records name its URL, else the first run whose map holds it, else the run
+// whose records name its host.
 type rowRuns map[string]string
 
 func huntRowRuns(g *graphView, set findingSet) rowRuns {
@@ -159,8 +161,9 @@ func huntRowRuns(g *graphView, set findingSet) rowRuns {
 			out[k] = run
 		}
 	}
-	for _, recs := range [][]findingRecord{set.Findings, set.Identifications, set.Leads} {
-		for _, r := range recs {
+	recs := [][]findingRecord{set.Findings, set.Identifications, set.Leads}
+	for _, rs := range recs {
+		for _, r := range rs {
 			add(r.URL, r.Run)
 			add(r.Host, r.Run)
 			if r.Port > 0 {
@@ -168,9 +171,14 @@ func huntRowRuns(g *graphView, set findingSet) rowRuns {
 			}
 		}
 	}
+	// The run that mapped an entity, oldest first; a row that folds several
+	// URLs shows their template, which the first run to map one of them names.
 	for _, p := range g.parts {
 		for _, r := range p.rows {
 			add(r.Entity.Key, p.run)
+			if r.Entity.Type == types.TypeURL {
+				add(hunt.GroupKey(r.Entity.Key, r.Role == "client-route"), p.run)
+			}
 		}
 	}
 	return out
