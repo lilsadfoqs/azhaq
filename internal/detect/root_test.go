@@ -38,10 +38,10 @@ func TestRootPackOneTestPerKind(t *testing.T) {
 		notCT          string
 	}{
 		{"token", "slack-legacy-bot-token", "Slack Legacy Bot Token",
-			`<meta name="t" content="xoxb-` + strings.Repeat("0", 10) + `-` + strings.Repeat("A", 20) + `">`, "text/html", "xoxb-"+strings.Repeat("0", 10)+"-"+strings.Repeat("A", 20),
+			`<meta name="t" content="xoxb-` + strings.Repeat("0", 10) + `-` + strings.Repeat("A", 20) + `">`, "text/html", "xoxb-" + strings.Repeat("0", 10) + "-" + strings.Repeat("A", 20),
 			`<!-- <meta name="t" content="xoxb-` + strings.Repeat("0", 10) + `-` + strings.Repeat("A", 17) + `"> -->`, "text/html"}, // a comment holds it three characters short
 		{"token", "slack-legacy-bot-token", "Slack Legacy Bot Token",
-			`<script>var t = "xoxb-` + strings.Repeat("0", 12) + `-` + strings.Repeat("B", 24) + `";</script>`, "text/html", "xoxb-"+strings.Repeat("0", 12)+"-"+strings.Repeat("B", 24),
+			`<script>var t = "xoxb-` + strings.Repeat("0", 12) + `-` + strings.Repeat("B", 24) + `";</script>`, "text/html", "xoxb-" + strings.Repeat("0", 12) + "-" + strings.Repeat("B", 24),
 			`<!-- <meta name="t" content="xoxb-your-bot-token-here"> -->`, "text/html"}, // a comment holds the documented placeholder
 		{"config", "system-properties-exposure", "System Properties Exposure",
 			`<pre>System Properties: java.version=17 Environment Variables: HOME=/root</pre>`, "text/html", "System Properties:",
