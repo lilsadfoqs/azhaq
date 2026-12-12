@@ -10,6 +10,9 @@ import (
 	upstream "github.com/projectdiscovery/wappalyzergo"
 )
 
+// ownApps are the apps strip.go adds: upstream has no rule for them.
+var ownApps = map[string]bool{"YApi": true, "Apache Struts": true}
+
 // TestSameAsUpstream builds, for every fingerprint, a page and headers
 // from the literals of its patterns, so nearly every pattern compiles and
 // runs, and requires the same technologies and versions as upstream. One
@@ -37,6 +40,9 @@ func TestSameAsUpstream(t *testing.T) {
 	}
 	hits := 0
 	for _, name := range names {
+		if ownApps[name] {
+			continue // no upstream rule to agree with; cmd/azhaq's detect_thinkphp_yapi_struts_test.go reads these
+		}
 		app := fork.fingerprints.Apps[name]
 		var body strings.Builder
 		headers := map[string][]string{}

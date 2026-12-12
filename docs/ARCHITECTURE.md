@@ -493,7 +493,7 @@ The root path's templates have a literal index of their own (about 56,000 needle
 - Upstream compiles all patterns at load. It bounds `+` and `*` to 250 repetitions, which Go unrolls, so that held about 80 MB.
 - Compiling on first use takes a few MB.
 - A test runs both matchers over a page built for each of the 7,642 fingerprints and requires identical results.
-- Two rules of the data differ from upstream, made by `strip.go` so that an update keeps them: cdnjs does not imply Cloudflare, and a `Server` header that says Werkzeug names Python (with a version only where a `Python/x` token states it) and not Flask, which the header does not say; the run names Werkzeug from the header itself. A test requires that a version a `Server`, `X-Powered-By`, `Via` or `X-Generator` pattern takes goes to the app the pattern names.
+- The data differs from upstream in rules made by `strip.go`, so that an update keeps them. Two are changed: cdnjs does not imply Cloudflare, and a `Server` header that says Werkzeug names Python (with a version only where a `Python/x` token states it) and not Flask, which the header does not say; the run names Werkzeug from the header itself. Three products get rules for what their own pages print, each taken from the product's source: ThinkPHP (its welcome and error pages; upstream reads a header and a cookie a stock install does not send), YApi and Apache Struts (upstream has no rule for either). A test requires that a version a `Server`, `X-Powered-By`, `Via` or `X-Generator` pattern takes goes to the app the pattern names.
 
 #### `-probe`
 
