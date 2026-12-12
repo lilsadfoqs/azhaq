@@ -156,6 +156,7 @@ func roleRecord(r hunt.RoleRow, n int, command string, ev map[string]*store.Evid
 			continue
 		}
 		p.Status, p.ContentType = a.Status, a.ContentType
+		p.Control = roleControl(er, a)
 		if a.Curl != "" {
 			p.Reproduce = a.Curl
 		}
@@ -165,6 +166,24 @@ func roleRecord(r hunt.RoleRow, n int, command string, ev map[string]*store.Evid
 		break
 	}
 	return rec
+}
+
+// roleControl is the made-up identifier a roles run asked on the route (a
+// request for an object that cannot exist), with how the reader's answer to
+// the real object differs from it; nil when the run kept none.
+func roleControl(er store.EvidenceRow, reader *store.EvidenceAnswer) *proof.Control {
+	for _, c := range er.Answers {
+		if c.Kind != "control" || c.Role != reader.Role {
+			continue
+		}
+		return &proof.Control{
+			Request: first(c.Curl, "GET "+c.Asked),
+			Answer:  fmt.Sprintf("%d, %d bytes", c.Status, c.Length),
+			Difference: fmt.Sprintf("%s's answer to the object was %d, %d bytes; a made-up identifier on the same route answered %d",
+				reader.Role, reader.Status, reader.Length, c.Status),
+		}
+	}
+	return nil
 }
 
 // readerAnswer is the answer of a role that read (or wrote) what the verdict
