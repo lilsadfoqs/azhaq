@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,8 +55,7 @@ func TestSummaryFailuresAreRead(t *testing.T) {
 	}
 }
 
-// A replay names the request the app itself is slow on, and a plain GET says
-// how long the page took.
+// A replay names the request the app itself is slow on.
 func TestReplayNamesTheRequestTheAppIsSlowOn(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if len(r.URL.RawQuery) > 100 {
@@ -74,18 +74,48 @@ func TestReplayNamesTheRequestTheAppIsSlowOn(t *testing.T) {
 		!strings.Contains(got, fmt.Sprintf("s for request 2 (%d chars)", len(long))) {
 		t.Errorf("slowest: %s", got)
 	}
-	if got := pageAnswer(srv.URL + "/s"); !strings.HasPrefix(got, "200 in 0.") {
-		t.Errorf("a plain GET: %s", got)
-	}
 	// Nothing listening: said, not a number.
 	srv.Close()
-	if got := pageAnswer(srv.URL + "/s"); !strings.HasPrefix(got, "no answer in ") {
-		t.Errorf("a plain GET of a closed port: %s", got)
-	}
 	if got := slowestAnswers(replayEach([]string{srv.URL + "/s"}), 3); !strings.Contains(got, "1 not answered") || !strings.Contains(got, "not answered") {
 		t.Errorf("a replay nobody answers: %s", got)
 	}
 	if slowestAnswers(nil, 3) != "nothing to replay" {
 		t.Errorf("an empty replay: %s", slowestAnswers(nil, 3))
+	}
+}
+
+// An app still busy with the run before is waited for: the wait ends once it
+// answers five times in a row within a second, and is the seconds until then.
+func TestAppSettledWaitsForAnAppThatAnswersAtOnce(t *testing.T) {
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The first answer is slow, the second quick, the third slow again:
+		// one quick answer between two slow ones is not settled.
+		if i := n.Add(1); i == 1 || i == 3 {
+			time.Sleep(1200 * time.Millisecond)
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	waited, ok := appSettled(srv.URL, 30*time.Second)
+	if !ok || waited < 2.4 || waited > 6 || n.Load() != 8 {
+		t.Errorf("waited %.1fs (ok %v) over %d requests, want about 2.8s over 8", waited, ok, n.Load())
+	}
+	if got := settledNote("ffuf", waited, ok); !strings.HasPrefix(got, "the app settled in ") || !strings.HasSuffix(got, "s before ffuf's run") {
+		t.Errorf("note: %s", got)
+	}
+	// An app that answers at once costs no wait.
+	if waited, ok := appSettled(srv.URL, 30*time.Second); !ok || waited > 0.5 {
+		t.Errorf("a settled app: waited %.1fs (ok %v)", waited, ok)
+	}
+	// One that never answers at once is said so when the limit passes.
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { time.Sleep(1100 * time.Millisecond) }))
+	defer slow.Close()
+	waited, ok = appSettled(slow.URL, 3*time.Second)
+	if ok || waited < 3 {
+		t.Errorf("an app that stays slow: waited %.1fs (ok %v)", waited, ok)
+	}
+	if got := settledNote("azhaq", waited, ok); !strings.HasPrefix(got, "the app had not settled ") {
+		t.Errorf("note: %s", got)
 	}
 }
