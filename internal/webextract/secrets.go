@@ -409,13 +409,67 @@ func isPath(v string) bool {
 	return true
 }
 
-// wordPart is one word or name: lower case, capitals, or camel or Pascal case
-// in which each capital starts two or more lower-case letters.
-var wordPart = lazyRE(`^(?:[a-z]+|[A-Z]+|[a-z]*(?:[A-Z][a-z]{2,})+)$`)
+// twoLetter are the two-letter words a name is written with (signIn, goTo,
+// NoLineTerminatorHere). A closed list: any capital and lower-case letter
+// would let random letters through.
+var twoLetter = map[string]bool{
+	"An": true, "As": true, "At": true, "Be": true, "By": true, "Do": true, "Go": true, "Id": true,
+	"If": true, "In": true, "Is": true, "It": true, "Me": true, "My": true, "No": true, "Of": true,
+	"Ok": true, "On": true, "Or": true, "So": true, "To": true, "Up": true, "Us": true, "We": true,
+}
+
+// maxAcronym is the longest run of capitals read as an acronym (HTTPS, XHTML).
+const maxAcronym = 5
+
+func isLower(c byte) bool { return c >= 'a' && c <= 'z' }
+func isUpper(c byte) bool { return c >= 'A' && c <= 'Z' }
+
+// wordRun says a run of letters is one word or name: lower case, capitals,
+// or camel or Pascal case in which each capital starts two or more lower-case
+// letters or a two-letter word, with an acronym only where the run ends
+// (InterpolationInJSX, loadFromRemoteURL).
+func wordRun(r string) bool {
+	i := 0
+	for i < len(r) && isLower(r[i]) {
+		i++
+	}
+	if i == len(r) {
+		return true
+	}
+	caps := i
+	for caps < len(r) && isUpper(r[caps]) {
+		caps++
+	}
+	if caps == len(r) {
+		// All capitals, or a lower-case word and an acronym that ends the run.
+		return i == 0 || caps-i >= 2 && caps-i <= maxAcronym
+	}
+	for i < len(r) {
+		j := i + 1
+		for j < len(r) && isLower(r[j]) {
+			j++
+		}
+		switch n := j - i - 1; {
+		case n >= 2, n == 1 && twoLetter[r[i:j]]:
+		case n == 0:
+			// Capitals from here on: an acronym that ends the run.
+			k := i
+			for k < len(r) && isUpper(r[k]) {
+				k++
+			}
+			return k == len(r) && k-i >= 2 && k-i <= maxAcronym
+		default:
+			return false
+		}
+		i = j
+	}
+	return true
+}
 
 // wordShaped says v reads as words or names, not as a random value: it has no
-// digit and each run of letters is a wordPart (accessToken, whitespace,
-// permissions.api_keys.manage). Random letters of both cases rarely do.
+// digit and each run of letters is a wordRun (accessToken, whitespace,
+// permissions.api_keys.manage, signInWithPassword). Random letters of both
+// cases rarely do.
 func wordShaped(v string) bool {
 	parts := 0
 	for i := 0; i < len(v); {
@@ -423,15 +477,15 @@ func wordShaped(v string) bool {
 		if c >= '0' && c <= '9' || c >= 0x80 {
 			return false
 		}
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+		if !isLower(c) && !isUpper(c) {
 			i++
 			continue
 		}
 		j := i
-		for j < len(v) && (v[j] >= 'a' && v[j] <= 'z' || v[j] >= 'A' && v[j] <= 'Z') {
+		for j < len(v) && (isLower(v[j]) || isUpper(v[j])) {
 			j++
 		}
-		if !wordPart.MatchString(v[i:j]) {
+		if !wordRun(v[i:j]) {
 			return false
 		}
 		parts++
