@@ -220,6 +220,13 @@ func cmdCrawl(args []string) error {
 		return err
 	}
 	facts, rejected, offsite := crawlFacts(obs)
+	userURLs := map[string]bool{} // the URLs the user passed
+	for _, sd := range seeds {
+		if sd = normalize.Seed(sd); sd.Type == types.TypeURL {
+			userURLs[sd.Key()] = true
+		}
+	}
+	kinds := crawlKinds{prov: map[string]int{}}
 	// A text list leaves out the rows the crawl's own requests show to say
 	// nothing of a route, and the summary counts each class apart; -json
 	// lists every row and marks it. What the user asked to list stays.
@@ -238,12 +245,14 @@ func cmdCrawl(args []string) error {
 	// rows listed and the rows left out add up to the rows counted by class.
 	var listedRows, hintsHeld, namedHeld, notURLs, extraLines int
 	otherAsked := map[int]int{} // what the GET of those routes answered
-	var kinds crawlKinds
 	for _, r := range rows {
 		if r.Entity.Type != types.TypeURL || (*noShell && r.Coverage == "catchall") || r.Scope != "target" {
 			continue
 		}
 		kinds.add(r)
+		fact := facts[r.Entity.Key]
+		fact.prov, fact.provFrom = crawlProvenance(r, userURLs, fact)
+		kinds.prov[fact.prov]++
 		if outOpts.hidden(r) {
 			extLeft++ // the extension list: counted in the summary, listed with -assets
 			continue
@@ -296,7 +305,6 @@ func cmdCrawl(args []string) error {
 		case r.Coverage == "hint" && len(r.Methods) == 0 && strings.HasSuffix(r.Proof, engine.ProofScriptsOnly):
 			scriptsOnly++
 		}
-		fact := facts[r.Entity.Key]
 		if fact.fold = fc; fc != "" {
 			classed = append(classed, r)
 		}
@@ -405,6 +413,12 @@ func cmdCrawl(args []string) error {
 	byClass := kinds.observed + kinds.linked + kinds.hints + kinds.named
 	rep.holds("the URL rows counted by class, against the rows listed, the rows folded and the rows left out", byClass,
 		listedRows+extLeft+filterLeft+hintsHeld+namedHeld+notURLs+len(foldedRows))
+	rep.Stored = byClass
+	provSum := 0
+	for _, n := range kinds.prov {
+		provSum += n
+	}
+	rep.holds("the rows counted by provenance, against the URL rows counted by class", provSum, byClass)
 	rep.holds("requested + not requested + templates, against the URL rows counted by class", kinds.requested+kinds.notRequested+kinds.templates, byClass)
 	if !outOpts.jsonl && outOpts.tmpl == "" && len(outOpts.fields) == 0 {
 		rep.holds("results, against the rows listed and the other lines printed", rep.Results, listedRows+extraLines)
@@ -429,7 +443,8 @@ func findingURLs(rows []engine.MapEntry, obs []types.StoredObservation) []string
 // count of their own.
 type crawlKinds struct {
 	requested, answered, notRequested, templates, assets int
-	observed, linked, hints, named                       int // by class: see crawlClass
+	observed, linked, hints, named                       int            // by class: see crawlClass
+	prov                                                 map[string]int // by provenance word, "" for a row with none
 }
 
 // What a crawl row is, by how well the crawl knows it: observed, the crawl
@@ -465,6 +480,54 @@ func crawlClass(r engine.MapEntry) string {
 	return classNamed
 }
 
+// Where a row's URL comes from, one word from a fixed list. When several
+// hold, the first wins: given, answered, linked, named-by-script, archived.
+const (
+	provGiven    = "given"           // the URL the user passed
+	provAnswered = "answered"        // a request of this crawl got an answer that is not a 404, a 410 or the catch-all page
+	provLinked   = "linked"          // a page, a form or a stylesheet holds it
+	provScript   = "named-by-script" // a script, or an API description, names it
+	provArchived = "archived"        // an archive holds it
+)
+
+// The summary's count of each word, "" for a row with none. The prefix keeps
+// them apart from `answered` and `linked routes`, which count other things.
+var provenanceCounts = map[string]string{
+	provGiven: "from_given", provAnswered: "from_answered", provLinked: "from_linked",
+	provScript: "from_script", provArchived: "from_archive", "": "from_none",
+}
+
+// crawlProvenance is the word of a row and, for named-by-script and
+// archived, the scripts or the archives behind it. A row no collector of
+// the list placed (a built-in path that did not answer) has no word.
+func crawlProvenance(r engine.MapEntry, given map[string]bool, f crawlFact) (string, []string) {
+	from := func(c string) bool { return slices.Contains(r.EvidenceFrom, c) }
+	switch {
+	case given[r.Entity.Key]:
+		return provGiven, nil
+	case r.Evidence == engine.EvAnswered:
+		return provAnswered, nil
+	case from("azhaq-crawl"), from("azhaq-render"):
+		return provLinked, nil
+	case from("azhaq-js"), from("azhaq-openapi"):
+		var scripts []string
+		for _, s := range r.Found {
+			if s.Script != "" && !slices.Contains(scripts, s.Script) {
+				scripts = append(scripts, s.Script)
+			}
+		}
+		for _, d := range f.described {
+			if !slices.Contains(scripts, d) {
+				scripts = append(scripts, d)
+			}
+		}
+		return provScript, scripts
+	case from("azhaq-urls"), len(f.archives) > 0:
+		return provArchived, f.archives
+	}
+	return "", nil
+}
+
 func (k *crawlKinds) add(r engine.MapEntry) {
 	switch crawlClass(r) {
 	case classObserved:
@@ -497,6 +560,11 @@ func (k *crawlKinds) add(r engine.MapEntry) {
 // put adds the kinds to the summary's counts, and the strings kept out of
 // the URLs.
 func (k *crawlKinds) put(c map[string]int, rejected int) {
+	for w, name := range provenanceCounts {
+		if n := k.prov[w]; n > 0 {
+			c[name] = n
+		}
+	}
 	for name, n := range map[string]int{"requested": k.requested, "answered": k.answered, "not requested": k.notRequested,
 		"templates": k.templates, "assets": k.assets, "rejected strings": rejected,
 		"observed routes": k.observed, "linked routes": k.linked, "hint routes": k.hints, "named strings": k.named} {
@@ -513,7 +581,11 @@ type crawlFact struct {
 	tag, attr, source string
 	tech              []string
 	length            int
-	fold              string // -json: the row's fold class
+	fold              string   // -json: the row's fold class
+	archives          []string // the archives that hold the URL, sorted
+	described         []string // the API descriptions that name the URL, sorted
+	prov              string   // -json: where the URL comes from, see crawlProvenance
+	provFrom          []string // -json: the scripts or archives behind it
 }
 
 type outLink struct{ url, source, tag, attr string }
@@ -535,6 +607,7 @@ func crawlFacts(obs []types.StoredObservation) (map[string]crawlFact, []rejected
 			Length    int      `json:"length"`
 			String    string   `json:"string"`
 			Reason    string   `json:"reason"`
+			Source    string   `json:"source"`
 		}
 		if json.Unmarshal(o.Payload, &p) != nil {
 			continue
@@ -556,6 +629,14 @@ func crawlFacts(obs []types.StoredObservation) (map[string]crawlFact, []rejected
 				continue
 			}
 			f := facts[u]
+			if o.Collector == "azhaq-urls" && p.Source != "" && !slices.Contains(f.archives, p.Source) {
+				f.archives = append(f.archives, p.Source)
+				sort.Strings(f.archives)
+			}
+			if o.Collector == "azhaq-openapi" && o.Kind == "url" && o.Source != "" && !slices.Contains(f.described, o.Source) {
+				f.described = append(f.described, o.Source)
+				sort.Strings(f.described)
+			}
 			if o.Kind == "application" {
 				if len(f.tech) == 0 {
 					f.tech = p.Tech
@@ -742,18 +823,25 @@ var crawlTagRe = lazyre.New(`\{\{\s*([a-z]+)\s*\}\}`)
 
 // crawlOutput prints a crawl's rows as the command's flags say.
 type crawlOutput struct {
-	o     crawlOpts
-	w     *writer
-	json  bool
-	files map[string]*os.File
+	o    crawlOpts
+	w    *writer
+	json bool
+	// columns: the text list has the provenance word after each URL. Only on a
+	// terminal with no -silent, -f, -ot or -o: a pipe gets one bare URL a line.
+	columns bool
+	files   map[string]*os.File
 }
+
+// crawlStdoutTerminal says whether stdout is a terminal; a test replaces it.
+var crawlStdoutTerminal = stdoutTerminal
 
 func newCrawlOutput(c *common, o crawlOpts) (*crawlOutput, error) {
 	w, err := newWriter(c)
 	if err != nil {
 		return nil, err
 	}
-	return &crawlOutput{o: o, w: w, json: c.json, files: map[string]*os.File{}}, nil
+	columns := !c.json && !c.silent && c.out == "" && !o.jsonl && o.tmpl == "" && len(o.fields) == 0 && crawlStdoutTerminal()
+	return &crawlOutput{o: o, w: w, json: c.json, columns: columns, files: map[string]*os.File{}}, nil
 }
 
 // keep applies -em, -ef, -mr and -fr to a URL as katana's output does:
@@ -882,6 +970,12 @@ func (c *crawlOutput) write(r engine.MapEntry, f crawlFact) {
 		row := mapRowJSON(r)
 		row["url"] = key
 		row["class"] = crawlClass(r)
+		if f.prov != "" {
+			row["provenance"] = f.prov
+		}
+		if len(f.provFrom) > 0 {
+			row["provenance_from"] = f.provFrom
+		}
 		if f.fold != "" {
 			row["fold"] = f.fold
 		}
@@ -912,6 +1006,13 @@ func (c *crawlOutput) write(r engine.MapEntry, f crawlFact) {
 				}
 			}
 		}
+	case c.columns && f.prov != "":
+		// The normal view, for a person: the word, and where it came from.
+		cols := []string{key, f.prov}
+		if len(f.provFrom) > 0 {
+			cols = append(cols, strings.Join(f.provFrom, ","))
+		}
+		c.w.line(strings.Join(cols, "\t"))
 	default:
 		c.w.line(key)
 	}
