@@ -79,7 +79,7 @@ func TestHuntRowSaysTheCondition(t *testing.T) {
 	set := needFindings()
 	// All conditional: the top is the first, the next one follows.
 	set.Identifications = set.Identifications[1:]
-	ls := listenersOf(set)
+	ls := listenersOf(set, nil)
 	if len(ls) != 1 || ls[0].Ident.Label != "conditional" || ls[0].Ident.Precondition == "" {
 		t.Fatalf("listeners %+v", ls)
 	}
@@ -99,7 +99,7 @@ func TestHuntRowSaysTheCondition(t *testing.T) {
 		}
 	}
 	// A row whose top a probe settled says so.
-	ls = listenersOf(needFindings())
+	ls = listenersOf(needFindings(), nil)
 	if got := hunt.ListenerRows(ls, "w.db")[0]; !strings.Contains(fmt.Sprint(got.Reasons), "settled: HTTP/2 offered (ALPN h2)") {
 		t.Errorf("reasons %v", got.Reasons)
 	}

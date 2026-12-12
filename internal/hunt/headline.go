@@ -7,7 +7,7 @@ import "github.com/lilsadfoqs/azhaq/internal/proof"
 const (
 	HeadlineMax         = 49 // rows the headline holds at most
 	HeadlineVersionOnly = 19 // of them, identifications whose advisory rests on the version alone
-	HeadlineLeads       = 25 // the other leads fill the list up to this many rows
+	HeadlineLeads       = 25 // the other rows fill the list up to this many rows
 )
 
 // VersionOnlyAdvisory says the row is an identification whose top advisory
@@ -16,19 +16,26 @@ func (r Row) VersionOnlyAdvisory() bool {
 	return r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.Label == "version-only" && r.Ident.AdvisoryID != ""
 }
 
+// advised says the row is a listener the run named with an advisory for what
+// it named.
+func (r Row) advised() bool {
+	return r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.AdvisoryID != ""
+}
+
 // headed says the row is in the headline whatever its weight: a finding, a
-// lead whose name an outsider can register, or what the run named on a
-// listener.
+// lead whose name an outsider can register, or a listener named with an
+// advisory. A product named with no advisory says what is there, not what
+// to read first: it fills the list as any other row does.
 func (r Row) headed() bool {
-	return r.Tier == proof.TierFinding || r.Tier == proof.TierIdentification || r.claimable
+	return r.Tier == proof.TierFinding || r.claimable || r.advised()
 }
 
 // Headline splits ranked rows into the default list and the rest, each in
 // rank order and with its ranks kept. The list holds every finding, every
-// lead whose name an outsider can register and every identification:
-// HeadlineMax rows at most, HeadlineVersionOnly version-only advisory
-// candidates at most. When that is fewer than HeadlineLeads rows the best
-// other leads fill it up to there.
+// lead whose name an outsider can register and every identification with an
+// advisory: HeadlineMax rows at most, HeadlineVersionOnly version-only
+// advisory candidates at most. When that is fewer than HeadlineLeads rows
+// the best other rows fill it up to there.
 func Headline(rows []Row) (list, rest []Row) {
 	keep := make([]bool, len(rows))
 	n, versionOnly := 0, 0
@@ -68,10 +75,13 @@ func Headline(rows []Row) (list, rest []Row) {
 }
 
 // RestLabel names a row left out of a list by what it is: an identification
-// by its label, any other row by its heaviest signal.
+// by its label, or as one with no advisory, any other row by its heaviest
+// signal.
 func (r Row) RestLabel() string {
 	switch {
-	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.Label != "":
+	case r.Tier == proof.TierIdentification && !r.advised():
+		return "identification, no advisory"
+	case r.Tier == proof.TierIdentification && r.Ident.Label != "":
 		return "identification, " + r.Ident.Label
 	case r.Tier == proof.TierIdentification:
 		return "identification"
