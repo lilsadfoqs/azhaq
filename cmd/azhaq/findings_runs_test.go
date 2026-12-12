@@ -7,8 +7,14 @@ import (
 	"testing"
 )
 
-// twoRunWorkspace maps two local servers, one run each, into one workspace.
 func twoRunWorkspace(t *testing.T) (a, b, db, runA, runB string) {
+	a, b, db, runA, runB, _ = twoRuns(t)
+	return
+}
+
+// twoRuns maps two local servers, one run each, into one workspace, and
+// returns the second run's summary.
+func twoRuns(t *testing.T) (a, b, db, runA, runB string, second report) {
 	t.Helper()
 	sa, sb := everyKindSite(), everyKindSite()
 	t.Cleanup(sa.Close)
@@ -22,11 +28,12 @@ func twoRunWorkspace(t *testing.T) (a, b, db, runA, runB string) {
 			t.Fatalf("run %d: exit %d", i, code)
 		}
 		ids[i] = rep.RunID
+		second = rep
 	}
 	if ids[0] == "" || ids[0] == ids[1] {
 		t.Fatalf("run ids %q", ids)
 	}
-	return sa.URL, sb.URL, db, ids[0], ids[1]
+	return sa.URL, sb.URL, db, ids[0], ids[1], second
 }
 
 func urlsOfKind(recs map[string][]map[string]any, kind string) map[string]string {
@@ -109,5 +116,22 @@ func TestHuntReadsEveryRunOfTheWorkspace(t *testing.T) {
 	}
 	if len(only) == 0 || len(only) >= len(rows) {
 		t.Errorf("-run lists %d rows, every run %d", len(only), len(rows))
+	}
+}
+
+// The first next line of a follow-up run counts what hunt then lists, which is
+// every run of the workspace; the summary's own tiers stay this run's.
+func TestRunNextLineCountsWhatHuntCountsOnEveryRun(t *testing.T) {
+	_, _, db, _, _, rep := twoRuns(t)
+	_, errOut, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db, "-json", "-limit", "500"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := lastReport(t, errOut).Tiers
+	if all == nil || len(rep.Next) == 0 || !strings.Contains(rep.Next[0], "("+all.String()+")") {
+		t.Errorf("next %v, want its counts to be hunt's %v", rep.Next, all)
+	}
+	if rep.Tiers == nil || rep.Tiers.Findings >= all.Findings {
+		t.Errorf("the run's own tiers %+v should stay below the workspace's %+v", rep.Tiers, all)
 	}
 }

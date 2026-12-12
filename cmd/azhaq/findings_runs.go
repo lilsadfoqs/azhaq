@@ -5,9 +5,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/store"
+	"github.com/lilsadfoqs/azhaq/types"
 )
 
 // readGraphRuns reads a workspace for hunt and report -findings: every run of
@@ -172,4 +174,15 @@ func huntRowRuns(g *graphView, set findingSet) rowRuns {
 		}
 	}
 	return out
+}
+
+// runHuntLine is the next line a run names first. A workspace of several runs
+// counts what hunt then lists, every run; the run's own rows otherwise.
+func runHuntLine(path string, st *store.Store, obs []types.StoredObservation, rows []engine.MapEntry) string {
+	if runs, err := st.Runs(); err == nil && len(runs) > 1 {
+		if g, err := readGraphRuns(path, ""); err == nil {
+			return huntLine(path, huntRows(g, path, nil, 7*24*time.Hour))
+		}
+	}
+	return huntLine(path, huntRows(&graphView{obs: obs, rows: rows, args: []string{}}, path, nil, 7*24*time.Hour))
 }
