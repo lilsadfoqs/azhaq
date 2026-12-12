@@ -147,6 +147,8 @@ A listener row is what the run named on one `host:port`. The rows come from the 
 
 An identification is never softened: `version-only` says the version is in the advisory's range and nothing more was checked.
 
+A row never carries a severity above the ceiling of its label and kind: one table gives it, and `hunt`, `report -findings`, `export` and the run's `verify` lines and summary all take their severity through it, so one row has one rating. A listener row whose proof is one read adds a `not tested` reason (`not_tested` in the JSON), which says what that read left untested.
+
 ### A workspace whose run is still going
 
 `hunt -db PATH` reads a workspace a `run` is still writing: the rows committed so far, a listener named and a proof answered included, as another reader of the file would see them. It opens the file as a reader of its WAL database does, so the run's writes are not held back and the run does not fail: a batch the run has open is not in the rows until it commits. The rows grow as the run goes, and the rank of a row changes with them. `hunt` does not say the run is going: the progress line of the run does, and names `azhaq hunt -db PATH` once its first listener row is stored; `run -stream` prints each listener row as `found  identified …` and `found  finding …` when it is stored ([run](run.md#streaming-found-lines)).

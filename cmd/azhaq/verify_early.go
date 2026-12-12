@@ -16,6 +16,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
+	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/neterr"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
@@ -87,6 +88,7 @@ func (r *verifyRun) FirstProved() (string, time.Duration) {
 // keep stores a result as one observation of its host, the moment it is made,
 // so a run that streams names it then and not when every check is done.
 func (r *verifyRun) keep(res verify.Result) {
+	res.Severity = hunt.Cap(res.Label, res.Kind, res.Severity)
 	r.mu.Lock()
 	r.results = append(r.results, res)
 	if res.Label == verify.Proved && r.firstProved == "" {

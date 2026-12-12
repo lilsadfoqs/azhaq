@@ -79,6 +79,8 @@ type findingRecord struct {
 	Command      string   `json:"command"`
 	Collector    string   `json:"collector,omitempty"` // the collector of the stored row this record is read from
 	Run          string   `json:"run,omitempty"`       // the run of the workspace that found it
+	// NotTested is, on a row one read proved, what that read left untested.
+	NotTested string `json:"not_tested,omitempty"`
 	// Check is, for a lead, what would prove it.
 	Check string `json:"check,omitempty"`
 	// Also lists the other URLs that answered the same (same address, port,
@@ -298,6 +300,7 @@ func buildFindings(g *graphView) findingSet {
 		return set.Leads[i].Kind < set.Leads[j].Kind
 	})
 	set.Folds = folder.Groups(folded)
+	ceilRecords(&set)
 	return set
 }
 
@@ -554,6 +557,9 @@ func findingMarkdown(r findingRecord, group ...findingRecord) string {
 	}
 	if r.Check != "" {
 		fmt.Fprintf(&b, "  - check: %s\n", r.Check)
+	}
+	if r.NotTested != "" {
+		fmt.Fprintf(&b, "  - not tested: %s\n", r.NotTested)
 	}
 	return b.String()
 }
