@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -347,6 +348,10 @@ type standIn struct {
 	powered   string
 	body      string
 	everyPath bool
+	// serve, when set, answers in place of the fields above, and start is the path the run starts
+	// at ("/" when empty).
+	serve http.HandlerFunc
+	start string
 }
 
 // huntRowsOf runs a run against a stand-in and returns the rows hunt lists for
@@ -354,7 +359,11 @@ type standIn struct {
 func huntRowsOf(t *testing.T, s standIn) (rows []hunt.Row, base string) {
 	t.Helper()
 	useBuiltinIndex(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	start := s.start
+	if start == "" {
+		start = "/"
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" && !s.everyPath {
 			http.NotFound(w, r)
 			return
@@ -365,12 +374,16 @@ func huntRowsOf(t *testing.T, s standIn) (rows []hunt.Row, base string) {
 		}
 		w.WriteHeader(s.status)
 		_, _ = w.Write([]byte(s.body))
-	}))
+	})
+	if s.serve != nil {
+		handler = s.serve
+	}
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	egress.Reset()
 	db := filepath.Join(t.TempDir(), "w.db")
 	if _, errOut, err := captureBoth(t, func() error {
-		return cmdRun([]string{"-url", srv.URL + "/", "-db", db, "-depth", "0", "-no-favicon"})
+		return cmdRun([]string{"-url", srv.URL + start, "-db", db, "-depth", "0", "-no-favicon"})
 	}); err != nil && exitCode(err) != exitPartial {
 		t.Fatalf("run: %v\n%s", err, errOut)
 	}
@@ -384,7 +397,7 @@ func huntRowsOf(t *testing.T, s standIn) (rows []hunt.Row, base string) {
 			rows = append(rows, r)
 		}
 	}
-	return rows, srv.URL + "/"
+	return rows, srv.URL + start
 }
 
 // named is the row hunt lists for a product, nil when there is none.
@@ -458,6 +471,60 @@ func TestHuntNamesYApiFromItsPage(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) { checkNamed(t, s, "YApi", "") })
 	}
+}
+
+// YApi's own routing, from server/app.js of https://raw.githubusercontent.com/YMFE/yapi/master/server/app.js:
+// a path of letters, digits, "/", "-" and "_" that does not start with /api is the front page, a
+// path under /api is its JSON API, and every other path is a static file (here: none, so 404).
+func yapiServer(prefix string) http.HandlerFunc {
+	route := regexp.MustCompile(`^/[a-zA-Z0-9/\-_]*$`) // the /api paths are taken before it, as the lookahead of the original does
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, ok := strings.CutPrefix(r.URL.Path, strings.TrimSuffix(prefix, "/"))
+		switch {
+		case !ok || p == "":
+			http.NotFound(w, r)
+		case strings.HasPrefix(p, "/api"):
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			_, _ = w.Write([]byte(`{"errcode":40011,"errmsg":"请登录...","data":null}`))
+		case route.MatchString(p):
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(yapiIndex))
+		default:
+			http.NotFound(w, r)
+		}
+	}
+}
+
+// The detection template reads the title at "/" only, so a YApi that a proxy serves under a path
+// is named by the rule for the markup its client mounts on: the run starts at that path, or at
+// a root that redirects to it (the page it leads to is the root's answer). The stand-in routes as
+// YApi's server does. A run with the technology fingerprints off (-no-tech) names no product
+// from a page, so it is not one of these.
+func TestHuntNamesYApiServedUnderAPath(t *testing.T) {
+	t.Run("run starts under the path", func(t *testing.T) {
+		checkNamed(t, standIn{serve: yapiServer("/yapi/"), start: "/yapi/"}, "YApi", "")
+	})
+	t.Run("root redirects to the path", func(t *testing.T) {
+		under := yapiServer("/yapi/")
+		serve := func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/" {
+				http.Redirect(w, r, "/yapi/", http.StatusFound)
+				return
+			}
+			under(w, r)
+		}
+		rows, page := huntRowsOf(t, standIn{serve: serve})
+		r := named(rows, "YApi")
+		if r == nil || r.Proof == nil {
+			t.Fatalf("YApi behind a redirect is not named: %+v", rows)
+		}
+		if r.Proof.Target != page {
+			t.Errorf("the row says %q, want the page the run asked, %q", r.Proof.Target, page)
+		}
+	})
+	t.Run("at the root, with the server's own routing", func(t *testing.T) {
+		checkNamed(t, standIn{serve: yapiServer("/")}, "YApi", "")
+	})
 }
 
 // Apache Struts is named from its devMode problem report and from the 404 text
