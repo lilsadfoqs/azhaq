@@ -105,7 +105,7 @@ func mergedFindings(g *graphView) findingSet {
 	folds := map[string]engine.FoldGroup{}
 	for _, p := range g.parts {
 		part := *p
-		part.roles = g.roles
+		part.roles = nil // a roles verdict is no run's: added once below
 		set := buildFindings(&part)
 		for li, recs := range [][]findingRecord{set.Findings, set.Identifications, set.Leads} {
 			for _, r := range recs {
@@ -126,6 +126,10 @@ func mergedFindings(g *graphView) findingSet {
 				folds[k] = f
 			}
 		}
+	}
+	if len(g.roles) > 0 {
+		only := graphView{roles: g.roles, args: g.args} // no rows, so only the verdicts' records
+		out.Findings = append(out.Findings, buildFindings(&only).Findings...)
 	}
 	for _, f := range folds {
 		out.Folds = append(out.Folds, f)
@@ -165,10 +169,6 @@ func huntRowRuns(g *graphView, set findingSet) rowRuns {
 	for _, rs := range recs {
 		for _, r := range rs {
 			add(r.URL, r.Run)
-			add(r.Host, r.Run)
-			if r.Port > 0 {
-				add(r.Host+":"+strconv.Itoa(r.Port), r.Run)
-			}
 		}
 	}
 	// The run that mapped an entity, oldest first; a row that folds several
@@ -176,8 +176,21 @@ func huntRowRuns(g *graphView, set findingSet) rowRuns {
 	for _, p := range g.parts {
 		for _, r := range p.rows {
 			add(r.Entity.Key, p.run)
-			if r.Entity.Type == types.TypeURL {
+			switch r.Entity.Type {
+			case types.TypeURL:
 				add(hunt.GroupKey(r.Entity.Key, r.Role == "client-route"), p.run)
+			case types.TypePort:
+				if host, _, ok := strings.Cut(r.Entity.Key, "/"); ok {
+					add(host, p.run) // a service row is named HOST:PORT, without the protocol
+				}
+			}
+		}
+	}
+	for _, rs := range recs {
+		for _, r := range rs {
+			add(r.Host, r.Run)
+			if r.Port > 0 {
+				add(r.Host+":"+strconv.Itoa(r.Port), r.Run)
 			}
 		}
 	}
