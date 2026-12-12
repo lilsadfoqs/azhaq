@@ -232,6 +232,34 @@ jobs:
         # It connects to every ephemeral port, so it runs with nothing else.
         run: AZHAQ_EPHEMERAL_SCAN=1 go test -race -count=1 ./internal/portscan -run TestEphemeralRangeHasNoPhantomPorts
 
+  detect-data:
+    # internal/detect's templates are compiled by scripts/detectgen from the nuclei-templates
+    # release its SOURCE.md names (the commit pins it). It is compiled again and any byte of
+    # difference in the data fails, listing the templates that differ. Not in a test shard: it
+    # needs the network.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: release the data names
+        # Only the two directories detectgen reads: about 3 MB, not the whole repository.
+        run: |
+          tag=$(sed -n 's/^- Release tag: //p' internal/detect/SOURCE.md)
+          commit=$(sed -n 's/^- Commit: //p' internal/detect/SOURCE.md)
+          url=https://github.com/projectdiscovery/nuclei-templates.git
+          [ -n "$tag" ] && [ -n "$commit" ] || { echo "SOURCE.md names no tag or commit"; exit 1; }
+          [ "$(git ls-remote "$url" "refs/tags/$tag" "refs/tags/$tag^{}" | tail -n 1 | cut -f1)" = "$commit" ] ||
+            { echo "tag $tag is not commit $commit"; exit 1; }
+          git init -q "$RUNNER_TEMP/nuclei-templates"
+          cd "$RUNNER_TEMP/nuclei-templates"
+          git sparse-checkout set http/technologies http/exposed-panels
+          git fetch -q --depth 1 --filter=blob:none "$url" "$commit"
+          git checkout -q FETCH_HEAD
+      - name: compile again and compare
+        run: go run ./scripts/detectgen -src "$RUNNER_TEMP/nuclei-templates" -check internal/detect
+
   install-check:
     # The install script, checked against a build, not a real release: a
     # goreleaser snapshot (no sign, sbom or docker image; nothing published),

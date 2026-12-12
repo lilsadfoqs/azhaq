@@ -58,4 +58,10 @@ Unpack a nuclei-templates release, then run from the repository root:
 go run ./scripts/detectgen -src DIR -out internal/detect -tag TAG -commit SHA
 ```
 
-The output is deterministic: the same release gives the same bytes.
+The output is deterministic: the same release gives the same data, byte for byte (the compressed
+bytes around it differ between Go releases). CI compiles the release this file names again and
+fails on any difference in the data, listing the templates that differ:
+
+```
+go run ./scripts/detectgen -src DIR -check internal/detect
+```
