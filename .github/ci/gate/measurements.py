@@ -44,7 +44,7 @@ def section(text, name, lines):
 
 def fit(record, path):
     tools, claims = [], []
-    rows = [f"Source: [bench {record['commit']}](../{path}). Row numbers start at one in the checks array.", "",
+    rows = [f"Source: [bench {record['commit']}]({REPO}/blob/next/{path}). Row numbers start at one in the checks array.", "",
             "| Tool | Job | Passing check |", "| --- | --- | --- |"]
     for tool, job, index in replacements(record["checks"]):
         tools.append(tool)

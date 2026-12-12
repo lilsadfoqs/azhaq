@@ -7,7 +7,7 @@ For application owners and authorized reviewers who need an inventory of their o
 These comparisons cover the named job in the default benchmark profile. They say nothing about parity on every flag, cost or input. See the [head-to-head results](../README.md#head-to-head) for differences in coverage and resource use.
 
 <!-- fit:begin -->
-Source: [bench e03124cc](../bench/history/2026-12-09T134934-e03124cc.json). Row numbers start at one in the checks array.
+Source: [bench e03124cc](https://github.com/lilsadfoqs/azhaq/blob/next/bench/history/2026-12-09T134934-e03124cc.json). Row numbers start at one in the checks array.
 
 | Tool | Job | Passing check |
 | --- | --- | --- |
