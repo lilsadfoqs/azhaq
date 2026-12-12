@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -374,12 +375,66 @@ func TestBuildNamesTakeTheBestSource(t *testing.T) {
 	if got := res.Meta.Names[advisory.ProductKey("thing")]; len(got) != 1 || got[0] != "vendor:thing" {
 		t.Errorf("thing %v, want the wappalyzer product only", got)
 	}
-	// Two products of one guessing source answer to "other": it reaches none.
+	// Two products of one guessing source answer to "other": it is listed with both, never
+	// dropped, and reaches neither as a plain name.
 	if got, ok := res.Meta.Names[advisory.ProductKey("other")]; ok {
 		t.Errorf("other %v, want no product: two vendors answer to it", got)
 	}
-	if len(res.Report.AmbiguousNames) != 1 {
-		t.Errorf("ambiguous names %v", res.Report.AmbiguousNames)
+	if got := res.Meta.Ambiguous[advisory.ProductKey("other")]; !slices.Equal(got, []string{"a:other", "b:other"}) {
+		t.Errorf("other lists %v, want both candidates", got)
+	}
+	if len(res.Report.AmbiguousNames) != 1 || res.Report.Ambiguous != 1 {
+		t.Errorf("ambiguous names %v (%d)", res.Report.AmbiguousNames, res.Report.Ambiguous)
+	}
+}
+
+// An ambiguous name keeps the product of its best vendor when another name reaches that
+// product at a strictly better tier; a tie stays ambiguous, is listed with its candidates and
+// is counted. A vendor the map names for another product is not a reason to choose it.
+func TestBuildAmbiguousNameKeepsItsBestVendor(t *testing.T) {
+	rec := func(id, product string) string {
+		return `{"cve":{"id":"` + id + `","vulnStatus":"Analyzed","configurations":[{"nodes":[{"cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:` + product + `:1.0:*:*:*:*:*:*:*"}]}]}]}}`
+	}
+	o := pinned(t)
+	o.Map = []MapLine{
+		// A clear winner: a wappalyzer line under another name reaches one of the two products.
+		{"Widget", "acme:widget", SourceCPEDetect},
+		{"Widget", "zeta:widget", SourceCPEDetect},
+		{"Widget Suite", "acme:widget", SourceWappalyzer},
+		// A tie: nothing tells them apart.
+		{"Doohickey", "a:doohickey", SourceCPEDetect},
+		{"Doohickey", "b:doohickey", SourceCPEDetect},
+		// A tie even though the map names the vendor of one of them by a hand line.
+		{"Gizmo", "gadgetcorp:gizmo", SourceCPEDetect},
+		{"Gizmo", "othercorp:gizmo", SourceCPEDetect},
+		{"Gadget Pro", "gadgetcorp:pro", SourceHand},
+	}
+	var recs []string
+	for i, c := range []string{"acme:widget", "zeta:widget", "a:doohickey", "b:doohickey", "gadgetcorp:gizmo", "othercorp:gizmo", "gadgetcorp:pro"} {
+		recs = append(recs, rec(fmt.Sprintf("CVE-2021-%04d", 100+i), c))
+	}
+	o.Feeds = feed(`{"timestamp":"2026-11-11T00:00:00","vulnerabilities":[` + strings.Join(recs, ",") + `]}`)
+	res, err := Build(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.Meta
+	if got := m.Names[advisory.ProductKey("Widget")]; !slices.Equal(got, []string{"acme:widget"}) {
+		t.Errorf("widget %v, want acme:widget, the one a better tier reaches", got)
+	}
+	// The kept name still lists the products that answer to it, for the lead to say so.
+	if got := m.Ambiguous[advisory.ProductKey("Widget")]; !slices.Equal(got, []string{"acme:widget", "zeta:widget"}) {
+		t.Errorf("widget lists %v", got)
+	}
+	for _, n := range []string{"Doohickey", "Gizmo"} {
+		k := advisory.ProductKey(n)
+		if _, ok := m.Names[k]; ok || len(m.Ambiguous[k]) != 2 {
+			t.Errorf("%s: names %v, ambiguous %v, want a tie listed with its two candidates", n, m.Names[k], m.Ambiguous[k])
+		}
+	}
+	r := res.Report
+	if r.Ambiguous != 3 || len(r.AmbiguousResolved) != 1 || len(r.AmbiguousNames) != 2 {
+		t.Errorf("ambiguous %d, kept %v, listed %v, want 3, 1 and 2", r.Ambiguous, r.AmbiguousResolved, r.AmbiguousNames)
 	}
 }
 
@@ -408,7 +463,10 @@ func TestBuildNamesThatFoldToOneKeyReachNothingUntilAServiceLineIsWritten(t *tes
 	}
 	res := build(catalogue...)
 	if got, ok := res.Meta.Names[advisory.ProductKey("Pure-FTPd")]; ok {
-		t.Errorf("catalogue lines alone reach %v, want none (two products answer to one key)", got)
+		t.Errorf("catalogue lines alone reach %v, want none as a plain name (two products answer to one key)", got)
+	}
+	if got := res.Meta.Ambiguous[advisory.ProductKey("Pure-FTPd")]; len(got) != 2 {
+		t.Errorf("catalogue lines alone list %v, want both products as candidates", got)
 	}
 	if len(res.Report.AmbiguousNames) != 1 {
 		t.Errorf("ambiguous names %v", res.Report.AmbiguousNames)
@@ -416,6 +474,9 @@ func TestBuildNamesThatFoldToOneKeyReachNothingUntilAServiceLineIsWritten(t *tes
 	res = build(append(catalogue, MapLine{"Pure-FTPd", "pureftpd:pure-ftpd", SourceService}, MapLine{"Pure-FTPd", "pureftpd:pureftpd", SourceService})...)
 	if got := res.Meta.Names[advisory.ProductKey("Pure-FTPd")]; len(got) != 2 {
 		t.Errorf("with service lines Pure-FTPd reaches %v, want both products", got)
+	}
+	if _, ok := res.Meta.Ambiguous[advisory.ProductKey("Pure-FTPd")]; ok || res.Report.Ambiguous != 0 {
+		t.Errorf("with service lines Pure-FTPd is ambiguous: %v", res.Meta.Ambiguous)
 	}
 }
 
@@ -517,5 +578,72 @@ func TestParseMapNotesReadsTheHeaderReasons(t *testing.T) {
 	}
 	if n.LeftOut["A b"] != "not a product" || n.NoRecord["C"] != "none found" || n.NoVersion["D"] != "no release" || len(n.LeftOut)+len(n.NoRecord)+len(n.NoVersion) != 3 {
 		t.Errorf("notes %+v", n)
+	}
+}
+
+// Held counts the records of each vendor:product, mapped or not: once for a record that
+// names it twice, and not for a match with no version ("-"), a negated node or a rejected record.
+func TestBuildCountsTheRecordsOfProductsTheMapLacks(t *testing.T) {
+	rec := func(id, status, node string) string {
+		return `{"cve":{"id":"` + id + `","vulnStatus":"` + status + `","configurations":[{"nodes":[` + node + `]}]}}`
+	}
+	match := func(cpe, extra string) string {
+		return `{"vulnerable":true,"criteria":"cpe:2.3:a:` + cpe + `:*:*:*:*:*:*:*:*"` + extra + `}`
+	}
+	node := func(neg string, ms ...string) string {
+		return `{"operator":"OR"` + neg + `,"cpeMatch":[` + strings.Join(ms, ",") + `]}`
+	}
+	res, err := withFeed(t, strings.Join([]string{
+		rec("CVE-2020-0001", "Analyzed", node("", match("nobody:widget", `,"versionEndExcluding":"2.0"`), match("nobody:widget", `,"versionEndExcluding":"3.0"`))),
+		rec("CVE-2020-0002", "Analyzed", node("", match("nobody:widget", `,"versionEndExcluding":"2.5"`))),
+		rec("CVE-2020-0003", "Analyzed", node("", strings.Replace(match("nobody:gadget", ""), ":*:*:*", ":-:*:*", 1))),
+		rec("CVE-2020-0004", "Analyzed", node(`,"negate":true`, match("nobody:gizmo", `,"versionEndExcluding":"1.0"`))),
+		rec("CVE-2020-0005", "Rejected", node("", match("nobody:gizmo", `,"versionEndExcluding":"1.0"`))),
+	}, ","))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Report.Held["nobody:widget"]; got != 2 {
+		t.Errorf("widget held by %d records, want 2", got)
+	}
+	for _, p := range []string{"nobody:gadget", "nobody:gizmo"} {
+		if n, ok := res.Report.Held[p]; ok {
+			t.Errorf("%s held by %d records, want none", p, n)
+		}
+	}
+}
+
+// A name that reached a product before a map change reaches it after: a KEV product no
+// line names is reached by its own product name, and a line for it under another name
+// (a vendor-prefixed one) must not take that name away. A product with no KEV record
+// gets no such name from a line.
+func TestBuildKeepsTheNameAKEVProductHadWhenALineIsAdded(t *testing.T) {
+	rec := func(id, cpe string) string {
+		return `{"cve":{"id":"` + id + `","vulnStatus":"Analyzed","configurations":[{"nodes":[{"operator":"OR","cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:` + cpe + `:*:*:*:*:*:*:*:*","versionEndExcluding":"2.0"}]}]}]}}`
+	}
+	kev := []byte(`{"dateReleased":"2026-11-10T00:00:00Z","count":1,"vulnerabilities":[{"cveID":"CVE-2020-0100","vendorProject":"Acme","product":"Finesse"}]}`)
+	build := func(m ...MapLine) *Result {
+		o := pinned(t)
+		o.KEV, o.Map = kev, m
+		o.Feeds = feed(`{"timestamp":"2026-11-11T00:00:00","vulnerabilities":[` + rec("CVE-2020-0100", "acme:finesse") + "," + rec("CVE-2020-0101", "acme:widget") + `]}`)
+		res, err := Build(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	reach := func(res *Result, name string) []string { return res.Meta.Names[advisory.ProductKey(name)] }
+	before := build()
+	if got := reach(before, "finesse"); !slices.Equal(got, []string{"acme:finesse"}) {
+		t.Fatalf("a KEV product reaches %v by its own name, want acme:finesse", got)
+	}
+	after := build(MapLine{"Acme Finesse", "acme:finesse", SourceHand}, MapLine{"Acme Widget", "acme:widget", SourceHand})
+	for _, name := range []string{"finesse", "Acme Finesse"} {
+		if got := reach(after, name); !slices.Equal(got, []string{"acme:finesse"}) {
+			t.Errorf("after a line, %q reaches %v, want acme:finesse", name, got)
+		}
+	}
+	if got := reach(after, "widget"); len(got) != 0 {
+		t.Errorf("a product with no KEV record gets the name widget from a line: %v", got)
 	}
 }

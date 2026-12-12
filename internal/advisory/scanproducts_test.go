@@ -2,6 +2,7 @@ package advisory_test
 
 import (
 	"bufio"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -130,11 +131,11 @@ func TestEveryScanProductHasALineOrAReason(t *testing.T) {
 			t.Errorf("%q is named by the scan and has no line that reaches records in the product map and no reason in its header", name)
 		}
 	}
-	for _, listed := range []map[string]string{leftOut, noRecord, noVersion} {
-		for name := range listed {
-			if !slices.Contains(names, name) {
-				t.Errorf("the header lists %q, which the scan does not name", name)
-			}
+	// A reason is for a name the scan reports or one the detection templates, wappalyzer
+	// rules or catalogue report (TestHeaderReasonsAreForReportedNamesThatReachNothing).
+	for _, name := range slices.Collect(maps.Keys(noVersion)) {
+		if !slices.Contains(names, name) {
+			t.Errorf("the header lists %q, which the scan does not name", name)
 		}
 	}
 	for name := range noVersion {

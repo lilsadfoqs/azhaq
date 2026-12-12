@@ -30,6 +30,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/advisory/build"
 	"github.com/lilsadfoqs/azhaq/internal/portscan"
+	"github.com/lilsadfoqs/azhaq/internal/productname"
 	"github.com/lilsadfoqs/azhaq/internal/wappalyzer"
 )
 
@@ -57,7 +58,8 @@ func run() error {
 	refresh := flag.Bool("refresh", false, "download again what the cache holds")
 	minCVSS := flag.Float64("min-cvss", 0, "keep a record below this CVSS score only when it is on KEV (0: keep all); for a size budget")
 	draft := flag.String("draft-map", "", "write FILE with a map line for each product the catalogues name with a CPE and the map lacks, and stop")
-	unmapped := flag.String("unmapped", "", "write FILE with the catalogue products the map has no line for, and the port scan's names with no line that reaches records and no reason in the map's header")
+	unmapped := flag.String("unmapped", "", "write FILE with the catalogue products the map has no line or reason for, the port scan's names with no line that reaches records and no reason in the map's header, and the names of detection templates and wappalyzer rules that fold to a product the feeds hold records for and reach none, with no reason")
+	detectPack := flag.String("detect", "internal/detect/templates.json.gz", "the compiled detection templates, for the names they report")
 	built := flag.String("built", time.Now().UTC().Format("2006-01-02"), "the day to record as the build day")
 	flag.Parse()
 
@@ -127,7 +129,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	return unmappedFile(*unmapped, cat, lines, scanUnmapped(portscan.ProductNames(), res.Meta.Names, notes))
+	reported, err := build.ReportedNames(*detectPack)
+	if err != nil {
+		return err
+	}
+	return unmappedFile(*unmapped, cat, lines, notes, scanUnmapped(portscan.ProductNames(), res.Meta.Names, notes),
+		identifiedUnmapped(reported, res.Report.Held, res.Meta.Names, notes))
 }
 
 // mapNotes reads the reasons in the header of the product map.
@@ -156,7 +163,18 @@ func report(res *build.Result, size int, out string) {
 	fmt.Printf("KEV CVEs with no application or OS product to index: %d\n", len(r.KEVNoProduct))
 	fmt.Printf("CVEs NVD marks exploited that the KEV file lacks: %d\n", len(r.KEVMismatch))
 	fmt.Printf("map lines with no NVD record: %d\n", len(r.NoRecords))
-	fmt.Printf("names two catalogue products answer to, reaching none: %d\n", len(r.AmbiguousNames))
+	fmt.Printf("names two products answer to at their best tier: %d; kept the better one for %d, listed with their candidates (product ambiguous) for %d\n", r.Ambiguous, len(r.AmbiguousResolved), len(r.AmbiguousNames))
+	for _, k := range r.AmbiguousNames {
+		fmt.Printf("  ambiguous: %s: %s\n", k, strings.Join(m.Ambiguous[k], ", "))
+	}
+	var settled []string
+	for k, v := range r.AmbiguousResolved {
+		settled = append(settled, k+" -> "+v+" (one of "+strings.Join(m.Ambiguous[k], ", ")+")")
+	}
+	sort.Strings(settled)
+	for _, l := range settled {
+		fmt.Printf("  settled: %s\n", l)
+	}
 	fmt.Printf("KEV products no map line names, indexed under their own CPE name: %d\n", len(r.AutoProducts))
 	if len(r.NoRecords) > 0 {
 		var l []string
@@ -274,9 +292,17 @@ func writeDraft(path string, cat []product, lines []build.MapLine) error {
 	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
-// unmappedFile lists the catalogue products the map has no line for and the
-// port scan's names (scan, one a line) that reach no record and have no reason.
-func unmappedFile(path string, cat []product, lines []build.MapLine, scan []string) error {
+// unmappedFile lists the catalogue products the map has no line for and no reason, the
+// port scan's names (scan, one a line) that reach no record and have no reason, and the
+// names of detection templates, wappalyzer rules and the scan whose product the feeds hold
+// records for and that nothing reaches (identified).
+func unmappedFile(path string, cat []product, lines []build.MapLine, notes build.MapNotes, scan []string, identified []build.Unreached) error {
+	reasoned := map[string]bool{}
+	for _, m := range []map[string]string{notes.LeftOut, notes.NoRecord} {
+		for n := range m {
+			reasoned[productname.Key(n)] = true
+		}
+	}
 	named := map[string]bool{}
 	for _, l := range lines {
 		named[l.Source+"\x00"+l.Name] = true
@@ -284,15 +310,19 @@ func unmappedFile(path string, cat []product, lines []build.MapLine, scan []stri
 	var b strings.Builder
 	n, total := 0, len(cat)
 	for _, p := range cat {
-		if !named[p.Source+"\x00"+p.Name] {
+		if !named[p.Source+"\x00"+p.Name] && !reasoned[productname.Key(p.Name)] {
 			fmt.Fprintf(&b, "%s\t%s\t%s\n", p.Source, p.Name, p.CPE)
 			n++
 		}
 	}
-	fmt.Printf("catalogue products %d; with a line in the map %d; with none %d\n", total, total-n, n)
+	fmt.Printf("catalogue products %d; with no line and no reason in the map %d\n", total, n)
 	fmt.Printf("port scan names with no line that reaches records and no reason in the header: %d\n", len(scan))
 	for _, name := range scan {
 		fmt.Fprintf(&b, "scan\t%s\t\n", name)
+	}
+	fmt.Printf("names of detection templates, wappalyzer rules and the scan that fold to a product the feeds hold records for, reach none and have no reason in the header: %d\n", len(identified))
+	for _, u := range identified {
+		fmt.Fprintf(&b, "identified\t%s\t%s\t%s\n", u.Name, u.From, strings.Join(u.Products, ","))
 	}
 	if path == "" {
 		return nil
