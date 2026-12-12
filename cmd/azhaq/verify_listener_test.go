@@ -60,7 +60,7 @@ func TestVerifyOneReadAndOneFindingForAListenerReachedByNames(t *testing.T) {
 	if c := set.counts(); c.Findings != 1 {
 		t.Errorf("tier counts %+v", c)
 	}
-	pairs := listenerPairs(set)
+	pairs := listenerPairs(set, nil)
 	if len(pairs) != 1 || !slices.Equal(pairs[0].l.Also, []string{"127.0.0.1", "www.example.com"}) {
 		t.Errorf("listener rows %+v, want one naming the other hosts", pairs)
 	}

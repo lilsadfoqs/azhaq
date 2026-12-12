@@ -2,6 +2,7 @@ package hunt
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/lilsadfoqs/azhaq/internal/proof"
@@ -50,6 +51,9 @@ type Ident struct {
 	// another name on this listener (each with the version it stated, when that
 	// is not the row's): evidence on the row, not a row of its own.
 	DetectedBy []string `json:"detected_by,omitempty"`
+	// PageTitle is the title of the listener's root page, when it answered: what
+	// the page calls itself, beside the product a rule named.
+	PageTitle string `json:"page_title,omitempty"`
 }
 
 // NextAdvisory is an advisory of a listener's product and version that follows
@@ -119,6 +123,9 @@ func (l Listener) row(db string) Row {
 	}
 	if len(id.DetectedBy) > 0 {
 		named += "; also named by " + join(id.DetectedBy, 3)
+	}
+	if id.PageTitle != "" {
+		named += "; its root page is titled " + strconv.Quote(clip(id.PageTitle, 80))
 	}
 	rs := []Reason{{"identified", named}}
 	if id.AdvisoryID != "" {

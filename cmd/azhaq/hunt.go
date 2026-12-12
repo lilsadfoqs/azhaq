@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
+	"github.com/lilsadfoqs/azhaq/internal/httprow"
 	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/takeover"
@@ -27,7 +29,7 @@ func cmdHunt(args []string) error {
 	var roles stringsFlag
 	fs.Var(&roles, "roles", "the JSONL `azhaq roles -json` printed: rows where one role reached another's data rank first (repeatable)")
 	since := fs.Duration("since", 7*24*time.Hour, "first seen within this long is new: a bonus, never the reason a row ranks")
-	limit := fs.Int("limit", 0, "rows at most, best first (default: every finding, name an outsider can register and identification, 49 rows at most, then leads up to 25 rows)")
+	limit := fs.Int("limit", 0, "rows at most, best first (default: every finding, name an outsider can register and identification with an advisory, 49 rows at most, then the best other rows up to 25 rows)")
 	asJSON := fs.Bool("json", false, "one JSON object per row, and the summary as JSON on stderr")
 	if err := parse(fs, args); err != nil {
 		return err
@@ -166,7 +168,7 @@ func huntRows(g *graphView, path string, roles []hunt.RoleRow, since time.Durati
 		}
 		in.Takeovers = append(in.Takeovers, hunt.Takeover{Host: t.Host, Strong: t.Strength == "strong" && verified, Dangling: t.Strength == "dangling" || (t.Strength == "strong" && !verified), Detail: takeoverDetail(t.Finding)})
 	}
-	in.Listeners = listenersOf(set)
+	in.Listeners = listenersOf(set, rootTitles(g.obs))
 	in.Leads = iconLeads(set)
 	for _, r := range set.Findings {
 		switch {
@@ -202,12 +204,67 @@ func huntRows(g *graphView, path string, roles []hunt.RoleRow, since time.Durati
 // set is already in), with how many advisories the version matches; and the
 // findings a read proved on a listener. Nothing here is a record the findings
 // output does not list.
-func listenersOf(set findingSet) []hunt.Listener {
+func listenersOf(set findingSet, titles map[string]string) []hunt.Listener {
 	var out []hunt.Listener
-	for _, p := range listenerPairs(set) {
+	for _, p := range listenerPairs(set, titles) {
 		out = append(out, p.l)
 	}
 	return out
+}
+
+// rootTitles are the titles of the root pages that answered, by host:port:
+// what a page calls itself, which a row shows beside the product a rule named.
+func rootTitles(obs []types.StoredObservation) map[string]string {
+	out := map[string]string{}
+	for _, o := range obs {
+		if o.Collector != "azhaq-http" || o.Kind != "application" {
+			continue
+		}
+		row, err := httprow.ParseRow(o.Payload)
+		if err != nil || row.Title == "" {
+			continue
+		}
+		status := row.Status
+		if row.FinalStatus != 0 {
+			status = row.FinalStatus
+		}
+		u, err := url.Parse(row.URL)
+		if err != nil || status < 200 || status > 299 || (u.Path != "" && u.Path != "/") || u.RawQuery != "" {
+			continue
+		}
+		at := hostPortOf(u)
+		// A root that redirects to another origin shows that origin's page.
+		if f, err := url.Parse(row.FinalURL); row.FinalURL != "" && (err != nil || hostPortOf(f) != at) {
+			continue
+		}
+		if _, ok := out[at]; !ok {
+			out[at] = strings.Join(strings.Fields(row.Title), " ")
+		}
+	}
+	return out
+}
+
+// hostPortOf is a URL's lower-case host and port, the scheme's port when none is written.
+func hostPortOf(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
+	}
+	return strings.ToLower(u.Hostname()) + ":" + port
+}
+
+// pageTitleOf is the root page title of a listener: its own host's, else the
+// first of its other names that has one.
+func pageTitleOf(titles map[string]string, host string, port int, also []string) string {
+	for _, h := range append([]string{host}, also...) {
+		if t := titles[strings.ToLower(h)+":"+strconv.Itoa(port)]; t != "" {
+			return t
+		}
+	}
+	return ""
 }
 
 // listenerPair is a listener row with the record it is read from.
@@ -216,12 +273,17 @@ type listenerPair struct {
 	l   hunt.Listener
 }
 
-func listenerPairs(set findingSet) []listenerPair {
+func listenerPairs(set findingSet, titles map[string]string) []listenerPair {
 	var out []listenerPair
 	toListener := func(r findingRecord, kind string) hunt.Listener {
-		return hunt.Listener{Ident: hunt.Ident{Kind: kind, What: r.Kind, Host: r.Host, Port: r.Port, Product: r.Product, Version: r.Version, Source: r.Source, DetectedBy: r.DetectedBy,
+		l := hunt.Listener{Ident: hunt.Ident{Kind: kind, What: r.Kind, Host: r.Host, Port: r.Port, Product: r.Product, Version: r.Version, Source: r.Source, DetectedBy: r.DetectedBy,
 			AdvisoryID: r.AdvisoryID, AdvisoryURL: r.AdvisoryURL, Label: r.Label, Severity: r.Severity, KEV: r.KEV, CVSS: r.CVSS,
 			Precondition: r.Precondition, Settled: r.Settled, Evidence: r.Evidence, Command: r.Command, Also: otherNames(r)}, Proof: r.Proof}
+		// A product the title itself named says the title already.
+		if r.Source != advisory.SourceTitle {
+			l.PageTitle = pageTitleOf(titles, r.Host, r.Port, l.Also)
+		}
+		return l
 	}
 	for _, r := range set.Findings {
 		if r.Collector == "azhaq-verify" {
@@ -256,7 +318,7 @@ func listenerPairs(set findingSet) []listenerPair {
 }
 
 // headlineSays is what the default list holds, in the words of its note.
-const headlineSays = "every finding, every name an outsider can register and every identification, 49 rows and 19 version-only advisory candidates at most, then the best leads up to 25 rows"
+const headlineSays = "every finding, every name an outsider can register and every identification with an advisory, 49 rows and 19 version-only advisory candidates at most, then the best other rows up to 25 rows"
 
 // huntLine is the next line a run names first: hunt, with the rows of the
 // workspace by tier and, when its default list leaves some out, how many it

@@ -371,7 +371,7 @@ func TestListenersOfTakesOneRowForEachProduct(t *testing.T) {
 			{Tier: "identification", Kind: "software-version", Label: "version-only", Host: "10.0.0.5", Port: 22, Product: "OpenSSH"},
 		},
 	}
-	got := listenersOf(set)
+	got := listenersOf(set, nil)
 	if len(got) != 3 {
 		t.Fatalf("%d listener rows, want 3: %+v", len(got), got)
 	}

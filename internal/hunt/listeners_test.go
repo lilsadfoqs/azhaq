@@ -96,3 +96,28 @@ func TestListenerRowSaysWhatElseNamedItsProduct(t *testing.T) {
 		t.Errorf("JSON row %v lacks detected_by", m)
 	}
 }
+
+// A listener row says what its root page calls itself, after what named the
+// product, in the reason and as a field; a long title is cut.
+func TestListenerRowSaysItsRootPageTitle(t *testing.T) {
+	l := listener("identification", "10.0.0.5", 8080, "PHP", "7.4.33", "", "version-only")
+	l.Source, l.PageTitle = "header X-Powered-By", "Team Console"
+	rows := ListenerRows([]Listener{l}, "w.db")
+	if want := `PHP 7.4.33, named by header X-Powered-By; its root page is titled "Team Console"`; len(rows) != 1 || rows[0].Reasons[0].Detail != want {
+		t.Fatalf("rows %+v, want the reason %s", rows, want)
+	}
+	raw, _ := json.Marshal(rows[0])
+	if !strings.Contains(string(raw), `"page_title":"Team Console"`) {
+		t.Errorf("JSON row %s lacks page_title", raw)
+	}
+	l.PageTitle = strings.Repeat("a", 200)
+	if d := ListenerRows([]Listener{l}, "w.db")[0].Reasons[0].Detail; !strings.HasSuffix(d, strings.Repeat("a", 80)+"…\"") {
+		t.Errorf("a long title is not cut at 80: %s", d)
+	}
+	// No title: the reason and the JSON say nothing of one.
+	l.PageTitle = ""
+	raw, _ = json.Marshal(ListenerRows([]Listener{l}, "w.db")[0])
+	if strings.Contains(string(raw), "page_title") || strings.Contains(string(raw), "is titled") {
+		t.Errorf("a row with no title names one: %s", raw)
+	}
+}

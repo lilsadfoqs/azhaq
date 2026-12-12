@@ -59,8 +59,8 @@ func crowdedDanglingWorkspace(t *testing.T) string {
 func TestHuntDefaultRowsHoldAClaimableDanglingName(t *testing.T) {
 	db := crowdedDanglingWorkspace(t)
 	rows, sum := huntJSON(t, db)
-	if len(rows) != 42 {
-		t.Fatalf("%d default rows, want the 2 names and the 40 identifications", len(rows))
+	if len(rows) != 25 {
+		t.Fatalf("%d default rows, want 25: the 2 names and the 23 best of the 40 identifications", len(rows))
 	}
 	all, allSum := huntJSON(t, db, "-limit", "1000")
 	if len(all) != 43 {

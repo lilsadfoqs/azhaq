@@ -1,32 +1,89 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lilsadfoqs/azhaq/internal/advisory"
+	"github.com/lilsadfoqs/azhaq/store"
+	"github.com/lilsadfoqs/azhaq/types"
 )
 
-// Without -limit, hunt lists the headline: every finding, every name an
-// outsider can register and every identification, and counts the rest by
-// label in its note; -limit N lists the best N rows as it always did.
-func TestHuntDefaultListIsTheHeadline(t *testing.T) {
-	db := crowdedDanglingWorkspace(t) // 40 named listeners, 2 names an outsider can register, 1 other dangling name
-	rows, sum := huntJSON(t, db)
-	if len(rows) != 42 || sum["results"] != float64(42) {
-		t.Fatalf("%d rows (results %v), want 42: the 2 names and the 40 identifications", len(rows), sum["results"])
+// advisedWorkspace is crowdedDanglingWorkspace with an advisory stored for the
+// first n listeners that have a version (20 have one), as a run stores it.
+func advisedWorkspace(t *testing.T, n int) string {
+	t.Helper()
+	db := crowdedDanglingWorkspace(t)
+	st, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for i, r := range rows {
-		if r["rank"] != float64(i+1) {
-			t.Fatalf("row %d has rank %v: the list keeps the ranks", i+1, r["rank"])
+	defer st.Close()
+	runs, err := st.Runs()
+	if err != nil || len(runs) == 0 {
+		t.Fatalf("runs %v %v", runs, err)
+	}
+	st.UseRun(runs[len(runs)-1].ID)
+	for i := 2; i <= 40 && n > 0; i, n = i+2, n-1 {
+		host := fmt.Sprintf("127.0.0.%d", i)
+		ent, err := st.UpsertEntity(types.TypeHostname, host, time.Now())
+		if err != nil {
+			t.Fatal(err)
 		}
+		raw, _ := json.Marshal(advisory.Lead{AdvisoryID: "CVE-A", Label: "affected", Target: host + ":6379", Host: host, Port: 6379,
+			Service: "redis", Product: "Redis", VersionSeen: "7.0.0", AffectedRange: "before 7.0.5",
+			Advisories: []advisory.Ref{{ID: "CVE-A", Label: "affected"}}})
+		if _, err := st.AddObservation(ent.ID, types.Observation{Collector: "azhaq-advisories", Kind: "advisory", Payload: raw, ObservedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return db
+}
+
+func advisedRows(rows []map[string]any) (advised, plain int) {
+	for _, r := range rows {
+		if r["tier"] != "identification" {
+			continue
+		}
+		if id, _ := r["advisory_id"].(string); id != "" {
+			advised++
+		} else {
+			plain++
+		}
+	}
+	return advised, plain
+}
+
+// Without -limit, hunt lists the headline: every finding, every name an
+// outsider can register and every identification with an advisory, filled
+// with the best other rows up to 25, and counts the rest by label in its
+// note; -limit N lists the best N rows as it always did.
+func TestHuntDefaultListIsTheHeadline(t *testing.T) {
+	db := advisedWorkspace(t, 12) // 40 named listeners, 12 with an advisory, 2 names an outsider can register, 1 other dangling name
+	rows, sum := huntJSON(t, db)
+	if len(rows) != 25 || sum["results"] != float64(25) {
+		t.Fatalf("%d rows (results %v), want 25: the 2 names, the 12 identifications with an advisory and 11 others", len(rows), sum["results"])
+	}
+	if advised, plain := advisedRows(rows); advised != 12 || plain != 11 {
+		t.Fatalf("%d identifications with an advisory and %d without, want 12 and 11", advised, plain)
+	}
+	last := 0.0
+	for i, r := range rows {
+		rank, _ := r["rank"].(float64)
+		if rank <= last {
+			t.Fatalf("row %d has rank %v after %v: the list keeps the ranks, in order", i+1, r["rank"], last)
+		}
+		last = rank
 		if r["key"] == "old.example.org" {
 			t.Errorf("a dangling name on no list is in the default rows: %v", r)
 		}
 	}
 	notes := fmt.Sprint(sum["notes"])
-	for _, want := range []string{"43 rows have a signal", "the list is the 42 to read first", "every finding, every name an outsider can register and every identification",
-		"1 are left out (1 dangling-dns)", "-limit 43 prints them all"} {
+	for _, want := range []string{"43 rows have a signal", "the list is the 25 to read first", "every finding, every name an outsider can register and every identification with an advisory",
+		"18 are left out (17 identification, no advisory, 1 dangling-dns)", "-limit 43 prints them all"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("the note lacks %q: %s", want, notes)
 		}
@@ -34,8 +91,13 @@ func TestHuntDefaultListIsTheHeadline(t *testing.T) {
 	// -limit N: the best N rows, and the rest counted by label.
 	limited, lsum := huntJSON(t, db, "-limit", "25")
 	lnotes := fmt.Sprint(lsum["notes"])
-	if len(limited) != 25 || !strings.Contains(lnotes, "-limit 25 printed the first 25 (best first), 18 are left out (17 identification, version-only, 1 dangling-dns)") {
+	if len(limited) != 25 || !strings.Contains(lnotes, "-limit 25 printed the first 25 (best first), 18 are left out (") {
 		t.Errorf("-limit 25: %d rows, notes %s", len(limited), lnotes)
+	}
+	for i, r := range limited {
+		if r["rank"] != float64(i+1) {
+			t.Fatalf("-limit 25: row %d has rank %v", i+1, r["rank"])
+		}
 	}
 	// Everything listed: no note about rows left out.
 	if all, asum := huntJSON(t, db, "-limit", "1000"); len(all) != 43 || strings.Contains(fmt.Sprint(asum["notes"]), "left out (") {
@@ -46,16 +108,28 @@ func TestHuntDefaultListIsTheHeadline(t *testing.T) {
 	}
 }
 
+// Twenty listeners whose advisory rests on the version alone: 19 are listed,
+// the twentieth is counted in the note under its label.
+func TestHuntDefaultListHoldsFewerThan20VersionOnlyCandidates(t *testing.T) {
+	rows, sum := huntJSON(t, advisedWorkspace(t, 20))
+	if advised, plain := advisedRows(rows); len(rows) != 25 || advised != 19 || plain != 4 {
+		t.Fatalf("%d rows, %d with an advisory, %d without; want 25, 19 and 4", len(rows), advised, plain)
+	}
+	if notes := fmt.Sprint(sum["notes"]); !strings.Contains(notes, "18 are left out (16 identification, no advisory, 1 dangling-dns, 1 identification, version-only)") {
+		t.Errorf("the note: %s", notes)
+	}
+}
+
 // A run's next line counts the workspace's rows by tier and, when hunt's
 // default list leaves some out, says how many it lists to read first.
 func TestHuntLineSaysHowManyRowsToReadFirst(t *testing.T) {
-	db := crowdedDanglingWorkspace(t)
+	db := advisedWorkspace(t, 12)
 	g, err := readGraph(db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	line := huntLine(db, huntRows(g, db, nil, 7*24*time.Hour))
-	if want := "azhaq hunt -db " + db + "   (0 findings, 40 identifications, 3 leads; it lists 42 to read first)"; line != want {
+	if want := "azhaq hunt -db " + db + "   (0 findings, 40 identifications, 3 leads; it lists 25 to read first)"; line != want {
 		t.Errorf("got  %s\nwant %s", line, want)
 	}
 }
