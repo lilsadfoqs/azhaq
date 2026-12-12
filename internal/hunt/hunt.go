@@ -91,10 +91,11 @@ type Row struct {
 	// row's own in JSON.
 	*Ident
 
-	scope   string
-	signals int  // distinct signals, "new" not counted
-	named   bool // nothing but a script's naming or a DNS answer: no server confirmed it
-	prefix  bool // the answer is also its prefix's catch-all: listed after the rows the server answered for themselves
+	scope     string
+	signals   int  // distinct signals, "new" not counted
+	named     bool // nothing but a script's naming or a DNS answer: no server confirmed it
+	claimable bool // a lead whose target is under a zone where an outsider can register a name
+	prefix    bool // the answer is also its prefix's catch-all: listed after the rows the server answered for themselves
 }
 
 // Template says a row is an origin's template input: on Pages of its Of
@@ -212,8 +213,9 @@ func Build(in Input) []Row {
 	return out
 }
 
-// sortRows orders best first: findings, then identifications (a version seen
-// before none seen), then leads; in each, rows the server
+// sortRows orders best first: findings, then the leads whose name an outsider
+// can register, then identifications (a version seen before none seen), then
+// the other leads; in each, rows the server
 // confirmed before routes only a script names and names that rest on NXDOMAIN
 // alone, and answers that are not also their prefix's catch-all before those
 // that are, then by score, then target scope before fan-out, then more distinct

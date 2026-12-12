@@ -56,7 +56,15 @@ func cmdHunt(args []string) error {
 	}
 	enc := json.NewEncoder(os.Stdout)
 	tiers := countRows(list)
-	tier := ""
+	// A lead whose name an outsider can register stands right after the findings,
+	// so it has its own header: it is not a finding, and not among the other leads.
+	claimable := 0
+	for _, r := range list {
+		if r.Claimable() {
+			claimable++
+		}
+	}
+	group := ""
 	for _, r := range list {
 		if *asJSON {
 			if err := enc.Encode(r); err != nil {
@@ -64,16 +72,26 @@ func cmdHunt(args []string) error {
 			}
 			continue
 		}
-		if r.Tier != tier {
-			// Findings first, then the identifications, then the leads, each with the check that would prove it.
-			tier = r.Tier
-			switch tier {
+		g := r.Tier
+		if r.Claimable() {
+			g = "claimable"
+		}
+		if g != group {
+			// Findings first, then the leads whose name can be registered, then the identifications, then the other leads, each with the check that would prove it.
+			group = g
+			switch group {
 			case "finding":
 				fmt.Printf("findings (%d): what the answer itself shows, as measured\n", tiers.Findings)
+			case "claimable":
+				fmt.Printf("leads ranked ahead of the identifications (%d of %d): the target is under a zone where an outsider can register a name; each names the check that would prove it\n", claimable, tiers.Leads)
 			case "identification":
 				fmt.Printf("identifications (%d): what the run named on each listener; the label says how far a read settled the advisory (version-only: the version is in range, nothing checked)\n", tiers.Identifications)
 			default:
-				fmt.Printf("leads (%d): inferred from a name, a path or a guess; each names the check that would prove it\n", tiers.Leads)
+				if claimable > 0 {
+					fmt.Printf("leads (%d of %d): inferred from a name, a path or a guess; each names the check that would prove it\n", tiers.Leads-claimable, tiers.Leads)
+				} else {
+					fmt.Printf("leads (%d): inferred from a name, a path or a guess; each names the check that would prove it\n", tiers.Leads)
+				}
 			}
 		}
 		parts := make([]string, len(r.Reasons))
@@ -163,7 +181,7 @@ func huntRows(g *graphView, path string, roles []hunt.RoleRow, since time.Durati
 		if more := danglingMore[r.Host]; more != "" {
 			ev += "; " + more
 		}
-		in.Measured = append(in.Measured, hunt.Measured{Kind: r.Kind, Host: r.Host, Severity: r.Severity, Evidence: ev, Command: r.Command, Proof: r.Proof, Lead: true, Check: r.Check})
+		in.Measured = append(in.Measured, hunt.Measured{Kind: r.Kind, Host: r.Host, Severity: r.Severity, Evidence: ev, Command: r.Command, Proof: r.Proof, Lead: true, Check: r.Check, Claimable: danglingMore[r.Host] != ""})
 	}
 	return hunt.Build(in)
 }
