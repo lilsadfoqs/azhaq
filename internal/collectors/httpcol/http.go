@@ -937,9 +937,9 @@ func describe(reqURL, final string, res fetch.Result, title string, noTech, ever
 	var via []string // what only a header named, through a proxy that could not be asked
 	// Documents get the full fingerprint; a site's front page that is not
 	// HTML (an API root) still gets its headers read (Server, cookies).
-	if !noTech && (everyAnswer || page(last) || isRoot(reqURL) || isRoot(final)) {
+	if !noTech && (everyAnswer || page(last, res.Body) || isRoot(reqURL) || isRoot(final)) {
 		var body []byte
-		if everyAnswer || page(last) {
+		if everyAnswer || page(last, res.Body) {
 			body = res.Body[:min(len(res.Body), maxTechBody)]
 		}
 		if tech := fingerprint.Tech(last, body); len(tech) > 0 {
@@ -1236,7 +1236,7 @@ func NameFields(res fetch.Result) map[string]any {
 		last = res.Header
 	}
 	out := map[string]any{}
-	if !page(last) {
+	if !page(last, res.Body) {
 		return out // scripts, JSON and images are parts of pages already read
 	}
 	body := res.Body[:min(len(res.Body), maxTechBody)]
@@ -1284,10 +1284,28 @@ const maxTechBody = 1 << 20
 const rootNameBody = 4096
 
 // page: fingerprints describe documents. Scripts, JSON and images are
-// parts of a site already fingerprinted through its pages.
-func page(h http.Header) bool {
+// parts of a site already fingerprinted through its pages. A type that says
+// nothing of the body (octet-stream: what nginx as shipped gives a README or
+// a .md file) leaves it to the bytes.
+func page(h http.Header, body []byte) bool {
 	ct := strings.ToLower(headerGet(h, "Content-Type"))
-	return ct == "" || strings.Contains(ct, "html") || strings.HasPrefix(ct, "text/plain")
+	switch {
+	case ct == "" || strings.Contains(ct, "html") || strings.HasPrefix(ct, "text/plain"),
+		strings.HasPrefix(ct, "text/markdown"), strings.HasPrefix(ct, "text/x-markdown"):
+		return true
+	case strings.HasPrefix(ct, "application/octet-stream"), strings.HasPrefix(ct, "binary/octet-stream"):
+		return textBytes(body)
+	}
+	return false
+}
+
+// textBytes: the first 512 bytes are text by the sniffing rule browsers use.
+func textBytes(body []byte) bool {
+	if len(body) == 0 {
+		return false
+	}
+	t := http.DetectContentType(body)
+	return strings.HasPrefix(t, "text/plain") || strings.HasPrefix(t, "text/html")
 }
 
 // detectedAt matches an answer against the detection templates for the
