@@ -232,326 +232,111 @@ var (
 func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	subcol.ForgetLive() // the sources of an earlier run in this process are not this run's
 	fs := newFlags("run")
-	var urls urlsFlag
-	fs.Var(&urls, "url", "seed URL (repeatable, or comma-separated)")
-	org := onceString(fs, "org", "seed Organization name")
-	in := onceString(fs, "in", "JSONL seeds")
-	list := onceString(fs, "list", "targets, one per line: URL, host, host:port or IP (- for stdin)")
-	var asns, cidrs stringsFlag
-	fs.Var(&asns, "asn", "seed an autonomous system: its announced prefixes (repeatable)")
-	fs.Var(&cidrs, "cidr", "seed an address range such as 192.0.2.0/24 (repeatable)")
-	render := fs.Bool("browser", false, "also load pages in Chrome: the requests their scripts send and the links of the rendered page (needs Chrome)")
-	browserWrites := fs.Bool("browser-writes", false, "let pages in Chrome send their writes (POST, PUT, DELETE…, beacons, forms posted on load) as a user's browser would: they change data on the target; by default Chrome sends only GET, HEAD and OPTIONS, and the request that signs in, and maps the writes it does not send")
-	interact := fs.Bool("interact", false, "with -browser: click the buttons, links and menus of each page (up to -interact-clicks) to find what only a click brings; a click is made whatever its label says, and the writes it would send are refused by their method and mapped, not sent")
-	interactClicks := fs.Int("interact-clicks", 12, "clicks -interact makes on each page")
-	shots := fs.String("screenshots", "", "save a screenshot of each web service's front page in this directory (needs Chrome)")
-	tabs := fs.Int("tabs", 6, "Chrome tabs open at once for screenshots and run's -browser (gowitness -t)")
-	shotSize := fs.String("shot-size", "1440x900", "screenshot size in pixels, WIDTHxHEIGHT")
-	shotFull := fs.Bool("shot-fullpage", false, "screenshot the whole page, not only the first screen (up to 16384 pixels tall)")
-	shotWait := fs.Duration("shot-wait", 1500*time.Millisecond, "wait after a page's load event for scripts that draw after it, before the screenshot: a value is waited out whatever the page does (0: none); by default a page with no script, frame or refresh is taken once painted, and one with a script after 1.5 s")
-	shotTimeout := fs.Duration("shot-timeout", 30*time.Second, "time a page gets: with -rate, how long it may go without a request let go or an answer, not in all")
-	shotFormat := fs.String("shot-format", "png", "screenshot format: png or jpeg")
-	shotQuality := fs.Int("shot-quality", 80, "jpeg quality, 1 to 100")
-	shotJS := fs.String("shot-js", "", "a file of JavaScript to run on each page before its screenshot (it runs on the target's page)")
-	shotCodes := fs.String("shot-codes", "", "take only pages that answer with these statuses, comma-separated (default: any); the others are listed as skipped")
-	shotHTML := fs.Bool("shot-html", false, "keep each page's rendered HTML beside its screenshot")
-	chromePath := fs.String("chrome", "", "the Chrome or Chromium to run (default $AZHAQ_CHROME, else the first found)")
-	chromeProxy := fs.String("chrome-proxy", "", "send Chrome's own connections through this http or socks5 proxy (default: -proxy, else the environment's); a plain http:// request reaches an http proxy as a proxy request, a page over TLS as a CONNECT tunnel")
-	chromeProfile := fs.String("chrome-profile", "", "a Chrome user data directory to use and keep: sessions it holds go with the pages (default: a temporary one)")
-	chromeSandbox := fs.Bool("chrome-require-sandbox", false, "never run Chrome without its sandbox (the default since v0.15.0, so this changes nothing: kept for scripts that pass it; it cannot go with -chrome-no-sandbox)")
-	chromeNoSandbox := fs.Bool("chrome-no-sandbox", false, "let Chrome run without its sandbox where the system gives it none (no user namespaces, AppArmor, a container): it is started once more without, and the summary says so. The pages it loads are the targets' and untrusted: use a throwaway environment. By default Chrome does not start then")
-	unsafePorts := fs.Bool("unsafe-ports", true, "let Chrome open the ports it refuses by default (6000, 6666, 10080 and others); -unsafe-ports=false keeps its refusal")
-	webScheme := fs.String("web-scheme", "", "try a name or an address over this scheme only, http or https (default: https, then http)")
-	urlsTimeout := fs.Duration("urls-timeout", 3*time.Minute, "time each archive source gets per domain; the Wayback Machine is read page by page and each page gets it, so a large domain is read whole (-timeout bounds the run)")
-	login := fs.String("login", "", "sign in on this page with Chrome before the run; its cookies and token go with every request (needs -login-user and -login-pass)")
-	loginUser := fs.String("login-user", "", "user name or email for -login")
-	loginPass := fs.String("login-pass", "", "password for -login (default $AZHAQ_LOGIN_PASS)")
-	sessionEvery := fs.Int("session-every", 50, "requests between checks that the session still holds (at least 1; 1 checks before every request). A check also runs before each stage that sends many requests, when 10 s passed since the last good check, at the end, and after an answer that looks like the end; a check that holds is one request")
-	maxIPs := fs.Int("max-ips", 4096, "addresses expanded from ASN and CIDR prefixes, for the whole run")
-	sweep := fs.Bool("sweep", false, "cover the whole scope: the IPv4 ranges and addresses -allow and -scope hold are targets too, not only the ones named (without it a note says how much of a range the targets leave); -deny, -deny-path, -rate, -max-requests and the kill file hold as for any target, and a range is expanded up to run's -max-ips unless run's -ports scans it")
-	scopeSpec := fs.String("scope", "", "a program's scope: a file (HackerOne CSV, bounty-targets JSON, Burp options, lines) or hackerone, bugcrowd, intigriti, yeswehack")
-	program := fs.String("program", "", "the program to take from a -scope list (handle, name or URL)")
-	probe := fs.Bool("probe", false, "resolve and fetch each target once, print one line per web service and per path -dirs found: no crawl, scripts, path checks, TLS, subdomain or archive sources, and depth 1; a flag that asks for a collector (-dirs, -params, -ports, -ports-udp, -screenshots, -browser, -dns-brute, -permute, -graphql) still runs it, and a flag for what -probe turns off (-fill-forms, -submit-forms, -path-climb, -known-files) is a usage error")
-	noTakeover := fs.Bool("no-takeover", false, "do not check CNAMEs for a takeover: no question is asked about the domain of a CNAME target (without it, a domain outside the scope is not asked either, and the summary says so); a CNAME to a name that does not exist is still reported as dangling-dns")
-	noTech := fs.Bool("no-tech", false, "skip technology fingerprints (saves about 30 MB of memory)")
-	noFavicon := fs.Bool("no-favicon", false, "do not hash the favicon of front pages (one or two requests less per web service)")
-	urlsOut := fs.String("urls", "", "write every archived URL of the run's domains to this file, one per line")
-	urlsFrom := fs.Bool("urls-source", false, "with -urls: each line is the URL, then after tabs the archive that gave it, when it captured it, and the junk class and reason of a URL that looks like noise")
-	urlsKeepJunk := fs.Bool("urls-keep-junk", false, "list the archived URLs left out as junk too, each labelled with its class and reason (-json), instead of only counting them")
-	urlsSubs := fs.Bool("urls-subs", true, "ask the archives for the subdomains of each domain too (false: only the name itself, as gau does by default)")
-	urlsSources := fs.String("urls-sources", "", "ask only these archives, comma-separated: wayback, commoncrawl, otx, urlscan, arquivo (default: all)")
-	urlsMC := fs.String("urls-mc", "", "keep only URLs the archive recorded with these HTTP status codes, comma-separated (200,301); OTX and urlscan.io record a status for most URLs; a URL with none is not judged and stays, as in gau")
-	urlsFC := fs.String("urls-fc", "", "leave out URLs the archive recorded with these HTTP status codes, comma-separated; a URL whose status the archive did not record is kept")
-	urlsMT := fs.String("urls-mt", "", "keep only URLs the archive recorded with these MIME types, comma-separated (text/html); OTX, which keeps no type, is asked all the same and its URLs kept, with a note")
-	urlsFT := fs.String("urls-ft", "", "leave out URLs the archive recorded with these MIME types, comma-separated; OTX, which keeps no type, is asked all the same and its URLs kept, with a note")
-	urlsFrom2 := fs.String("urls-from", "", "only captures from this time on: YYYY, YYYYMM, YYYYMMDD or YYYYMMDDhhmmss; OTX, which dates no capture, is asked all the same and its URLs kept, with a note")
-	urlsTo := fs.String("urls-to", "", "only captures up to this time, in the same form")
-	urlsBlacklist := fs.String("urls-blacklist", "", "leave out URLs whose path ends in these extensions, comma-separated (png,jpg,svg)")
-	urlsFP := fs.Bool("urls-fp", false, "keep one URL for each host and path, dropping the variants that differ by parameters")
-	urlsRetries := fs.Int("urls-retries", 0, "times an archive request is asked again after a 429, 503 or network error, after its Retry-After (seconds or a date, however long) or 2, 5, 10, 20, then 30 s; 0 makes the first refusal final (default: a 429 or 503 is asked again until the archive's time, -urls-timeout, or the run's is spent, a network error 3 times; a wait longer than the time left ends the request at once, with the reason)")
-	urlsPages := fs.Int("urls-pages", 0, "stop reading an archive after this many pages for a domain (default 0: no cap, as gau reads every page); an archive that stops at the cap says so in the summary")
-	urlsPause := fs.Duration("urls-pause", 0, "pause between the requests of one archive (default: none, as gau asks; an archive that answers 429 or 503 is waited out)")
-	urlsProxy := fs.String("urls-proxy", "", "send the archive requests through this proxy: http://HOST:PORT, https:// or socks5://")
-	urlsMax := fs.Int("urls-max", 500000, "URLs kept for each domain (0: no cap); the summary counts the ones past it")
-	var urlsArchive stringsFlag
-	fs.Var(&urlsArchive, "urls-archive", "ask NAME's archive at this address instead of its own, as NAME=URL (a mirror or a test server; repeatable)")
-	urlsRaw := fs.Bool("urls-raw", false, "print the archived URLs exactly as the archives gave them: no normalising, junk filter or deduplication")
-	urlsRawURLs := fs.Bool("urls-raw-urls", false, "print each archived URL as the archive gave it, one line for each distinct string, as gau does (the default drops the default port, so http://example.com:80/x and http://example.com/x are one line); the junk filter still applies, and the workspace keeps the normalised URL with the archive's string beside it")
-	webPorts := fs.String("web-ports", "", "ports to probe on each hostname or address of the list, comma-separated (default: 443, falling back to 80; a target given with no port and nothing there is a note, not a failure)")
-	factsPath := fs.String("facts", "", "JSONL connector facts to ingest before native collectors")
-	execCmd := fs.String("exec", "", "connector command (seeds on stdin, facts on stdout)")
-	dbPath := fs.String("db", "", "the workspace, a SQLite file (default: workspace.db in the run's folder under $AZHAQ_HOME/runs, ./.azhaq/runs in the current directory unless set; with AZHAQ_HOME=none a new azhaq-TIME-PID.db in the current directory; or $AZHAQ_DB; query, show and export read it afterwards)")
-	demo := fs.Bool("demo", false, "run against the built-in fixture server (no internet)")
-	pathsFile := fs.String("paths", "", "extra path wordlist (one path per line)")
-	quiet := fs.Bool("quiet", false, "print no map and no progress lines (a line every 10 s while the run works), only the summary (on stderr)")
-	jsonOut := fs.Bool("json", false, "print the map as JSON lines, and the summary as one JSON object on stderr")
-	outFile := fs.String("o", "", "also write the rows to this file, as printed (JSON lines with -json), replacing it; with -quiet the file still gets them")
-	storeResp := fs.Bool("sr", false, "also write each answer a target gave, headers and body as read, to the -srd directory as DIR/HOST/SHA1.txt with an index.txt (katana's -sr); query -fields response_file says where a row's is")
-	storeRespDir := fs.String("srd", "azhaq_response", "directory for -sr")
-	omitBody := fs.Bool("ob", false, "with -sr: write the status line and headers only")
-	stream := fs.Bool("stream", false, "also print each name, address, URL and open port as it is found, once per map row, and each listener as it is named and each proof as it answers (found lines, before the ranked map); azhaq hunt -db FILE in a second shell lists the rows stored so far")
-	verbose := fs.Bool("v", false, "print a line for every finished task, not only failures")
-	timeout := fs.Duration("timeout", 0, "stop after this long and keep what was found; azhaq resume continues (0: no limit)")
-	showObs := fs.Bool("obs", false, "also print the observation log")
-	fs.Bool("fail-on-errors", false, "the same as -strict-exit")
-	failCapped := fs.Bool("fail-on-capped", false, "exit 4 also when the run hit -depth with hints left, or a page held more scripts than -max-scripts reads (the summary says how much was left)")
-	passive := fs.Bool("passive", false, "skip HTTP/crawl/JS/paths/TLS (no handshake to the target)")
-	depth := fs.Int("depth", 4, "max fan-out waves (0 = seed wave only, not unlimited)")
-	maxItems := fs.Int("max-items", 0, "most collector tasks (a name, a URL, an address each, per collector) this run starts (default: no cap, katana's and httpx's); the work left is for azhaq resume, which starts as many more")
-	catchAfter := fs.Int("catchall-after", fetch.CatchAllStop, "stop asking the paths scripts name in a directory once this many of them have answered with the page every unknown path gets, before as many have answered anything else; they stay in the map as skipped (0: ask them all)")
-	noCatchAll := fs.Bool("no-catchall", false, "leave out URLs that answer with the page every unknown path gets (client-side routes of a single-page app) from the rows printed")
-	allRows := fs.Bool("all-rows", false, "list every row, as run printed before: by default the rows that answer as the control request for a path that cannot exist does, the 404s, the assets no request asked for, the hints only scripts name and the UDP ports that answered nothing are counted in one line of their class each (-json lists every row with its fold class)")
-	perTmpl := fs.Int("per-template", 0, "URLs of one template (/product?id={n}) to request; the rest are listed (default: all)")
-	maxRequests := fs.Int64("max-requests", 0, "requests to targets this run may send (0: no cap); the work left over is for azhaq resume")
-	rateFlag := fs.Float64("rate", 0, "requests, port connects, UDP datagrams and DNS queries to the targets' name servers per second, over all hosts (0: no pace)")
-	ledgerFlag := fs.String("ledger", "", ledgerHelp)
-	killFile := fs.String("kill-file", "", killFileHelp)
-	sealTo := fs.String("seal-to", "", sealToHelp)
-	resumeRun := fs.String("resume-run", "", "internal: continue this run of -db (azhaq resume sets it)")
-	retryRun := fs.String("retry-run", "", "with -retry-failed: the run to ask again, by the run_id of its summary (default: the newest run of the workspace)")
-	retryFailed := fs.Bool("retry-failed", false, "with azhaq resume: ask again the failed targets the summary marks retryable (a timeout, a closed connection, a 429 or 5xx); only those run again")
-	probeOpts := fs.String("probe-opts", "", "internal: azhaq probe's httpx options, as JSON")
-	serve := fs.String("serve", "", "let azhaq worker processes take this run's work, at this address (127.0.0.1:7777)")
-	workerToken := fs.String("worker-token", os.Getenv("AZHAQ_WORKER_TOKEN"), "the token workers give (default $AZHAQ_WORKER_TOKEN, else a new one)")
-	workerOf := fs.String("worker-of", "", "internal: run as a worker of the run at this address (azhaq worker sets it)")
-	daily := fs.Int64("daily-requests", 0, "requests a day to the program's targets (-program, else this run's targets), counted over the runs in -db")
-	maxNames := fs.Int("max-names", 0, "most hostnames this run resolves (default 200000, as many as subs keeps for a domain); the names left are for azhaq resume. A value you give also caps the names -dns-brute and -permute ask, together: the guesses past it are not asked, the run exits 4 and says how many, and azhaq resume asks them")
-	parallel := fs.Int("parallel", 0, "work items in flight (default 16)")
-	delay := fs.Duration("delay", 0, "pause before each uncached fetch")
-	noFollow := fs.Bool("no-follow", false, "do not follow redirects: each URL is asked once and its redirect recorded with the Location (httpx's default)")
-	hostParallel := fs.Int("host-parallel", 0, "requests in flight per host (default 10, as katana, and 25 more for a sweep's checks, as nuclei)")
-	retryFlag := fs.Int("retry", 1, "ask again this many times (default 1; 0 turns it off) when a host that answered before gives no answer (a timeout, a reset); a request that may change data (a method other than GET, HEAD, OPTIONS) is asked again only when you give -retry")
-	backoff := fs.Bool("backoff", false, "when a host answers 429 or 503, wait (1 s doubling to 30 s, or its Retry-After) and ask again, up to 3 times; the summary says which hosts did")
-	cookieJar := fs.Bool("cookie-jar", false, "carry the cookies targets set (Set-Cookie) on the requests that follow, as a browser does; -cookie and -header values go first")
-	hostRate := fs.Float64("host-rate", 0, "requests per second to each host, besides -rate over all (0: none)")
-	hostGuesses := fs.Int64("host-guesses", 0, "most guesses one host is sent (0: no cap): requests for the built-in paths, a directory or parameter wordlist or GraphQL field names; the rest are not asked and the summary lists them, the run exits 4 and azhaq resume asks them with a larger value")
-	maxHostReq := fs.Int64("max-host-requests", 0, "requests one host may be sent (0: no cap); the rest of its work is left for azhaq resume")
-	reqTimeout := fs.Duration("request-timeout", 0, "time one request gets, headers and body (default: 10 s for headers, 30 s in all; not -timeout, the run's bound)")
-	maxResp := fs.Int("max-response-size", 0, "bytes read of a page or document (default 2097152; scripts and JSON get 16 MiB)")
-	maxScripts := fs.Int("max-scripts", 0, "most scripts read from one page, chunks included (default 256); the routes (4096), source maps (8) and build manifests (8) of a page scale with it; what a page holds beyond it is left unread and a note says how much (-fail-on-capped exits 4)")
-	noMapGuess := fs.Bool("no-map-guess", false, "do not ask for main.js.map next to a script that names no source map (a map a script or a header names is still read)")
-	fillForms := fs.Bool("fill-forms", false, "ask the action of each GET form with neutral values in its fields (a search box gets a word): one GET request per form, except one held back as a state change (-send-state-changing sends it); -deny-path keeps its action out; a form that posts is not sent unless -submit-forms; crawl does this by default (crawl's -no-form-fill turns it off)")
-	pathClimb := fs.Bool("path-climb", false, "also list and ask the parent directories of each link a page names (/a/b/c: /a/b/ and /a/)")
-	sendState := fs.Bool("send-state-changing", false, "send the GETs that are held back because their own name declares a state change; azhaq docs concepts says which (State-changing requests)")
-	submitForms := fs.Bool("submit-forms", false, "also submit POST forms with neutral values (crawl): CHANGES DATA on the target, each submission counts as a request and is in the ledger, the summary says how many; held to -allow, -deny and the crawl's scope")
-	sourcesList := fs.String("sources", "", "subdomain sources to run, comma-separated (default: the default set; none: no source, and no archive, RDAP, search engine or RIPEstat lookup either: only the resolvers and the targets are asked)")
-	excludeSources := fs.String("exclude-sources", "", "subdomain sources never to run, comma-separated")
-	allSources := fs.Bool("all-sources", false, "also run slower subdomain sources outside the default set")
-	noHistory := fs.Bool("no-history", false, "do not read or write the name history (the names earlier runs found, kept in "+historyDirHelp+"; the run checks each by DNS, as subs -live does)")
-	historyDir := fs.String("history-dir", "", "keep the name history under DIR/names, shared by every run that names it (default $AZHAQ_DATA_DIR, else azhaq-data/ in the workspace's folder: beside -db, or the current directory)")
-	sourceTimeout := fs.Duration("source-timeout", subcol.DefaultSourceTimeout, "give each subdomain source this long, 30s as subfinder does (any duration: 800ms holds to the millisecond for every source); a slower one (crt.sh) is abandoned, listed as failed, and the names the others gave are kept; -source-timeout 60s or more waits for crt.sh on a large domain (not -timeout, the run's bound)")
-	sourceRate := fs.Float64("source-rate", 0, "requests per second to each subdomain source, as subfinder -rl (0: each source's own pace); a source's lower own pace stays")
-	sourceRates := fs.String("source-rates", "", "pace single subdomain sources, as subfinder -rls: name=N/unit, comma-separated, unit s, m or h (hackertarget=10/m,crtsh=1/s)")
-	maxResults := fs.Int("max-results", 0, "most names one paging subdomain source gives (0: no cap), as subfinder -mr")
-	extraWait := fs.Duration("extra-wait", subcol.DefaultExtraWait, "how long the sources azhaq adds to subfinder's default set (commoncrawl, hudsonrock, rapiddns, sitedossier, thc, waybackarchive) may go on after every source of that set has answered; one still running then is cut, listed as failed, and its names so far are kept; 0 waits for them as long as -source-timeout; a source named with -sources is not cut")
-	maxTime := fs.Duration("max-time", 0, "how long the run may take: it stops after this long, in any phase (the sources, subdomain.center's guesses, the DNS checks, the brute force and the permutations, probing), exits 4 and keeps what was answered for azhaq resume; it also bounds the wait for the sources of a domain (0: -source-timeout and a short grace bound the wait; -timeout bounds a run), as subfinder -max-time")
-	maxBody := fs.Int64("max-body", 0, "largest response body read from a subdomain source, in bytes (default 33554432), as subfinder -rsr")
-	sourceProxy := fs.String("source-proxy", "", "send every subdomain source request through this proxy URL, as subfinder -proxy (else HTTP_PROXY and HTTPS_PROXY)")
-	providersFile := fs.String("providers", "", "API keys per source, YAML (default ~/.config/azhaq/providers.yaml, else subfinder's provider-config.yaml)")
-	resolversFile := fs.String("resolvers", "", "DNS resolvers: a file with one per line, or a comma list; each is ADDR, ADDR:PORT or udp:, tcp:, dot:, doh:URL[:get] and then the address (default: public resolvers). Named resolvers answer every name, special-use ones (.test, .local, localhost) included; the system resolver is never asked")
-	dnsRate := fs.Float64("dns-rate", 0, "DNS queries per second per resolver (0: no pace but the queries in flight, as dnsx)")
-	bruteFile := fs.String("dns-brute", "", "resolve WORD.domain for each word in this file instead of the built-in list (active; the targets given are the scope unless -allow). With none, no name is guessed. Without the flag, a domain target that -allow or -scope names is guessed from the built-in list of 5000 common subdomain words (SecLists, MIT), asked at the run's resolvers; -passive and -probe guess nothing unless the flag is given. default asks for the built-in list wherever the flag is needed to turn guessing on")
-	noVhost := fs.Bool("no-vhost", false, "do not try each name found, in scope, as a virtual host on the web services of the addresses in scope (one request for each name, address and port, compared with the address's default answer)")
-	permute := fs.Bool("permute", false, "resolve variations of found names (active; the targets given are the scope unless -allow)")
-	portsSpec := fs.String("ports", "", "scan TCP ports: default (the top 1000 and the usual ports of the services azhaq names and checks, then every TCP port of each address that answered; what a range or an address among the targets gets when no -ports is given), top-100, top-1000, full or a list of ports, ranges and these names, such as 22,80,8000-8100 or top-100,8888; top-100 and top-1000 leave out the service ports that default adds, and the summary names them (active; the targets given are the scope unless -allow)")
-	portsUDP := fs.String("ports-udp", "", "ask UDP ports (active): top (about 25 common ones), full or a list of ports, ranges and these names, such as 53,123,161,1-1024 or top,5354; a reply is open, an ICMP unreachable closed, neither open|filtered (-ports none: UDP only)")
-	portRate := fs.Float64("port-rate", 0, "port connection attempts per second, a fixed ceiling (0: adaptive from 1500 up to 20000 as the answers allow, and 127.0.0.1 unpaced)")
-	portMinRate := fs.Float64("port-min-rate", 0, "port connection attempts per second at least, as nmap's --min-rate: raises the pace to this when the pace (-port-rate, or the default's start of 1500) is lower, and never lowers it; at or under 1500 it is the least the default's adaptive pace backs off to")
-	portTimeout := fs.Duration("port-timeout", 0, "wait this long for one port to accept or refuse a connect (0: 1.5s)")
-	fs.Var((*msDuration)(portTimeout), "connect-timeout", "wait this long for one port to accept or refuse a connect, as ports -connect-timeout does: 1500, 1500ms or 2s (default: up to 1.5s, less once an address's answers show its round trip; one given is waited in full; same as -port-timeout; -timeout is the run's limit)")
-	portRetries := fs.Int("port-retries", -1, "more passes over the ports that neither accepted nor refused: n passes over all of them, 0 none (default: one, when few did not answer)")
-	portWorkers := fs.Int("port-workers", 0, "port connects in flight at once, over all hosts (0: as many as the rate allows, up to 20000)")
-	portOrder := fs.String("port-order", "random", "the order a host's ports are asked in: random (the likeliest ports first, each tier shuffled) or asc")
-	portSeed := fs.Int64("port-seed", 0, "make the random port order repeat (0: a new one each run)")
-	portSkip := fs.String("port-skip", "", "TCP ports never asked, in any pass: a list as -ports reads it, such as 25,9000-9010 (what ports -ep passes)")
-	portThreshold := fs.Int("port-threshold", 0, "stop asking a host after this many open ports: it answers every port (0: no limit)")
-	portUnnamed := fs.Int("port-unnamed", 0, "after this many open ports of an address that no protocol probe could name, ask its other silent ports their banner only (0: 6; -1: no limit; each probe is a connect)")
-	portDetect := fs.String("port-detect", "all", "what is asked of an open port: all (its banner, then HTTP and TLS, then one request of each protocol that waits to be asked, each on its own connection, several at once while the scan has workers free: at most 25 connects after the first), banner (what it says on the one connection; nothing is sent, so a bare 220 stays ftp-or-smtp) or none (connect and close). UDP ports: all and banner ask every request a port's protocol has (4 datagrams to a silent port); none asks one")
-	portCDNFull := fs.Bool("port-cdn-full", false, "accepted: CDN and WAF addresses are scanned in full by default")
-	portExcludeCDN := fs.Bool("port-exclude-cdn", false, "ask a CDN or WAF address only ports 80, 443, 8080 and 8443 (naabu -ec asks 80 and 443; this adds 8080 and 8443)")
-	portDiscover := fs.String("port-discover", "", "ask first whether an address is up, by a connect to 80 and 443: first (scan the ones that answer) or only (list them, scan nothing)")
-	portIP := fs.String("port-ip", "", "the address families of a name to scan: 4 or 6 (default both)")
-	portAllIPs := fs.Bool("port-all-ips", false, "scan every address of a name, not the first two of each family")
-	portSource := fs.String("port-source-ip", "", "connect from this local address, one of this machine's (any other is refused)")
-	portProxy := fs.String("port-proxy", "", "connect to TCP ports through this SOCKS5 proxy (host:port); a port is then asked its banner only, and UDP is not sent")
-	portProxyAuth := fs.String("port-proxy-auth", "", "user:password for -port-proxy")
-	portPayload := fs.String("port-payload", "", "send this to each open TCP port before reading what it says (\\r and \\n are CR and LF)")
-	var portsOn stringsFlag
-	fs.Var(&portsOn, "ports-on", "scan only these ports on a host: HOST=22,80 (repeatable)")
-	dirsFile := fs.String("dirs", "", "guess paths on each web service from this wordlist, or @common for the built-in one (active; the targets given are the scope unless -allow)")
-	dirsExt := fs.String("dirs-ext", "", "also try each word with these extensions, comma-separated (php,bak)")
-	dirsIC := fs.Bool("dirs-ic", false, "ignore the lines of the wordlist that start with # (and a trailing ' # note'), as ffuf's -ic does; without it they are asked like any word")
-	dirsDepth := fs.Int("dirs-depth", 1, "directory levels to sweep; 2 also sweeps directories found")
-	dirsThreads := fs.Int("dirs-threads", 40, "path guesses in flight per service (as ffuf)")
-	dirsRate := fs.Float64("dirs-rate", 0, "path guesses per second per host (0: no limit but -dirs-threads, as ffuf)")
-	dirsOd := fs.String("dirs-od", "", "keep the request and answer of each path that matched as a file in this directory, as fuzz -od does (up to 5 MiB of a body; its name is shown with the path)")
-	paramsFile := fs.String("params", "", "find query parameters pages read, from this wordlist or small, medium or large for a built-in one (active; the targets given are the scope unless -allow)")
-	paramsPerHost := fs.Int("params-per-host", 20, "pages searched for parameters per host")
-	paramsAll := fs.Bool("params-all", false, "with -params, also search the pages a request of the run showed to read no name: one that answered as a path that cannot exist does, or refused (401, 403, 405); by default a note lists them")
-	paramsRate := fs.Float64("params-rate", 0, "parameter requests per second per host (0: no limit, as arjun)")
-	paramsThreads := fs.Int("params-threads", 5, "parameter requests in flight per page (as arjun -t); 1 with -params-delay and -params-stable")
-	paramsOd := fs.String("params-od", "", "keep the request and answer that showed each parameter found as a file in this directory, as fuzz -od does (up to 5 MiB of a body; its name is shown with the parameter)")
-	paramsChunk := fs.Int("params-chunk", 0, "names per parameter request at most (0: 500, and about 7.6 KB in a query; fewer where the server refuses a long query)")
-	paramsMethod := fs.String("params-method", "GET", "how names are sent: GET (query), POST (form body), JSON or XML. A body sends requests that may change data on the target: -params-writes must say it is wanted")
-	paramsWrites := fs.Bool("params-writes", false, "let -params-method POST, JSON or XML send bodies (they may change data on the target); needs -allow or -scope, or a single target")
-	paramsInclude := fs.String("params-include", "", "sent with every parameter request: a query for GET; for a body a form, a JSON object or XML, or a template with $arjun$ where the names go")
-	paramsDelay := fs.Duration("params-delay", 0, "wait before each parameter request, one at a time (arjun -d)")
-	paramsStable := fs.Bool("params-stable", false, "one parameter request at a time, 3 to 9 s apart, and 30 s after a refused connection (arjun --stable)")
-	paramsTimeout := fs.Duration("params-timeout", 15*time.Second, "wait for each parameter request; one that times out is asked again with 5 s more, up to 20 s (arjun -T)")
-	paramsTargets := fs.String("params-targets", "", "file of JSON: pages that are asked otherwise ({\"URL\":{\"method\":\"POST\",\"include\":\"a=1\",\"header\":[\"Name: value\"]}}), as params -i writes it")
-	dirsCal := fs.Bool("dirs-ac", true, "calibrate on paths that cannot exist, as ffuf's -ac does, so a catch-all answer is not listed even with a filter of your own; -dirs-ac=false sends no guesses and lists what the filters leave")
-	dirsMatch := map[string]*string{}
-	for _, m := range dirsMatchers {
-		dirsMatch[m.flag] = fs.String("dirs-"+m.flag, "", m.help)
-	}
-	var advFlags advisoryFlags
-	advFlags.register(fs)
-	var verifyFl verifyFlags
-	verifyFl.register(fs)
-	var verifyLoginsFl verifyLoginsFlags
-	verifyLoginsFl.register(fs)
-	graphql := fs.Bool("graphql", false, "read the schema of GraphQL endpoints with an introspection query (active; the targets given are the scope unless -allow)")
-	graphqlWordlist := fs.String("graphql-wordlist", "", "extra probe words (one per line), tried and recombined with the built-in ones when a GraphQL endpoint's introspection is off and its schema has to be recovered from validation errors")
-	skip := fs.String("skip", "", "collectors not to run, comma-separated: azhaq-ports or ports, subs for the subdomain collector (azhaq plan lists them); a name that is none is an error; azhaq resume leaves out the tasks the run kept for them")
-	noPaths := fs.Bool("no-paths", false, "skip the 51 built-in paths, 1272 product checks and 662 exposure checks on each web service")
-	knownFiles := new(string)
-	fs.Var((*knownFilesFlag)(knownFiles), "known-files", "ask each web service only for its robots.txt and sitemaps and read every entry (all, robotstxt or sitemapxml); replaces the 51 built-in paths")
-	proxyFlag := fs.String("proxy", "", "send requests to targets through this proxy (http://, https:// or socks5://); Chrome too (default: $HTTP_PROXY, $HTTPS_PROXY, except for loopback targets, which stay direct)")
-	crawlScope := fs.String("crawl-scope", "", "the hosts a crawl follows links to: rdn (the start host's registrable domain and its subdomains), fqdn (the host only), dn (hosts that name its domain keyword) or a regex on the host (default: rdn for a name, the origin itself for an address)")
-	crawlAny := fs.Bool("crawl-any-host", false, "follow links to any host, within -allow and -deny (katana's -ns)")
-	var cookies, headers, allow, deny, denyPath, domains, crawlIn, crawlOut stringsFlag
-	fs.Var(&crawlIn, "crawl-in", "follow only URLs that match this regex (repeatable)")
-	fs.Var(&crawlOut, "crawl-out", "never follow URLs that match this regex (repeatable)")
-	fs.Var(&domains, "domain", "seed Domain, for subdomain discovery (repeatable)")
-	fs.Var(&cookies, "cookie", "Cookie name=value (repeatable; sent as one Cookie header)")
-	fs.Var(&headers, "header", "extra request header K: V (repeatable)")
-	fs.Var(&headers, "H", "same as -header")
-	fs.Var(&allow, "allow", "a domain, host or address range the run may touch; HOST:PORT allows that host on that port only; with any -allow, nothing else is requested (repeatable)")
-	fs.Var(&deny, "deny", "a domain, host or address range the run must not touch, even when given as a target (repeatable)")
-	fs.Var(&denyPath, "deny-path", "a regular expression on a URL's path and query: a URL it matches is never requested, by any collector or Chrome, and is listed as not requested (repeatable; azhaq decides nothing by itself)")
+	var runOpts runOptions
+	runOpts.register(fs)
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	if *retryFailed || *retryRun != "" {
+	if *runOpts.limits.retryFailed || *runOpts.limits.retryRun != "" {
 		return usagef("-retry-failed and -retry-run continue a run: give them to azhaq resume -db FILE")
 	}
-	if err := advFlags.check(); err != nil {
+	if err := runOpts.checks.advFlags.check(); err != nil {
 		return err
 	}
-	if err := scope.CompilePaths(denyPath); err != nil {
+	if err := scope.CompilePaths(runOpts.access.denyPath); err != nil {
 		return usagef("%v", err)
 	}
-	if *sessionEvery < 1 {
-		return usagef("-session-every wants at least 1 request between checks, got %d", *sessionEvery)
+	if *runOpts.browser.sessionEvery < 1 {
+		return usagef("-session-every wants at least 1 request between checks, got %d", *runOpts.browser.sessionEvery)
 	}
-	if *passive && !out.dropin {
+	if *runOpts.limits.passive && !out.dropin {
 		// -passive sends nothing to the targets: a flag that asks them would end as a send or a no-op.
 		if f, what := askedUnderPassive(fs); f != "" {
 			return usagef("-passive sends nothing to the targets, and -%s needs to (%s): give one of them", f, what)
 		}
 	}
-	out.json, out.quiet = *jsonOut, *quiet
+	out.json, out.quiet = *runOpts.output.jsonOut, *runOpts.output.quiet
 	var rowsOut *rowsFile
-	if *outFile != "" && !out.plan && !out.embedded {
+	if *runOpts.output.outFile != "" && !out.plan && !out.embedded {
 		var err error
-		if rowsOut, err = openRunOut(*outFile); err != nil {
+		if rowsOut, err = openRunOut(*runOpts.output.outFile); err != nil {
 			return err
 		}
-		rep.wrote(*outFile)
+		rep.wrote(*runOpts.output.outFile)
 		defer func() {
 			if err := rowsOut.close(); err != nil && runErr == nil {
 				runErr = err
 			}
 		}()
 	}
-	rep.hintsOff, rep.hintsVrb = *jsonOut, *verbose
+	rep.hintsOff, rep.hintsVrb = *runOpts.output.jsonOut, *runOpts.output.verbose
 	// Port lists are checked before anything is sent (a sign-in comes first).
-	if _, err := portscan.Ports(*portsSpec); *portsSpec != "" && err != nil {
+	if _, err := portscan.Ports(*runOpts.ports.portsSpec); *runOpts.ports.portsSpec != "" && err != nil {
 		return usagef("-ports: %v", err)
 	}
-	if _, err := portscan.UDPPorts(*portsUDP); *portsUDP != "" && err != nil {
+	if _, err := portscan.UDPPorts(*runOpts.ports.portsUDP); *runOpts.ports.portsUDP != "" && err != nil {
 		return usagef("-ports-udp: %v", err)
 	}
-	portCfg, err := portConfig(portFlags{minRate: *portMinRate, timeout: *portTimeout, retries: *portRetries, workers: *portWorkers,
-		skip: *portSkip, order: *portOrder, seed: *portSeed, threshold: *portThreshold, unnamed: *portUnnamed, detect: *portDetect, cdnFull: *portCDNFull, excludeCDN: *portExcludeCDN, discover: *portDiscover,
-		ip: *portIP, allIPs: *portAllIPs, source: *portSource, payload: *portPayload, on: portsOn, proxy: *portProxy, proxyAuth: *portProxyAuth})
+	portCfg, err := portConfig(portFlags{minRate: *runOpts.ports.portMinRate, timeout: *runOpts.ports.portTimeout, retries: *runOpts.ports.portRetries, workers: *runOpts.ports.portWorkers,
+		skip: *runOpts.ports.portSkip, order: *runOpts.ports.portOrder, seed: *runOpts.ports.portSeed, threshold: *runOpts.ports.portThreshold, unnamed: *runOpts.ports.portUnnamed, detect: *runOpts.ports.portDetect, cdnFull: *runOpts.ports.portCDNFull, excludeCDN: *runOpts.ports.portExcludeCDN, discover: *runOpts.ports.portDiscover,
+		ip: *runOpts.ports.portIP, allIPs: *runOpts.ports.portAllIPs, source: *runOpts.ports.portSource, payload: *runOpts.ports.portPayload, on: runOpts.ports.portsOn, proxy: *runOpts.ports.portProxy, proxyAuth: *runOpts.ports.portProxyAuth})
 	if err != nil {
 		return err
 	}
 
 	fetch.Reset()
-	fetch.Delay = *delay
-	fetch.NoFollow = *noFollow
+	fetch.Delay = *runOpts.limits.delay
+	fetch.NoFollow = *runOpts.limits.noFollow
 	crawlscope.Reset()
-	if *storeResp && !out.plan {
-		answers, err := newAnswerStore(*storeRespDir, *omitBody, *resumeRun != "")
+	if *runOpts.output.storeResp && !out.plan {
+		answers, err := newAnswerStore(*runOpts.output.storeRespDir, *runOpts.output.omitBody, *runOpts.limits.resumeRun != "")
 		if err != nil {
 			return err
 		}
 		answerTap = answers.tap
-		answerDir, _ = filepath.Abs(*storeRespDir)
+		answerDir, _ = filepath.Abs(*runOpts.output.storeRespDir)
 		defer func() {
 			answerTap, answerDir = nil, ""
 			if err := answers.close(); err != nil {
-				rep.Notes = append(rep.Notes, fmt.Sprintf("answers written to %s: %v", *storeRespDir, err))
+				rep.Notes = append(rep.Notes, fmt.Sprintf("answers written to %s: %v", *runOpts.output.storeRespDir, err))
 				return
 			}
-			rep.Notes = append(rep.Notes, fmt.Sprintf("%d answers written to %s", answers.n, *storeRespDir))
+			rep.Notes = append(rep.Notes, fmt.Sprintf("%d answers written to %s", answers.n, *runOpts.output.storeRespDir))
 		}()
 	}
 	fetch.Tap = answerTap
 	// -retry's default of 1 is for run, crawl, plan and quickstart; the commands
 	// built on run keep their own (probe's -retries) and ask once. A request
 	// that may write is asked again only when -retry was given.
-	retry, retryGiven := *retryFlag, false
+	retry, retryGiven := *runOpts.limits.retryFlag, false
 	fs.Visit(func(f *flag.Flag) { retryGiven = retryGiven || f.Name == "retry" })
 	if !retryGiven && out.retryOnce {
 		retry = 0
 	}
-	fetch.Retry, fetch.RetryWrites, fetch.Backoff = retry, retryGiven, *backoff
-	fetch.UseJar(*cookieJar)
-	fetch.SetHostRate(*hostRate)
-	fetch.MaxPerHost = *maxHostReq
-	egress.SetHostGuesses(*hostGuesses)
+	fetch.Retry, fetch.RetryWrites, fetch.Backoff = retry, retryGiven, *runOpts.limits.backoff
+	fetch.UseJar(*runOpts.limits.cookieJar)
+	fetch.SetHostRate(*runOpts.limits.hostRate)
+	fetch.MaxPerHost = *runOpts.limits.maxHostReq
+	egress.SetHostGuesses(*runOpts.limits.hostGuesses)
 	defer egress.SetHostGuesses(0)
-	fetch.RequestTimeout = *reqTimeout
-	if *maxResp > 0 {
-		fetch.MaxBody = *maxResp
+	fetch.RequestTimeout = *runOpts.limits.reqTimeout
+	if *runOpts.limits.maxResp > 0 {
+		fetch.MaxBody = *runOpts.limits.maxResp
 	}
-	if *maxScripts < 0 {
-		return usagef("-max-scripts %d: give a number of scripts, 256 by default", *maxScripts)
+	if *runOpts.limits.maxScripts < 0 {
+		return usagef("-max-scripts %d: give a number of scripts, 256 by default", *runOpts.limits.maxScripts)
 	}
-	if *proxyFlag != "" {
-		pu, err := parseProxy(*proxyFlag)
+	if *runOpts.access.proxyFlag != "" {
+		pu, err := parseProxy(*runOpts.access.proxyFlag)
 		if err != nil {
 			return err
 		}
 		egress.SetTargetProxy(pu)
 	}
 	var spec *httpcol.Spec
-	if *probeOpts != "" {
+	if *runOpts.limits.probeOpts != "" {
 		spec = new(httpcol.Spec)
-		if err := json.Unmarshal([]byte(*probeOpts), spec); err != nil {
+		if err := json.Unmarshal([]byte(*runOpts.limits.probeOpts), spec); err != nil {
 			return usagef("-probe-opts: %v", err)
 		}
 		if err := spec.Apply(); err != nil {
@@ -560,27 +345,27 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		probeSeeding = true
 		defer func() { probeSeeding = false }()
 	}
-	if *hostParallel > 0 {
-		fetch.HostParallel = *hostParallel
+	if *runOpts.limits.hostParallel > 0 {
+		fetch.HostParallel = *runOpts.limits.hostParallel
 		fetch.SweepParallel = 0 // a given cap is the host's only one
 	}
-	if err := applyExtra(cookies, append(headers, workerHeaders...)); err != nil {
+	if err := applyExtra(runOpts.access.cookies, append(runOpts.access.headers, workerHeaders...)); err != nil {
 		return err
 	}
 
 	var client *http.Client
 	var seeds []types.Seed
 	// -ports as the run has it: a range or an address among the targets and no -ports is -ports default.
-	portsEff := *portsSpec
+	portsEff := *runOpts.ports.portsSpec
 	defaulted := func() string {
-		if (rep.Command != "run" && !out.plan) || out.embedded && !out.plan || *demo {
-			return *portsSpec
+		if (rep.Command != "run" && !out.plan) || out.embedded && !out.plan || *runOpts.output.demo {
+			return *runOpts.ports.portsSpec
 		}
-		return defaultedPorts(*portsSpec, *portsUDP, *passive, seeds)
+		return defaultedPorts(*runOpts.ports.portsSpec, *runOpts.ports.portsUDP, *runOpts.limits.passive, seeds)
 	}
 	var listLines []string // kept in the workspace, for azhaq resume
-	if *demo {
-		if len(urls) > 0 || *org != "" || *in != "" {
+	if *runOpts.output.demo {
+		if len(runOpts.inputs.urls) > 0 || *runOpts.inputs.org != "" || *runOpts.inputs.in != "" {
 			fmt.Fprintln(os.Stderr, "azhaq: -demo ignores -url/-org/-in")
 		}
 		srv := demoServer()
@@ -589,41 +374,41 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		seeds = []types.Seed{{Type: types.TypeURL, Keys: map[string]string{"url": srv.URL + "/"}}}
 	} else {
 		var err error
-		seeds, err = loadSeeds(urls, *org, *in)
+		seeds, err = loadSeeds(runOpts.inputs.urls, *runOpts.inputs.org, *runOpts.inputs.in)
 		if err != nil {
 			return err
 		}
-		if *list != "" {
-			more, lines, err := loadList(*list)
+		if *runOpts.inputs.list != "" {
+			more, lines, err := loadList(*runOpts.inputs.list)
 			if err != nil {
 				return err
 			}
 			seeds = append(seeds, more...)
 			listLines = lines
 		}
-		for _, a := range asns {
+		for _, a := range runOpts.inputs.asns {
 			n, ok := asncol.NormalizeASN(a)
 			if !ok {
 				return usagef("-asn wants a number such as AS64500, got %q", a)
 			}
 			seeds = append(seeds, types.Seed{Type: types.TypeASN, Keys: map[string]string{"asn": n}})
 		}
-		for _, c := range cidrs {
+		for _, c := range runOpts.inputs.cidrs {
 			pf, err := netip.ParsePrefix(strings.TrimSpace(c))
 			if err != nil {
 				return usagef("-cidr: %v", err)
 			}
 			seeds = append(seeds, types.Seed{Type: types.TypePrefix, Keys: map[string]string{"prefix": pf.Masked().String()}})
 		}
-		for _, d := range domains {
+		for _, d := range runOpts.access.domains {
 			h := normalize.Hostname(d)
 			if h == "" || strings.ContainsAny(h, "/: ") {
 				return usagef("-domain wants a bare domain such as example.com, got %q", d)
 			}
 			seeds = append(seeds, types.Seed{Type: types.TypeDomain, Keys: map[string]string{"domain": h}})
 		}
-		if *scopeSpec != "" {
-			sc, err := loadScope(*scopeSpec, *program)
+		if *runOpts.scope.scopeSpec != "" {
+			sc, err := loadScope(*runOpts.scope.scopeSpec, *runOpts.scope.program)
 			if err != nil {
 				return err
 			}
@@ -638,9 +423,9 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 				// it adds none of its own.
 				rep.Notes = append(rep.Notes, fmt.Sprintf("-scope %s filters the %d targets given; without targets it maps the program's own (%d)", sc.Program, len(seeds), len(more)))
 			}
-			allow = append(allow, sc.Allow...)
-			deny = append(deny, sc.Deny...)
-			if !*quiet && !*jsonOut {
+			runOpts.access.allow = append(runOpts.access.allow, sc.Allow...)
+			runOpts.access.deny = append(runOpts.access.deny, sc.Deny...)
+			if !*runOpts.output.quiet && !*runOpts.output.jsonOut {
 				fmt.Fprintf(os.Stderr, "scope %s: %d rules in, %d out, %d domains, %d targets, %d entries skipped\n",
 					sc.Program, len(sc.Allow), len(sc.Deny), len(sc.Domains), len(sc.Targets), len(sc.Skipped))
 			}
@@ -649,8 +434,8 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			}
 		}
 		portsEff = defaulted()
-		if *sweep {
-			more, v6, err := sweepSeeds(allow, seeds)
+		if *runOpts.scope.sweep {
+			more, v6, err := sweepSeeds(runOpts.access.allow, seeds)
 			if err != nil {
 				return err
 			}
@@ -659,61 +444,61 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			}
 			seeds = append(seeds, more...)
 			portsEff = defaulted()
-		} else if lead := sweepLead(allow, deny, namedAddrs(seeds), portsRangeAsked(portsEff)); lead != "" {
+		} else if lead := sweepLead(runOpts.access.allow, runOpts.access.deny, namedAddrs(seeds), portsRangeAsked(portsEff)); lead != "" {
 			rep.Notes = append(rep.Notes, lead)
 		}
-		if len(seeds) == 0 && *factsPath == "" && *execCmd == "" && *workerOf == "" {
+		if len(seeds) == 0 && *runOpts.output.factsPath == "" && *runOpts.output.execCmd == "" && *runOpts.limits.workerOf == "" {
 			return usagef("need a target: -url, -domain, -list, -scope, -asn, -cidr, -org, -in, -facts, -exec or -demo")
 		}
-		if *execCmd != "" && len(seeds) == 0 {
+		if *runOpts.output.execCmd != "" && len(seeds) == 0 {
 			return usagef("-exec needs a seed (-url, -org or -in)")
 		}
 	}
 
 	// Everything that can make this a usage error is checked before a
 	// database is created.
-	scopeNamed := len(allow) > 0
+	scopeNamed := len(runOpts.access.allow) > 0
 	// -dns-brute none says no guessing; a file or "default" asks for it.
-	bruteNone := *bruteFile == "none"
-	bruteGiven := *bruteFile != "" && !bruteNone
-	active := bruteGiven || *permute || *graphql || portsEff != "" || *portsUDP != "" || *dirsFile != "" || *paramsFile != "" || advFlags.confirm || verifyLoginsFl.on
-	if *paramsFile != "" {
-		switch m := strings.ToUpper(*paramsMethod); m {
+	bruteNone := *runOpts.names.bruteFile == "none"
+	bruteGiven := *runOpts.names.bruteFile != "" && !bruteNone
+	active := bruteGiven || *runOpts.names.permute || *runOpts.checks.graphql || portsEff != "" || *runOpts.ports.portsUDP != "" || *runOpts.checks.dirsFile != "" || *runOpts.checks.paramsFile != "" || runOpts.checks.advFlags.confirm || runOpts.checks.verifyLoginsFl.on
+	if *runOpts.checks.paramsFile != "" {
+		switch m := strings.ToUpper(*runOpts.checks.paramsMethod); m {
 		case "GET":
 		case "POST", "JSON", "XML":
-			if !*paramsWrites {
+			if !*runOpts.checks.paramsWrites {
 				return usagef("-params-method %s sends bodies that may change data on the target: add -params-writes to say that is wanted", m)
 			}
 			if !scopeNamed && len(seeds) != 1 {
 				return usagef("-params-method %s needs the targets named: give -allow or -scope, or run on one target", m)
 			}
 		default:
-			return usagef("-params-method %q: use GET, POST, JSON or XML", *paramsMethod)
+			return usagef("-params-method %q: use GET, POST, JSON or XML", *runOpts.checks.paramsMethod)
 		}
 	}
 	// With no -allow and no -scope the URL targets hold their hosts to their ports
 	// (a port scan is asked for every port of the host, so it lifts the hold).
 	var targetPorts map[string]map[string]bool
-	if len(allow) == 0 && portsEff == "" && *portsUDP == "" {
+	if len(runOpts.access.allow) == 0 && portsEff == "" && *runOpts.ports.portsUDP == "" {
 		targetPorts = targetPortsOf(seeds)
 	}
-	fence := fenceOf(allow, deny, denyPath)
-	if active && len(allow) == 0 {
-		noRule := len(deny) == 0 && *scopeSpec == ""
-		allow = seedScope(seeds) // the targets given are the scope, as in the drop-ins
+	fence := fenceOf(runOpts.access.allow, runOpts.access.deny, runOpts.access.denyPath)
+	if active && len(runOpts.access.allow) == 0 {
+		noRule := len(runOpts.access.deny) == 0 && *runOpts.scope.scopeSpec == ""
+		runOpts.access.allow = seedScope(seeds) // the targets given are the scope, as in the drop-ins
 		if noRule {
 			// With no rule, what the command line names is the authorization:
 			// a host a -header names joins the targets.
-			allow = append(allow, headerHosts(fetch.Extra)...)
+			runOpts.access.allow = append(runOpts.access.allow, headerHosts(fetch.Extra)...)
 		}
 	}
-	rules := scope.Rules{Allow: append([]string(nil), allow...), Deny: append([]string(nil), deny...), DenyPath: append([]string(nil), denyPath...)}.Compile()
+	rules := scope.Rules{Allow: append([]string(nil), runOpts.access.allow...), Deny: append([]string(nil), runOpts.access.deny...), DenyPath: append([]string(nil), runOpts.access.denyPath...)}.Compile()
 	if err := hostHeadersInScope(fetch.Extra, rules); err != nil {
 		return err
 	}
 	// What a request file, a page list or a probe line brings is held to it too.
-	if *paramsFile != "" && *paramsTargets != "" {
-		if err := paramsTargetsInScope(*paramsTargets, rules); err != nil {
+	if *runOpts.checks.paramsFile != "" && *runOpts.checks.paramsTargets != "" {
+		if err := paramsTargetsInScope(*runOpts.checks.paramsTargets, rules); err != nil {
 			return err
 		}
 	}
@@ -746,26 +531,26 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			}
 		}
 		seeds = kept
-		if reachable == 0 && *factsPath == "" && *execCmd == "" && *workerOf == "" && !*demo {
+		if reachable == 0 && *runOpts.output.factsPath == "" && *runOpts.output.execCmd == "" && *runOpts.limits.workerOf == "" && !*runOpts.output.demo {
 			if viaPort {
 				return outsideScope(outside, " (an -allow entry lists a host with a port: name the target with it, such as -url http://HOST:PORT/)")
 			}
 			return outsideScope(outside)
 		}
 	}
-	if fi, err := os.Stat(*shots); *shots != "" && err == nil && !fi.IsDir() {
-		return usagef("the screenshot directory %s is a file: -dir (shots) or -screenshots (run) names a directory", *shots)
+	if fi, err := os.Stat(*runOpts.browser.shots); *runOpts.browser.shots != "" && err == nil && !fi.IsDir() {
+		return usagef("the screenshot directory %s is a file: -dir (shots) or -screenshots (run) names a directory", *runOpts.browser.shots)
 	}
-	if active && len(allow) == 0 {
+	if active && len(runOpts.access.allow) == 0 {
 		return usagef("-dns-brute, -permute, -graphql, -ports, -dirs, -params, -advisories-confirm and -verify-logins need a target that names a host, domain or address (an ASN or organisation does not), or -allow / -scope")
 	}
-	if advFlags.confirm && rules.Empty() {
+	if runOpts.checks.advFlags.confirm && rules.Empty() {
 		return usagef("-advisories-confirm sends its reads only inside a scope: give -allow, -scope or a target that names a host or address")
 	}
-	if verifyLoginsFl.on && rules.Empty() {
+	if runOpts.checks.verifyLoginsFl.on && rules.Empty() {
 		return usagef("-verify-logins sends its sign-in attempts and reads only inside a scope: give -allow, -scope or a target that names a host or address")
 	}
-	ports, err := parsePorts(*webPorts)
+	ports, err := parsePorts(*runOpts.web.webPorts)
 	if err != nil {
 		return usageErr{err}
 	}
@@ -789,7 +574,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		defer os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 		path = filepath.Join(dir, "plan.db")
 	} else {
-		path, remember = resolveDB(*dbPath)
+		path, remember = resolveDB(*runOpts.output.dbPath)
 		if remember {
 			// A run refused for its options leaves no database behind.
 			defer func() {
@@ -820,36 +605,36 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		return err
 	}
 	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
-	if input != "" && !*demo {
+	if input != "" && !*runOpts.output.demo {
 		if err := st.SaveInput(input); err != nil {
 			return err
 		}
 	}
 	budgets := engine.DefaultBudgets()
-	budgets.FailOnCapped = *failCapped
-	budgets.Passive = *passive
+	budgets.FailOnCapped = *runOpts.output.failCapped
+	budgets.Passive = *runOpts.limits.passive
 	budgets.Scope = rules
-	if *depth == 0 {
+	if *runOpts.limits.depth == 0 {
 		budgets.MaxDepth = 1
 	} else {
-		budgets.MaxDepth = *depth
+		budgets.MaxDepth = *runOpts.limits.depth
 	}
-	if *maxItems > 0 {
-		budgets.MaxItems = *maxItems
+	if *runOpts.limits.maxItems > 0 {
+		budgets.MaxItems = *runOpts.limits.maxItems
 	}
-	budgets.PerTemplate = *perTmpl
-	budgets.CatchAllStop = max(*catchAfter, 0)
-	if *maxNames > 0 {
-		budgets.MaxNames = *maxNames
+	budgets.PerTemplate = *runOpts.limits.perTmpl
+	budgets.CatchAllStop = max(*runOpts.limits.catchAfter, 0)
+	if *runOpts.limits.maxNames > 0 {
+		budgets.MaxNames = *runOpts.limits.maxNames
 	}
-	if *parallel > 0 {
-		budgets.Parallel = *parallel
+	if *runOpts.limits.parallel > 0 {
+		budgets.Parallel = *runOpts.limits.parallel
 	}
 	budgets.Skip = map[string]bool{}
-	if *noPaths {
+	if *runOpts.checks.noPaths {
 		budgets.Skip["azhaq-paths"] = true
 	}
-	skipped, err := resolveSkip(splitList(*skip))
+	skipped, err := resolveSkip(splitList(*runOpts.checks.skip))
 	if err != nil {
 		return usagef("-skip: %v", err)
 	}
@@ -860,26 +645,26 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	// A domain target the scope names is guessed from the built-in list, unless
 	// -dns-brute says otherwise, and the run sends nothing at all to targets
 	// under -passive or -probe unless the flag asks.
-	bruteBuiltin := *bruteFile == "default" || (*bruteFile == "" && scopeNamed && !*passive && !*probe && domainInScope(seeds, rules))
+	bruteBuiltin := *runOpts.names.bruteFile == "default" || (*runOpts.names.bruteFile == "" && scopeNamed && !*runOpts.limits.passive && !*runOpts.scope.probe && domainInScope(seeds, rules))
 	if bruteGiven || bruteBuiltin {
 		budgets.Active["dns-brute"] = true
 	}
-	if *noVhost || !scopeNamed {
+	if *runOpts.names.noVhost || !scopeNamed {
 		budgets.Skip["azhaq-vhost"] = true // asked unless -no-vhost, once a scope names the hosts
 	}
-	if *permute {
+	if *runOpts.names.permute {
 		budgets.Active["permute"] = true
 	}
-	if *graphql {
+	if *runOpts.checks.graphql {
 		budgets.Active["graphql"] = true
 	}
-	if portsEff != "" || *portsUDP != "" {
+	if portsEff != "" || *runOpts.ports.portsUDP != "" {
 		budgets.Active["ports"] = true
 	}
-	if *dirsFile != "" {
+	if *runOpts.checks.dirsFile != "" {
 		budgets.Active["dirs"] = true
 	}
-	if *paramsFile != "" {
+	if *runOpts.checks.paramsFile != "" {
 		budgets.Active["params"] = true
 	}
 	if !budgets.Scope.Empty() {
@@ -891,33 +676,33 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	}
 	egress.SetTargetPorts(targetPorts)
 	if !out.plan {
-		holdStateChanging(seeds, !*sendState, holdGivenTargets(*sendState))
+		holdStateChanging(seeds, !*runOpts.limits.sendState, holdGivenTargets(*runOpts.limits.sendState))
 		defer egress.SetStateWords(nil, nil, false)
 	}
-	if *crawlScope != "" || *crawlAny || len(crawlIn) > 0 || len(crawlOut) > 0 {
+	if *runOpts.access.crawlScope != "" || *runOpts.access.crawlAny || len(runOpts.access.crawlIn) > 0 || len(runOpts.access.crawlOut) > 0 {
 		var roots []string
 		for _, sd := range seeds {
 			if sd.Type == types.TypeURL {
 				roots = append(roots, sd.Key())
 			}
 		}
-		if err := crawlscope.Set(crawlscope.Config{Field: *crawlScope, Any: *crawlAny, In: crawlIn, Out: crawlOut, Roots: roots}); err != nil {
+		if err := crawlscope.Set(crawlscope.Config{Field: *runOpts.access.crawlScope, Any: *runOpts.access.crawlAny, In: runOpts.access.crawlIn, Out: runOpts.access.crawlOut, Roots: roots}); err != nil {
 			return usagef("%v", err)
 		}
 	}
 	doneBefore := 0
-	if *resumeRun != "" {
-		st.UseRun(*resumeRun)
+	if *runOpts.limits.resumeRun != "" {
+		st.UseRun(*runOpts.limits.resumeRun)
 		budgets.Resume = true
 		doneBefore = st.TasksDone()
 	} else {
-		if err := st.BeginRun(newRunID(), *depth, budgets.MaxItems); err != nil {
+		if err := st.BeginRun(newRunID(), *runOpts.limits.depth, budgets.MaxItems); err != nil {
 			return err
 		}
 		if err := st.SetRunArgs(keptArgs(keepInputs(args, path))); err != nil {
 			return err
 		}
-		if signedIn(*login, cookies, headers) {
+		if signedIn(*runOpts.browser.login, runOpts.access.cookies, runOpts.access.headers) {
 			// The sign-in itself is not kept; hunt reads that the run had one.
 			_ = st.SetMeta(signedInKey(st.RunID()), "1")
 		}
@@ -943,25 +728,25 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	}
 	// The catch-all checks of a resumed run ask for the same names as
 	// before, so their kept answers serve.
-	if *resumeRun != "" {
-		fetch.SetProbeToken(st.GetMeta("probe:" + *resumeRun))
+	if *runOpts.limits.resumeRun != "" {
+		fetch.SetProbeToken(st.GetMeta("probe:" + *runOpts.limits.resumeRun))
 		markDescribed(st) // the description guesses already answered stay answered
 	} else {
 		_ = st.SetMeta("probe:"+st.RunID(), fetch.ProbeToken())
 		_ = st.DropResponses(st.RunID())
 	}
-	egress.SetRate(*rateFlag)
-	rep.connectPace, rep.backoffsFrom = stagePacesVia(*rateFlag, *portRate, *portMinRate, *hostRate, *portProxy != "")["connects-pace"], portscan.Backoffs()
-	egress.SetMaxRequests(*maxRequests)
-	if *daily > 0 {
-		key := *program
+	egress.SetRate(*runOpts.limits.rateFlag)
+	rep.connectPace, rep.backoffsFrom = stagePacesVia(*runOpts.limits.rateFlag, *runOpts.ports.portRate, *runOpts.ports.portMinRate, *runOpts.limits.hostRate, *runOpts.ports.portProxy != "")["connects-pace"], portscan.Backoffs()
+	egress.SetMaxRequests(*runOpts.limits.maxRequests)
+	if *runOpts.limits.daily > 0 {
+		key := *runOpts.scope.program
 		if key == "" {
 			key = input
 		}
 		day := time.Now().UTC().Format(time.DateOnly)
-		left := *daily - st.Spent(key, day)
+		left := *runOpts.limits.daily - st.Spent(key, day)
 		if left <= 0 {
-			return fmt.Errorf("-daily-requests: the %d requests of %s are spent (resets at 00:00 UTC)", *daily, day)
+			return fmt.Errorf("-daily-requests: the %d requests of %s are spent (resets at 00:00 UTC)", *runOpts.limits.daily, day)
 		}
 		if egress.MaxRequests() == 0 || left < egress.MaxRequests() {
 			egress.SetMaxRequests(left)
@@ -969,38 +754,38 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		defer func() { _ = st.AddSpent(key, day, egress.Sent()) }()
 	}
 	cat := catalog.New()
-	if *webScheme != "" && *webScheme != "http" && *webScheme != "https" {
-		return usagef("-web-scheme is http or https, got %q", *webScheme)
+	if *runOpts.browser.webScheme != "" && *runOpts.browser.webScheme != "http" && *runOpts.browser.webScheme != "https" {
+		return usagef("-web-scheme is http or https, got %q", *runOpts.browser.webScheme)
 	}
-	opts := collectors.Options{Client: client, HTTP: spec, WebPorts: ports, WebScheme: *webScheme, NoTech: *noTech, NoTakeover: *noTakeover, NoFavicon: *noFavicon, NoProductReads: budgets.Skip["azhaq-paths"], Probe: *probe, PortRate: portPace(*rateFlag, *portRate), MaxIPs: *maxIPs, Shots: *shots, Render: *render, KnownFiles: *knownFiles, FillForms: *fillForms, NoMapGuess: *noMapGuess, MaxScripts: *maxScripts, SubmitForms: *submitForms, PathClimb: *pathClimb}
-	opts.ShotHTML, opts.AskedOnly = *shotHTML, askedOnly
-	if *browserWrites && *shots == "" && !*render {
+	opts := collectors.Options{Client: client, HTTP: spec, WebPorts: ports, WebScheme: *runOpts.browser.webScheme, NoTech: *runOpts.scope.noTech, NoTakeover: *runOpts.scope.noTakeover, NoFavicon: *runOpts.scope.noFavicon, NoProductReads: budgets.Skip["azhaq-paths"], Probe: *runOpts.scope.probe, PortRate: portPace(*runOpts.limits.rateFlag, *runOpts.ports.portRate), MaxIPs: *runOpts.scope.maxIPs, Shots: *runOpts.browser.shots, Render: *runOpts.browser.render, KnownFiles: *runOpts.checks.knownFiles, FillForms: *runOpts.limits.fillForms, NoMapGuess: *runOpts.limits.noMapGuess, MaxScripts: *runOpts.limits.maxScripts, SubmitForms: *runOpts.limits.submitForms, PathClimb: *runOpts.limits.pathClimb}
+	opts.ShotHTML, opts.AskedOnly = *runOpts.browser.shotHTML, askedOnly
+	if *runOpts.browser.browserWrites && *runOpts.browser.shots == "" && !*runOpts.browser.render {
 		return usagef("-browser-writes lets the pages Chrome loads send writes: give it with -browser or -screenshots")
 	}
-	if *interact && !*render {
+	if *runOpts.browser.interact && !*runOpts.browser.render {
 		return usagef("-interact clicks the pages Chrome loads: give it with -browser")
 	}
 	if !out.plan {
-		led, err := startLedger(*ledgerFlag, *killFile, path, out.scratch, rules, *sealTo)
+		led, err := startLedger(*runOpts.limits.ledgerFlag, *runOpts.limits.killFile, path, out.scratch, rules, *runOpts.limits.sealTo)
 		if err != nil {
 			return err
 		}
 		defer led.close(rep)
-		if *resumeRun != "" {
-			led.holdWrites(st, *resumeRun)
+		if *runOpts.limits.resumeRun != "" {
+			led.holdWrites(st, *runOpts.limits.resumeRun)
 		}
 	}
-	if (*shots != "" || *render) && out.plan {
+	if (*runOpts.browser.shots != "" || *runOpts.browser.render) && out.plan {
 		opts.Browser = &browser.Browser{} // never started: the collectors that need Chrome are listed
 	}
-	if *chromeSandbox && *chromeNoSandbox {
+	if *runOpts.browser.chromeSandbox && *runOpts.browser.chromeNoSandbox {
 		return usagef("-chrome-require-sandbox and -chrome-no-sandbox contradict each other: drop one")
 	}
-	browser.RequireSandbox, browser.AllowNoSandbox = *chromeSandbox, *chromeNoSandbox // for the sign-in's Chrome too
-	if (*shots != "" || *render) && !out.plan {
-		if *chromePath != "" {
-			if st, err := os.Stat(*chromePath); err != nil || st.IsDir() {
-				return usagef("-chrome %s: not a file", *chromePath)
+	browser.RequireSandbox, browser.AllowNoSandbox = *runOpts.browser.chromeSandbox, *runOpts.browser.chromeNoSandbox // for the sign-in's Chrome too
+	if (*runOpts.browser.shots != "" || *runOpts.browser.render) && !out.plan {
+		if *runOpts.browser.chromePath != "" {
+			if st, err := os.Stat(*runOpts.browser.chromePath); err != nil || st.IsDir() {
+				return usagef("-chrome %s: not a file", *runOpts.browser.chromePath)
 			}
 		} else if _, err := browser.Find(); err != nil {
 			return fmt.Errorf("-screenshots and -browser: %w", err)
@@ -1013,39 +798,39 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		}
 		waitGiven := false
 		fs.Visit(func(f *flag.Flag) { waitGiven = waitGiven || f.Name == "shot-wait" })
-		bb, err := shotBrowser(shotOptions{size: *shotSize, full: *shotFull, wait: *shotWait, waitGiven: waitGiven, timeout: *shotTimeout, format: *shotFormat,
-			quality: *shotQuality, js: *shotJS, codes: *shotCodes, chrome: *chromePath, proxy: *chromeProxy, profile: *chromeProfile, ports: *unsafePorts})
+		bb, err := shotBrowser(shotOptions{size: *runOpts.browser.shotSize, full: *runOpts.browser.shotFull, wait: *runOpts.browser.shotWait, waitGiven: waitGiven, timeout: *runOpts.browser.shotTimeout, format: *runOpts.browser.shotFormat,
+			quality: *runOpts.browser.shotQuality, js: *runOpts.browser.shotJS, codes: *runOpts.browser.shotCodes, chrome: *runOpts.browser.chromePath, proxy: *runOpts.browser.chromeProxy, profile: *runOpts.browser.chromeProfile, ports: *runOpts.browser.unsafePorts})
 		if err != nil {
 			return err
 		}
-		bb.Tabs, bb.UserAgent, bb.Header, bb.Writes = *tabs, browserAgent(), hdr, *browserWrites
+		bb.Tabs, bb.UserAgent, bb.Header, bb.Writes = *runOpts.browser.tabs, browserAgent(), hdr, *runOpts.browser.browserWrites
 		opts.Browser = bb
-		if *interact {
-			opts.Browser.Interact = *interactClicks
+		if *runOpts.browser.interact {
+			opts.Browser.Interact = *runOpts.browser.interactClicks
 		}
 		defer opts.Browser.Close()
 		if err := opts.Browser.Start(); err != nil {
 			return chromeStartErr(fmt.Errorf("-screenshots and -browser: %w", err))
 		}
 	}
-	resolvers, err := dnsr.ParseResolvers(*resolversFile)
+	resolvers, err := dnsr.ParseResolvers(*runOpts.names.resolversFile)
 	if err != nil {
 		return usagef("-resolvers: %v", err)
 	}
 	// In force before the sign-in: Chrome's connections dial through them too.
-	opts.DNS = useResolvers(resolvers, *dnsRate)
+	opts.DNS = useResolvers(resolvers, *runOpts.names.dnsRate)
 	probePool = opts.DNS
 	var loginHome string
 	var loginRenew func(context.Context) error
 	var loginLanded *landing
-	if *login != "" && out.plan {
-		rep.Notes = append(rep.Notes, fmt.Sprintf("the run signs in at %s as %s with Chrome first", *login, *loginUser))
-	} else if *login != "" {
+	if *runOpts.browser.login != "" && out.plan {
+		rep.Notes = append(rep.Notes, fmt.Sprintf("the run signs in at %s as %s with Chrome first", *runOpts.browser.login, *runOpts.browser.loginUser))
+	} else if *runOpts.browser.login != "" {
 		base := fetch.CurrentExtra().Clone()
 		if base == nil {
 			base = http.Header{} // not nil: signIn reads nil as "the headers now sent"
 		}
-		landed, err := signIn(opts.Browser, *login, *loginUser, *loginPass, rep, base)
+		landed, err := signIn(opts.Browser, *runOpts.browser.login, *runOpts.browser.loginUser, *runOpts.browser.loginPass, rep, base)
 		if err != nil {
 			return err
 		}
@@ -1054,11 +839,11 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		loginRenew = func(context.Context) error {
 			// The requests going on meanwhile keep the old session until the
 			// new one is set: a stripped one would answer them as a visitor.
-			_, err := signIn(opts.Browser, *login, *loginUser, *loginPass, rep, base)
+			_, err := signIn(opts.Browser, *runOpts.browser.login, *runOpts.browser.loginUser, *runOpts.browser.loginPass, rep, base)
 			return err
 		}
 		// The page the login ended on is the signed-in app.
-		if home != *login && hasHost(seeds, home) {
+		if home != *runOpts.browser.login && hasHost(seeds, home) {
 			seeds = append(seeds, types.Seed{Type: types.TypeURL, Keys: map[string]string{"url": home}})
 		}
 	}
@@ -1066,20 +851,20 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		if opts.Ports, err = portscan.Ports(portsEff); err != nil {
 			return fmt.Errorf("-ports: %w", err)
 		}
-		if *portSkip != "" {
-			if opts.Ports, err = portscan.Exclude(opts.Ports, *portSkip); err != nil {
+		if *runOpts.ports.portSkip != "" {
+			if opts.Ports, err = portscan.Exclude(opts.Ports, *runOpts.ports.portSkip); err != nil {
 				return usagef("-port-skip: %v", err)
 			}
 		}
 	}
-	if portsEff != "" && *portsSpec == "" {
+	if portsEff != "" && *runOpts.ports.portsSpec == "" {
 		// The ports -web-ports asks of an address are asked in pass 1 too: an answer there is the address's.
-		if wp, err := parsePorts(*webPorts); err == nil && len(wp) > 0 {
+		if wp, err := parsePorts(*runOpts.web.webPorts); err == nil && len(wp) > 0 {
 			opts.Ports = unionInts(opts.Ports, wp)
 		}
 		rep.Notes = append(rep.Notes, "no -ports given, and a range or an address is among the targets: -ports default, the "+plural(len(opts.Ports), "port")+" of the first pass on every address, then every TCP port of each address that answered it (-ports none turns it off)")
 	}
-	portsLeft := leftOutOf(portsEff, opts.Ports, *portSkip)
+	portsLeft := leftOutOf(portsEff, opts.Ports, *runOpts.ports.portSkip)
 	if portsLeft != nil && !out.plan && !out.embedded {
 		rep.PortsLeftOut = portsLeft
 		rep.Notes = append(rep.Notes, portsLeft.line("-ports", portsEff))
@@ -1088,89 +873,89 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if rep.Command == "ports" {
 		portCfg.PortsFlag = "-p"
 	}
-	if portCfg.Escalate && *portsSpec == "" {
+	if portCfg.Escalate && *runOpts.ports.portsSpec == "" {
 		portCfg.Also = urlPortsOn(seeds)
 	}
-	if *portsUDP != "" {
-		if opts.UDPPorts, err = portscan.UDPPorts(*portsUDP); err != nil {
+	if *runOpts.ports.portsUDP != "" {
+		if opts.UDPPorts, err = portscan.UDPPorts(*runOpts.ports.portsUDP); err != nil {
 			return fmt.Errorf("-ports-udp: %w", err)
 		}
 	}
 	opts.PortConfig = portCfg
-	opts.PortConfig.WebCost = webServiceCost(budgets.Skip, opts.Paths, *noFavicon, *knownFiles)
+	opts.PortConfig.WebCost = webServiceCost(budgets.Skip, opts.Paths, *runOpts.scope.noFavicon, *runOpts.checks.knownFiles)
 	if len(opts.Ports) > 0 || len(opts.UDPPorts) > 0 {
 		if obs, err := st.Observations(); err == nil {
 			opts.PortConfig.Prior = portcol.Priors(obs) // scans a limit stopped: resume asks the rest
-			if *resumeRun != "" {
-				opts.PortConfig.Swept = portcol.Swept(obs, runStart(st, *resumeRun)) // and not the addresses it finished
+			if *runOpts.limits.resumeRun != "" {
+				opts.PortConfig.Swept = portcol.Swept(obs, runStart(st, *runOpts.limits.resumeRun)) // and not the addresses it finished
 			}
 		}
 	}
-	if *paramsFile != "" {
-		words, ok := paramcol.Builtin(*paramsFile)
+	if *runOpts.checks.paramsFile != "" {
+		words, ok := paramcol.Builtin(*runOpts.checks.paramsFile)
 		if !ok {
 			var err error
-			if words, err = loadLines(*paramsFile); err != nil {
+			if words, err = loadLines(*runOpts.checks.paramsFile); err != nil {
 				return err
 			}
 		}
-		method := strings.ToUpper(*paramsMethod)
+		method := strings.ToUpper(*runOpts.checks.paramsMethod)
 		var targets map[string]paramcol.Target
-		if *paramsTargets != "" {
-			raw, err := os.ReadFile(*paramsTargets)
+		if *runOpts.checks.paramsTargets != "" {
+			raw, err := os.ReadFile(*runOpts.checks.paramsTargets)
 			if err != nil {
 				return err
 			}
 			if err := json.Unmarshal(raw, &targets); err != nil {
-				return fmt.Errorf("-params-targets %s: %w", *paramsTargets, err)
+				return fmt.Errorf("-params-targets %s: %w", *runOpts.checks.paramsTargets, err)
 			}
 			for u, t := range targets {
-				if m := strings.ToUpper(t.Method); m != "" && m != "GET" && !*paramsWrites {
-					return usagef("-params-targets %s: %s asks with %s, which may change data: add -params-writes", *paramsTargets, u, m)
+				if m := strings.ToUpper(t.Method); m != "" && m != "GET" && !*runOpts.checks.paramsWrites {
+					return usagef("-params-targets %s: %s asks with %s, which may change data: add -params-writes", *runOpts.checks.paramsTargets, u, m)
 				}
 			}
 		}
-		opts.Params = paramcol.Options{Words: words, PerHost: *paramsPerHost, Rate: *paramsRate,
-			Threads: *paramsThreads, Chunk: *paramsChunk, Method: method, Writes: *paramsWrites, Include: *paramsInclude,
-			Delay: *paramsDelay, Stable: *paramsStable, Timeout: *paramsTimeout, Targets: targets, All: *paramsAll, KeepDir: *paramsOd}
-		if *paramsOd != "" {
-			if err := os.MkdirAll(*paramsOd, 0o750); err != nil {
-				return usagef("-params-od %s: %v", *paramsOd, err)
+		opts.Params = paramcol.Options{Words: words, PerHost: *runOpts.checks.paramsPerHost, Rate: *runOpts.checks.paramsRate,
+			Threads: *runOpts.checks.paramsThreads, Chunk: *runOpts.checks.paramsChunk, Method: method, Writes: *runOpts.checks.paramsWrites, Include: *runOpts.checks.paramsInclude,
+			Delay: *runOpts.checks.paramsDelay, Stable: *runOpts.checks.paramsStable, Timeout: *runOpts.checks.paramsTimeout, Targets: targets, All: *runOpts.checks.paramsAll, KeepDir: *runOpts.checks.paramsOd}
+		if *runOpts.checks.paramsOd != "" {
+			if err := os.MkdirAll(*runOpts.checks.paramsOd, 0o750); err != nil {
+				return usagef("-params-od %s: %v", *runOpts.checks.paramsOd, err)
 			}
 		}
 	}
-	if *dirsFile != "" {
+	if *runOpts.checks.dirsFile != "" {
 		var words []string
-		if *dirsFile == dirscol.Builtin {
+		if *runOpts.checks.dirsFile == dirscol.Builtin {
 			words = dirscol.DefaultWords()
 		} else {
 			var err error
-			if words, err = loadWordlist(*dirsFile, *dirsIC); err != nil {
+			if words, err = loadWordlist(*runOpts.checks.dirsFile, *runOpts.checks.dirsIC); err != nil {
 				return err
 			}
 		}
-		opts.Dirs = dirscol.Options{Words: words, Extensions: splitList(*dirsExt), Depth: *dirsDepth, Threads: *dirsThreads, Rate: *dirsRate, KeepDir: *dirsOd}
-		if *dirsOd != "" {
-			if err := os.MkdirAll(*dirsOd, 0o750); err != nil {
-				return usagef("-dirs-od %s: %v", *dirsOd, err)
+		opts.Dirs = dirscol.Options{Words: words, Extensions: splitList(*runOpts.checks.dirsExt), Depth: *runOpts.checks.dirsDepth, Threads: *runOpts.checks.dirsThreads, Rate: *runOpts.checks.dirsRate, KeepDir: *runOpts.checks.dirsOd}
+		if *runOpts.checks.dirsOd != "" {
+			if err := os.MkdirAll(*runOpts.checks.dirsOd, 0o750); err != nil {
+				return usagef("-dirs-od %s: %v", *runOpts.checks.dirsOd, err)
 			}
 		}
 		given := map[string]string{}
-		for k, v := range dirsMatch {
+		for k, v := range runOpts.checks.dirsMatch {
 			given[k] = *v
 		}
 		if opts.Dirs.Set, err = dirsSet(given, "-dirs-"); err != nil {
 			return err
 		}
-		opts.Dirs.NoCalibration = !*dirsCal
+		opts.Dirs.NoCalibration = !*runOpts.checks.dirsCal
 	}
-	if *pathsFile != "" {
-		if opts.Paths, err = loadPathList(*pathsFile); err != nil {
+	if *runOpts.output.pathsFile != "" {
+		if opts.Paths, err = loadPathList(*runOpts.output.pathsFile); err != nil {
 			return err
 		}
 	}
-	if *graphqlWordlist != "" {
-		if opts.GraphQLWordlist, err = loadLines(*graphqlWordlist); err != nil {
+	if *runOpts.checks.graphqlWordlist != "" {
+		if opts.GraphQLWordlist, err = loadLines(*runOpts.checks.graphqlWordlist); err != nil {
 			return err
 		}
 	}
@@ -1178,41 +963,41 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	case bruteBuiltin:
 		opts.BruteWords = brutecol.DefaultWords()
 	case bruteGiven:
-		if opts.BruteWords, err = loadLines(*bruteFile); err != nil {
+		if opts.BruteWords, err = loadLines(*runOpts.names.bruteFile); err != nil {
 			return err
 		}
 	}
 	// A -max-names the user gave also caps the names guessing asks; the default
 	// cap is for the names looked up, and never cuts a wordlist.
-	guessBudget = brutecol.NewBudget(*maxNames)
+	guessBudget = brutecol.NewBudget(*runOpts.limits.maxNames)
 	brutecol.ResetPermuteProgress()
-	if *resumeRun != "" {
+	if *runOpts.limits.resumeRun != "" {
 		if obs, err := st.ObservationsOf([]string{brutecol.PermuteName}, nil); err == nil {
 			brutecol.ResumePermuteProgress(obs) // what the stopped run asked counts, and is not asked again
 		}
 	}
-	if guessBudget != nil && *resumeRun != "" {
+	if guessBudget != nil && *runOpts.limits.resumeRun != "" {
 		if obs, err := st.Observations(); err == nil {
 			guessBudget.AskedBefore(brutecol.Asked(obs)) // the stopped run's guesses: resume asks the rest
 		}
 	}
 	opts.GuessBudget = guessBudget
 	providerPaths := subcol.ProviderPaths()
-	if *providersFile != "" {
-		providerPaths = []string{*providersFile}
+	if *runOpts.names.providersFile != "" {
+		providerPaths = []string{*runOpts.names.providersFile}
 	}
 	keys, _, err := subcol.LoadProviders(providerPaths...)
 	if err != nil {
 		return fmt.Errorf("provider keys: %w", err)
 	}
-	if unknown := subcol.Unknown(splitList(*sourcesList)); len(unknown) > 0 && *sourcesList != "none" { // none: no passive source
+	if unknown := subcol.Unknown(splitList(*runOpts.names.sourcesList)); len(unknown) > 0 && *runOpts.names.sourcesList != "none" { // none: no passive source
 		msg := "no source named " + strings.Join(unknown, ", ") + " (azhaq subs -ls lists them)"
-		if len(unknown) == len(splitList(*sourcesList)) {
+		if len(unknown) == len(splitList(*runOpts.names.sourcesList)) {
 			return usagef("-sources: %s", msg)
 		}
 		rep.Notes = append(rep.Notes, msg)
 	}
-	if *sourcesList == "none" {
+	if *runOpts.names.sourcesList == "none" {
 		var conflict error
 		asks := map[string]string{"urls-sources": "an archive", "urls-archive": "an archive", "asn": "RIPEstat"}
 		fs.Visit(func(f *flag.Flag) {
@@ -1224,18 +1009,18 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			return conflict
 		}
 	}
-	rates, err := parseSourceRates(*sourceRates)
+	rates, err := parseSourceRates(*runOpts.names.sourceRates)
 	if err != nil {
 		return usagef("-source-rates: %v", err)
 	}
-	if *extraWait < 0 {
+	if *runOpts.names.extraWait < 0 {
 		return usagef("-extra-wait is not negative")
 	}
-	if *sourceRate < 0 || *maxResults < 0 || *maxBody < 0 || *maxTime < 0 {
+	if *runOpts.names.sourceRate < 0 || *runOpts.names.maxResults < 0 || *runOpts.names.maxBody < 0 || *runOpts.names.maxTime < 0 {
 		return usagef("-source-rate, -max-results, -max-time and -max-body are not negative")
 	}
-	opts.Subdomains = subcol.Options{Keys: keys, Only: splitList(*sourcesList), Exclude: splitList(*excludeSources), All: *allSources, NoHistory: *noHistory, DataDir: historyDirOf(*historyDir, path, out.scratch || out.plan), SourceTimeout: *sourceTimeout, ExtraWait: extraWaitOf(*extraWait),
-		SourceRate: *sourceRate, SourceRates: rates, MaxResults: *maxResults, MaxTime: *maxTime, MaxBody: *maxBody, MaxNames: *maxNames, NoCheck: subsMode.NoCheck, GuessSamples: subsMode.GuessSamples, Recursive: subsMode.Recursive, Proxy: *sourceProxy, NoGuessCheck: subsMode.NoGuessCheck}
+	opts.Subdomains = subcol.Options{Keys: keys, Only: splitList(*runOpts.names.sourcesList), Exclude: splitList(*runOpts.names.excludeSources), All: *runOpts.names.allSources, NoHistory: *runOpts.names.noHistory, DataDir: historyDirOf(*runOpts.names.historyDir, path, out.scratch || out.plan), SourceTimeout: *runOpts.names.sourceTimeout, ExtraWait: extraWaitOf(*runOpts.names.extraWait),
+		SourceRate: *runOpts.names.sourceRate, SourceRates: rates, MaxResults: *runOpts.names.maxResults, MaxTime: *runOpts.names.maxTime, MaxBody: *runOpts.names.maxBody, MaxNames: *runOpts.limits.maxNames, NoCheck: subsMode.NoCheck, GuessSamples: subsMode.GuessSamples, Recursive: subsMode.Recursive, Proxy: *runOpts.names.sourceProxy, NoGuessCheck: subsMode.NoGuessCheck}
 	urlKeys := maps.Clone(keys)
 	if urlKeys == nil {
 		urlKeys = map[string][]string{}
@@ -1243,9 +1028,9 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if urlscanKey != "" {
 		urlKeys["urlscan"] = []string{urlscanKey}
 	}
-	opts.URLs = urlcol.Options{Keys: urlKeys, Out: *urlsOut, OutFrom: *urlsFrom, Timeout: *urlsTimeout,
-		Apex: !*urlsSubs, Only: splitList(*urlsSources), FirstPath: *urlsFP, Blacklist: splitList(*urlsBlacklist), Proxy: *urlsProxy,
-		MaxPages: *urlsPages, MaxURLs: *urlsMax, Raw: *urlsRaw, AsGiven: *urlsRawURLs, KeepJunk: *urlsKeepJunk, OnRow: urlSink}
+	opts.URLs = urlcol.Options{Keys: urlKeys, Out: *runOpts.archive.urlsOut, OutFrom: *runOpts.archive.urlsFrom, Timeout: *runOpts.browser.urlsTimeout,
+		Apex: !*runOpts.archive.urlsSubs, Only: splitList(*runOpts.archive.urlsSources), FirstPath: *runOpts.archive.urlsFP, Blacklist: splitList(*runOpts.archive.urlsBlacklist), Proxy: *runOpts.archive.urlsProxy,
+		MaxPages: *runOpts.archive.urlsPages, MaxURLs: *runOpts.archive.urlsMax, Raw: *runOpts.archive.urlsRaw, AsGiven: *runOpts.archive.urlsRawURLs, KeepJunk: *runOpts.archive.urlsKeepJunk, OnRow: urlSink}
 	if !rules.Empty() {
 		// -allow www.example.org names a host and not its domain: no domain is
 		// queued, so the archives are asked for the host itself.
@@ -1254,43 +1039,43 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			return rules.Allows(h) && (d == "" || !rules.Allows(d))
 		}
 	}
-	if *urlsPages == 0 {
+	if *runOpts.archive.urlsPages == 0 {
 		opts.URLs.MaxPages = math.MaxInt32
 	}
-	if *urlsMax == 0 {
+	if *runOpts.archive.urlsMax == 0 {
 		opts.URLs.MaxURLs = math.MaxInt32
 	}
-	if *urlsRetries < 0 {
-		return usagef("-urls-retries %d: give 0 or more", *urlsRetries)
+	if *runOpts.archive.urlsRetries < 0 {
+		return usagef("-urls-retries %d: give 0 or more", *runOpts.archive.urlsRetries)
 	}
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "urls-pause":
-			opts.URLs.Pause = urlsPause
+			opts.URLs.Pause = runOpts.archive.urlsPause
 		case "urls-retries":
-			opts.URLs.Retries = urlsRetries // given: a count; not given: until the time is spent
+			opts.URLs.Retries = runOpts.archive.urlsRetries // given: a count; not given: until the time is spent
 		}
 	})
-	opts.URLs.Filters = urlcol.Filters{MatchStatus: splitList(*urlsMC), DropStatus: splitList(*urlsFC), MatchMime: splitList(*urlsMT), DropMime: splitList(*urlsFT), From: *urlsFrom2, To: *urlsTo}
+	opts.URLs.Filters = urlcol.Filters{MatchStatus: splitList(*runOpts.archive.urlsMC), DropStatus: splitList(*runOpts.archive.urlsFC), MatchMime: splitList(*runOpts.archive.urlsMT), DropMime: splitList(*runOpts.archive.urlsFT), From: *runOpts.archive.urlsFrom2, To: *runOpts.archive.urlsTo}
 	if err := opts.URLs.Filters.Validate(); err != nil {
 		return usagef("-urls-*: %v", err)
 	}
 	if err := urlcol.CheckSources(opts.URLs.Only); err != nil {
 		return usagef("-urls-sources: %v", err)
 	}
-	if *urlsProxy != "" {
-		if _, err := urlcol.ParseProxy(*urlsProxy); err != nil {
+	if *runOpts.archive.urlsProxy != "" {
+		if _, err := urlcol.ParseProxy(*runOpts.archive.urlsProxy); err != nil {
 			return usagef("-urls-proxy: %v", err)
 		}
 	}
 	if !out.scratch {
 		opts.URLs.Archive, opts.URLs.RunID = urlcol.ArchivePath(path), st.RunID()
 	}
-	if opts.URLs.Bases, err = archiveBases(urlsArchive); err != nil {
+	if opts.URLs.Bases, err = archiveBases(runOpts.archive.urlsArchive); err != nil {
 		return usagef("-urls-archive: %v", err)
 	}
-	if *urlsOut != "" && *resumeRun == "" {
-		if err := os.WriteFile(*urlsOut, nil, 0o644); err != nil { // start empty; each domain appends
+	if *runOpts.archive.urlsOut != "" && *runOpts.limits.resumeRun == "" {
+		if err := os.WriteFile(*runOpts.archive.urlsOut, nil, 0o644); err != nil { // start empty; each domain appends
 			return err
 		}
 	}
@@ -1298,7 +1083,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if extraCollectors != nil {
 		extraCollectors(cat)
 	}
-	if *sourcesList == "none" {
+	if *runOpts.names.sourcesList == "none" {
 		// No passive source means no third party at all: the archives, RDAP, search
 		// engines and RIPEstat are as much a source as crt.sh. Only the resolvers
 		// and the targets are asked.
@@ -1308,16 +1093,16 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			}
 		}
 	}
-	if *probe {
+	if *runOpts.scope.probe {
 		budgets.MaxDepth = 1 // the listed targets only: no CNAME or redirect targets
 		if spec != nil && (spec.TLSProbe || spec.CSPProbe) {
 			budgets.MaxDepth = 4 // and the names their certificates or policies give
 		}
 		// What the command line asks for by name runs: a flag is never dropped.
 		asked := map[string]bool{
-			"azhaq-dirs": *dirsFile != "", "azhaq-params": *paramsFile != "", "azhaq-ports": portsEff != "" || *portsUDP != "",
-			"azhaq-shots": *shots != "", "azhaq-render": *render, "azhaq-dns-brute": bruteGiven, "azhaq-permute": *permute,
-			"azhaq-graphql": *graphql, "azhaq-graphql-schema": *graphql,
+			"azhaq-dirs": *runOpts.checks.dirsFile != "", "azhaq-params": *runOpts.checks.paramsFile != "", "azhaq-ports": portsEff != "" || *runOpts.ports.portsUDP != "",
+			"azhaq-shots": *runOpts.browser.shots != "", "azhaq-render": *runOpts.browser.render, "azhaq-dns-brute": bruteGiven, "azhaq-permute": *runOpts.names.permute,
+			"azhaq-graphql": *runOpts.checks.graphql, "azhaq-graphql-schema": *runOpts.checks.graphql,
 		}
 		for _, n := range cat.Names() {
 			if n != "azhaq-dns" && n != "azhaq-http" && !asked[n] {
@@ -1337,13 +1122,13 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		}
 	}
 	paths := append(append([]string{}, pathscol.DefaultWordlist...), opts.Paths...)
-	if *knownFiles != "" {
-		paths = pathscol.KnownFiles(*knownFiles) // these replace the built-in checks
+	if *runOpts.checks.knownFiles != "" {
+		paths = pathscol.KnownFiles(*runOpts.checks.knownFiles) // these replace the built-in checks
 	}
-	send := sendLimits{noThirdParty: *sourcesList == "none", max: *maxRequests, by: "-max-requests", noFavicon: *noFavicon, chrome: *shots != "" || *render, shots: *shots, render: *render, chromeWrites: *browserWrites,
-		interact: *interact, dirs: *dirsFile != "", params: *paramsFile != "", login: *login, loginUser: *loginUser, graphql: *graphql, submitForms: *submitForms,
-		portsOn: len(portsOn) > 0, portDetect: portCfg.Detect, portPayload: len(portCfg.Payload) > 0, portDiscover: portCfg.Discover}
-	if m := strings.ToUpper(*paramsMethod); *paramsFile != "" && m != "GET" {
+	send := sendLimits{noThirdParty: *runOpts.names.sourcesList == "none", max: *runOpts.limits.maxRequests, by: "-max-requests", noFavicon: *runOpts.scope.noFavicon, chrome: *runOpts.browser.shots != "" || *runOpts.browser.render, shots: *runOpts.browser.shots, render: *runOpts.browser.render, chromeWrites: *runOpts.browser.browserWrites,
+		interact: *runOpts.browser.interact, dirs: *runOpts.checks.dirsFile != "", params: *runOpts.checks.paramsFile != "", login: *runOpts.browser.login, loginUser: *runOpts.browser.loginUser, graphql: *runOpts.checks.graphql, submitForms: *runOpts.limits.submitForms,
+		portsOn: len(runOpts.ports.portsOn) > 0, portDetect: portCfg.Detect, portPayload: len(portCfg.Payload) > 0, portDiscover: portCfg.Discover}
+	if m := strings.ToUpper(*runOpts.checks.paramsMethod); *runOpts.checks.paramsFile != "" && m != "GET" {
 		send.paramsBody = m
 	}
 	send.tcpPorts, send.udpPorts = len(opts.Ports), len(opts.UDPPorts)
@@ -1352,98 +1137,98 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	send.portExcludeCDN, send.portThreshold = portCfg.ExcludeCDN, portCfg.Threshold
 	send.portEscalate, send.portAlso, send.portSkip = portCfg.Escalate, portCfg.Also, portCfg.NoPorts
 	send.portPasses, send.portNameAddrs = portPasses(portCfg.Retries), portNameAddrs(portCfg)
-	send.dirsDepth, send.paramsWrites = *dirsDepth, *paramsWrites
-	send.dirsWordList, send.dirsExtList, send.guessBudget, send.bruteList = opts.Dirs.Words, opts.Dirs.Extensions, *maxNames, opts.BruteWords
-	send.axfr, send.resolvers, send.dnsRate = out.axfr, resolvers, *dnsRate
-	send.noTakeover, send.noFollow = *noTakeover, *noFollow
+	send.dirsDepth, send.paramsWrites = *runOpts.checks.dirsDepth, *runOpts.checks.paramsWrites
+	send.dirsWordList, send.dirsExtList, send.guessBudget, send.bruteList = opts.Dirs.Words, opts.Dirs.Extensions, *runOpts.limits.maxNames, opts.BruteWords
+	send.axfr, send.resolvers, send.dnsRate = out.axfr, resolvers, *runOpts.names.dnsRate
+	send.noTakeover, send.noFollow = *runOpts.scope.noTakeover, *runOpts.limits.noFollow
 	send.dirsWords, send.dirsExts, send.paramsN = len(opts.Dirs.Words), len(opts.Dirs.Extensions), len(opts.Params.Words)
 	send.dirsNoCal = opts.Dirs.NoCalibration
-	send.sendState, send.holdGiven = *sendState, holdGivenTargets(*sendState)
-	if !*sendState {
+	send.sendState, send.holdGiven = *runOpts.limits.sendState, holdGivenTargets(*runOpts.limits.sendState)
+	if !*runOpts.limits.sendState {
 		send.dirsHold = true
 		send.dirsHeld = dirscol.HeldWords(opts.Dirs.Words, opts.Dirs.Extensions)
 	}
-	send.proxyAsk = asksProxy(*proxyFlag)
-	send.session, send.sessionEvery = fetch.HasSession(), *sessionEvery
-	send.verify = verifyFl.on
-	send.verifyLogins = verifyLoginsFl.on
-	send.advisories = advisoryPlan(advFlags)
-	send.hostGuesses = *hostGuesses
+	send.proxyAsk = asksProxy(*runOpts.access.proxyFlag)
+	send.session, send.sessionEvery = fetch.HasSession(), *runOpts.browser.sessionEvery
+	send.verify = runOpts.checks.verifyFl.on
+	send.verifyLogins = runOpts.checks.verifyLoginsFl.on
+	send.advisories = advisoryPlan(runOpts.checks.advFlags)
+	send.hostGuesses = *runOpts.limits.hostGuesses
 	send.bruteBuiltin = bruteBuiltin
-	send.paramsWords, send.paramsPages = len(opts.Params.Words), *paramsPerHost
+	send.paramsWords, send.paramsPages = len(opts.Params.Words), *runOpts.checks.paramsPerHost
 	// The GETs among the targets whose own name declares a state change
 	// are named before anything is sent: in a plan's list, and in a run's
 	// first lines and summary. Nothing is withheld by naming them.
-	preState := stateChangesOfSeeds(seeds, rules, holdGivenTargets(*sendState))
+	preState := stateChangesOfSeeds(seeds, rules, holdGivenTargets(*runOpts.limits.sendState))
 	if !out.plan && len(preState) > 0 {
 		rep.StateChanging = append(rep.StateChanging, preState...)
 		for _, e := range preState {
 			rep.Notes = append(rep.Notes, e.line())
-			if !*quiet && !*jsonOut && !out.embedded {
+			if !*runOpts.output.quiet && !*runOpts.output.jsonOut && !out.embedded {
 				fmt.Fprintf(os.Stderr, "azhaq %s: %s\n", rep.Command, e.line())
 			}
 		}
 	}
-	if !out.plan && !*quiet && !*jsonOut && !out.embedded && rep.Command == "run" {
+	if !out.plan && !*runOpts.output.quiet && !*runOpts.output.jsonOut && !out.embedded && rep.Command == "run" {
 		fence.announce()
 	}
 	for _, n := range resolverDenyNotes(resolvers, rules, out.axfr) {
 		rep.Notes = append(rep.Notes, n)
-		if !out.plan && !*quiet && !*jsonOut && !out.embedded {
+		if !out.plan && !*runOpts.output.quiet && !*runOpts.output.jsonOut && !out.embedded {
 			fmt.Fprintf(os.Stderr, "azhaq %s: %s\n", rep.Command, n)
 		}
 	}
-	if !out.plan && !*sendState {
+	if !out.plan && !*runOpts.limits.sendState {
 		dirsHeld, dirsAll, pathsHeld := send.dirsHeld, send.dirsWords*(1+send.dirsExts), 0
-		if *pathsFile != "" && !budgets.Skip["azhaq-paths"] {
+		if *runOpts.output.pathsFile != "" && !budgets.Skip["azhaq-paths"] {
 			pathsHeld = pathscol.HeldWords(opts.Paths)
 		}
 		for _, n := range heldListNotes(dirsHeld, dirsAll, pathsHeld, send.dirsDepth) {
 			rep.Notes = append(rep.Notes, n)
-			if !*quiet && !*jsonOut && !out.embedded {
+			if !*runOpts.output.quiet && !*runOpts.output.jsonOut && !out.embedded {
 				fmt.Fprintf(os.Stderr, "azhaq %s: %s\n", rep.Command, n)
 			}
 		}
 	}
 	if out.plan {
-		if *daily > 0 && (send.max == 0 || *daily < send.max) {
+		if *runOpts.limits.daily > 0 && (send.max == 0 || *runOpts.limits.daily < send.max) {
 			// A plan reads no database: what today's runs spent is not
 			// taken off.
-			send.max, send.by = *daily, "-daily-requests; what today's runs spent is not counted"
+			send.max, send.by = *runOpts.limits.daily, "-daily-requests; what today's runs spent is not counted"
 		}
-		plan := buildPlan(cat, seeds, budgets, paths, paceLimits(limitsOf(budgets, *maxRequests, *rateFlag, *timeout, *daily), *rateFlag, *portRate, *portMinRate, *hostRate, *portProxy != ""), send, rep)
+		plan := buildPlan(cat, seeds, budgets, paths, paceLimits(limitsOf(budgets, *runOpts.limits.maxRequests, *runOpts.limits.rateFlag, *runOpts.output.timeout, *runOpts.limits.daily), *runOpts.limits.rateFlag, *runOpts.ports.portRate, *runOpts.ports.portMinRate, *runOpts.limits.hostRate, *runOpts.ports.portProxy != ""), send, rep)
 		plan.Scope = fence
 		rep.Results, rep.what = len(plan.Targets), "targets"
 		if out.planInto != nil {
 			*out.planInto = plan
 			return nil
 		}
-		return printPlan(plan, *jsonOut)
+		return printPlan(plan, *runOpts.output.jsonOut)
 	}
-	if *workerOf != "" {
-		return runWorker(cat, *workerOf, *workerToken, budgets.Parallel)
+	if *runOpts.limits.workerOf != "" {
+		return runWorker(cat, *runOpts.limits.workerOf, *runOpts.limits.workerToken, budgets.Parallel)
 	}
 	var streamEnd func([]engine.MapEntry)
 	var streamNamed func(kind, key, same, more, collector string, fields map[string]any) bool
-	if *stream && observer == nil {
-		observer, streamEnd, streamNamed = newStreamLive(*jsonOut)
+	if *runOpts.output.stream && observer == nil {
+		observer, streamEnd, streamNamed = newStreamLive(*runOpts.output.jsonOut)
 		defer func() { observer = nil }()
 	}
 	eng := &engine.Engine{Cat: cat, Store: st, Observe: observer, Client: client}
-	if *serve != "" {
-		if *workerToken == "" {
-			*workerToken = newToken()
+	if *runOpts.limits.serve != "" {
+		if *runOpts.limits.workerToken == "" {
+			*runOpts.limits.workerToken = newToken()
 		}
-		cfg, err := forWorkers(fs, args, allow, deny)
+		cfg, err := forWorkers(fs, args, runOpts.access.allow, runOpts.access.deny)
 		if err != nil {
 			return err
 		}
-		cfg.DenyPath, cfg.SignIn, cfg.Given = budgets.Scope.DenyPath, *login, givenURLs(seeds)
-		if bruteBuiltin && *bruteFile == "" {
+		cfg.DenyPath, cfg.SignIn, cfg.Given = budgets.Scope.DenyPath, *runOpts.browser.login, givenURLs(seeds)
+		if bruteBuiltin && *runOpts.names.bruteFile == "" {
 			cfg.Args = append(cfg.Args, "-dns-brute=default") // the guesses are lent too: the workers need the list
 		}
 		eng.Workers = engine.NewWorkers()
-		stopServe, err := serveWorkers(*serve, *workerToken, eng.Workers, cfg, func(rep fetch.SessionReport) {
+		stopServe, err := serveWorkers(*runOpts.limits.serve, *runOpts.limits.workerToken, eng.Workers, cfg, func(rep fetch.SessionReport) {
 			// Made now, though the work is lent: the run's own requests would not.
 			fetch.AbsorbReport(&rep, 0, true)
 			_ = fetch.CheckDue(context.Background())
@@ -1452,7 +1237,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			return fmt.Errorf("-serve: %w", err)
 		}
 		defer stopServe()
-		fmt.Fprintf(os.Stderr, "azhaq: workers can join with: AZHAQ_WORKER_TOKEN=%s azhaq worker -server http://%s\n", *workerToken, *serve)
+		fmt.Fprintf(os.Stderr, "azhaq: workers can join with: AZHAQ_WORKER_TOKEN=%s azhaq worker -server http://%s\n", *runOpts.limits.workerToken, *runOpts.limits.serve)
 	}
 
 	log := timing.New()
@@ -1461,9 +1246,9 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	defer stop()
 	// The run's wall-clock bound: -timeout, or -max-time when that is shorter,
 	// which then bounds every phase and not only the wait on the sources.
-	bound, boundBy := *timeout, "-timeout"
-	if *maxTime > 0 && (bound == 0 || *maxTime < bound) {
-		bound, boundBy = *maxTime, "-max-time"
+	bound, boundBy := *runOpts.output.timeout, "-timeout"
+	if *runOpts.names.maxTime > 0 && (bound == 0 || *runOpts.names.maxTime < bound) {
+		bound, boundBy = *runOpts.names.maxTime, "-max-time"
 	}
 	if bound > 0 {
 		var cancel context.CancelFunc
@@ -1473,11 +1258,11 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	ctx = timing.With(ctx, log)
 	// Under -json, stderr holds JSON only: failures and limits are in the
 	// summary, not printed as they happen.
-	hushed := (*quiet || *jsonOut) && !*verbose
+	hushed := (*runOpts.output.quiet || *runOpts.output.jsonOut) && !*runOpts.output.verbose
 	switch {
 	case hushed:
 		ctx = engine.WithQuiet(ctx)
-	case *verbose:
+	case *runOpts.output.verbose:
 		ctx = engine.WithVerbose(ctx)
 	default:
 		ctx = engine.WithProgress(ctx)
@@ -1486,7 +1271,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	// -quiet, which the commands built on run give; -silent is that): with
 	// -json as JSON lines, as everything on stderr is.
 	stopTicker := func() {}
-	progMode := progressMode(*quiet, *verbose, *jsonOut, out.progress)
+	progMode := progressMode(*runOpts.output.quiet, *runOpts.output.verbose, *runOpts.output.jsonOut, out.progress)
 	// The listeners the run names are read as they are stored: a stream prints
 	// their lines, and a progress line says when hunt has rows to show.
 	var live *liveHunt
@@ -1505,7 +1290,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	// -verify reads each listener the moment a row names its service, while the
 	// sweep goes on; verifyStage sends what is left after the stages.
 	var early *earlyVerify
-	if verifyFl.on && !out.plan && earlyVerifyOn {
+	if runOpts.checks.verifyFl.on && !out.plan && earlyVerifyOn {
 		ctx, early = startEarlyVerify(ctx, st, "azhaq "+rep.Command+" -verify")
 		defer early.abandon()
 		prev := eng.Observe
@@ -1518,11 +1303,11 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	}
 	if mode := progMode; mode != "" {
 		cfg := progressCfg{JSON: mode == "json", Cap: egress.MaxRequests(), CapBy: "-max-requests", Timeout: bound, TimeoutBy: boundBy}
-		if *daily > 0 && egress.MaxRequests() != *maxRequests {
+		if *runOpts.limits.daily > 0 && egress.MaxRequests() != *runOpts.limits.maxRequests {
 			cfg.CapBy = "-daily-requests"
 		}
 		if !cfg.JSON {
-			if l := cfg.paceLine(*rateFlag); l != "" {
+			if l := cfg.paceLine(*runOpts.limits.rateFlag); l != "" {
 				fmt.Fprintln(os.Stderr, l)
 			}
 		}
@@ -1546,12 +1331,12 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	defer stopTicker()
 
 	t0 := time.Now()
-	if *factsPath != "" {
-		facts, err := connector.ReadFile(*factsPath)
+	if *runOpts.output.factsPath != "" {
+		facts, err := connector.ReadFile(*runOpts.output.factsPath)
 		if err != nil {
 			return err
 		}
-		done := timing.Start(ctx, "ingest", *factsPath)
+		done := timing.Start(ctx, "ingest", *runOpts.output.factsPath)
 		hints, err := eng.Ingest(ctx, facts)
 		done()
 		if err != nil {
@@ -1559,8 +1344,8 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		}
 		seeds = append(seeds, hints...)
 	}
-	if *execCmd != "" {
-		argv, err := splitCmd(*execCmd)
+	if *runOpts.output.execCmd != "" {
+		argv, err := splitCmd(*runOpts.output.execCmd)
 		if err != nil {
 			return err
 		}
@@ -1572,7 +1357,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			if recErr := eng.NoteExternalError(seeds, "connector", fmt.Errorf("%s: %w", argv[0], err)); recErr != nil {
 				return recErr
 			}
-		} else if !*quiet && !*jsonOut {
+		} else if !*runOpts.output.quiet && !*runOpts.output.jsonOut {
 			fmt.Fprintf(os.Stderr, "  . connector %s (%s)\n", argv[0], connector.Protocol)
 		}
 		if len(facts) > 0 {
@@ -1588,17 +1373,17 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	}
 	stopKeep := func() {}
 	if !out.scratch {
-		stopKeep = engine.KeepResponses(st, *resumeRun != "")
+		stopKeep = engine.KeepResponses(st, *runOpts.limits.resumeRun != "")
 	}
 	if !out.plan {
-		watchSession(ctx, seeds, loginHome, *login, loginRenew, loginLanded, rep, *sessionEvery)
+		watchSession(ctx, seeds, loginHome, *runOpts.browser.login, loginRenew, loginLanded, rep, *runOpts.browser.sessionEvery)
 	}
 	// What the run will send, counted before it sends: said first when it is
 	// not small, and kept for the summary to set beside what was sent.
 	var estimate *costEstimate
 	var portHosts []string // the names and addresses the port scan was planned on
-	if *resumeRun == "" {
-		pl := planFor(cat, seeds, budgets, paths, paceLimits(limitsOf(budgets, *maxRequests, *rateFlag, *timeout, *daily), *rateFlag, *portRate, *portMinRate, *hostRate, *portProxy != ""), send, rep)
+	if *runOpts.limits.resumeRun == "" {
+		pl := planFor(cat, seeds, budgets, paths, paceLimits(limitsOf(budgets, *runOpts.limits.maxRequests, *runOpts.limits.rateFlag, *runOpts.output.timeout, *runOpts.limits.daily), *runOpts.limits.rateFlag, *runOpts.ports.portRate, *runOpts.ports.portMinRate, *runOpts.limits.hostRate, *runOpts.ports.portProxy != ""), send, rep)
 		ep := pl.Estimate
 		estimate = &ep
 		for _, t := range pl.Targets {
@@ -1606,7 +1391,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 				portHosts = append(portHosts, t.Key)
 			}
 		}
-		if !*quiet && !*jsonOut && !out.embedded && !out.estimated && ep.Total.contacts() > trivialRun {
+		if !*runOpts.output.quiet && !*runOpts.output.jsonOut && !out.embedded && !out.estimated && ep.Total.contacts() > trivialRun {
 			printEstimate(os.Stderr, "azhaq: before sending, the run's estimate is ", ep)
 		}
 	}
@@ -1625,8 +1410,8 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	var advLeads []advisory.Lead
 	var advFailures []engine.Failure
 	advNote := ""
-	if advFlags.on {
-		advLeads, advFailures, advNote = advisoryStage(ctx, st, obs, advFlags)
+	if runOpts.checks.advFlags.on {
+		advLeads, advFailures, advNote = advisoryStage(ctx, st, obs, runOpts.checks.advFlags)
 		liveWake(ctx)
 		obs, _ = st.Observations()
 	}
@@ -1636,7 +1421,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	var verifyResults []verify.Result
 	var verifyFailures []engine.Failure
 	verifyNote := ""
-	if verifyFl.on {
+	if runOpts.checks.verifyFl.on {
 		verifyResults, verifyFailures, verifyNote = verifyStage(ctx, st, obs, advLeads, "azhaq "+rep.Command+" -verify")
 		obs, _ = st.Observations()
 	}
@@ -1644,7 +1429,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	// reads, a separate flag and a separate collector (azhaq-verify-
 	// logins) since, unlike -verify's checks, these send writes.
 	loginsNote := ""
-	if verifyLoginsFl.on {
+	if runOpts.checks.verifyLoginsFl.on {
 		var loginResults []verify.Result
 		var loginFailures []engine.Failure
 		loginResults, loginFailures, loginsNote = loginsStage(ctx, st, obs, "azhaq "+rep.Command+" -verify-logins")
@@ -1661,16 +1446,16 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		return err
 	}
 	rows := engine.BuildMap(ents, scope, obs, leftover, stats.Capped)
-	if *verbose {
+	if *runOpts.output.verbose {
 		fmt.Fprint(os.Stderr, log.Report(time.Since(t0)))
 	}
 	shown := rows
-	if *noCatchAll {
+	if *runOpts.limits.noCatchAll {
 		shown = withoutCatchAll(rows, engine.CatchAllHeldIDs(obs))
 	}
 	// The default text view counts the rows the run's own requests show
 	// to say nothing of a route in a line of their class each.
-	foldView := !*allRows && !*jsonOut
+	foldView := !*runOpts.limits.allRows && !*runOpts.output.jsonOut
 	folder := engine.NewFolder(obs)
 	var foldGroups []engine.FoldGroup
 	if foldView {
@@ -1693,10 +1478,10 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if streamEnd != nil {
 		streamEnd(group(shown))
 	}
-	sink := runSink(!*quiet && !out.embedded, rowsOut)
+	sink := runSink(!*runOpts.output.quiet && !out.embedded, rowsOut)
 	switch {
 	case sink == nil:
-	case *jsonOut:
+	case *runOpts.output.jsonOut:
 		enc := json.NewEncoder(sink)
 		for _, r := range group(shown) {
 			row := mapRowJSON(r)
@@ -1716,7 +1501,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 				return err
 			}
 		}
-	case *probe:
+	case *runOpts.scope.probe:
 		for _, r := range engine.ProbeRows(obs) {
 			cliOutput.wrote(fmt.Fprintln(sink, r.Line()))
 		}
@@ -1743,14 +1528,14 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		for _, r := range verifyResults {
 			cliOutput.wrote(fmt.Fprintf(sink, "  %s\n", r.Line()))
 		}
-		if *showObs {
+		if *runOpts.output.showObs {
 			cliOutput.wrote(fmt.Fprintln(sink, "observations"))
 			for _, o := range obs {
 				cliOutput.wrote(fmt.Fprintf(sink, "  %s %s %s\n", o.Collector, o.Kind, compact(o.Payload)))
 			}
 		}
 	}
-	rep.noCatchAll = *noCatchAll
+	rep.noCatchAll = *runOpts.limits.noCatchAll
 	rep.foldView = foldView
 	if !out.embedded {
 		c := buildFindings(&graphView{obs: obs, rows: rows, args: []string{}}).counts()
@@ -1774,9 +1559,9 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 				likes = append(likes, mapRowLike{key: r.Entity.Key, skipped: r.Coverage == "skipped", held: isHeld})
 			}
 		}
-		settleStateChanges(rep, preState, mergeStateChanges(stateChangesOfOps(obs), stateChangesOfRows(likes)), rules, *serve != "")
+		settleStateChanges(rep, preState, mergeStateChanges(stateChangesOfOps(obs), stateChangesOfRows(likes)), rules, *runOpts.limits.serve != "")
 	}
-	if advFlags.on {
+	if runOpts.checks.advFlags.on {
 		rep.Advisories = make([]advisory.Lead, len(advLeads))
 		for i, l := range advLeads {
 			rep.Advisories[i] = l.WithoutList()
@@ -1791,7 +1576,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			rep.Notes = append(rep.Notes, advNote)
 		}
 	}
-	if verifyFl.on || verifyLoginsFl.on {
+	if runOpts.checks.verifyFl.on || runOpts.checks.verifyLoginsFl.on {
 		rep.Verify = verifyResults
 		rep.Failed = append(rep.Failed, verifyFailures...)
 		if verifyNote != "" {
@@ -1825,14 +1610,14 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		}
 		switch {
 		case len(what) == 0:
-		case *probe:
+		case *runOpts.scope.probe:
 			// -probe fixes the depth: a resume keeps it, so there is nothing to offer.
 			rep.Notes = append(rep.Notes, fmt.Sprintf("-depth %d: %s found past it were not asked (their rows are coverage capped); -probe fixes the depth, so azhaq resume -depth cannot ask them", budgets.MaxDepth, strings.Join(what, " and ")))
 		default:
 			rep.Notes = append(rep.Notes, fmt.Sprintf("-depth %d: %s found past it were not asked (their rows are coverage capped); azhaq resume -depth %d asks them", budgets.MaxDepth, strings.Join(what, " and "), budgets.MaxDepth+1))
 		}
 	}
-	if *permute {
+	if *runOpts.names.permute {
 		if n := unvaried(leftover); n > 0 {
 			rep.Notes = append(rep.Notes, fmt.Sprintf("-permute did not vary %d names found past -depth %d: they were not resolved in this run (-depth %d reaches them)", n, budgets.MaxDepth, budgets.MaxDepth+1))
 		}
@@ -1844,7 +1629,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			rep.Failed = append(rep.Failed, engine.Failure{Collector: "azhaq-session", Error: err.Error(), Count: 1})
 		}
 	}
-	if *render {
+	if *runOpts.browser.render {
 		if n, pages := browserOnly(obs); pages > 0 && n == 0 {
 			rep.Notes = append(rep.Notes, fmt.Sprintf("-browser: Chrome rendered %d pages and found no URL the static pass had not; a run without it maps the same with fewer requests", pages))
 		}
@@ -1858,7 +1643,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	}); hint != "" {
 		rep.Next = append(rep.Next, hint)
 	}
-	if *login == "" && len(cookies) == 0 && len(headers) == 0 {
+	if *runOpts.browser.login == "" && len(runOpts.access.cookies) == 0 && len(runOpts.access.headers) == 0 {
 		if hint := engine.LoginHint(rows); hint != "" {
 			rep.Next = append(rep.Next, hint)
 		}
@@ -1869,7 +1654,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		rep.Next = slices.Insert(rep.Next, 0, huntLine(path, huntRows(&graphView{obs: obs, rows: rows, args: []string{}}, path, nil, 7*24*time.Hour)))
 	}
 	if !out.embedded && rep.Command == "run" {
-		runHints(rep, rows, obs, *interact, signedIn(*login, cookies, headers))
+		runHints(rep, rows, obs, *runOpts.browser.interact, signedIn(*runOpts.browser.login, runOpts.access.cookies, runOpts.access.headers))
 	}
 	rep.RunID = stats.RunID
 	if runs, err := st.Runs(); err == nil && len(runs) > 1 && !out.embedded && !out.scratch {
@@ -1928,7 +1713,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			case budgets.MaxItems > 0:
 				rep.Stopped = fmt.Sprintf("-max-items %d reached, %d tasks known and not done (-max-items raises it)", budgets.MaxItems, left)
 			case guessBudget.Held() > 0:
-				rep.Stopped = fmt.Sprintf("-max-names %d reached, %d guesses not asked, %d tasks known and not done (azhaq resume asks them)", *maxNames, guessBudget.Held(), left)
+				rep.Stopped = fmt.Sprintf("-max-names %d reached, %d guesses not asked, %d tasks known and not done (azhaq resume asks them)", *runOpts.limits.maxNames, guessBudget.Held(), left)
 			default:
 				rep.Stopped = fmt.Sprintf("%d tasks known and not done", left)
 			}
@@ -1941,7 +1726,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 				}
 			}
 		}
-		rep.Resume = resumeHint(path, cut > 0, *login != "", *loginUser)
+		rep.Resume = resumeHint(path, cut > 0, *runOpts.browser.login != "", *runOpts.browser.loginUser)
 		if len(opts.Ports) > 0 && rep.Resume != "" {
 			// What the port scans the limit stopped have not asked: the first line says so.
 			if all, err := st.Observations(); err == nil {
@@ -1950,7 +1735,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 				}
 			}
 		}
-		if *resumeRun != "" && rep.Requests == 0 && strings.HasPrefix(rep.Stopped, "-max-items ") {
+		if *runOpts.limits.resumeRun != "" && rep.Requests == 0 && strings.HasPrefix(rep.Stopped, "-max-items ") {
 			// The cap holds for each run: this one spent it on tasks that
 			// asked nothing, and the next goes on from them.
 			rep.Notes = append(rep.Notes, fmt.Sprintf("this resume sent no request: -max-items %d was spent on tasks that sent none (azhaq resume goes on from them; a larger -max-items reaches the tasks that ask)", budgets.MaxItems))
@@ -1958,16 +1743,16 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		// A task too big for the budget (a sweep of a thousand words) is not
 		// finished by any one process, but each keeps its answers and the
 		// next asks only the rest: that is progress, not a budget too small.
-		if *resumeRun != "" && st.TasksDone() == doneBefore && egress.Spent() && egress.Killed() == nil && engine.AnswersKept() == 0 {
+		if *runOpts.limits.resumeRun != "" && st.TasksDone() == doneBefore && egress.Spent() && egress.Killed() == nil && engine.AnswersKept() == 0 {
 			rep.Notes = append(rep.Notes, noTaskFinished(rep.Command, egress.MaxRequests()))
 		}
 	} else {
 		// Nothing left to resume: the kept answers have served.
 		_ = st.DropResponses("")
-		if *resumeRun != "" {
-			_ = st.SetMeta(unsentKey(*resumeRun), "")
+		if *runOpts.limits.resumeRun != "" {
+			_ = st.SetMeta(unsentKey(*runOpts.limits.resumeRun), "")
 		}
-		if *failCapped {
+		if *runOpts.output.failCapped {
 			var caps []string
 			if stats.Capped {
 				caps = append(caps, fmt.Sprintf("-depth %d reached with hints left", stats.Depth))
@@ -1978,7 +1763,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			rep.Stopped = strings.Join(caps, "; ")
 		}
 	}
-	if *interact {
+	if *runOpts.browser.interact {
 		if n := interactNotRun(obs, rep.Stopped); n != "" {
 			rep.Notes = append(rep.Notes, n)
 		}
@@ -1995,12 +1780,12 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	}
 	rep.Notes = append(rep.Notes, wild.notes()...)
 	if !out.plan {
-		rep.Notes = append(rep.Notes, permuteNotes(st, *dnsRate, resolvers, rep.Stopped != "")...)
+		rep.Notes = append(rep.Notes, permuteNotes(st, *runOpts.names.dnsRate, resolvers, rep.Stopped != "")...)
 	}
 	if n := guessBudget.Held(); n > 0 {
-		rep.Notes = append(rep.Notes, fmt.Sprintf("-max-names %d held back %d guesses: the -w words and -permute variations beyond it were not asked; azhaq resume asks them, up to its own -max-names", *maxNames, n))
+		rep.Notes = append(rep.Notes, fmt.Sprintf("-max-names %d held back %d guesses: the -w words and -permute variations beyond it were not asked; azhaq resume asks them, up to its own -max-names", *runOpts.limits.maxNames, n))
 		if rep.Stopped == "" {
-			rep.Stopped = fmt.Sprintf("-max-names %d reached, %d guesses not asked (azhaq resume asks them)", *maxNames, n)
+			rep.Stopped = fmt.Sprintf("-max-names %d reached, %d guesses not asked (azhaq resume asks them)", *runOpts.limits.maxNames, n)
 		}
 	}
 	// What resume -retry-failed asks again of the sweeps this run left unrecorded.
@@ -2012,7 +1797,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			}
 		}
 	}
-	if rep.Stopped == "" && !out.embedded && !out.plan && !out.scratch && rep.Command == "run" && !verifyLoginsFl.on && (!rules.Empty() || len(seedScope(seeds)) > 0) {
+	if rep.Stopped == "" && !out.embedded && !out.plan && !out.scratch && rep.Command == "run" && !runOpts.checks.verifyLoginsFl.on && (!rules.Empty() || len(seedScope(seeds)) > 0) {
 		if obs, err := st.Observations(); err == nil {
 			if why, _ := loginsPass(obs); why != "" {
 				rep.nextPass(loginsPassCommand(args, path), why)
@@ -2025,13 +1810,13 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		if rep.AddressesScanned != nil {
 			addresses = *rep.AddressesScanned
 		}
-		if obs, err := st.Observations(); err == nil && !verifyFl.on {
+		if obs, err := st.Observations(); err == nil && !runOpts.checks.verifyFl.on {
 			if why, _ := verifyPass(obs); why != "" {
 				cmd := "azhaq run " + shellJoin(append(slices.Clone(args), "-verify", "-db", path))
 				rep.nextPass(cmd, why)
 			}
 		}
-		if left := catalogLeft(opts.Ports, *portSkip); len(left) > 0 {
+		if left := catalogLeft(opts.Ports, *runOpts.ports.portSkip); len(left) > 0 {
 			if why, _ := catalogPass(left, addresses); why != "" {
 				// Only the ports left out, so the command sends what the count says.
 				spec := portscan.Compact(left)
@@ -2054,8 +1839,8 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		// the ones that showed nothing (listed when they are few).
 		if why, _ := portsPass(firstPass, unanswered, rep.Counts["ports"]); why != "" {
 			skip := portscan.Compact(opts.Ports)
-			if *portSkip != "" {
-				skip = *portSkip + "," + skip
+			if *runOpts.ports.portSkip != "" {
+				skip = *runOpts.ports.portSkip + "," + skip
 			}
 			var cmd string
 			switch unanswered {
@@ -2075,7 +1860,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			}
 		}
 	}
-	if remember && !*demo && input != "" {
+	if remember && !*runOpts.output.demo && input != "" {
 		if recordRun(input, path) == nil {
 			rep.wrote(runIndexPath())
 		}
@@ -2085,12 +1870,12 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			rep.wrote(urlcol.ArchivePath(path))
 		}
 	}
-	if !*quiet && !*jsonOut && !out.embedded && !*demo && prevDB != "" && prevDB != path {
+	if !*runOpts.output.quiet && !*runOpts.output.jsonOut && !out.embedded && !*runOpts.output.demo && prevDB != "" && prevDB != path {
 		if err := printDiff(prevDB, path, diffOpts{}); err != nil {
 			fmt.Fprintf(os.Stderr, "azhaq: diff vs %s: %v\n", prevDB, err)
 		}
 	}
-	if !*quiet && !*jsonOut && !out.embedded && !*demo && !remember {
+	if !*runOpts.output.quiet && !*runOpts.output.jsonOut && !out.embedded && !*runOpts.output.demo && !remember {
 		// -db names a workspace: compare with its previous run, if any.
 		if err := printRunDiff(path, "", diffOpts{}); err != nil {
 			fmt.Fprintf(os.Stderr, "azhaq: diff vs the previous run in %s: %v\n", path, err)
