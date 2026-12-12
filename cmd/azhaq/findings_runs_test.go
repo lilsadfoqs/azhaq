@@ -1,7 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -175,5 +178,80 @@ func TestFindingsFormatsAgreeOnAWorkspaceOfTwoRuns(t *testing.T) {
 	one, _, err := captureBoth(t, func() error { return cmdExport([]string{"-db", db, "-format", "findings", "-run", runA}) })
 	if err != nil || count(one) == 0 || count(one) >= hn {
 		t.Errorf("-run %s: %d findings of %d (%v)", runA, count(one), hn, err)
+	}
+}
+
+// scriptSite serves a page with a SQL error route and a script that holds a
+// key of a known format, a guess from a name and placeholders.
+func scriptSite(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/app.js":
+			w.Header().Set("Content-Type", "application/javascript")
+			fmt.Fprint(w, `var c={apiToken:"YOUR_TOKEN",secret:"undefined",password:"changeme123",authToken:"ab1",gh:"ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789",apiKey:"k8Jx92LmQp7Rt5vWz3NbY6"};`)
+		case "/orders":
+			w.WriteHeader(500)
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<html><title>Error</title><body>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version near ''' at line 1</body></html>`)
+		case "/":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<html><title>x</title><body><a href="/orders">o</a><script src="/app.js"></script></body></html>`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func runScriptSite(t *testing.T, url, db string) {
+	t.Helper()
+	if _, _, code := runContract(t, "run", "-url", url+"/", "-db", db, "-allow", "127.0.0.1", "-no-tech", "-no-paths", "-no-favicon", "-sources", "none", "-ledger", "off"); code != exitOK && code != exitPartial {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+// huntShape is hunt's rows by key, with their score and reasons and without
+// the run: what must not change when the same site is mapped twice.
+func huntShape(t *testing.T, db string, extra ...string) (map[string]string, string) {
+	t.Helper()
+	out, errOut, err := captureBoth(t, func() error { return cmdHunt(append([]string{"-db", db, "-json", "-limit", "500"}, extra...)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]string{}
+	for _, r := range jsonLines(t, out) {
+		delete(r, "run")
+		raw, _ := json.Marshal(r)
+		rows[fmt.Sprint(r["key"])] = strings.ReplaceAll(string(raw), db, "DB")
+	}
+	return rows, fmt.Sprint(lastReport(t, errOut).Notes)
+}
+
+// One script held by two runs is one script: hunt says the same of what it
+// left out, and ranks the same rows with the same reasons, as after one run.
+func TestHuntDoesNotCountAScriptTwiceWhenTwoRunsHoldIt(t *testing.T) {
+	srv := scriptSite(t)
+	t.Chdir(t.TempDir())
+	one, two := filepath.Join(t.TempDir(), "one.db"), filepath.Join(t.TempDir(), "two.db")
+	runScriptSite(t, srv.URL, one)
+	runScriptSite(t, srv.URL, two)
+	runScriptSite(t, srv.URL, two)
+	wantRows, wantNotes := huntShape(t, one)
+	gotRows, gotNotes := huntShape(t, two)
+	if !strings.Contains(wantNotes, "4 generic-secret candidates left out") {
+		t.Fatalf("one run's notes: %s", wantNotes)
+	}
+	if !strings.Contains(gotNotes, "4 generic-secret candidates left out") || strings.Contains(gotNotes, "8 generic-secret") {
+		t.Errorf("two runs' notes: %s", gotNotes)
+	}
+	for k, w := range wantRows {
+		if g := gotRows[k]; g != w {
+			t.Errorf("row %s\n one run:  %s\n two runs: %s", k, w, g)
+		}
+	}
+	if len(gotRows) != len(wantRows) {
+		t.Errorf("%d rows after two runs, %d after one", len(gotRows), len(wantRows))
 	}
 }
