@@ -97,9 +97,11 @@ func (t *throttle) fields(row map[string]any) {
 }
 
 // busy says an answer asks to be tried again: 429, or a server error other
-// than the two that say a request can never work (501, 505).
+// than the two that say a request can never work (501, 505) and 530, which
+// subdomain.center answers once its limit is passed: asking again adds to
+// the count that limit works on.
 func busy(code int) bool {
-	return code == http.StatusTooManyRequests || (code >= 500 && code != http.StatusNotImplemented && code != http.StatusHTTPVersionNotSupported)
+	return code == http.StatusTooManyRequests || (code >= 500 && code != http.StatusNotImplemented && code != http.StatusHTTPVersionNotSupported && code != 530)
 }
 
 // retryTransport wraps a RoundTripper to answer 429 as above.

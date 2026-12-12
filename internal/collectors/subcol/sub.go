@@ -339,6 +339,14 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	startedAt := time.Now()
 	hold := &holdState{}
 	hold.pending.Store(int32(len(run)))
+	for _, s := range run {
+		if !s.sampler {
+			hold.others.Add(1)
+		}
+	}
+	if hold.others.Load() > 0 {
+		hold.othersDone = make(chan struct{})
+	}
 	// The sources azhaq adds to subfinder's set are waited for until that
 	// set has answered, and ExtraWait after: a slow extra does not hold the
 	// run. extrasEnd is closed when that wait ends with some still running.
@@ -498,6 +506,9 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 				hold.gave.Add(1)
 			}
 			hold.pending.Add(-1)
+			if !s.sampler {
+				hold.otherEnded()
+			}
 			if nExtra > 0 && !extra[i] && !s.sampler && coreLeft.Add(-1) == 0 {
 				time.AfterFunc(c.opts.ExtraWait, endExtras)
 			}
