@@ -163,7 +163,18 @@ func report(res *build.Result, size int, out string) {
 	fmt.Printf("KEV CVEs with no application or OS product to index: %d\n", len(r.KEVNoProduct))
 	fmt.Printf("CVEs NVD marks exploited that the KEV file lacks: %d\n", len(r.KEVMismatch))
 	fmt.Printf("map lines with no NVD record: %d\n", len(r.NoRecords))
-	fmt.Printf("names two catalogue products answer to, reaching none: %d\n", len(r.AmbiguousNames))
+	fmt.Printf("names two products answer to at their best tier: %d; kept the better one for %d, listed with their candidates (product ambiguous) for %d\n", r.Ambiguous, len(r.AmbiguousResolved), len(r.AmbiguousNames))
+	for _, k := range r.AmbiguousNames {
+		fmt.Printf("  ambiguous: %s: %s\n", k, strings.Join(m.Ambiguous[k], ", "))
+	}
+	var settled []string
+	for k, v := range r.AmbiguousResolved {
+		settled = append(settled, k+" -> "+v+" (one of "+strings.Join(m.Ambiguous[k], ", ")+")")
+	}
+	sort.Strings(settled)
+	for _, l := range settled {
+		fmt.Printf("  settled: %s\n", l)
+	}
 	fmt.Printf("KEV products no map line names, indexed under their own CPE name: %d\n", len(r.AutoProducts))
 	if len(r.NoRecords) > 0 {
 		var l []string

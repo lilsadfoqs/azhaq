@@ -12,6 +12,10 @@
 # wappalyzer, then cpedetect), so a catalogue guess never adds to a line
 # written by hand. Several lines for one name are the several names NVD
 # has used for one product (nginx:nginx and f5:nginx).
+# A name only the catalogues give (cpedetect, or a KEV product's own name) to two products
+# keeps the one that a better source reaches under another name; when none is better the match
+# is listed with its candidates and the label product ambiguous, never dropped. A line here
+# for each product (source service or hand) keeps them all, and a lead says which one it is of.
 #
 # Left out on purpose, because the version azhaq reads is not a release of
 # that product: Microsoft IIS and HTTPAPI (the version is the Windows level),
@@ -72,7 +76,6 @@
 # left-out: balance_two_firmware: an operating system, firmware or device (peplink:balance_two_firmware 5); the rule above leaves operating systems and firmware out
 # left-out: basic_pdu_firmware: an operating system, firmware or device (powertekpdus:basic_pdu_firmware 2); the rule above leaves operating systems and firmware out
 # left-out: colibri_firmware: an operating system, firmware or device (franklinfueling:colibri_firmware 2); the rule above leaves operating systems and firmware out
-# left-out: commerce: ambiguous: 4 products answer to it (adobe:commerce 223, commerceguys:commerce 2, oracle:commerce 1, sap:commerce 10), the name alone does not choose one; for the work on ambiguous names
 # left-out: compact_5500r_firmware: an operating system, firmware or device (auerswald:compact_5500r_firmware 1); the rule above leaves operating systems and firmware out
 # left-out: compact_controller_100_firmware: an operating system, firmware or device (wago:compact_controller_100_firmware 3); the rule above leaves operating systems and firmware out
 # left-out: connect: ambiguous: 3 products answer to it (adobe:connect 106, openvpn:connect 8, rstudio:connect 1), the name alone does not choose one; for the work on ambiguous names
@@ -142,7 +145,6 @@
 # left-out: vitogate_300_firmware: an operating system, firmware or device (viessmann:vitogate_300_firmware 3); the rule above leaves operating systems and firmware out
 # left-out: vmg1312-b10d_firmware: an operating system, firmware or device (zyxel:vmg1312-b10d_firmware 1); the rule above leaves operating systems and firmware out
 # left-out: web_server: a one-word catalogue name, too general to say which product a page names (zerof:web_server 3 is the product the ZEROF Web Server line names)
-# left-out: webmail: ambiguous: 2 products answer to it (rainloop:webmail 2, roundcube:webmail 111), the name alone does not choose one; for the work on ambiguous names
 # left-out: windows: an operating system, firmware or device (microsoft:windows 69); the rule above leaves operating systems and firmware out
 # left-out: wl-wn530h4_firmware: an operating system, firmware or device (wavlink:wl-wn530h4_firmware 2); the rule above leaves operating systems and firmware out
 # left-out: wl-wn530hg4_firmware: an operating system, firmware or device (wavlink:wl-wn530hg4_firmware 8); the rule above leaves operating systems and firmware out

@@ -104,7 +104,13 @@ type Report struct {
 	NoRecords      []MapLine
 	AutoProducts   []string // KEV products no map line names, indexed under their CPE name
 	DroppedByScope int
-	AmbiguousNames []string // names left out because two products of a catalogue's guess answer to them
+	// Names two products answer to at their best tier, when a catalogue's guess (or a KEV
+	// product's own name) is all there is: Ambiguous counts them; the ones no better tier
+	// settled are in AmbiguousNames (the index lists them with their candidates), the others in
+	// AmbiguousResolved (the folded name to the product kept).
+	Ambiguous         int
+	AmbiguousNames    []string
+	AmbiguousResolved map[string]string
 	// What the indexed records state as their CVSS attack vector: how many
 	// for each letter (N, A, L, P), how many from each CVSS version, and how
 	// many state none.
@@ -615,6 +621,19 @@ func Build(o Options) (*Result, error) {
 		}
 	}
 	sort.Strings(rep.AutoProducts)
+	// The best tier at which any name reaches a product: what tells two products of one tied
+	// name apart.
+	cpeTier := map[string]int{}
+	for _, byTier := range names {
+		for t, cpes := range byTier {
+			for c := range cpes {
+				if b, ok := cpeTier[c]; !ok || t < b {
+					cpeTier[c] = t
+				}
+			}
+		}
+	}
+	rep.AmbiguousResolved = map[string]string{}
 	for k, byTier := range names {
 		best := 99
 		for t := range byTier {
@@ -622,13 +641,26 @@ func Build(o Options) (*Result, error) {
 				best = t
 			}
 		}
-		// A name only a catalogue's guess or a KEV product's own name gives,
-		// and that two products answer to, is not told apart: it reaches none.
-		if best >= tier[SourceCPEDetect] && len(byTier[best]) > 1 {
+		cands := keys(byTier[best])
+		// A name only a catalogue's guess or a KEV product's own name gives, and that two
+		// products answer to: the product another name reaches at a strictly better tier when
+		// there is one, else the name is listed with its candidates. A name of a line a person
+		// wrote (tier 1, 2) keeps every product its lines name.
+		if best >= tier[SourceCPEDetect] && len(cands) > 1 {
+			rep.Ambiguous++
+			if meta.Ambiguous == nil {
+				meta.Ambiguous = map[string][]string{}
+			}
+			meta.Ambiguous[k] = cands
+			if c := strictlyBest(cands, cpeTier); c != "" {
+				rep.AmbiguousResolved[k] = c
+				meta.Names[k] = []string{c}
+				continue
+			}
 			rep.AmbiguousNames = append(rep.AmbiguousNames, k)
 			continue
 		}
-		meta.Names[k] = keys(byTier[best])
+		meta.Names[k] = cands
 	}
 	sort.Strings(rep.AmbiguousNames)
 	// A product no name reaches is still kept: its records were asked for
@@ -652,6 +684,24 @@ func Build(o Options) (*Result, error) {
 		meta.Scope = fmt.Sprintf("every record on the CISA KEV catalogue, and the records of CVSS %.1f and above", o.MinCVSS)
 	}
 	return &Result{Meta: meta, Products: products, Report: rep}, nil
+}
+
+// strictlyBest is the one of the products that some name reaches at a better tier than it does
+// any other of them; "" when two share the best.
+func strictlyBest(cands []string, cpeTier map[string]int) string {
+	best, n, cpe := 99, 0, ""
+	for _, c := range cands {
+		switch t := cpeTier[c]; {
+		case t < best:
+			best, n, cpe = t, 1, c
+		case t == best:
+			n++
+		}
+	}
+	if n == 1 {
+		return cpe
+	}
+	return ""
 }
 
 // genericNames are CPE product names too general to be a name azhaq's
