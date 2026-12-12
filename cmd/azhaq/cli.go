@@ -256,7 +256,7 @@ func init() {
 			}},
 		{name: "hunt", group: groupWS, run: cmdHunt,
 			summary: "where to look first: the mapped routes, hosts and files ranked, each with its evidence and the next command",
-			usage:   "-db FILE [-roles roles.jsonl] [-limit 25] [-since 168h] [-json]",
+			usage:   "-db FILE [-roles roles.jsonl] [-limit N] [-since 168h] [-json]",
 			output:  "one row per route template: rank, score, key, the reasons, and the command to run next (-json: rank, score, key, type, reasons, next); it reads a workspace a run is still writing, the rows stored so far, without holding the run up",
 			examples: []string{
 				"azhaq hunt -db app.db",

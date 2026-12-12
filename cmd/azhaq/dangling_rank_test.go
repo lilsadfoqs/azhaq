@@ -53,14 +53,14 @@ func crowdedDanglingWorkspace(t *testing.T) string {
 }
 
 // A dangling CNAME whose target is on a provider's list, or under a domain nobody
-// holds, is in the default 25 rows of hunt, at the top when no finding is
+// holds, is in the default rows of hunt, at the top when no finding is
 // before it, however many identifications follow; one to a name on no list is not
 // moved, and stays last. Every row keeps the fields it had.
 func TestHuntDefaultRowsHoldAClaimableDanglingName(t *testing.T) {
 	db := crowdedDanglingWorkspace(t)
 	rows, sum := huntJSON(t, db)
-	if len(rows) != 25 {
-		t.Fatalf("%d default rows, want 25", len(rows))
+	if len(rows) != 42 {
+		t.Fatalf("%d default rows, want the 2 names and the 40 identifications", len(rows))
 	}
 	all, allSum := huntJSON(t, db, "-limit", "1000")
 	if len(all) != 43 {
