@@ -1766,7 +1766,7 @@ Data Azhaq should not collect itself, such as paid internet indexes, comes in th
 - `-browser`, `-screenshots` and `-login` drive a Chrome already installed on the machine. Azhaq downloads none, and that Chrome saves nothing to disk.
 - Chrome is held to the run's scope and budget like every other request.
 
-**Map only.** A run records what exists. It sends no attack payloads and does not test for vulnerabilities. The commands and flags below send more, and only when you ask.
+**Map only.** A default run records what exists. A version match is evidence of a version, not a vulnerability test. Sign-in with `-login` or `-role-login`, attempts with published default credentials (`-verify-logins`), and replaying writes (`roles -replay-writes`) require explicit choices. See [the limits of a map](FIT.md) and [the concepts guide](CONCEPTS.md).
 
 Requests to a target are GETs, except these:
 
@@ -1774,6 +1774,7 @@ Requests to a target are GETs, except these:
 - `crawl -submit-forms` sends POST forms, which change data.
 - `params -X` sends names in a body.
 - `probe -x`, `-body` and `-rr` send the methods, body or request you give.
+- `-verify-logins` can submit published default credentials. An attempt can trigger an account lockout.
 - The sign-in tab of `-login` and `-role-login` sends the request that carries the credentials the run was given, or the form it submitted as a navigation. The writes the page's scripts send meanwhile are mapped and listed as not sent.
 - GraphQL introspection with `-graphql` is a POST.
 - `-browser-writes` and `roles -replay-writes` send what they are asked for.

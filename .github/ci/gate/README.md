@@ -22,7 +22,9 @@ ranges (the parity tag word that reuses a run's ranges), so they pair range by r
 | --- | --- | --- |
 | bench | the record `DIR/<date>-<commit>.json`, its `checks` list (name, pass) | every check passes; no check that passed in the previous release fails |
 | parity | `summary.json` and `summary-worklist.json` of each range, through `parity/summary.py compare ... --json` | not below the previous release, with the repeat spread; the headline view against the wide view |
-| head-to-head | nothing yet: the run (`ci/compete` branch) publishes no result table in a stable file | its bars read "no value" |
+| head-to-head | Repeat `--compete compete-NAME=DIR` for each run folder from `ci-results/compete/NAME`. The report reads only `counts.json` files. | Issues, time and identification on paired ranges, passive results across windows, and route and parameter coverage by site. |
+
+Keep the same domain list and order across three passive windows at least six hours apart. A missing DNS measurement stays unknown. Each estate sample needs both groups from the same run. Pass `--commit SHA` to require every count file to match that commit.
 
 `--commit SHA` also refuses a bench record taken on another commit.
 
@@ -54,8 +56,9 @@ publishes nothing this report can read: the ledger against the packet counters
 whole-range port bench jobs (#645, #650), the held-out products, the
 read-only detections against the reference tool, the size of the headline
 list, the export's archive-only URLs (#758), the roles job (#768, its bar is
-`null` until the first number exists), and the head-to-head bars, which are
-listed and read "no value" until that run publishes a table.
+`null` until the first number exists). A missing head-to-head group reads
+"no value". Supply both sides of every range in a run. For the per-domain
+comparison supply three windows at least six hours apart.
 
 ## The release
 

@@ -344,28 +344,30 @@ func normIP(s string) string {
 // advisory's range, and Confidence, when a confirmation ran, how far a
 // benign read settled it.
 type Lead struct {
-	AdvisoryID    string   `json:"advisory_id"`
-	URL           string   `json:"url"`
-	Summary       string   `json:"summary,omitempty"`
-	Target        string   `json:"target"`
-	Host          string   `json:"host"`
-	Port          int      `json:"port,omitempty"`
-	Address       string   `json:"address,omitempty"`   // the listener's IP address, when the run holds it
-	Names         []string `json:"names,omitempty"`     // the host strings whose own answer named this product and version
-	Proto         string   `json:"proto,omitempty"`     // udp, when it is not TCP
-	AlsoSeen      []string `json:"also_seen,omitempty"` // other versions of the product seen on the listener
-	Service       string   `json:"service,omitempty"`
-	Product       string   `json:"product"`
-	VersionSeen   string   `json:"version_seen"`
-	AffectedRange string   `json:"affected_range"`
-	Label         string   `json:"label"` // stored: affected (told as version-only), not affected or conditional
-	Precondition  string   `json:"precondition,omitempty"`
-	Needs         []string `json:"needs,omitempty"`     // the protocols and features the record's text states and the run did not settle
-	Settled       string   `json:"settled,omitempty"`   // what the run observed that settles one of the record's needs
-	Component     string   `json:"component,omitempty"` // what the record's own CNA names as affected, when it is not this product
-	KEV           bool     `json:"kev,omitempty"`       // CISA lists the advisory as exploited in the wild
-	CVSS          float64  `json:"cvss,omitempty"`      // the base score the record states
-	Source        string   `json:"source,omitempty"`    // the built-in index (with its date), when the record came from it
+	AdvisoryID        string   `json:"advisory_id"`
+	URL               string   `json:"url"`
+	Summary           string   `json:"summary,omitempty"`
+	Target            string   `json:"target"`
+	Host              string   `json:"host"`
+	Port              int      `json:"port,omitempty"`
+	Address           string   `json:"address,omitempty"`   // the listener's IP address, when the run holds it
+	Names             []string `json:"names,omitempty"`     // the host strings whose own answer named this product and version
+	Proto             string   `json:"proto,omitempty"`     // udp, when it is not TCP
+	AlsoSeen          []string `json:"also_seen,omitempty"` // other versions of the product seen on the listener
+	Service           string   `json:"service,omitempty"`
+	Product           string   `json:"product"`
+	VersionSeen       string   `json:"version_seen"`
+	AffectedRange     string   `json:"affected_range"`
+	FixedIn           string   `json:"fixed_in"`
+	OpenPreconditions []string `json:"open_preconditions,omitempty"`
+	Label             string   `json:"label"` // stored: affected (told as version-only), not affected or conditional
+	Precondition      string   `json:"precondition,omitempty"`
+	Needs             []string `json:"needs,omitempty"`     // the protocols and features the record's text states and the run did not settle
+	Settled           string   `json:"settled,omitempty"`   // what the run observed that settles one of the record's needs
+	Component         string   `json:"component,omitempty"` // what the record's own CNA names as affected, when it is not this product
+	KEV               bool     `json:"kev,omitempty"`       // CISA lists the advisory as exploited in the wild
+	CVSS              float64  `json:"cvss,omitempty"`      // the base score the record states
+	Source            string   `json:"source,omitempty"`    // the built-in index (with its date), when the record came from it
 	// A lead is one service: the fields above are those of its top advisory
 	// (the exploited and best scored of those that apply), and these hold
 	// the whole list, so nothing is lost by listing one line a service.
@@ -524,13 +526,13 @@ func Match(services []Service, advisories []Advisory) []Lead {
 // leadFor labels one service against one affected entry of an advisory:
 // where the version seen sits in the entry's range.
 func leadFor(svc Service, adv Advisory, aff Affected) Lead {
-	st, ranges, why := evalAffected(aff, svc.Version)
+	st, ranges, why, fixed := affectedDetails(aff, svc.Version)
 	lead := Lead{
 		AdvisoryID: adv.ID, URL: adv.URL(), Summary: adv.Summary,
 		Target: svc.Target(), Host: firstNonEmpty(svc.Host, svc.IP), Port: svc.Port,
 		Address: svc.Address(), Names: svc.Names, Proto: svc.Proto, AlsoSeen: svc.AlsoSeen,
 		Service: svc.Service, Product: svc.Product, VersionSeen: svc.Version,
-		AffectedRange: ranges, Origin: svc.Origin, Component: adv.Component,
+		AffectedRange: ranges, FixedIn: fixed, Origin: svc.Origin, Component: adv.Component,
 	}
 	if p := adv.confirmPath(); p != "" {
 		lead.ConfirmReq = "GET " + p
@@ -552,6 +554,15 @@ func leadFor(svc Service, adv Advisory, aff Affected) Lead {
 	}
 	if lead.Label != LabelNotAffected {
 		lead.Settled = settled
+		if base := adv.precondition(); base != "" {
+			lead.OpenPreconditions = append(lead.OpenPreconditions, base)
+		}
+		for _, need := range open {
+			lead.OpenPreconditions = append(lead.OpenPreconditions, need.Text())
+		}
+		if len(lead.OpenPreconditions) == 0 && settled == "" {
+			lead.OpenPreconditions = []string{"none stated in the record"}
+		}
 	}
 	return lead
 }
@@ -641,17 +652,22 @@ func firstNonEmpty(a, b string) string {
 // evalAffected is where version sits in one affected entry: its listed
 // versions first, then its ranges. why says what was uncertain.
 func evalAffected(aff Affected, version string) (state, string, string) {
+	st, text, why, _ := affectedDetails(aff, version)
+	return st, text, why
+}
+
+func affectedDetails(aff Affected, version string) (state, string, string, string) {
 	for _, v := range aff.Versions {
 		if sameVersion(v, version) {
-			return stateIn, "version " + v + " listed as affected", ""
+			return stateIn, "version " + v + " listed as affected", "", ""
 		}
 	}
 	listed := versionsText(aff.Versions)
 	if len(aff.Ranges) == 0 {
 		if len(aff.Versions) > 0 {
-			return stateOut, listed, ""
+			return stateOut, listed, "", ""
 		}
-		return stateUncertain, "no range given", "the advisory gives neither a range nor a list of versions for this product"
+		return stateUncertain, "no range given", "the advisory gives neither a range nor a list of versions for this product", ""
 	}
 	var texts []string
 	// What the record states, ranges first and then its listed versions.
@@ -669,18 +685,18 @@ func evalAffected(aff Affected, version string) (state, string, string) {
 			uncertain = "range type " + r.Type + " is not a version range azhaq compares"
 			continue
 		}
-		st, why := evalRange(r, version)
+		st, why, fixed := evalRange(r, version)
 		switch st {
 		case stateIn:
-			return stateIn, text(), ""
+			return stateIn, text(), "", fixed
 		case stateUncertain:
 			uncertain = why
 		}
 	}
 	if uncertain != "" {
-		return stateUncertain, text(), uncertain
+		return stateUncertain, text(), uncertain, ""
 	}
-	return stateOut, text(), ""
+	return stateOut, text(), "", ""
 }
 
 // sameVersion says two versions are the same release: equal by Compare
@@ -715,12 +731,13 @@ func versionsText(vs []string) string {
 
 // evalRange walks one range's events in order: the version is in from
 // an introduced boundary until a fixed or last_affected one passes it.
-func evalRange(r Range, version string) (state, string) {
+func evalRange(r Range, version string) (state, string, string) {
 	if len(r.Events) == 0 {
-		return stateUncertain, "a range with no events"
+		return stateUncertain, "a range with no events", ""
 	}
 	in := false
 	decided := false
+	fixed, ended := "", false
 	for _, ev := range r.Events {
 		switch {
 		case ev.Introduced != "":
@@ -730,7 +747,7 @@ func evalRange(r Range, version string) (state, string) {
 			}
 			c, ok := Compare(version, ev.Introduced)
 			if !ok {
-				return stateUncertain, uncertainWhy(version, ev.Introduced)
+				return stateUncertain, uncertainWhy(version, ev.Introduced), ""
 			}
 			if c >= 0 {
 				in, decided = true, true
@@ -740,7 +757,7 @@ func evalRange(r Range, version string) (state, string) {
 		case ev.IntroducedAfter != "":
 			c, ok := Compare(version, ev.IntroducedAfter)
 			if !ok {
-				return stateUncertain, uncertainWhy(version, ev.IntroducedAfter)
+				return stateUncertain, uncertainWhy(version, ev.IntroducedAfter), ""
 			}
 			if c > 0 {
 				in, decided = true, true
@@ -750,7 +767,10 @@ func evalRange(r Range, version string) (state, string) {
 		case ev.Fixed != "":
 			c, ok := Compare(version, ev.Fixed)
 			if !ok {
-				return stateUncertain, uncertainWhy(version, ev.Fixed)
+				return stateUncertain, uncertainWhy(version, ev.Fixed), ""
+			}
+			if in && !ended && c < 0 {
+				fixed, ended = ev.Fixed, true
 			}
 			if c >= 0 {
 				in = false
@@ -759,7 +779,10 @@ func evalRange(r Range, version string) (state, string) {
 		case ev.LastAffected != "":
 			c, ok := Compare(version, ev.LastAffected)
 			if !ok {
-				return stateUncertain, uncertainWhy(version, ev.LastAffected)
+				return stateUncertain, uncertainWhy(version, ev.LastAffected), ""
+			}
+			if in && c <= 0 {
+				ended = true
 			}
 			if c > 0 {
 				in = false // past the last affected version; a version before the range stays out
@@ -768,9 +791,9 @@ func evalRange(r Range, version string) (state, string) {
 		}
 	}
 	if in {
-		return stateIn, ""
+		return stateIn, "", fixed
 	}
-	return stateOut, ""
+	return stateOut, "", ""
 }
 
 func uncertainWhy(seen, bound string) string {

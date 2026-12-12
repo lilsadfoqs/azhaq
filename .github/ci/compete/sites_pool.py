@@ -199,7 +199,13 @@ def cmd_grade(out, url):
     all_params = set()
     for t in pool["tools"].values():
         all_params.update(map(tuple, t["params"]))
-    summary = {"site_routes_confirmed": len(ok), "pooled": len(pooled), "asked": len(asked), "tools": {}}
+    reference = set()
+    for name, tool in pool["tools"].items():
+        if not name.startswith("azhaq-"):
+            reference.update(ok.intersection(tool["routes"]))
+    ours = pool["tools"].get("azhaq-run", {}).get("routes", [])
+    summary = {"reference_routes": len(reference), "matched_routes": len(reference.intersection(ours)),
+               "site_routes_confirmed": len(ok), "pooled": len(pooled), "asked": len(asked), "tools": {}}
     for tool, t in pool["tools"].items():
         mine = set(t["routes"]) & asked
         others = set()

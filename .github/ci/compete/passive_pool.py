@@ -100,7 +100,7 @@ def cmd_grade(a):
             summary["unverified_domains"].append(d)
         truth[d] = v or set()
     for tool, per in sets["names"].items():
-        t = {"reported": 0, "confirmed": 0, "pool_confirmed": 0, "unique_confirmed": 0, "per_domain_recall": {}}
+        t = {"reported": 0, "confirmed": 0, "pool_confirmed": 0, "unique_confirmed": 0, "per_domain_recall": {}, "per_domain": []}
         for d in domains:
             mine = set(per.get(d, []))
             others = set()
@@ -112,6 +112,7 @@ def cmd_grade(a):
             t["confirmed"] += len(conf)
             t["pool_confirmed"] += len(truth[d])
             t["unique_confirmed"] += len(conf - others)
+            t["per_domain"].append(len(conf) if d not in summary["unverified_domains"] else None)
             t["per_domain_recall"][d] = ratio(len(conf), len(truth[d]))
         t["recall"] = ratio(t["confirmed"], t["pool_confirmed"])
         t["precision"] = ratio(t["confirmed"], t["reported"])

@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- The first summary line names cut answers and failed sources. The help for `run` and `subs` explains `-strict-exit` beside the exit codes.
+- Advisory reports include the published fix for the matching interval and list outstanding conditions.
+
 - `run -h` gives the default request estimate per web service, points to `azhaq plan` for a target-specific estimate and lists the checks that `-no-paths` skips.
 
 ## v0.30.0

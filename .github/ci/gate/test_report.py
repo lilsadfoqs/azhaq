@@ -5,6 +5,8 @@ import subprocess
 import tempfile
 import unittest
 
+from pathlib import Path
+
 import report
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -121,6 +123,68 @@ class Bench(unittest.TestCase):
     def test_keep_without_a_previous_record_has_no_value(self):
         r = report.evaluate(bar("bench_keep", source="bench", frm="v0.30.0"), ctx(bench={"checks": []}), "v0.30.0")
         self.assertEqual(r["result"], "no value")
+
+
+class Compete(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.inputs = {}
+        self.bars = {b["id"]: b for b in json.loads(Path(report.BARS).read_text(encoding="utf-8"))["bars"]}
+
+    def add(self, name, group, data):
+        root = self.inputs.setdefault(name, Path(self.tmp.name) / name)
+        folder = root / group
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "counts.json").write_text(json.dumps(dict(data, commit="abc")), encoding="utf-8")
+
+    def result(self, metric):
+        groups = report.read_compete(self.inputs.items(), "abc")
+        return report.evaluate(self.bars[metric], ctx(compete=groups), "v0.34.0")
+
+    def test_first_measurements(self):
+        history = Path(HERE).parents[2] / "bench" / "compete"
+        for name in ("e0a", "e0b", "p0a"):
+            for row in json.loads((history / (name + ".json")).read_text())["samples"]:
+                group = "passive" if name == "p0a" else "estate/s%s-%s" % (row["sample"], row["side"])
+                self.add(name, group, dict(row, started=0))
+        # Synthetic overlaps for the archived s0 distribution. Old public
+        # tables did not retain the intersections of reference route sets.
+        for i, hits in enumerate([100, 95, 95, 94, 90, 87, 83, 76, 70, 50, 23, 0, 0]):
+            self.add("s0", "sites/%d" % i, dict(kind="sites", matched_routes=hits, tools={},
+                                              site_routes_confirmed=hits, reference_routes=100 if hits else 0))
+        for metric, b in self.bars.items():
+            if b["check"] == "compete":
+                with self.subTest(metric=metric):
+                    row = self.result(metric)
+                    self.assertEqual(row["value"] or "-", b["g0"]["value"])
+                    self.assertEqual(row["result"], b["g0"]["result"])
+        with self.assertRaises(report.Missing):
+            report.read_compete(self.inputs.items(), "wrong")
+
+    def test_each_domain_and_window(self):
+        for i, n in enumerate([94, 95, 100]):
+            names = {"subfinder": dict(confirmed=200, per_domain=[100, 100], max_peak_mb=10),
+                     "azhaq-subs": dict(confirmed=n+200, per_domain=[n, 200], max_peak_mb=20)}
+            self.add(str(i), "passive", dict(kind="passive", domains=2, started=21600*i, names=names))
+        self.assertEqual(self.result("T32-1")["value"], "2 of 3 windows")
+        self.assertEqual(self.result("T32-4")["result"], "pass")
+        names["azhaq-subs"]["per_domain"] = [94, 206]
+        self.add("2", "passive", dict(kind="passive", domains=2, started=43200, names=names))
+        self.assertEqual(self.result("T32-1")["result"], "fail")
+        self.add("2", "passive", dict(kind="passive", domains=2, started=43199, names=names))
+        self.assertEqual(self.result("T32-1")["result"], "no value")
+
+    def test_sites_and_unpaired_estate(self):
+        self.add("e", "estate/s1-stack", dict(kind="estate", product=2))
+        self.assertEqual(self.result("T31-4a")["result"], "no value")
+        for i in (1, 2):
+            tools = {"arjun": {"params": 2}, "azhaq-params": {"params": i}}
+            self.add("s", "sites/%d" % i, dict(kind="sites", tools=tools, site_routes_confirmed=10,
+                                              reference_routes=10, matched_routes=10))
+        self.assertEqual(self.result("T34-1")["result"], "pass")
+        self.assertEqual(self.result("T34-3")["result"], "fail")
+        self.assertEqual(self.result("T34-3")["value"], "1 of 2 sites")
 
 
 class Files(unittest.TestCase):

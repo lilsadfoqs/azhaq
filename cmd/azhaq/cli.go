@@ -624,7 +624,11 @@ func printHelp(w io.Writer, name string, fs *flag.FlagSet, all bool) {
 		fmt.Fprintf(w, "output: %s\n", c.output)
 	}
 	// The exit codes come before the flags, so -h ends with its "-h all" line.
-	fmt.Fprintf(w, "exit: %s (azhaq docs output: Exit codes says when)\n", exitCodesLine())
+	exit := exitCodesLine()
+	if name == "run" || name == "subs" {
+		exit += " (-strict-exit makes any listed failure exit 3)"
+	}
+	fmt.Fprintf(w, "exit: %s (azhaq docs output: Exit codes says when)\n", exit)
 	if len(c.examples) > 0 {
 		fmt.Fprintf(w, "\nexamples:\n")
 		for _, e := range c.examples {

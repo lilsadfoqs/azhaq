@@ -3,9 +3,10 @@
 
   report.py --release v0.30.0 [--commit SHA] [--bench [NAME=]DIR] [--bench-prev [NAME=]DIR]
             [--parity-prev [NAME=]DIR --parity [NAME=]DIR [--repeat [NAME=]DIR [NAME=]DIR]]
-            [--json] [--tag-line]
+            [--compete [NAME=]DIR ...] [--json] [--tag-line]
 
 It reads folders the existing scripts fetched and never fetches or decrypts:
+  --compete              one run folder containing public counts.json files, repeat for more runs
   --bench, --bench-prev  .github/ci/fetch.sh bench NAME DIR: the record DIR/<date>-<commit>.json
   --parity-prev          .github/ci/parity/fetch.sh NAME DIR for the previous release
   --parity               the same for the candidate, on the same ranges (the parity tag word that reuses the ranges)
@@ -25,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BARS = os.path.join(HERE, "bars.json")
@@ -151,11 +153,132 @@ def check_worklist_matches_wide(bar, ctx):
     return "%d of %d ranges name fewer" % (fewer, len(both)), "0", PASS if not fewer else FAIL, ctx.runs.get("parity"), ""
 
 
+def read_compete(inputs, commit):
+    """Read only public count files. Keep both sides of each sample in its own run."""
+    groups = {"estate": {}, "sites": {}, "passive": {}}
+    seen = set()
+    for name, folder in inputs:
+        if name in seen:
+            raise Missing("duplicate run " + name)
+        seen.add(name)
+        files = sorted(Path(folder).rglob("counts.json"))
+        if not files:
+            raise Missing("no counts.json in " + name)
+        for path in files:
+            row = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(row, dict):
+                raise Missing("invalid counts in " + name)
+            if commit and row.get("commit") != commit:
+                raise Missing("different commit in " + name)
+            kind = row["kind"]
+            sample = path.parent.name
+            if kind == "estate":
+                sample, side = sample.rsplit("-", 1)
+                pair = groups[kind].setdefault((name, sample), {})
+                if side in pair or side not in ("azhaq", "stack"):
+                    raise Missing("duplicate or unknown estate group")
+                pair[side] = row
+            else:
+                key = (name, sample if kind == "sites" else "")
+                if key in groups[kind]:
+                    raise Missing("duplicate group in " + name)
+                groups[kind][key] = row
+    return groups
+
+
+def estate_value(metric, pairs):
+    if any(set(pair) != {"azhaq", "stack"} for pair in pairs):
+        raise Missing("both groups are required for every range")
+    field = {"T31-3a": "identified", "T31-3b": "seconds", "T31-4a": "product", "T31-4b": "version"}[metric]
+    a, b = (sum(pair[side][field] for pair in pairs) for side in ("azhaq", "stack"))
+    if field == "seconds":
+        return time_value(a, b)
+    if field == "identified":
+        if any(p["azhaq"]["of"] != p["stack"]["of"] for p in pairs) or not b:
+            raise Missing("no comparable reference issues")
+        total = sum(p["stack"]["of"] for p in pairs)
+        return f"{a} of {total} against {b} of {total} ({a/b:.0%})", a * 100 >= b * 95
+    return f"{a} against {b}", a >= b
+
+
+def time_value(a, b):
+    if b <= 0:
+        raise Missing("no reference time")
+    return f"{a:.0f} s against {b:.0f} s ({a/b:.2f}x)", a <= 2 * b
+
+
+def passive_value(metric, windows):
+    windows = sorted(windows, key=lambda w: w["started"])
+    if metric.startswith("T32-3"):
+        pairs = [(w["urls"]["azhaq-urls"], w["urls"]["gau"]) for w in windows]
+        if metric == "T32-3b":
+            return time_value(sum(a["seconds"] for a, b in pairs), sum(b["seconds"] for a, b in pairs))
+        counts = [(a["reported"], b["reported"]) for a, b in pairs if b["reported"]]
+        if not counts:
+            raise Missing("no window with URLs from the reference")
+        return ", ".join(f"{a} against {b}" for a, b in counts), all(100*a >= 95*b for a, b in counts)
+
+    pairs = [(w["names"]["azhaq-subs"], w["names"]["subfinder"]) for w in windows]
+    spaced = len(windows) == 3 and all(y["started"] - x["started"] >= 21600 for x, y in zip(windows, windows[1:]))
+    if metric == "T32-4":
+        peaks = [(a["max_peak_mb"], b["max_peak_mb"]) for a, b in pairs]
+        if any(b <= 0 for a, b in peaks):
+            raise Missing("missing reference memory")
+        value = ", ".join(f"{a:.0f} MB against {b:.0f} MB ({a/b:.1f}x)" for a, b in peaks)
+        if any(a > 2*b for a, b in peaks):
+            return value, False
+        return value, True if spaced else None
+
+    if not spaced:
+        a, b = sum(a["confirmed"] for a, b in pairs), sum(b["confirmed"] for a, b in pairs)
+        ratio = f" ({a/b:.2f}x)" if b else ""
+        return f"{a} against {b}{ratio}, all domains together", None
+    size = windows[0]["domains"]
+    ok = 0
+    for w, (a, b) in zip(windows, pairs):
+        ours, theirs = a["per_domain"], b["per_domain"]
+        if not size or w["domains"] != size or len(ours) != size or len(theirs) != size or None in ours + theirs:
+            raise Missing("incomplete per-domain counts")
+        ok += all(x * 100 >= y * 95 for x, y in zip(ours, theirs))
+    return f"{ok} of 3 windows", ok >= 2
+
+
+def sites_value(metric, sites):
+    if metric == "T34-1":
+        ratios = [s["matched_routes"] / s["reference_routes"] for s in sites if s["reference_routes"]]
+        if not ratios:
+            raise Missing("no reference routes confirmed")
+        ok = sum(r >= .95 for r in ratios)
+        return f"{ok} of {len(ratios)} sites at 95% or more (lowest {min(ratios):.2f})", ok == len(ratios)
+    measured = [s["tools"] for s in sites if s["site_routes_confirmed"] and "arjun" in s["tools"]]
+    if not measured:
+        raise Missing("no parameter comparison on a confirmed site")
+    ok = sum(t["azhaq-params"]["params"] >= t["arjun"]["params"] for t in measured)
+    return f"{ok} of {len(measured)} sites", ok == len(measured)
+
+
+def check_compete(bar, ctx):
+    metric = bar["id"]
+    kind, reader = {"T31": ("estate", estate_value), "T32": ("passive", passive_value),
+                    "T34": ("sites", sites_value)}[metric[:3]]
+    if ctx.notes.get("compete"):
+        raise Missing(ctx.notes["compete"])
+    rows = ctx.compete.get(kind, {})
+    if not rows:
+        raise Missing("no head-to-head counts for " + kind)
+    value, passed = reader(metric, list(rows.values()))
+    runs = ", ".join(sorted({name for name, sample in rows}))
+    if passed is None:
+        return value, bar["bound"], NO_VALUE, runs, "three measurement windows required"
+    return value, bar["bound"], PASS if passed else FAIL, runs, ""
+
+
 def check_unmeasured(bar, ctx):
     raise Missing(bar.get("waits_for", "no reader for this source"))
 
 
 CHECKS = {
+    "compete": check_compete,
     "bench_all": check_bench_all,
     "bench_keep": check_bench_keep,
     "not_below_previous": check_not_below_previous,
@@ -214,7 +337,8 @@ def table(rep):
 class Ctx:
     """What the checks read. Folders are read when a check asks, and only the named files."""
 
-    def __init__(self, bench=None, bench_prev=None, compare=None, ranges=None, runs=None, notes=None):
+    def __init__(self, bench=None, bench_prev=None, compare=None, ranges=None, runs=None, notes=None, compete=None):
+        self.compete = compete or {}
         self.bench, self.bench_prev, self.notes = bench, bench_prev, notes or {}
         self._compare, self._ranges = compare, ranges
         self.runs = runs or {}
@@ -280,6 +404,7 @@ def parity_ranges(folder):
 
 def tag_line(rep, commit, bars_sha, ctx):
     runs = [ctx.runs[k] for k in ("bench", "parity") if k in ctx.runs]
+    runs.extend(ctx.runs.get("compete", []))
     return "gate-report: release=%s commit=%s result=%s bars=%s runs=%s" % (
         rep["release"], commit, "pass" if rep["pass"] else "fail", bars_sha, ",".join(runs))
 
@@ -288,6 +413,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--release", required=True)
     ap.add_argument("--commit")
+    ap.add_argument("--compete", action="append", default=[])
     ap.add_argument("--bench")
     ap.add_argument("--bench-prev")
     ap.add_argument("--parity-prev")
@@ -322,7 +448,14 @@ def main(argv=None):
             runs["repeat"] = "%s, %s" % (rep[0][0], rep[1][0])
         cmp_ = parity_compare(prev, cand, [r[1] for r in rep] if rep else None)
         rng = parity_ranges(cand)
-    ctx = Ctx(rec, rec_prev, cmp_, rng, runs, notes)
+    inputs = [run_arg(v) for v in a.compete]
+    runs["compete"] = [name for name, path in inputs]
+    try:
+        compete = read_compete(inputs, a.commit)
+    except (OSError, LookupError, ValueError, TypeError, Missing) as err:
+        notes["compete"] = "unreadable counts: " + str(err)
+        compete = {}
+    ctx = Ctx(rec, rec_prev, cmp_, rng, runs, notes, compete)
     report = build(bars, ctx, a.release)
     if a.tag_line:
         print(tag_line(report, a.commit or "", hashlib.sha256(raw).hexdigest()[:16], ctx))
