@@ -346,61 +346,76 @@ func inDomain(name, domain string) bool {
 }
 
 // explained is false for the bug this checks: an empty result with no
-// error, degraded flag or reason. Zero is a fine answer when every source
-// replied with zero (vulnweb.com has no certificates in CT at all).
+// failure named. Zero is a fine answer when every source asked answered
+// (vulnweb.com has no certificates in CT at all).
 func explained(p map[string]any) bool {
-	if c, _ := p["count"].(float64); c > 0 {
+	if c, _ := p["results"].(float64); c > 0 {
 		return true
 	}
-	for _, k := range []string{"error", "degraded", "skipped"} {
-		if _, ok := p[k]; ok {
-			return true
-		}
+	if f, _ := p["failures"].(float64); f > 0 || p["degraded"] == true || p["skipped"] != nil {
+		return true
 	}
-	srcs, _ := p["sources"].(map[string]any)
-	answered := 0
-	for _, v := range srcs {
-		r, _ := v.(map[string]any)
-		if _, skipped := r["skipped"]; skipped {
-			continue
-		}
-		if _, failed := r["error"]; failed || r["count"] == nil {
-			return false
-		}
-		answered++
-	}
-	return answered > 0
+	h, _ := p["sources"].(map[string]any)
+	asked, _ := h["asked"].(float64)
+	answered, _ := h["answered"].(float64)
+	return asked > 0 && answered == asked
 }
 
-// subdomainSummary names the sources that found most and counts failures.
+// guessSource is the source that answers with a sample of its guesses: the
+// one whose calls subs -live paces.
+const guessSource = "subdomaincenter"
+
+// subdomainSummary reads the summary's source counts: how many answered, the
+// three that gave most names, and what the guess source was sent and gave.
 func subdomainSummary(p map[string]any) string {
-	srcs, _ := p["sources"].(map[string]any)
-	type kv struct {
-		name string
-		n    int
+	h, _ := p["sources"].(map[string]any)
+	num := func(m any, k string) float64 {
+		mm, _ := m.(map[string]any)
+		n, _ := mm[k].(float64)
+		return n
 	}
-	var ok []kv
-	failed := 0
-	for name, v := range srcs {
-		r, _ := v.(map[string]any)
-		switch {
-		case r["skipped"] != nil:
-		case r["error"] != nil && r["count"] == float64(0):
-			failed++
-		default:
-			c, _ := r["count"].(float64)
-			ok = append(ok, kv{name, int(c)})
+	names, _ := h["names"].(map[string]any)
+	by := make([]string, 0, len(names))
+	for name := range names {
+		by = append(by, name)
+	}
+	sort.Slice(by, func(i, j int) bool {
+		if a, b := num(names, by[i]), num(names, by[j]); a != b {
+			return a > b
 		}
-	}
-	sort.Slice(ok, func(i, j int) bool { return ok[i].n > ok[j].n })
+		return by[i] < by[j]
+	})
 	var parts []string
-	for i, x := range ok {
+	for i, name := range by {
 		if i == 3 {
 			break
 		}
-		parts = append(parts, fmt.Sprintf("%s %d", x.name, x.n))
+		parts = append(parts, fmt.Sprintf("%s %.0f", name, num(names, name)))
 	}
-	return fmt.Sprintf("%d answered (%s), %d failed", len(ok), strings.Join(parts, ", "), failed)
+	out := fmt.Sprintf("%.0f of %.0f answered (%s), %.0f failed", num(h, "answered"), num(h, "asked"), strings.Join(parts, ", "), num(h, "failed")+num(h, "off_by_default_failed"))
+	if calls := num(h["requests"], guessSource); calls > 0 {
+		out += fmt.Sprintf("; %s: %.0f calls, %.0f names, %.1fs", guessSource, calls, num(names, guessSource), num(h["seconds"], guessSource))
+		if why := guessStopped(p); why != "" {
+			out += ", stopped: " + why
+		}
+	}
+	return out
+}
+
+// guessStopped is why the guess source was not asked again, from the note
+// the summary carries.
+func guessStopped(p map[string]any) string {
+	notes, _ := p["notes"].([]any)
+	for _, n := range notes {
+		s, _ := n.(string)
+		_, rest, ok := strings.Cut(s, " and not again: ")
+		if !ok || !strings.Contains(s, guessSource) {
+			continue
+		}
+		why, _, _ := strings.Cut(rest, "; ")
+		return why
+	}
+	return ""
 }
 
 func sourceSummary(p map[string]any) string {
