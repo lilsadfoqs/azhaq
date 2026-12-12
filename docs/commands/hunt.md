@@ -7,7 +7,7 @@ A map of thousands of routes does not say where to start. `hunt` ranks the mappe
 ## Synopsis
 
 ```
-azhaq hunt -db FILE [-roles roles.jsonl] [-limit 25] [-since 168h] [-json]
+azhaq hunt -db FILE [-roles roles.jsonl] [-limit 25] [-since 168h] [-run ID] [-json]
 ```
 
 ## Examples
@@ -26,7 +26,7 @@ azhaq hunt -db app.db -roles roles.jsonl -limit 10
 
 ## What it does
 
-1. Reads the workspace, and the JSONL files of `-roles` if you give any. It sends nothing.
+1. Reads the workspace, and the JSONL files of `-roles` if you give any. It sends nothing. It reads every run of the workspace, so a follow-up run into the same `-db` adds to the list, and each row names the run that found it (`run` in the JSON; `[run ID]` after the name in the text, when the workspace holds more than one run). `-run ID` ranks one run alone. A finding two runs both made is one row, under the first run that found it.
 2. Folds URLs into route templates, so `/rest/basket/6` and `/rest/basket/7` are one row.
 3. Raises signals on each row, such as an identifier in the path, a backup file or a role reading another role's object. [Signals](#signals) lists them.
 4. Scores each row as the sum of its signals, and drops rows with no signal.
@@ -288,6 +288,7 @@ When none is found, the row's command is `azhaq show`.
 | Flag | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `-db` | string |  | workspace database; a run that is still going may be writing it (default: the last run's) |
+| `-run` | string |  | the one run to rank, by the run_id of its summary (default: every run of the workspace, each row naming the run that found it) |
 | `-roles` | string, repeatable |  | the JSONL azhaq roles -json printed: rows where one role reached another's data rank first |
 | `-limit` | int | `25` | rows at most, best first |
 | `-since` | duration | `168h0m0s` | first seen within this long is new: a bonus, never the reason a row ranks |

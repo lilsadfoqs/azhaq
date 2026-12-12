@@ -78,6 +78,7 @@ type findingRecord struct {
 	Evidence     string   `json:"evidence"`
 	Command      string   `json:"command"`
 	Collector    string   `json:"collector,omitempty"` // the collector of the stored row this record is read from
+	Run          string   `json:"run,omitempty"`       // the run of the workspace that found it
 	// Check is, for a lead, what would prove it.
 	Check string `json:"check,omitempty"`
 	// Also lists the other URLs that answered the same (same address, port,
@@ -198,6 +199,9 @@ func proves(kind string) bool {
 }
 
 func buildFindings(g *graphView) findingSet {
+	if len(g.parts) > 0 {
+		return mergedFindings(g)
+	}
 	command := runCommand(g)
 	set, addrs, hashes := listenerRecords(g.obs, command)
 	add := func(rec findingRecord) {
@@ -483,6 +487,9 @@ func findingMarkdown(r findingRecord, group ...findingRecord) string {
 	}
 	if where != "" {
 		fmt.Fprintf(&b, " on %s", where)
+	}
+	if r.Run != "" {
+		fmt.Fprintf(&b, ", run %s", r.Run)
 	}
 	if r.Product != "" {
 		b.WriteString(" (" + r.Product)

@@ -76,7 +76,7 @@ var helpSpecs = map[string]helpSpec{
 	},
 	"report": {
 		groups: []helpGroup{
-			{"", `findings db roles dir url method owner format o redact`},
+			{"", `findings db run roles dir url method owner format o redact`},
 		},
 	},
 	"subs": {
@@ -350,7 +350,7 @@ var helpSpecs = map[string]helpSpec{
 	},
 	"hunt": {
 		groups: []helpGroup{
-			{"", `db roles limit since json`},
+			{"", `db run roles limit since json`},
 		},
 	},
 	"watch": {
