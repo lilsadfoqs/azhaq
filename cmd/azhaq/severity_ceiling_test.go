@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
+	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
 	"time"
 )
@@ -202,6 +204,36 @@ func TestAStoredSeverityAboveItsCeilingIsLowered(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("no hunt row of the Redis: %+v", rows)
+	}
+}
+
+// export -format findings and findings-md take the severity through the same
+// table: a row stored above its ceiling is written at the ceiling.
+func TestExportFindingsTakesSeverityThroughTheCeilingTable(t *testing.T) {
+	raw, _ := json.Marshal(verify.Result{Kind: verify.KindUnauthenticatedRead, Label: verify.Proved, Severity: "high",
+		Host: "127.0.0.1", Port: 6379, Target: "127.0.0.1:6379", Product: "Redis", Version: "7.2.0",
+		Request: "INFO server", Evidence: "# Server redis_version:7.2.0", Command: "azhaq run -verify",
+		Proof: &proof.Proof{ObservedAt: "2026-11-12T10:00:00Z", Method: "INFO server", Target: "127.0.0.1:6379", RequestBytes: "INFO server\\r\\n",
+			Excerpt: "# Server redis_version:7.2.0", ExcerptPart: "response", How: "azhaq-verify", Reproduce: "printf 'INFO server' | nc 127.0.0.1 6379"}})
+	db := filepath.Join(t.TempDir(), "w.db")
+	st, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	e, _ := st.UpsertEntity(types.TypeHostname, "127.0.0.1", now)
+	if _, err := st.AddObservation(e.ID, types.Observation{Collector: "azhaq-verify", Kind: "verify", Payload: raw, ObservedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	for format, want := range map[string]string{"findings": `"severity":"medium"`, "findings-md": "**medium** unauthenticated-read"} {
+		var buf bytes.Buffer
+		if err := exportAs(db, format, "", &buf); err != nil {
+			t.Fatal(err)
+		}
+		if out := buf.String(); !strings.Contains(out, want) || strings.Contains(out, `"severity":"high"`) || strings.Contains(out, "**high**") {
+			t.Errorf("export %s:\n%s\nwant %s and nothing above its ceiling", format, out, want)
+		}
 	}
 }
 
