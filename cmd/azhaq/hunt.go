@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"net"
 	"os"
@@ -26,7 +27,7 @@ func cmdHunt(args []string) error {
 	var roles stringsFlag
 	fs.Var(&roles, "roles", "the JSONL `azhaq roles -json` printed: rows where one role reached another's data rank first (repeatable)")
 	since := fs.Duration("since", 7*24*time.Hour, "first seen within this long is new: a bonus, never the reason a row ranks")
-	limit := fs.Int("limit", 25, "rows at most, best first")
+	limit := fs.Int("limit", 0, "rows at most, best first (default: every finding, name an outsider can register and identification, 49 rows at most, then leads up to 25 rows)")
 	asJSON := fs.Bool("json", false, "one JSON object per row, and the summary as JSON on stderr")
 	if err := parse(fs, args); err != nil {
 		return err
@@ -37,7 +38,9 @@ func cmdHunt(args []string) error {
 			return usagef("give -db FILE: %s", noLastText())
 		}
 	}
-	if *limit < 1 {
+	limitSet := false
+	fs.Visit(func(f *flag.Flag) { limitSet = limitSet || f.Name == "limit" })
+	if limitSet && *limit < 1 {
 		return usagef("-limit: need at least 1")
 	}
 	rows, err := readRolesFiles(roles)
@@ -49,10 +52,13 @@ func cmdHunt(args []string) error {
 		return err
 	}
 	all := huntRows(g, path, rows, *since)
-	matched := len(all)
-	list := all
-	if len(list) > *limit {
-		list = list[:*limit]
+	// Without -limit the list is the headline; with it, the best rows.
+	list, rest := hunt.Headline(all)
+	if limitSet {
+		list, rest = all, nil
+		if len(all) > *limit {
+			list, rest = all[:*limit], all[*limit:]
+		}
 	}
 	enc := json.NewEncoder(os.Stdout)
 	tiers := countRows(list)
@@ -109,9 +115,13 @@ func cmdHunt(args []string) error {
 	rep.Results = len(list)
 	rep.DB = path
 	rep.Tiers = &tiers
-	if matched > len(list) {
-		rep.Notes = append(rep.Notes, fmt.Sprintf("%d rows have a signal (%s); -limit %d printed the first %d (best first), %d are left out: -limit %d prints them all",
-			matched, countRows(all), *limit, len(list), matched-len(list), matched))
+	if len(rest) > 0 {
+		printed := fmt.Sprintf("-limit %d printed the first %d (best first)", *limit, len(list))
+		if !limitSet {
+			printed = fmt.Sprintf("the list is the %d to read first (%s)", len(list), headlineSays)
+		}
+		rep.Notes = append(rep.Notes, fmt.Sprintf("%d rows have a signal (%s); %s, %d are left out (%s): -limit %d prints them all",
+			len(all), countRows(all), printed, len(rest), restByLabel(rest), len(all)))
 	}
 	if line := secretsLeftOut(g.obs); line != "" {
 		rep.Notes = append(rep.Notes, line)
@@ -245,9 +255,41 @@ func listenerPairs(set findingSet) []listenerPair {
 	return out
 }
 
-// huntLine is the next line a run names first: hunt, with the rows it shows.
+// headlineSays is what the default list holds, in the words of its note.
+const headlineSays = "every finding, every name an outsider can register and every identification, 49 rows and 19 version-only advisory candidates at most, then the best leads up to 25 rows"
+
+// huntLine is the next line a run names first: hunt, with the rows of the
+// workspace by tier and, when its default list leaves some out, how many it
+// lists to read first.
 func huntLine(db string, rows []hunt.Row) string {
-	return fmt.Sprintf("azhaq hunt -db %s   (%s)", db, countRows(rows).String())
+	list, rest := hunt.Headline(rows)
+	if len(rest) == 0 {
+		return fmt.Sprintf("azhaq hunt -db %s   (%s)", db, countRows(rows).String())
+	}
+	return fmt.Sprintf("azhaq hunt -db %s   (%s; it lists %d to read first)", db, countRows(rows).String(), len(list))
+}
+
+// restByLabel counts the rows a list left out by what each is, the most
+// first: an identification by its label, any other row by its heaviest signal.
+func restByLabel(rest []hunt.Row) string {
+	n := map[string]int{}
+	for _, r := range rest {
+		n[r.RestLabel()]++
+	}
+	labels := make([]string, 0, len(n))
+	for l := range n {
+		labels = append(labels, l)
+	}
+	sort.Slice(labels, func(i, j int) bool {
+		if n[labels[i]] != n[labels[j]] {
+			return n[labels[i]] > n[labels[j]]
+		}
+		return labels[i] < labels[j]
+	})
+	for i, l := range labels {
+		labels[i] = fmt.Sprintf("%d %s", n[l], l)
+	}
+	return strings.Join(labels, ", ")
 }
 
 // countRows counts hunt's rows by tier, with countTiers, the count report
