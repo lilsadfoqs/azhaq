@@ -40,8 +40,9 @@ func (v *verifyFlags) register(fs *flag.FlagSet) {
 //
 // A read the scope refuses, a -deny-path rule keeps out or a limit
 // stops is a note, not a failure: those are the user's own settings.
-// A read that gets no answer is a failure (exit 3), as a confirmation
-// read that fails is.
+// A read that gets no answer is asked once more after a short pause, through
+// the same budget, pace and ledger; one that still gets none is a failure
+// (exit 3) naming its listener, as a confirmation read that fails is.
 func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObservation, leads []advisory.Lead, command string) (results []verify.Result, failures []engine.Failure, note string) {
 	// What the early worker already read while the stages ran is in run: the
 	// stage sends the rest.
@@ -101,8 +102,15 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 			}
 		}
 	}
-	if failed > 0 {
-		failures = append(failures, engine.Failure{Collector: "azhaq-verify", Error: "a verification read got no answer", Count: failed, Retryable: true})
+	run.mu.Lock()
+	silent := append([]string(nil), run.silent...)
+	noAnswer, askedAgain, answeredAgain := run.noAnswer, run.askedAgain, run.answeredAgain
+	run.mu.Unlock()
+	if n := len(silent); n > 0 {
+		failures = append(failures, engine.Failure{Collector: "azhaq-verify", Error: "a verification read still got no answer when asked again", Count: n, Targets: silent, Retryable: true})
+	}
+	if other := failed - len(silent); other > 0 {
+		failures = append(failures, engine.Failure{Collector: "azhaq-verify", Error: "a verification read got no answer", Count: other, Retryable: true})
 	}
 	var proved, handshake, versionRead, versionOnly, conditional int
 	for _, r := range results {
@@ -123,6 +131,12 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 		len(results), proved, handshake, versionRead, versionOnly, conditional)
 	if p := run.plain; p.answered > 0 {
 		note += fmt.Sprintf("; plain reads: %d answered, %d proved, %d not open (401 or 403)", p.answered, p.proved, p.notOpen)
+	}
+	if askedAgain > 0 {
+		note += fmt.Sprintf("; %d verification reads got no answer and were sent again; %d of them then answered", askedAgain, answeredAgain)
+	}
+	if n := noAnswer - askedAgain; n > 0 {
+		note += fmt.Sprintf("; %d verification reads got no answer and were not sent again", n)
 	}
 	if n := len(declined); n > 0 {
 		note += fmt.Sprintf("; %d declined: the service refused the read and nothing was identified, so they are no result rows", n)
