@@ -787,7 +787,11 @@ LABEL_WORKLIST = [
      "reasons": [{"signal": "dangling-dns", "detail": "observed: old.acme.test is a CNAME to gone.example.net; answered NXDOMAIN"}]},
     {"rank": 3, "score": 35, "key": "http://app1.acme.test:28080/openapi.json", "type": "URL", "tier": "lead",
      "reasons": [{"signal": "api-description", "detail": "API description served at /openapi.json"}]},
-    {"type": "summary", "command": "hunt", "results": 3},
+    {"rank": 4, "score": 30, "key": "127.31.0.9:8081", "type": "Service", "tier": "identification", "kind": "identification",
+     "what": "software-version", "host": "panel.acme.test", "port": 8081, "product": "PHP", "version": "7.4.33",
+     "label": "version-only", "severity": "info", "evidence": "X-Powered-By: PHP/7.4.33", "page_title": "Team  Console",
+     "proof": {"observed_at": iso(210)}, "reasons": []},
+    {"type": "summary", "command": "hunt", "results": 4},
 ]
 
 
@@ -809,6 +813,10 @@ class WorklistLabels(unittest.TestCase):
         l = self.leads["web.acme.test"]
         self.assertEqual((l["kind"], l["port"], l["product"], l["cve"], l["severity"]), ("vulnerable-software", 8080, "nginx 1.18.0", "CVE-2021-23017", "info"))
         self.assertIn("version-read", l["title"])
+
+    def test_an_identification_lead_says_the_page_title_its_row_prints(self):
+        self.assertEqual(self.leads["panel.acme.test"]["title"], 'version-only: PHP 7.4.33 on a page titled "Team Console"')
+        self.assertNotIn("titled", self.leads["web.acme.test"]["title"])
 
     def test_a_dangling_name_keeps_the_word_the_grader_matches(self):
         l = self.leads["old.acme.test"]

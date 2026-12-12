@@ -33,33 +33,42 @@ func headRows(findings, claimable, versionOnly, named, leads int) []Row {
 }
 
 // The default list holds every finding, every name an outsider can register
-// and every identification, and no other lead once it has 25 rows.
-func TestHeadlineHoldsFindingsClaimableNamesAndIdentifications(t *testing.T) {
+// and every identification with an advisory, and no other row once it has 25:
+// a product named with no advisory is left out with the leads.
+func TestHeadlineHoldsFindingsClaimableNamesAndIdentificationsWithAnAdvisory(t *testing.T) {
 	rows := headRows(21, 2, 7, 9, 414) // the shape of a multi-host range
 	list, rest := Headline(rows)
-	if len(list) != 39 || len(rest) != 414 {
-		t.Fatalf("list %d, rest %d, want 39 and 414", len(list), len(rest))
+	if len(list) != 30 || len(rest) != 9+414 {
+		t.Fatalf("list %d, rest %d, want 30 and 423", len(list), len(rest))
 	}
 	for i, r := range list {
 		if r.Rank != i+1 || !r.headed() {
 			t.Fatalf("row %d of the list: rank %d, tier %s", i, r.Rank, r.Tier)
 		}
 	}
+	named := 0
 	for _, r := range rest {
 		if r.headed() {
 			t.Fatalf("left out: rank %d, tier %s", r.Rank, r.Tier)
 		}
+		if r.Tier == proof.TierIdentification {
+			named++
+		}
+	}
+	if named != 9 {
+		t.Errorf("%d identifications with no advisory are left out, want 9", named)
 	}
 }
 
-// A short headline is filled with the best other leads up to 25 rows, as the
-// list always was.
-func TestHeadlineFillsWithLeadsUpTo25(t *testing.T) {
+// A short headline is filled with the best other rows up to 25, as the list
+// always was: an identification with no advisory first, by its rank, then
+// the leads.
+func TestHeadlineFillsWithTheBestOtherRowsUpTo25(t *testing.T) {
 	list, rest := Headline(headRows(3, 0, 2, 1, 100))
 	if len(list) != HeadlineLeads || len(rest) != 81 {
 		t.Fatalf("list %d, rest %d, want 25 and 81", len(list), len(rest))
 	}
-	if list[5].Rank != 6 || list[24].Rank != 25 || list[24].Tier != proof.TierLead {
+	if list[5].Rank != 6 || list[5].Tier != proof.TierIdentification || list[5].advised() || list[24].Rank != 25 || list[24].Tier != proof.TierLead {
 		t.Errorf("the fill is the next rows in rank order: %+v … %+v", list[5], list[24])
 	}
 	// Fewer rows than 25: all of them, nothing left out.
@@ -72,7 +81,7 @@ func TestHeadlineFillsWithLeadsUpTo25(t *testing.T) {
 // advisory candidates, whatever the workspace holds; the rows past either
 // limit are left out, not the rows after them.
 func TestHeadlineStaysUnder50RowsAnd20VersionOnlyCandidates(t *testing.T) {
-	// 30 version-only candidates: 19 are kept, and the 9 named listeners after them still are.
+	// 30 version-only candidates: 19 are kept; the list has its 25 rows, so nothing fills it.
 	list, rest := Headline(headRows(5, 1, 30, 9, 50))
 	vo := 0
 	for _, r := range list {
@@ -80,8 +89,8 @@ func TestHeadlineStaysUnder50RowsAnd20VersionOnlyCandidates(t *testing.T) {
 			vo++
 		}
 	}
-	if vo != HeadlineVersionOnly || len(list) != 5+1+19+9 || len(rest) != 11+50 {
-		t.Fatalf("version-only %d, list %d, rest %d; want 19, 34 and 61", vo, len(list), len(rest))
+	if vo != HeadlineVersionOnly || len(list) != 5+1+19 || len(rest) != 11+9+50 {
+		t.Fatalf("version-only %d, list %d, rest %d; want 19, 25 and 70", vo, len(list), len(rest))
 	}
 	if rest[0].Rank != 5+1+19+1 || !rest[0].VersionOnlyAdvisory() {
 		t.Errorf("the first row left out is the 20th version-only candidate: %+v", rest[0])
@@ -100,8 +109,10 @@ func TestRestLabel(t *testing.T) {
 		want string
 	}{
 		{Row{Tier: proof.TierLead, Reasons: []Reason{{Signal: "object-id"}, {Signal: "input"}}}, "object-id"},
-		{Row{Tier: proof.TierIdentification, Ident: &Ident{Label: "version-only"}}, "identification, version-only"},
-		{Row{Tier: proof.TierIdentification, Ident: &Ident{}}, "identification"},
+		{Row{Tier: proof.TierIdentification, Ident: &Ident{Label: "version-only", AdvisoryID: "CVE-2020-0001"}}, "identification, version-only"},
+		{Row{Tier: proof.TierIdentification, Ident: &Ident{Label: "version-only"}}, "identification, no advisory"},
+		{Row{Tier: proof.TierIdentification, Ident: &Ident{}}, "identification, no advisory"},
+		{Row{Tier: proof.TierIdentification}, "identification, no advisory"},
 		{Row{Tier: proof.TierFinding, Reasons: []Reason{{Signal: "listing"}}}, "listing"},
 	} {
 		if got := c.r.RestLabel(); got != c.want {

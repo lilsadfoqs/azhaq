@@ -78,7 +78,7 @@ func TestFindingsMarkdownKeepsAReadSettledAdvisoryApart(t *testing.T) {
 
 // A hunt row names the top advisories and counts the rest by label.
 func TestHuntRowFoldsAServicesAdvisories(t *testing.T) {
-	ls := listenersOf(fiftyAdvisories())
+	ls := listenersOf(fiftyAdvisories(), nil)
 	if len(ls) != 1 {
 		t.Fatalf("%d listener rows, want 1", len(ls))
 	}

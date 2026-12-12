@@ -239,7 +239,10 @@ takes 0 or 1.
 
 Each job grades two views of one range. The wide view reads `azhaq hunt -json
 -limit 1000`; the worklist view reads `azhaq hunt -json` with the default limit,
-the list a user reads first, and only its rows are the leads. Issue 738 asks
+the list a user reads first, and only its rows are the leads. A row's lead
+says what the row prints: an identification's product, version, advisory and,
+when the row has one, its root page's title (`page_title`), which the wide
+view's web lead always carried. Issue 738 asks
 that this list stay short and miss no planted problem, so the job's `headline`
 step (`summary.py headline`) reads the two summaries of the range and fails when:
 
