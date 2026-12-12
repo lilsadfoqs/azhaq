@@ -6,6 +6,7 @@ hunt.severity-ceiling	docs/commands/hunt.md	A row never carries a severity above
 hunt.not-tested-reason	docs/commands/hunt.md	A listener row whose proof is one read adds a `not tested` reason	test:cmd/azhaq:TestAStoredSeverityAboveItsCeilingIsLowered
 hunt.reads-every-run	docs/commands/hunt.md	It reads every run of the workspace, so a follow-up run into the same `-db` adds to the list, and each row names the run that found it	test:cmd/azhaq:TestHuntReadsEveryRunOfTheWorkspace
 hunt.run-limits	docs/commands/hunt.md	`-run ID` ranks one run alone.	test:cmd/azhaq:TestHuntReadsEveryRunOfTheWorkspace
+hunt.advisory-stronger-run	docs/commands/hunt.md	An advisory of a service that one run only matched by version and a later run read is one row, under the run whose label is stronger.	test:cmd/azhaq:TestAdvisoryAnsweredInALaterRunIsListedOnce
 hunt.repeated-finding-one-row	docs/commands/hunt.md	A finding two runs both made is one row, under the first run that found it.	test:cmd/azhaq:TestReportFindingsListsARepeatedFindingOnce
 hunt.new-only-never-ranks	docs/commands/hunt.md	A row whose only signal is `new` never ranks.	test:internal/hunt:TestNewAloneNeverRanks
 hunt.never-rows	docs/commands/hunt.md	Static assets, scripts, catch-all pages and pages that are gone are never rows.	test:internal/hunt:TestExclusions

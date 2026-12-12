@@ -55,7 +55,7 @@ With `-findings -db WORKSPACE.db`, `report` writes the findings records of a run
 
 A row with no proof is never a finding. A `-verify` read stored by an earlier azhaq, without the request and the answer, is a lead for that reason.
 
-The records come from every run of the workspace, so a follow-up run into the same `-db` adds to the list, and each record names the run that found it in `run`. A record two runs both made is one row, under the first run that found it. `-run ID` writes one run's records alone, and stderr says how many runs were read.
+The records come from every run of the workspace, so a follow-up run into the same `-db` adds to the list, and each record names the run that found it in `run`. A record two runs both made is one row, under the first run that found it. An advisory of a service that one run only matched by version and a later run read is one row, under the run whose label is stronger. `-run ID` writes one run's records alone, and stderr says how many runs were read.
 
 #### What a finding carries
 
