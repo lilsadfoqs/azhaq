@@ -22,6 +22,11 @@ type runCPU struct {
 	Also []alsoCPU `json:"also,omitempty"`
 	// Before is the ref among Also that is the release before (-before).
 	Before string `json:"before,omitempty"`
+	// Requests and Stages are the last run's ledger: what it sent the app, and each collector's share.
+	Requests int        `json:"azhaq_requests,omitempty"`
+	Stages   []runStage `json:"stages,omitempty"`
+	// Replay is the app, started anew each time, answering that run's GETs again with no tool between.
+	Replay []appReplay `json:"replay,omitempty"`
 }
 
 type alsoCPU struct {
@@ -78,6 +83,14 @@ func benchRunCPU(app string) *runCPU {
 	}
 	row.AzhaqCPU, row.KatanaCPU = median(azCPU), median(kaCPU)
 	row.AzhaqWall, row.KatanaWall = median(azWall), median(kaWall)
+	es := readLedger(filepath.Join(dir, "cpu.db.ledger.jsonl"))
+	row.Requests, row.Stages = len(es), runStages(es)
+	if urls := replayGETs(es); len(urls) > 0 {
+		for _, n := range replayFlights {
+			freshApp(app)
+			row.Replay = append(row.Replay, replayApp(urls, n))
+		}
+	}
 	also := ""
 	for j, b := range alsoBins {
 		a := alsoCPU{Ref: b.Ref}
