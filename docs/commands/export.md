@@ -41,7 +41,7 @@ azhaq export -db app.db -format urls -json > urls.jsonl
 
 ## What it does
 
-`azhaq export -db FILE -format F` writes the newest run of a workspace in one format on stdout. Without `-db` it uses the last run's database. `-format` defaults to `jsonl`. `-run ID` writes an earlier run instead: the `run_id` of its summary, or the start of it (at least 4 characters), as `query -run` takes it; `azhaq query -db FILE -runs` lists them. `jsonl` without `-run` writes every run of the workspace.
+`azhaq export -db FILE -format F` writes the newest run of a workspace in one format on stdout. Without `-db` it uses the last run's database. `-format` defaults to `jsonl`. `-run ID` writes an earlier run instead: the `run_id` of its summary, or the start of it (at least 4 characters), as `query -run` takes it; `azhaq query -db FILE -runs` lists them. `jsonl` without `-run` writes every run of the workspace. `findings` and `findings-md` write every run too, as `report -findings` reads them: each record names its run in `run`.
 
 ## Output
 

@@ -162,7 +162,11 @@ func exportToList(path, format, origin string, safe bool, lo listOpts, w io.Writ
 	if len(lo.roles) > 0 && format != "findings" && format != "findings-md" {
 		return usagef("-roles is for -format findings or findings-md")
 	}
-	g, err := readGraphRun(path, lo.run)
+	read := readGraphRun
+	if format == "findings" || format == "findings-md" {
+		read = readGraphRuns // every run, as report -findings reads it
+	}
+	g, err := read(path, lo.run)
 	if err != nil {
 		return err
 	}

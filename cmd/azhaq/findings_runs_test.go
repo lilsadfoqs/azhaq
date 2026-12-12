@@ -135,3 +135,45 @@ func TestRunNextLineCountsWhatHuntCountsOnEveryRun(t *testing.T) {
 		t.Errorf("the run's own tiers %+v should stay below the workspace's %+v", rep.Tiers, all)
 	}
 }
+
+// On a workspace of two runs, report -findings, export -format findings and
+// findings-md, hunt and the second run's next line count the same findings,
+// and -run limits the export to one run as it does report.
+func TestFindingsFormatsAgreeOnAWorkspaceOfTwoRuns(t *testing.T) {
+	_, _, db, runA, _, rep := twoRuns(t)
+	count := func(out string) (n int) {
+		for _, r := range jsonLines(t, out) {
+			if r["type"] == "finding" {
+				n++
+			}
+		}
+		return
+	}
+	rout, _, err := captureBoth(t, func() error { return cmdReport([]string{"-findings", "-db", db, "-format", "jsonl"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	eout, _, err := captureBoth(t, func() error { return cmdExport([]string{"-db", db, "-format", "findings"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, herr, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db, "-json", "-limit", "500"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	hn := lastReport(t, herr).Tiers.Findings
+	if r, e := count(rout), count(eout); r != e || r != hn || r < 6 {
+		t.Errorf("findings: report %d, export %d, hunt %d", r, e, hn)
+	}
+	if !strings.Contains(rep.Next[0], fmt.Sprintf("(%d findings", hn)) {
+		t.Errorf("next line %q, want %d findings", rep.Next[0], hn)
+	}
+	md, _, err := captureBoth(t, func() error { return cmdExport([]string{"-db", db, "-format", "findings-md"}) })
+	if err != nil || !strings.Contains(md, fmt.Sprintf("%d findings", hn)) {
+		t.Errorf("findings-md (%v) does not say %d findings", err, hn)
+	}
+	one, _, err := captureBoth(t, func() error { return cmdExport([]string{"-db", db, "-format", "findings", "-run", runA}) })
+	if err != nil || count(one) == 0 || count(one) >= hn {
+		t.Errorf("-run %s: %d findings of %d (%v)", runA, count(one), hn, err)
+	}
+}
