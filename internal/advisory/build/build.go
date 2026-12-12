@@ -115,6 +115,9 @@ type Report struct {
 	// a module, a configuration), and how many of them for each kind of need.
 	NeedRecords int
 	Needs       map[string]int
+	// Held counts, for each vendor:product, the records that name it as a vulnerable CPE with a
+	// version or a range, whether or not the map has a line for it.
+	Held map[string]int
 }
 
 // Result is a built index and its report.
@@ -606,6 +609,9 @@ func Build(o Options) (*Result, error) {
 			if n := autoName(p.CPE); n != "" {
 				addName(n, p.CPE, tier[sourceAuto])
 			}
+		} else if n := autoName(p.CPE); n != "" && onKEV(p) {
+			// A line for a KEV product must not take away the name it had before the line.
+			addName(n, p.CPE, tier[sourceAuto]+1)
 		}
 	}
 	sort.Strings(rep.AutoProducts)
@@ -667,6 +673,16 @@ func autoName(cpe string) string {
 		return ""
 	}
 	return product
+}
+
+// onKEV says a product holds a record of the KEV catalogue.
+func onKEV(p advisory.IndexProduct) bool {
+	for _, v := range p.Vulns {
+		if v.KEV {
+			return true
+		}
+	}
+	return false
 }
 
 func keys(m map[string]bool) []string {
@@ -753,6 +769,7 @@ func (a *acc) add(c nvdCVE, wanted map[string]bool, rep *Report) error {
 	}
 	kept := 0
 	cna := cnaProducts(c)
+	heldHere := map[string]bool{}
 	for _, cfg := range c.Configurations {
 		cond := cfg.Operator == "AND" && len(cfg.Nodes) > 1
 		for ni, n := range cfg.Nodes {
@@ -779,6 +796,15 @@ func (a *acc) add(c nvdCVE, wanted map[string]bool, rep *Report) error {
 					continue
 				}
 				key := vendor + ":" + product
+				if !heldHere[key] {
+					if _, _, na, err := versionOf(m, ver, upd); err == nil && !na {
+						heldHere[key] = true
+						if rep.Held == nil {
+							rep.Held = map[string]int{}
+						}
+						rep.Held[key]++
+					}
+				}
 				if !wanted[key] && !(isKEV && (part == "a" || part == "o")) { //nolint:staticcheck // Keep the negated group together as a single exclusion.
 					continue
 				}

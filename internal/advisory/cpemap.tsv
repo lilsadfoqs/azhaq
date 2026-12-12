@@ -58,6 +58,167 @@
 # no-version: OpenLDAP: the recorded rootDSE (internal/portscan/testdata/ldap.hex) holds no vendorVersion, and slapd's root_dse.c sets none
 # no-version: Pure-FTPd: the greeting reads "Welcome to Pure-FTPd [privsep] [TLS]", no release (internal/portscan/services_test.go)
 #
+# The names azhaq reports from its detection templates, wappalyzer rules and -cpe catalogue that
+# fold to the product of an NVD vendor:product (the template or catalogue names the product the
+# way the NVD does) and that have no line above, each with the reason. A count is the number of
+# distinct, not rejected CVE records of the NVD feeds that hold the vendor:product as a
+# vulnerable CPE with a version or a range, counted on 2026-12-12; a test reads these lines:
+# left-out: 11n_firmware: an operating system, firmware or device (tenda:11n_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: 420hd_ip_phone_firmware: an operating system, firmware or device (audiocodes:420hd_ip_phone_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: a3300r_firmware: an operating system, firmware or device (totolink:a3300r_firmware 64); the rule above leaves operating systems and firmware out
+# left-out: a3700r_firmware: an operating system, firmware or device (totolink:a3700r_firmware 43); the rule above leaves operating systems and firmware out
+# left-out: appliance_base_software: an operating system, firmware or device (beyondtrust:appliance_base_software 1); the rule above leaves operating systems and firmware out
+# left-out: application: a one-word catalogue name, too general to say which product a page names (nette:application 1)
+# left-out: balance_two_firmware: an operating system, firmware or device (peplink:balance_two_firmware 5); the rule above leaves operating systems and firmware out
+# left-out: basic_pdu_firmware: an operating system, firmware or device (powertekpdus:basic_pdu_firmware 2); the rule above leaves operating systems and firmware out
+# left-out: colibri_firmware: an operating system, firmware or device (franklinfueling:colibri_firmware 2); the rule above leaves operating systems and firmware out
+# left-out: commerce: ambiguous: 4 products answer to it (adobe:commerce 223, commerceguys:commerce 2, oracle:commerce 1, sap:commerce 10), the name alone does not choose one; for the work on ambiguous names
+# left-out: compact_5500r_firmware: an operating system, firmware or device (auerswald:compact_5500r_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: compact_controller_100_firmware: an operating system, firmware or device (wago:compact_controller_100_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: connect: ambiguous: 3 products answer to it (adobe:connect 106, openvpn:connect 8, rstudio:connect 1), the name alone does not choose one; for the work on ambiguous names
+# left-out: console: a one-word name too general to say which product it names (the catalogue gives minio:console 1; the build leaves the word out of auto names for the same reason)
+# left-out: contact_form: ambiguous: 3 products answer to it (bestwebsoft:contact_form 11, fluentforms:contact_form 19, supsystic:contact_form 3), the name alone does not choose one; for the work on ambiguous names
+# left-out: cxtpc_firmware: an operating system, firmware or device (lexmark:cxtpc_firmware 8); the rule above leaves operating systems and firmware out
+# left-out: d-copia253mf_plus_firmware: an operating system, firmware or device (kyocera:d-copia253mf_plus_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: dar-8000-10_firmware: an operating system, firmware or device (dlink:dar-8000-10_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: dashboard: a one-word catalogue name, too general to say which product a page names (kubernetes:dashboard 1)
+# left-out: dir-615: an operating system, firmware or device (dlink:dir-615 5); the rule above leaves operating systems and firmware out
+# left-out: dir-816l_firmware: an operating system, firmware or device (dlink:dir-816l_firmware 15); the rule above leaves operating systems and firmware out
+# left-out: download_manager: ambiguous: 2 products answer to it (w3eden:download_manager 48, wpdownloadmanager:download_manager 1), the name alone does not choose one; for the work on ambiguous names
+# left-out: DragonFly: ambiguous: 2 products answer to it (dragonfly_project:dragonfly 2, linuxfoundation:dragonfly 13), the name alone does not choose one; for the work on ambiguous names
+# left-out: e1_zoom_firmware: an operating system, firmware or device (reolink:e1_zoom_firmware 2); the rule above leaves operating systems and firmware out
+# left-out: emerge_e3_firmware: an operating system, firmware or device (nortekcontrol:emerge_e3_firmware 4); the rule above leaves operating systems and firmware out
+# left-out: energy_communication_unit_firmware: an operating system, firmware or device (apsystems:energy_communication_unit_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: enterprise_server: ambiguous: 2 products answer to it (github:enterprise_server 126, microfocus:enterprise_server 12), the name alone does not choose one; for the work on ambiguous names
+# left-out: evlink_city_evc1s22p4_firmware: an operating system, firmware or device (schneider-electric:evlink_city_evc1s22p4_firmware 18); the rule above leaves operating systems and firmware out
+# left-out: ex1200t_firmware: an operating system, firmware or device (totolink:ex1200t_firmware 37); the rule above leaves operating systems and firmware out
+# left-out: Gallery: ambiguous: 2 products answer to it (bestwebsoft:gallery 3, wpdevart:gallery 7), the name alone does not choose one; for the work on ambiguous names
+# left-out: gateway: a one-word catalogue name, too general to say which product a page names (citrix:gateway 19)
+# left-out: gl-ar300m_firmware: an operating system, firmware or device (gl-inet:gl-ar300m_firmware 15); the rule above leaves operating systems and firmware out
+# left-out: gl-s20_firmware: an operating system, firmware or device (gl-inet:gl-s20_firmware 7); the rule above leaves operating systems and firmware out
+# left-out: Hospital Management System: ambiguous: 3 products answer to it (hospital_management_system_project:hospital_management_system 38, phpgurukul:hospital_management_system 62, phptpoint:hospital_management_system 1), the name alone does not choose one; for the work on ambiguous names
+# left-out: http_server: ambiguous: 3 products answer to it (apache:http_server 344, ibm:http_server 22, oracle:http_server 114), the name alone does not choose one; for the work on ambiguous names
+# left-out: hwl-2511-ss_firmware: an operating system, firmware or device (hytec:hwl-2511-ss_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: identity_manager: ambiguous: 2 products answer to it (oracle:identity_manager 54, vmware:identity_manager 28), the name alone does not choose one; for the work on ambiguous names
+# left-out: ind780_firmware: an operating system, firmware or device (mt:ind780_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: Infinity: a one-word wappalyzer name that states no CPE; pega:infinity (10 records) is a product of that name only by its spelling, and the Pega Infinity line is the template's
+# left-out: intercom_broadcast_system: an operating system, firmware or device (hikvision:intercom_broadcast_system 3); the rule above leaves operating systems and firmware out
+# left-out: ip-he950e_firmware: an operating system, firmware or device (fujitsu:ip-he950e_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: ipm-721s_firmware: an operating system, firmware or device (amcrest:ipm-721s_firmware 6); the rule above leaves operating systems and firmware out
+# left-out: lgate-902_firmware: an operating system, firmware or device (loytec:lgate-902_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: linear_emerge_e3_access_control_firmware: an operating system, firmware or device (niceforyou:linear_emerge_e3_access_control_firmware 4); the rule above leaves operating systems and firmware out
+# left-out: magic_r300-2100m_firmware: an operating system, firmware or device (h3c:magic_r300-2100m_firmware 17); the rule above leaves operating systems and firmware out
+# left-out: msnswitch_firmware: an operating system, firmware or device (megatech:msnswitch_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: mw5360_firmware: an operating system, firmware or device (netis-systems:mw5360_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: my_cloud_wdbctl0020hwt_firmware: an operating system, firmware or device (western_digital:my_cloud_wdbctl0020hwt_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: nas_os: an operating system, firmware or device (seagate:nas_os 10); the rule above leaves operating systems and firmware out
+# left-out: netman_204_firmware: an operating system, firmware or device (riello-ups:netman_204_firmware 7); the rule above leaves operating systems and firmware out
+# left-out: nordex_control_2_scada: an operating system, firmware or device (nordex:nordex_control_2_scada 2); the rule above leaves operating systems and firmware out
+# left-out: nvrsolo_firmware: an operating system, firmware or device (nuuo:nvrsolo_firmware 2); the rule above leaves operating systems and firmware out
+# left-out: officeconnect_1820_j9979a_firmware: an operating system, firmware or device (hpe:officeconnect_1820_j9979a_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: omnia_mpx_node_firmware: an operating system, firmware or device (telosalliance:omnia_mpx_node_firmware 4); the rule above leaves operating systems and firmware out
+# left-out: pcoweb_card_firmware: an operating system, firmware or device (carel:pcoweb_card_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: pm43_firmware: an operating system, firmware or device (honeywell:pm43_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: r6850_firmware: an operating system, firmware or device (netgear:r6850_firmware 27); the rule above leaves operating systems and firmware out
+# left-out: rg-ew1200g_firmware: an operating system, firmware or device (ruijie:rg-ew1200g_firmware 3, ruijienetworks:rg-ew1200g_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: rv110w_firmware: an operating system, firmware or device (cisco:rv110w_firmware 128); the rule above leaves operating systems and firmware out
+# left-out: securelinx_spider_firmware: an operating system, firmware or device (lantronix:securelinx_spider_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: sentinel: ambiguous: 2 products answer to it (hashicorp:sentinel 2, trioniclabs:sentinel 3), the name alone does not choose one; for the work on ambiguous names
+# left-out: server: ambiguous: 2 products answer to it (gotify:server 1, icewarp:server 1), the name alone does not choose one; for the work on ambiguous names
+# left-out: sg200-50_firmware: an operating system, firmware or device (cisco:sg200-50_firmware 10); the rule above leaves operating systems and firmware out
+# left-out: sg_2404_mr_firmware: an operating system, firmware or device (intelbras:sg_2404_mr_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: smart_s210_firmware: an operating system, firmware or device (byzoro:smart_s210_firmware 4); the rule above leaves operating systems and firmware out
+# left-out: solarview_compact_firmware: an operating system, firmware or device (contec:solarview_compact_firmware 7); the rule above leaves operating systems and firmware out
+# left-out: spacelogic_c-bus_home_controller_firmware: an operating system, firmware or device (schneider-electric:spacelogic_c-bus_home_controller_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: spectrum_server_firmware: an operating system, firmware or device (dw:spectrum_server_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: tew-827dru_firmware: an operating system, firmware or device (trendnet:tew-827dru_firmware 41); the rule above leaves operating systems and firmware out
+# left-out: tl-wr840n_firmware: an operating system, firmware or device (tp-link:tl-wr840n_firmware 18); the rule above leaves operating systems and firmware out
+# left-out: tlr-2005ksh_firmware: an operating system, firmware or device (telesquare:tlr-2005ksh_firmware 16); the rule above leaves operating systems and firmware out
+# left-out: tos: an operating system, firmware or device (terra-master:tos 14); the rule above leaves operating systems and firmware out
+# left-out: uag2100_firmware: an operating system, firmware or device (zyxel:uag2100_firmware 2); the rule above leaves operating systems and firmware out
+# left-out: ui: a one-word catalogue name, too general to say which product a page names (provectus:ui 2)
+# left-out: usg40_firmware: an operating system, firmware or device (zyxel:usg40_firmware 9); the rule above leaves operating systems and firmware out
+# left-out: usg9500: an operating system, firmware or device (huawei:usg9500 1); the rule above leaves operating systems and firmware out
+# left-out: vitogate_300_firmware: an operating system, firmware or device (viessmann:vitogate_300_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: vmg1312-b10d_firmware: an operating system, firmware or device (zyxel:vmg1312-b10d_firmware 1); the rule above leaves operating systems and firmware out
+# left-out: web_server: a one-word catalogue name, too general to say which product a page names (zerof:web_server 3 is the product the ZEROF Web Server line names)
+# left-out: webmail: ambiguous: 2 products answer to it (rainloop:webmail 2, roundcube:webmail 111), the name alone does not choose one; for the work on ambiguous names
+# left-out: windows: an operating system, firmware or device (microsoft:windows 69); the rule above leaves operating systems and firmware out
+# left-out: wl-wn530h4_firmware: an operating system, firmware or device (wavlink:wl-wn530h4_firmware 2); the rule above leaves operating systems and firmware out
+# left-out: wl-wn530hg4_firmware: an operating system, firmware or device (wavlink:wl-wn530hg4_firmware 8); the rule above leaves operating systems and firmware out
+# left-out: wl-wn531g3_firmware: an operating system, firmware or device (wavlink:wl-wn531g3_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: wl-wn533a8_firmware: an operating system, firmware or device (wavlink:wl-wn533a8_firmware 63); the rule above leaves operating systems and firmware out
+# left-out: wn530h4_firmware: an operating system, firmware or device (wavlink:wn530h4_firmware 9); the rule above leaves operating systems and firmware out
+# left-out: wn530hg4_firmware: an operating system, firmware or device (wavlink:wn530hg4_firmware 6); the rule above leaves operating systems and firmware out
+# left-out: wn533a8_firmware: an operating system, firmware or device (wavlink:wn533a8_firmware 2); the rule above leaves operating systems and firmware out
+# left-out: wn535g3_firmware: an operating system, firmware or device (wavlink:wn535g3_firmware 4); the rule above leaves operating systems and firmware out
+# left-out: wn579x3_firmware: an operating system, firmware or device (wavlink:wn579x3_firmware 3); the rule above leaves operating systems and firmware out
+# left-out: xc1000_firmware: an operating system, firmware or device (cassianetworks:xc1000_firmware 1); the rule above leaves operating systems and firmware out
+# no-record: 123solar: no record found on 2026-12-12 (0 records hold 123solar:123solar as a vulnerable CPE with a version in the NVD feeds)
+# no-record: acutoweb: no record found on 2026-12-12 (0 records hold opentext:acutoweb as a vulnerable CPE with a version in the NVD feeds)
+# no-record: am: no record found on 2026-12-12 (0 records hold forgerock:am as a vulnerable CPE with a version in the NVD feeds)
+# no-record: asis: no record found on 2026-12-12 (0 records hold asis:asis as a vulnerable CPE with a version in the NVD feeds)
+# no-record: Astro: no record found on 2026-12-12 (0 records hold withastro:astro as a vulnerable CPE with a version in the NVD feeds)
+# no-record: bonita: no record found on 2026-12-12 (0 records hold bonitasoft:bonita as a vulnerable CPE with a version in the NVD feeds)
+# no-record: broken_link_notifier: no record found on 2026-12-12 (0 records hold broken_link_notifier_project:broken_link_notifier as a vulnerable CPE with a version in the NVD feeds)
+# no-record: caseaware: no record found on 2026-12-12 (0 records hold a360inc:caseaware or kmc_information_systems:caseaware as a vulnerable CPE with a version in the NVD feeds)
+# no-record: cph2_echarge: no record found on 2026-12-12 (0 records hold hardy-barth:cph2_echarge as a vulnerable CPE with a version in the NVD feeds)
+# no-record: crywolf: no record found on 2026-12-12 (0 records hold centralsquare:crywolf as a vulnerable CPE with a version in the NVD feeds)
+# no-record: Dash: no record found on 2026-12-12 (0 records hold plotly:dash as a vulnerable CPE with a version; the template states dash:dash_core, 1 record, another product)
+# no-record: dh-ipc-hdbw23a0rn-zs_firmware: no record found on 2026-12-12 (0 records hold dahuasecurity:dh-ipc-hdbw23a0rn-zs_firmware as a vulnerable CPE with a version in the NVD feeds)
+# no-record: dir-845l: no record found on 2026-12-12 (0 records hold dlink:dir-845l as a vulnerable CPE with a version in the NVD feeds)
+# no-record: Divi: no record found on 2026-12-12 (0 records hold elegant_themes:divi as a vulnerable CPE with a version in the NVD feeds)
+# no-record: Divido: no record found on 2026-12-12 (0 records hold divido:divido as a vulnerable CPE with a version in the NVD feeds)
+# no-record: dixell_xweb-500: no record found on 2026-12-12 (0 records hold emerson:dixell_xweb-500 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: dns-320l: no record found on 2026-12-12 (0 records hold dlink:dns-320l as a vulnerable CPE with a version in the NVD feeds)
+# no-record: Dokan: no record found on 2026-12-12 (0 records hold wedevs:dokan as a vulnerable CPE with a version in the NVD feeds)
+# no-record: dt80_dex_firmware: no record found on 2026-12-12 (0 records hold datataker:dt80_dex_firmware as a vulnerable CPE with a version in the NVD feeds)
+# no-record: e1_zoom: no record found on 2026-12-12 (0 records hold reolink:e1_zoom as a vulnerable CPE with a version in the NVD feeds)
+# no-record: events_manager: no record found on 2026-12-12 (0 records hold wp-events-plugin:events_manager as a vulnerable CPE with a version in the NVD feeds)
+# no-record: f460: no record found on 2026-12-12 (0 records hold zte:f460 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: flexible_checkout_fields_for_woocommerce: no record found on 2026-12-12 (0 records hold wpdesk:flexible_checkout_fields_for_woocommerce as a vulnerable CPE with a version in the NVD feeds)
+# no-record: Kentico: no record found on 2026-12-12 (0 records hold kentico:kentico as a vulnerable CPE with a version in the NVD feeds)
+# no-record: larecipe: no record found on 2026-12-12 (0 records hold binarytorch:larecipe as a vulnerable CPE with a version in the NVD feeds)
+# no-record: layerslider: no record found on 2026-12-12 (0 records hold layerslider:layerslider as a vulnerable CPE with a version in the NVD feeds)
+# no-record: modeldb: no record found on 2026-12-12 (0 records hold vertaai:modeldb as a vulnerable CPE with a version in the NVD feeds)
+# no-record: mx-3550v_firmware: no record found on 2026-12-12 (0 records hold sharp:mx-3550v_firmware as a vulnerable CPE with a version in the NVD feeds)
+# no-record: nplug: no record found on 2026-12-12 (0 records hold intelbras:nplug as a vulnerable CPE with a version in the NVD feeds)
+# no-record: nsa_2650: no record found on 2026-12-12 (0 records hold sonicwall:nsa_2650 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: NVR301-04S2-P4: no record found on 2026-12-12 (0 records hold uniview:nvr301-04s2-p4 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: post_smtp_mailer: no record found on 2026-12-12 (0 records hold wpexperts:post_smtp_mailer as a vulnerable CPE with a version in the NVD feeds)
+# no-record: quantum_security_gateway: no record found on 2026-12-12 (0 records hold checkpoint:quantum_security_gateway as a vulnerable CPE with a version in the NVD feeds)
+# no-record: reliance: no record found on 2026-12-12 (0 records hold etq:reliance as a vulnerable CPE with a version in the NVD feeds)
+# no-record: sdt-cs3b1: no record found on 2026-12-12 (0 records hold telesquare:sdt-cs3b1 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: shoretel: no record found on 2026-12-12 (0 records hold mitel:shoretel as a vulnerable CPE with a version in the NVD feeds)
+# no-record: simple_job_board: no record found on 2026-12-12 (0 records hold awsm:simple_job_board as a vulnerable CPE with a version in the NVD feeds)
+# no-record: simpleimportproduct: no record found on 2026-12-12 (0 records hold simpleimportproduct_project:simpleimportproduct as a vulnerable CPE with a version in the NVD feeds)
+# no-record: sma1000: no record found on 2026-12-12 (0 records hold sonicwall:sma1000 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: srx100: no record found on 2026-12-12 (0 records hold juniper:srx100 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: stop-user-enumeration: no record found on 2026-12-12 (0 records hold fullworks:stop-user-enumeration or fullworks:stop_user_enumeration as a vulnerable CPE with a version in the NVD feeds)
+# no-record: swift_performance_lite: no record found on 2026-12-12 (0 records hold swiftperformance:swift_performance_lite as a vulnerable CPE with a version in the NVD feeds)
+# no-record: syncserver_s650: no record found on 2026-12-12 (0 records hold microchip:syncserver_s650 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: tlr-2005ksh: no record found on 2026-12-12 (0 records hold telesquare:tlr-2005ksh as a vulnerable CPE with a version in the NVD feeds)
+# no-record: tlr-2855ks6: no record found on 2026-12-12 (0 records hold telesquare:tlr-2855ks6 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: tlr-2855ks6_firmware: no record found on 2026-12-12 (0 records hold telesquare:tlr-2855ks6_firmware as a vulnerable CPE with a version in the NVD feeds)
+# no-record: uag2100: no record found on 2026-12-12 (0 records hold zyxel:uag2100 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: ur51: no record found on 2026-12-12 (0 records hold milesight:ur51 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: video_gallery: no record found on 2026-12-12 (0 records hold digitalzoomstudio:video_gallery as a vulnerable CPE with a version in the NVD feeds)
+# no-record: Vigor: no record found on 2026-12-12 (0 records hold draytek:vigor as a vulnerable CPE with a version in the NVD feeds)
+# no-record: Vigor300B: no record found on 2026-12-12 (0 records hold draytek:vigor300b as a vulnerable CPE with a version in the NVD feeds)
+# no-record: vvvebjs: no record found on 2026-12-12 (0 records hold vvvebjs:vvvebjs as a vulnerable CPE with a version in the NVD feeds)
+# no-record: weaver_office_automation: no record found on 2026-12-12 (0 records hold weaver:weaver_office_automation as a vulnerable CPE with a version in the NVD feeds)
+# no-record: webui-aria2: no record found on 2026-12-12 (0 records hold ziahamza:webui-aria2 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: wl-wn535k2: no record found on 2026-12-12 (0 records hold wavlink:wl-wn535k2 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: wl-wn535k2_firmware: no record found on 2026-12-12 (0 records hold wavlink:wl-wn535k2_firmware as a vulnerable CPE with a version in the NVD feeds)
+# no-record: wn575a4: no record found on 2026-12-12 (0 records hold wavlink:wn575a4 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: wn604: no record found on 2026-12-12 (0 records hold netgear:wn604 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: WP-Optimize: no record found on 2026-12-12 (0 records hold wp-optimize:wp-optimize as a vulnerable CPE with a version in the NVD feeds)
+# no-record: wp_visitor_statistics: no record found on 2026-12-12 (0 records hold plugins-market:wp_visitor_statistics as a vulnerable CPE with a version in the NVD feeds)
+# no-record: wrn150: no record found on 2026-12-12 (0 records hold intelbras:wrn150 as a vulnerable CPE with a version in the NVD feeds)
+# no-record: xibo: no record found on 2026-12-12 (0 records hold springsignage:xibo as a vulnerable CPE with a version in the NVD feeds)
+# no-record: xwiki-platform: no record found on 2026-12-12 (0 records hold xwiki:platform or xwiki:xwiki-platform as a vulnerable CPE with a version in the NVD feeds)
+# no-record: zywall_2_plus_internet_security_appliance_firmware: no record found on 2026-12-12 (0 records hold zyxel:zywall_2_plus_internet_security_appliance_firmware as a vulnerable CPE with a version in the NVD feeds)
+#
 # The wappalyzer and cpedetect lines were drafted by `go run ./scripts/advindex
 # -draft-map FILE` from those catalogues' own vendor and product fields, then
 # kept only where NVD has the product as an application and reviewed for
@@ -208,8 +369,6 @@ bitrix24	bitrix:bitrix24	cpedetect
 bitwarden	bitwarden:bitwarden	cpedetect
 bj_lazy_load	angrycreative:bj_lazy_load	cpedetect
 black_duck_hub	synopsys:black_duck_hub	cpedetect
-blogengine.net	blogengine:blogengine.net	cpedetect
-blogengine.net	dotnetblogengine:blogengine.net	cpedetect
 bloofoxcms	bloofox:bloofoxcms	cpedetect
 bludit	bludit:bludit	cpedetect
 boa	boa:boa	cpedetect
@@ -291,8 +450,6 @@ cmseasy	cmseasy:cmseasy	cpedetect
 cmsimple	cmsimple:cmsimple	cpedetect
 coaster_cms	web-feet:coaster_cms	cpedetect
 cobalt_strike	helpsystems:cobalt_strike	cpedetect
-cobbler	cobbler_project:cobbler	cpedetect
-cobbler	cobblerd:cobbler	cpedetect
 cobranca	virtuasoftware:cobranca	cpedetect
 cockpit	agentejo:cockpit	cpedetect
 cocoon	apache:cocoon	cpedetect
@@ -428,8 +585,6 @@ doorgets	doorgets:doorgets	cpedetect
 doris	apache:doris	cpedetect
 dotclear	dotclear:dotclear	cpedetect
 dotcms	dotcms:dotcms	cpedetect
-dotnetnuke	dnnsoftware:dotnetnuke	cpedetect
-dotnetnuke	dotnetnuke:dotnetnuke	cpedetect
 dovecot	dovecot:dovecot	cpedetect
 download_manager	w3eden:download_manager	cpedetect
 download_manager	wpdownloadmanager:download_manager	cpedetect
@@ -444,16 +599,12 @@ druid	apache:druid	cpedetect
 drupal	drupal:drupal	cpedetect
 dubbo	apache:dubbo	cpedetect
 dukapress	dukapress:dukapress	cpedetect
-duplicator	awesomemotive:duplicator	cpedetect
-duplicator	cory_lamle:duplicator	cpedetect
-duplicator	snapcreek:duplicator	cpedetect
 dvr	argussurveillance:dvr	cpedetect
 dzzoffice	dzzoffice:dzzoffice	cpedetect
 e-business_suite	oracle:e-business_suite	cpedetect
 e-cology	weaver:e-cology	cpedetect
 e-hr	hrp2000:e-hr	cpedetect
 e-office	weaver:e-office	cpedetect
-e-search	e-search_project:e-search	cpedetect
 easy_digital_downloads	awesomemotive:easy_digital_downloads	cpedetect
 easy_forms_for_mailchimp	yikesinc:easy_forms_for_mailchimp	cpedetect
 easy_wp_smtp	wp-ecommerce:easy_wp_smtp	cpedetect
@@ -601,8 +752,6 @@ fuxa	frangoteam:fuxa	cpedetect
 g_auto-hyperlink	g_auto-hyperlink_project:g_auto-hyperlink	cpedetect
 gallery	bestwebsoft:gallery	cpedetect
 gallery	wpdevart:gallery	cpedetect
-gallery_photoblocks	greentreelabs:gallery_photoblocks	cpedetect
-gallery_photoblocks	wpchill:gallery_photoblocks	cpedetect
 ganglia-web	ganglia:ganglia-web	cpedetect
 gargoyle	gargoyle-router:gargoyle	cpedetect
 gearman	jenkins:gearman	cpedetect
@@ -940,7 +1089,6 @@ micro_httpd	acme:micro_httpd	cpedetect
 microweber	microweber:microweber	cpedetect
 mindsdb	mindsdb:mindsdb	cpedetect
 mini-httpd	acme:mini-httpd	cpedetect
-mini_httpd	acme:mini_httpd	cpedetect
 minio	minio:minio	cpedetect
 mirth_connect	nextgen:mirth_connect	cpedetect
 mlflow	lfprojects:mlflow	cpedetect
@@ -981,8 +1129,6 @@ multiple_shipping_addresses_for_woocommerce	themehigh:multiple_shipping_addresse
 mura_cms	murasoftware:mura_cms	cpedetect
 muracms	blueriver:muracms	cpedetect
 music_station	qnap:music_station	cpedetect
-my_calendar	joedolson:my_calendar	cpedetect
-my_calendar	my_calendar_project:my_calendar	cpedetect
 mycloud_nas	western_digital:mycloud_nas	cpedetect
 mylittleadmin	mylittletools:mylittleadmin	cpedetect
 mylittlebackup	mylittletools:mylittlebackup	cpedetect
@@ -1088,8 +1234,6 @@ opencms	alkacon:opencms	cpedetect
 opencti	citeum:opencti	cpedetect
 opendreambox	dreambox:opendreambox	cpedetect
 openedge	progress:openedge	cpedetect
-openemr	open-emr:openemr	cpedetect
-openemr	openemr:openemr	cpedetect
 openfire	igniterealtime:openfire	cpedetect
 opengear	opengear:opengear	cpedetect
 openhab	openhab:openhab	cpedetect
@@ -1137,8 +1281,6 @@ page-layout-builder	page-layout-builder_project:page-layout-builder	cpedetect
 pagekit	pagekit:pagekit	cpedetect
 pagination	bestwebsoft:pagination	cpedetect
 paid_memberships_pro	strangerstudios:paid_memberships_pro	cpedetect
-pandora_fms	artica:pandora_fms	cpedetect
-pandora_fms	pandorafms:pandora_fms	cpedetect
 panel	pterodactyl:panel	cpedetect
 papercut_mf	papercut:papercut_mf	cpedetect
 papercut_ng	papercut:papercut_ng	cpedetect
@@ -1315,8 +1457,6 @@ resourcespace	montala:resourcespace	cpedetect
 responsive_mega_menu_pro	responsive_mega_menu_pro_project:responsive_mega_menu_pro	cpedetect
 retail_xstore_office	oracle:retail_xstore_office	cpedetect
 retool	retool:retool	cpedetect
-revive_adserver	revive-adserver:revive_adserver	cpedetect
-revive_adserver	revive-sas:revive_adserver	cpedetect
 revpi_status	kunbus:revpi_status	cpedetect
 ritecms	ritecms:ritecms	cpedetect
 robohelp	adobe:robohelp	cpedetect
@@ -1526,7 +1666,6 @@ tiny_tiny_rss	tt-rss:tiny_tiny_rss	cpedetect
 tinymce	tiny:tinymce	cpedetect
 tinyproxy	tinyproxy_project:tinyproxy	cpedetect
 titan_ftp_server	south_river_technologies:titan_ftp_server	cpedetect
-titan_ftp_server	southrivertech:titan_ftp_server	cpedetect
 titan_sftp_server	southrivertech:titan_sftp_server	cpedetect
 tivoli_common_reporting	ibm:tivoli_common_reporting	cpedetect
 tom-m8te_plugin	tom_m8te_plugin_project:tom-m8te_plugin	cpedetect
@@ -1657,8 +1796,6 @@ websitepanel	websitepanel:websitepanel	cpedetect
 websphere	ibm:websphere	cpedetect
 websphere_application_server	ibm:websphere_application_server	cpedetect
 websphere_portal	ibm:websphere_portal	cpedetect
-webtitan	spamtitan:webtitan	cpedetect
-webtitan	titanhq:webtitan	cpedetect
 webtrees	webtrees:webtrees	cpedetect
 webui-aria2	ziahamza:webui-aria2	cpedetect
 webuzo	softaculous:webuzo	cpedetect
@@ -1697,8 +1834,6 @@ wp_custom_pages	mikoviny:wp_custom_pages	cpedetect
 wp_dsgvo_tools	legalweb:wp_dsgvo_tools	cpedetect
 wp_extra	wpvnteam:wp_extra	cpedetect
 wp_fastest_cache	wpfastestcache:wp_fastest_cache	cpedetect
-wp_go_maps	codecabin:wp_go_maps	cpedetect
-wp_go_maps	wpgmaps:wp_go_maps	cpedetect
 wp_helper_premium	matbao:wp_helper_premium	cpedetect
 wp_hotel_booking	thimpress:wp_hotel_booking	cpedetect
 wp_meta_seo	joomunited:wp_meta_seo	cpedetect
@@ -1768,6 +1903,15 @@ zoomsounds	digitalzoomstudio:zoomsounds	cpedetect
 zuul	zuul-ci:zuul	cpedetect
 zzcms	zzcms:zzcms	cpedetect
 zzzcms	zzzcms:zzzcms	cpedetect
+12-step-meeting-list	code4recovery:12_step_meeting_list	hand
+AccessAlly	accessally:accessally	hand
+Admidio	admidio:admidio	hand
+Adobe Experience Manager Forms	adobe:experience_manager_forms	hand
+Advanced Custom Fields	advancedcustomfields:advanced_custom_fields	hand
+Advantech R-SeeNet	advantech:r-seenet	hand
+Agentejo Cockpit	agentejo:cockpit	hand
+Akamai CloudTest	akamai:cloudtest	hand
+Ametys	ametys:ametys	hand
 Apache Airflow	apache:airflow	hand
 Apache Cassandra	apache:cassandra	hand
 Apache CouchDB	apache:couchdb	hand
@@ -1778,72 +1922,303 @@ Apache RocketMQ	apache:rocketmq	hand
 Apache Solr	apache:solr	hand
 Apache Struts	apache:struts	hand
 Apache Superset	apache:superset	hand
+Apache Syncope	apache:syncope	hand
+Apache Tika	apache:tika	hand
+Appsuite	open-xchange:app_suite	hand
+Archibus Web Central	archibus:web_central	hand
 Argo CD	argoproj:argo_cd	hand
+Asgaros Forum	asgaros:asgaros_forum	hand
+asustor-data-master	asustor:asustor_data_master	hand
+Atlassian Bamboo	atlassian:bamboo	hand
 Atlassian Bitbucket	atlassian:bitbucket_data_center	hand
 Atlassian Bitbucket	atlassian:bitbucket_server	hand
 Atlassian Confluence	atlassian:confluence_data_center	hand
 Atlassian Confluence	atlassian:confluence_server	hand
+Atlassian Crowd	atlassian:crowd	hand
 Atlassian Jira	atlassian:jira_data_center	hand
 Atlassian Jira	atlassian:jira_server	hand
+Authy	twilio:authy	hand
+AVEVA InTouch Access Anywhere	aveva:intouch_access_anywhere	hand
+Axigen WebMail	axigen:axigen_mail_server	hand
+Axway SecureTransport	axway:securetransport	hand
+Backdrop CMS	backdropcms:backdrop_cms	hand
 Bamboo	atlassian:bamboo	hand
+Bazarr	bazarr:bazarr	hand
+BeyondTrust Privileged Remote Access	beyondtrust:privileged_remote_access	hand
+BeyondTrust Remote Support	beyondtrust:remote_support	hand
+BIGIP	f5:big-ip	hand
 Bitbucket	atlassian:bitbucket_data_center	hand
 Bitbucket	atlassian:bitbucket_server	hand
+Bitdefender GravityZone	bitdefender:gravityzone	hand
+Bitrix24	bitrix24:bitrix24	hand
+Bitrix24	bitrix:bitrix24	hand
+blogengine.net	blogengine:blogengine.net	hand
+blogengine.net	dotnetblogengine:blogengine.net	hand
+Brafton	brafton:brafton	hand
+Broadstreet	broadstreetads:broadstreet	hand
+BuddyPress	buddypress:buddypress	hand
+Caldera Forms	calderaforms:caldera_forms	hand
+Canto	canto:canto	hand
+CasaOS	icewhale:casaos	hand
 Cassandra	apache:cassandra	hand
+CheckPoint SSL Network Extender	checkpoint:ssl_network_extender	hand
+CISCO Expressway	cisco:expressway	hand
+Cisco Finesse	cisco:finesse	hand
+Cisco Prime Infrastructure	cisco:prime_infrastructure	hand
+Cisco SD-WAN	cisco:sd-wan	hand
+Cisco Smart Software Manager On-Prem	cisco:smart_software_manager_on-prem	hand
+Cisco Unity Connection	cisco:unity_connection	hand
 ClickHouse	clickhouse:clickhouse	hand
+Cloudlog	magicbug:cloudlog	hand
+Cloudron	cloudron:cloudron	hand
+cluster_control	severalnines:clustercontrol	hand
+cobbler	cobbler_project:cobbler	hand
+cobbler	cobblerd:cobbler	hand
+Colorlib Activello	colorlib:activello	hand
+Combodo iTop	combodo:itop	hand
 Confluence	atlassian:confluence_data_center	hand
 Confluence	atlassian:confluence_server	hand
+ConnectWise Control	connectwise:control	hand
 Consul	hashicorp:consul	hand
+contact-form-generator	creative-solutions:contact_form_generator	hand
+copyparty	9001:copyparty	hand
+Couchbase Sync Gateway	couchbase:sync_gateway	hand
 CouchDB	apache:couchdb	hand
+Darktrace Threat Visualizer	darktrace:threat_visualizer	hand
+datart	running-elephant:datart	hand
+Directorist	wpwax:directorist	hand
 Docker	docker:docker	hand
+Dolibarr	dolibarr:dolibarr	hand
+dotnetnuke	dnnsoftware:dotnetnuke	hand
+dotnetnuke	dotnetnuke:dotnetnuke	hand
+Download Monitor	mikejolley:download_monitor	hand
+Download Monitor	wpchill:download_monitor	hand
+drag_and_drop_multiple_file_upload_contact_form_7	codedropz:drag_and_drop_multiple_file_upload_-_contact_form_7	hand
+duplicator	awesomemotive:duplicator	hand
+duplicator	cory_lamle:duplicator	hand
+duplicator	snapcreek:duplicator	hand
+e-search	e-search_project:e-search	hand
+e-search	e-search_project:esearch	hand
 EMQX	emqx:emqx	hand
+EPrints	eprints:eprints	hand
 Erlang	erlang:erlang/otp	hand
 etcd	etcd:etcd	hand
 etcd	redhat:etcd	hand
+Eventum	eventum_project:eventum	hand
+Eventum	mysql:eventum	hand
+FileGator	filegator:filegator	hand
+FlightPath	getflightpath:flightpath	hand
+FooPlugins FooGallery	fooplugins:foogallery	hand
+Fortinet FortiAnalyzer	fortinet:fortianalyzer	hand
+Fortinet FortiDDoS	fortinet:fortiddos	hand
+Fortinet FortiMail	fortinet:fortimail	hand
+Fortinet FortiManager	fortinet:fortimanager	hand
+Fortinet FortiNAC	fortinet:fortinac	hand
+Fortinet FortiSandbox	fortinet:fortisandbox	hand
+Fortinet FortiSIEM	fortinet:fortisiem	hand
+Fortinet FortiTester	fortinet:fortitester	hand
+Fortinet FortiWeb	fortinet:fortiweb	hand
+Fortinet FortiWLM	fortinet:fortiwlm	hand
+gallery_photoblocks	greentreelabs:gallery_photoblocks	hand
+gallery_photoblocks	wpchill:gallery_photoblocks	hand
+GeoServer	geoserver:geoserver	hand
+GeoServer	osgeo:geoserver	hand
 Gitea	gitea:gitea	hand
 GitLab	gitlab:gitlab	hand
 GlassFish	oracle:glassfish_server	hand
+GNU Mailman	gnu:mailman	hand
 Gogs	gogs:gogs	hand
 Grafana	grafana:grafana	hand
+GrandNode	grandnode:grandnode	hand
+Grav	getgrav:grav	hand
 H2	h2database:h2	hand
+HashiCorp Vault	hashicorp:vault	hand
+Horde	debian:horde	hand
+Horde	horde:horde	hand
+HP Service Manager	hp:service_manager	hand
+IBM iNotes	ibm:inotes	hand
+IBM Operational Decision Manager	ibm:operational_decision_manager	hand
+IBM Security Access Manager	ibm:security_access_manager	hand
 IBM WebSphere Application Server	ibm:websphere_application_server	hand
+IBM WebSphere Portal	ibm:websphere_portal	hand
+ILIAS	ilias:ilias	hand
+Imagely NextGEN Gallery	imagely:nextgen_gallery	hand
 InfluxDB	influxdata:influxdb	hand
+issabel-pbx	issabel:pbx	hand
+Ivanti Connect Secure	ivanti:connect_secure	hand
+Ivanti Endpoint Manager	ivanti:endpoint_manager	hand
+Ivanti Incapptic Connect	ivanti:incapptic_connect	hand
+Jalios JCMS	jalios:jcms	hand
 JBoss Enterprise Application Platform	redhat:jboss_enterprise_application_platform	hand
 Jira	atlassian:jira_data_center	hand
 Jira	atlassian:jira_server	hand
+Jitsi Meet	jitsi:meet	hand
+Jive	jivesoftware:jive	hand
+Jolokia	jolokia:jolokia	hand
 Joomla	joomla:joomla!	hand
 Joomla!	joomla:joomla!	hand
+Jorani	jorani:jorani	hand
+Jorani	jorani_project:jorani	hand
+Jupyter Notebook	jupyter:notebook	hand
 Kafka	apache:kafka	hand
+Kaseya VSA	kaseya:vsa	hand
 Kibana	elastic:kibana	hand
 Kibana	elasticsearch:kibana	hand
+Klog Server	klogserver:klog_server	hand
+Konga	konga_project:konga	hand
+Konga	pantsel:konga	hand
+Kopano WebApp	kopano:webapp	hand
 Kubernetes	kubernetes:kubernetes	hand
+Label Studio	heartex:label_studio	hand
+Label Studio	humansignal:label_studio	hand
+Laravel Livewire	laravel:livewire	hand
+Lenovo Fan Power Controller	lenovo:fan_power_controller	hand
+Livewire	laravel:livewire	hand
+LoLLMS WebUI	lollms:lollms_web_ui	hand
+Maian Cart	maianscriptworld:maian_cart	hand
+Mapplic	mapplic:mapplic	hand
+MapPress	mappresspro:mappress	hand
+Masteriyo	masteriyo:masteriyo	hand
+Masteriyo	themegrill:masteriyo	hand
+Mastodon	joinmastodon:mastodon	hand
 Mattermost	mattermost:mattermost_server	hand
+MemberSpace	memberspace:memberspace	hand
+Meshery	layer5:meshery	hand
 Metabase	metabase:metabase	hand
+Micro Focus Filr	microfocus:filr	hand
+Micro Focus Vibe	microfocus:vibe	hand
+mini_httpd	acme:mini-httpd	hand
+mini_httpd	acme:mini_httpd	hand
 MinIO	minio:minio	hand
+MinIO Console	min:minio_console	hand
+MinIO Console	minio:console	hand
+Mitel MiCollab	mitel:micollab	hand
+MkDocs	mkdocs:mkdocs	hand
 MLflow	lfprojects:mlflow	hand
+my_calendar	joedolson:my_calendar	hand
+my_calendar	my_calendar_project:my_calendar	hand
 Nagios XI	nagios:nagios_xi	hand
 Neo4j	neo4j:neo4j	hand
+NetScaler Console	citrix:netscaler_console	hand
 Nextcloud	nextcloud:nextcloud_server	hand
 Nexus Repository Manager	sonatype:nexus_repository_manager	hand
+Ninja Forms	ninjaforma:ninja_forms	hand
+Ninja Forms	ninjaforms:ninja_forms	hand
+OneDev	onedev_project:onedev	hand
+openemr	open-emr:openemr	hand
+openemr	openemr:openemr	hand
 OpenResty	openresty:openresty	hand
+Oracle Access Manager	oracle:access_manager	hand
+Oracle Application Express	oracle:application_express	hand
+Oracle Business Intelligence	oracle:business_intelligence	hand
+Oracle E-Business Suite	oracle:e-business_suite	hand
+Oracle Fusion Middleware	oracle:fusion_middleware	hand
+Oracle Integrated Lights Out Manager	oracle:integrated_lights_out_manager	hand
+Oracle PeopleSoft Enterprise	oracle:peoplesoft_enterprise	hand
+Oracle WebCenter Sites	oracle:webcenter_sites	hand
 Oracle WebLogic Server	oracle:weblogic_server	hand
+Oracle-iPlanet-Web-Server	oracle:iplanet_web_server	hand
 ownCloud	owncloud:owncloud	hand
+pandora_fms	artica:pandora_fms	hand
+pandora_fms	pandorafms:pandora_fms	hand
+Parallels H-Sphere	parallels:h-sphere	hand
 Payara	payara:payara	hand
+Pega Infinity	pega:infinity	hand
+Pega Infinity	pega:platform	hand
+Phoenix	phoenixframework:phoenix	hand
+PHP Proxy	php-proxy:php-proxy	hand
+Plesk Obsidian	plesk:obsidian	hand
 Portainer	portainer:portainer	hand
+post-timeline	agilelogix:post_timeline	hand
+Prefect	prefect:prefect	hand
+Premio Chaty	premio:chaty	hand
+profile-builder	cozmoslabs:profile_builder	hand
+Prometheus	prometheus:prometheus	hand
+protop	wss:protop	hand
+Pterodactyl Panel	pterodactyl:panel	hand
+PyTorch TorchServe	pytorch:torchserve	hand
+QNAP Photo Station	qnap:photo_station	hand
 Rancher	suse:rancher	hand
+RankMath SEO	rankmath:seo	hand
+Red Hat Satellite	redhat:satellite	hand
 Resin	caucho:resin	hand
 Resin	caucho_technology:resin	hand
+Reveal.js	revealjs:reveal.js	hand
+revive_adserver	revive-adserver:revive_adserver	hand
+revive_adserver	revive-sas:revive_adserver	hand
+Rosariosis	rosariosis:rosariosis	hand
 Roundcube	roundcube:roundcube_webmail	hand
 Roundcube	roundcube:webmail	hand
+Rubedo	rubedo_project:rubedo	hand
+SAP Internet Graphics Server	sap:internet_graphics_server	hand
+SAP SuccessFactors	sap:successfactors	hand
+SAP Web Dispatcher	sap:web_dispatcher	hand
+sensei-lms	automattic:sensei_lms	hand
+sfos	sophos:sfos	hand
+Shareaholic	shareaholic:shareaholic	hand
+Sitecore Experience Platform	sitecore:experience_platform	hand
+SoftEther VPN	softether:vpn	hand
+SolarView Compact	contec:solarview_compact_firmware	hand
 Solr	apache:solr	hand
 SonarQube	sonarsource:sonarqube	hand
+SonicWall Analytics	sonicwall:analytics	hand
+SonicWall Analyzer	sonicwall:analyzer	hand
+SonicWall Email Security	sonicwall:email_security	hand
+Sophos Firewall	sophos:firewall	hand
+Sophos Firewall	sophos:sfos	hand
+Sophos Mobile	sophos:mobile	hand
+Sophos Web Appliance	sophos:web_appliance	hand
+SSH PrivX	ssh:privx	hand
+Submitty	rcos:submitty	hand
+Subrion CMS	intelliants:subrion	hand
+Subrion CMS	intelliants:subrion_cms	hand
+Super Socializer	heateor:super_socializer	hand
+SUSE Manager Server	suse:manager_server	hand
+Symantec Data Loss Prevention	symantec:data_loss_prevention	hand
+Symantec Endpoint Protection Manager	symantec:endpoint_protection_manager	hand
+Sympa	sympa:sympa	hand
+TablePress	tablepress:tablepress	hand
 TeamCity	jetbrains:teamcity	hand
+Telesquare TLR-2005KSH	telesquare:tlr-2005ksh_firmware	hand
+Tenable Nessus	tenable:nessus	hand
+Themify Builder	themify:builder	hand
+ThimPress LearnPress	thimpress:learnpress	hand
+ThinkCMF	thinkcmf:thinkcmf	hand
+TIBCO BusinessConnect	tibco:businessconnect	hand
+TIBCO Jaspersoft	tibco:jaspersoft	hand
+TIBCO Spotfire Statistics Services	tibco:spotfire_statistics_services	hand
+titan_ftp_server	southrivertech:titan_ftp_server	hand
+total.js	totaljs:total.js	hand
+Trend Micro Apex One	trendmicro:apex_one	hand
+TrendMicro Apex Central	trendmicro:apex_central	hand
+Tufin SecureTrack	tufin:securetrack	hand
+Twilio Authy	twilio:authy	hand
 TYPO3	typo3:typo3	hand
+UiPath Orchestrator	uipath:orchestrator	hand
+Ultimate Addons for Elementor	brainstormforce:ultimate_addons_for_elementor	hand
+Umbraco	umbraco:umbraco	hand
+Umbraco	umbraco:umbraco_cms	hand
 Unbound	nlnetlabs:unbound	hand
 Vault	hashicorp:vault	hand
+VMware Aria Operations	vmware:aria_operations	hand
+VMware Cloud Director	vmware:cloud_director	hand
+VMware Horizon	vmware:horizon	hand
+VMware vCloud Director	vmware:vcloud_director	hand
+W3 Total Cache	boldgrid:w3_total_cache	hand
 WebLogic	oracle:weblogic_server	hand
 WebLogic Server	oracle:weblogic_server	hand
 Webmin	webmin:webmin	hand
+webtitan	spamtitan:webtitan	hand
+webtitan	titanhq:webtitan	hand
+WooCommerce Blocks	automattic:woocommerce_blocks	hand
+Wowza Streaming Engine	wowza:streaming_engine	hand
+wp_go_maps	codecabin:wp_go_maps	hand
+wp_go_maps	wpgmaps:wp_go_maps	hand
+WPML	wpml:wpml	hand
+wpmobile.app	amauri:wpmobile.app	hand
+Yaws	yaws:yaws	hand
 Zabbix	zabbix:zabbix	hand
+ZEROF Web Server	zerof:web_server	hand
 Zimbra	zimbra:collaboration	hand
 ActiveMQ	apache:activemq	service
 Apache	apache:http_server	service
