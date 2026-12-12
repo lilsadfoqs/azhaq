@@ -86,3 +86,14 @@ func TestSame(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyFoldsTikiWiki(t *testing.T) {
+	for _, n := range []string{"Tiki", "Tiki Wiki", "Tiki Wiki CMS Groupware"} {
+		if k := Key(n); k != "tiki" {
+			t.Errorf("Key(%q) = %q, want tiki", n, k)
+		}
+	}
+	if !Same("Tiki Wiki CMS Groupware", "Tiki") || Same("Tiki Wiki CMS Groupware", "MediaWiki") {
+		t.Error("Same does not hold for the Tiki names")
+	}
+}

@@ -3,7 +3,7 @@
 // strip writes the part of wappalyzergo's fingerprints_data.json that the
 // passive matcher reads: the js and dom rules need a browser and are left
 // out, as is cdnjs's implying Cloudflare and Flask's taking Werkzeug's header;
-// it adds the page rules of ThinkPHP, YApi and Apache Struts (see below).
+// it adds the page rules of ThinkPHP, YApi, Apache Struts, 1Panel and Tiki Wiki (see below).
 // To update, from this directory:
 //
 //	go run strip.go $(go env GOMODCACHE)/github.com/projectdiscovery/wappalyzergo@vX.Y.Z/fingerprints_data.json
@@ -54,7 +54,7 @@ func main() {
 	}
 }
 
-// addPageRules gives three products rules for what their own pages print,
+// addPageRules gives five products rules for what their own pages print,
 // each taken from the product's source (the URL is on each rule). A pattern
 // is the product's own markup or message, and takes a version only where the
 // page states one.
@@ -66,7 +66,7 @@ func addPageRules(apps map[string]map[string]json.RawMessage) {
 		}
 		apps[app][key] = b
 	}
-	for _, name := range []string{"YApi", "Apache Struts"} {
+	for _, name := range []string{"YApi", "Apache Struts", "1Panel"} {
 		if _, ok := apps[name]; ok {
 			panic(name + " is in the upstream data now: drop its rule here")
 		}
@@ -116,5 +116,27 @@ func addPageRules(apps map[string]map[string]json.RawMessage) {
 	set("Apache Struts", "html", []string{
 		`<title>struts problem report</title>`,
 		`there is no action mapped for namespace \[[^\]]{0,200}\] and action name \[[^\]]{0,200}\] associated with context path \[`,
+	})
+
+	// 1Panel: with a security entrance set, a plain GET of "/" is answered by
+	// core/cmd/server/res/html/200.html of github.com/1Panel-dev/1Panel (the
+	// code of NoAuthSetting picks the file; 200 is the default), and by
+	// 200_err_domain.html or 200_err_ip_limit.html when a domain or address
+	// list is bound. Each prints the panel's own command in an element of its
+	// own. The login page's shell (frontend/index.html) holds only a
+	// "loading..." title, so it is no marker. No page states a version.
+	set("1Panel", "cats", []int{9})
+	set("1Panel", "description", "1Panel is an open-source Linux server management panel.")
+	set("1Panel", "website", "https://1panel.pro")
+	set("1Panel", "html", []string{`<p class="command">1pctl (?:user-info|reset domain|reset ips)</p>`})
+
+	// Tiki Wiki: upstream reads the generator meta and a script path. The README
+	// at the root of a release (gitlab.com/tikiwiki/tiki, the file README of the
+	// branches 3.0 to 28.x) opens with the product's line and then
+	// "Version N.N": "Tiki! The wiki with a lot of features!" up to 25.x,
+	// "Tiki Wiki CMS Groupware" from 26.x. The 30.x branch and master state no
+	// version, so they are not matched.
+	set("Tiki Wiki CMS Groupware", "html", []string{
+		`^(?:tiki! the wiki with a lot of features!|tiki wiki cms groupware)\r?\nversion (\d{1,3}\.\d{1,3}(?:\.\d{1,3})?)(?:\s|$)\;version:\1`,
 	})
 }
