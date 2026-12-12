@@ -51,6 +51,8 @@ func Key(s string) string {
 		return "apachehttpd"
 	case "ssh":
 		return "openssh"
+	case "tikiwiki", "tikiwikicmsgroupware":
+		return "tiki" // the name wappalyzer and the project's README give; NVD says tiki:tiki
 	}
 	return s
 }

@@ -11,7 +11,7 @@ import (
 )
 
 // ownApps are the apps strip.go adds: upstream has no rule for them.
-var ownApps = map[string]bool{"YApi": true, "Apache Struts": true}
+var ownApps = map[string]bool{"YApi": true, "Apache Struts": true, "1Panel": true}
 
 // TestSameAsUpstream builds, for every fingerprint, a page and headers
 // from the literals of its patterns, so nearly every pattern compiles and
