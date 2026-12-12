@@ -1,0 +1,175 @@
+package main
+
+import (
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/lilsadfoqs/azhaq/engine"
+	"github.com/lilsadfoqs/azhaq/store"
+)
+
+// readGraphRuns reads a workspace for hunt and report -findings: every run of
+// it, unless want names one. A follow-up run into the same workspace adds to
+// the list, so each run is built on its own (its rows, its command) and the
+// records are merged by mergedFindings.
+func readGraphRuns(path, want string) (*graphView, error) {
+	st, err := store.OpenExisting(path)
+	if err != nil {
+		return nil, err
+	}
+	runs, err := st.Runs()
+	st.Close()
+	if err != nil || len(runs) == 0 {
+		return readGraphRun(path, want)
+	}
+	if want != "" {
+		run, err := pickRun(runs, want)
+		if err != nil {
+			return nil, err
+		}
+		runs = runs[:0]
+		runs = append(runs, run)
+	}
+	var parts []*graphView
+	for _, r := range runs {
+		p, err := readGraphRun(path, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		parts = append(parts, p)
+	}
+	return mergeGraphs(parts), nil
+}
+
+// mergeGraphs is the view of several runs, oldest first: the newest run's row
+// for a name, the rows only an earlier run has, and every observation.
+func mergeGraphs(parts []*graphView) *graphView {
+	newest := parts[len(parts)-1]
+	g := *newest
+	g.parts = parts
+	if len(parts) == 1 {
+		return &g
+	}
+	g.run = ""
+	g.rows, g.obs = nil, nil
+	seen := map[string]bool{}
+	for i := len(parts) - 1; i >= 0; i-- {
+		for _, r := range parts[i].rows {
+			k := string(r.Entity.Type) + "\x00" + r.Entity.Key
+			if !seen[k] {
+				seen[k] = true
+				g.rows = append(g.rows, r)
+			}
+		}
+		g.obs = append(g.obs, parts[i].obs...)
+	}
+	sort.SliceStable(g.obs, func(i, j int) bool { return g.obs[i].ObservedAt.Before(g.obs[j].ObservedAt) })
+	return &g
+}
+
+// runNote says which runs a merged view read, "" for a workspace of one.
+func (g *graphView) runNote() string {
+	if len(g.parts) < 2 {
+		return ""
+	}
+	return fmt.Sprintf("read the %d runs of the workspace, each row naming the run that found it; -run ID reads one", len(g.parts))
+}
+
+// recordKey is what makes two records one row: the same thing about the same
+// place, whatever run found it.
+func recordKey(r findingRecord) string {
+	k := []string{r.Tier, r.Kind, r.Host, strconv.Itoa(r.Port), r.URL, r.Product, r.Version, r.AdvisoryID, r.Template, r.Component}
+	if r.Proof != nil && r.Proof.Excerpt != "" {
+		k = append(k, r.Proof.Excerpt)
+	} else {
+		k = append(k, r.Evidence)
+	}
+	return strings.Join(k, "\x00")
+}
+
+// mergedFindings builds each run's records and keeps one row for each thing
+// found: the first run that found it names it. A run's own records are all
+// kept, as buildFindings lists them.
+func mergedFindings(g *graphView) findingSet {
+	if g.merged != nil {
+		return *g.merged // built for these roles already (hunt names each row's run from it)
+	}
+	var out findingSet
+	lists := []*[]findingRecord{&out.Findings, &out.Identifications, &out.Leads}
+	at := map[string]string{} // what a record is -> the run that first held it
+	folds := map[string]engine.FoldGroup{}
+	for _, p := range g.parts {
+		part := *p
+		part.roles = g.roles
+		set := buildFindings(&part)
+		for li, recs := range [][]findingRecord{set.Findings, set.Identifications, set.Leads} {
+			for _, r := range recs {
+				r.Run = p.run
+				k := recordKey(r)
+				if first, ok := at[k]; ok && first != r.Run {
+					continue
+				}
+				at[k] = r.Run
+				*lists[li] = append(*lists[li], r)
+			}
+		}
+		for _, f := range set.Folds {
+			// A fold counts the hints of one run and the runs overlap: the
+			// largest count is the one never above what a run held.
+			k := f.Class + "\x00" + f.Origin
+			if f.Count > folds[k].Count {
+				folds[k] = f
+			}
+		}
+	}
+	for _, f := range folds {
+		out.Folds = append(out.Folds, f)
+	}
+	sort.Slice(out.Folds, func(i, j int) bool {
+		if out.Folds[i].Class != out.Folds[j].Class {
+			return out.Folds[i].Class < out.Folds[j].Class
+		}
+		return out.Folds[i].Origin < out.Folds[j].Origin
+	})
+	// The order buildFindings gives one run.
+	sort.SliceStable(out.Findings, func(i, j int) bool { return findingLess(out.Findings[i], out.Findings[j]) })
+	sort.SliceStable(out.Identifications, func(i, j int) bool { return findingLess(out.Identifications[i], out.Identifications[j]) })
+	sort.SliceStable(out.Leads, func(i, j int) bool {
+		if out.Leads[i].URL != out.Leads[j].URL {
+			return out.Leads[i].URL < out.Leads[j].URL
+		}
+		return out.Leads[i].Kind < out.Leads[j].Kind
+	})
+	g.merged = &out
+	return out
+}
+
+// rowRuns is the run each hunt row names, by the name it shows: the run whose
+// records name it, else the first run whose map holds it.
+type rowRuns map[string]string
+
+func huntRowRuns(g *graphView, set findingSet) rowRuns {
+	out := rowRuns{}
+	add := func(k, run string) {
+		if _, ok := out[k]; !ok && k != "" && run != "" {
+			out[k] = run
+		}
+	}
+	for _, recs := range [][]findingRecord{set.Findings, set.Identifications, set.Leads} {
+		for _, r := range recs {
+			add(r.URL, r.Run)
+			add(r.Host, r.Run)
+			if r.Port > 0 {
+				add(r.Host+":"+strconv.Itoa(r.Port), r.Run)
+			}
+		}
+	}
+	for _, p := range g.parts {
+		for _, r := range p.rows {
+			add(r.Entity.Key, p.run)
+		}
+	}
+	return out
+}

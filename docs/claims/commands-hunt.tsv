@@ -2,6 +2,9 @@ hunt.intro-no-start	docs/commands/hunt.md	A map of thousands of routes does not 
 hunt.sends-nothing	docs/commands/hunt.md	It reads the workspace and sends nothing.	test:cmd/azhaq:TestHuntSendsNothing
 hunt.reads-live-workspace	docs/commands/hunt.md	It reads a workspace a `run` is still writing, too: the rows stored so far, without holding the run up	test:cmd/azhaq:TestHuntAndQueryCommandsReadAWorkspaceARunIsStillWriting,TestHuntReadsAnOpenWorkspaceWithoutBlockingTheWriter,TestHelpAndPagesSayHowToReadARunThatIsStillGoing
 hunt.reads-workspace-roles	docs/commands/hunt.md	Reads the workspace, and the JSONL files of `-roles` if you give any. It sends nothing.	test:cmd/azhaq:TestHuntSendsNothing,TestHuntNextNamesTheRolesDirectory
+hunt.reads-every-run	docs/commands/hunt.md	It reads every run of the workspace, so a follow-up run into the same `-db` adds to the list, and each row names the run that found it	test:cmd/azhaq:TestHuntReadsEveryRunOfTheWorkspace
+hunt.run-limits	docs/commands/hunt.md	`-run ID` ranks one run alone.	test:cmd/azhaq:TestHuntReadsEveryRunOfTheWorkspace
+hunt.repeated-finding-one-row	docs/commands/hunt.md	A finding two runs both made is one row, under the first run that found it.	test:cmd/azhaq:TestReportFindingsListsARepeatedFindingOnce
 hunt.new-only-never-ranks	docs/commands/hunt.md	A row whose only signal is `new` never ranks.	test:internal/hunt:TestNewAloneNeverRanks
 hunt.never-rows	docs/commands/hunt.md	Static assets, scripts, catch-all pages and pages that are gone are never rows.	test:internal/hunt:TestExclusions
 hunt.template-rule	docs/commands/hunt.md	The rule: at least 5 of the origin's fetched pages carry the name, and at least 40% of them.	test:internal/hunt:TestAnInputIsTheSitesTemplateAtFivePagesAndFortyPercent,TestInputOfTheSiteTemplateIsOneRow

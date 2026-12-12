@@ -8,7 +8,7 @@ Each report is ready to paste into HackerOne or Bugcrowd, or into a red team's c
 
 ```
 azhaq report -dir DIR [-url URL [-method M] [-owner NAME]] [-format md|json] [-o FILE|DIR] [-redact]
-azhaq report -findings -db WORKSPACE.db [-format jsonl|md] [-o FILE]
+azhaq report -findings -db WORKSPACE.db [-run ID] [-format jsonl|md] [-o FILE]
 ```
 
 ## Examples
@@ -54,6 +54,8 @@ With `-findings -db WORKSPACE.db`, `report` writes the findings records of a run
 - **leads** are inferred from a name, a path or a guess: a hint the map lists, a path whose answer does not show what its name says, a credential found by the name it was assigned to, and a CNAME chain that ends at a name that answered `NXDOMAIN` (`dangling-dns`, label `candidate`, the word `candidate` in its text row and in the summary's count of leads): NXDOMAIN does not show the name is free, so the record is a lead until the service's own documented answer shows it unclaimed (a verified `takeover`), and only then a finding, labelled `observed-dangling`, never `proved`. The record keeps the chain, the answer, the resolver that gave it and a `dig` command that shows it again, with `excerpt_part` `dns`. A lead names the check that would prove it.
 
 A row with no proof is never a finding. A `-verify` read stored by an earlier azhaq, without the request and the answer, is a lead for that reason.
+
+The records come from every run of the workspace, so a follow-up run into the same `-db` adds to the list, and each record names the run that found it in `run`. A record two runs both made is one row, under the first run that found it. `-run ID` writes one run's records alone, and stderr says how many runs were read.
 
 #### What a finding carries
 
@@ -220,6 +222,7 @@ Read a redacted report once before sharing it. An identifier that no kept body n
 | --- | --- | --- | --- |
 | `-findings` | bool |  | write the findings records of a workspace instead of roles reports, in three tiers counted apart: findings (rows whose own answer shows the thing named, each with its request, the excerpt of the answer, the stage that found it and a command that reproduces it), identifications (a product and version, with the advisory match where there is one) and leads (inferred from a name, a path or a guess, each with the check that would prove it); a workspace with no qualifying rows writes an explicit empty record set and exits 0 |
 | `-db` | string |  | with -findings: the workspace database the records are read from |
+| `-run` | string |  | with -findings: the one run to read, by the run_id of its summary (default: every run of the workspace, each row naming the run that found it) |
 | `-roles` | string, repeatable |  | with -findings: the JSONL azhaq roles -json printed, so that a proved verdict is a record, as hunt -roles counts it |
 | `-dir` | string |  | the -dir of the roles run (it holds roles.db) |
 | `-url` | string |  | write up this one row (its URL as roles lists it); every cross-role finding by default |

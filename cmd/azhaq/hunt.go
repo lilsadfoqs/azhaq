@@ -28,6 +28,7 @@ func cmdHunt(args []string) error {
 	since := fs.Duration("since", 7*24*time.Hour, "first seen within this long is new: a bonus, never the reason a row ranks")
 	limit := fs.Int("limit", 25, "rows at most, best first")
 	asJSON := fs.Bool("json", false, "one JSON object per row, and the summary as JSON on stderr")
+	runID := fs.String("run", "", "the one run to rank, by the run_id of its summary (default: every run of the workspace, each row naming the run that found it)")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -44,11 +45,14 @@ func cmdHunt(args []string) error {
 	if err != nil {
 		return err
 	}
-	g, err := readGraph(path)
+	g, err := readGraphRuns(path, *runID)
 	if err != nil {
 		return err
 	}
+	g.roles = rows
 	all := huntRows(g, path, rows, *since)
+	runs := huntRowRuns(g, buildFindings(g))
+	multi := len(g.parts) > 1
 	matched := len(all)
 	list := all
 	if len(list) > *limit {
@@ -67,7 +71,10 @@ func cmdHunt(args []string) error {
 	group := ""
 	for _, r := range list {
 		if *asJSON {
-			if err := enc.Encode(r); err != nil {
+			if err := enc.Encode(struct {
+				hunt.Row
+				Run string `json:"run,omitempty"`
+			}{r, runs[r.Key]}); err != nil {
 				return err
 			}
 			continue
@@ -98,7 +105,11 @@ func cmdHunt(args []string) error {
 		for i, x := range r.Reasons {
 			parts[i] = x.Signal + ": " + x.Detail
 		}
-		line := fmt.Sprintf("%3d  %3d  %s  %s", r.Rank, r.Score, r.Key, strings.Join(parts, "; "))
+		key := r.Key
+		if multi && runs[r.Key] != "" {
+			key += " [run " + runs[r.Key] + "]"
+		}
+		line := fmt.Sprintf("%3d  %3d  %s  %s", r.Rank, r.Score, key, strings.Join(parts, "; "))
 		if r.Tier == "lead" {
 			line += "  → check: " + r.Check
 		}
@@ -112,6 +123,9 @@ func cmdHunt(args []string) error {
 	if matched > len(list) {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("%d rows have a signal (%s); -limit %d printed the first %d (best first), %d are left out: -limit %d prints them all",
 			matched, countRows(all), *limit, len(list), matched-len(list), matched))
+	}
+	if n := g.runNote(); n != "" {
+		rep.Notes = append(rep.Notes, n)
 	}
 	if line := secretsLeftOut(g.obs); line != "" {
 		rep.Notes = append(rep.Notes, line)

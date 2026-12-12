@@ -40,16 +40,18 @@ import (
 
 // graphView is a database read once for the export formats.
 type graphView struct {
-	path  string
-	run   string // the run the view is of
-	stats store.Stats
-	rows  []engine.MapEntry
-	obs   []types.StoredObservation
-	probe []engine.ProbeRow
-	live  map[string]map[string]any
-	args  []string       // the options the run was started with
-	rules *scope.Rules   // the run's scope as resolved when it started, if it had one
-	roles []hunt.RoleRow // the roles verdicts given with -roles: findings of their own
+	path   string
+	run    string // the run the view is of
+	stats  store.Stats
+	rows   []engine.MapEntry
+	obs    []types.StoredObservation
+	probe  []engine.ProbeRow
+	live   map[string]map[string]any
+	args   []string       // the options the run was started with
+	rules  *scope.Rules   // the run's scope as resolved when it started, if it had one
+	roles  []hunt.RoleRow // the roles verdicts given with -roles: findings of their own
+	merged *findingSet    // mergedFindings of parts, once built
+	parts  []*graphView   // set when the view merges runs (readGraphRuns): each run's own view, oldest first
 }
 
 func readGraph(path string) (*graphView, error) { return readGraphRun(path, "") }
