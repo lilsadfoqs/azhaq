@@ -818,6 +818,165 @@ class WorklistLabels(unittest.TestCase):
         self.assertEqual(self.leads["app1.acme.test"]["kind"], "info-leak")
 
 
+COUNT_ROWS = [
+    {"rank": 1, "key": "127.31.0.5:6379", "tier": "finding", "kind": "identification", "label": "proved", "advisory_id": "CVE-2099-0001"},
+    {"rank": 2, "key": "127.31.0.7:8161", "tier": "identification", "kind": "identification", "label": "version-only", "advisory_id": "CVE-2099-0002"},
+    {"rank": 3, "key": "127.31.0.7:8162", "tier": "identification", "kind": "identification", "label": "version-only", "advisory_id": "GHSA-xxxx"},
+    {"rank": 4, "key": "127.31.0.8:80", "tier": "identification", "kind": "identification", "label": "version-only", "advisory_id": ""},
+    {"rank": 5, "key": "127.31.0.9:80", "tier": "identification", "kind": "identification", "label": "version-only"},
+    {"rank": 6, "key": "127.31.0.10:80", "tier": "identification", "kind": "identification", "label": "version-read", "advisory_id": "CVE-2099-0003"},
+    {"rank": 7, "key": "old.acme.test", "tier": "lead", "label": "version-only", "advisory_id": "CVE-2099-0004"},
+    {"rank": 8, "tier": "identification", "kind": "identification", "label": "version-only", "advisory_id": "CVE-2099-0005"},
+    {"rank": 9, "key": "", "tier": "identification", "kind": "identification", "label": "version-only", "advisory_id": "CVE-2099-0006"},
+    {"type": "summary", "command": "hunt", "results": 7},
+]
+
+
+def summ(end, **extra):
+    """A range's summary reduced to what `headline` reads."""
+    d = {"version": 1, "identified": {"end": {"count": end, "fraction": 0.5}}}
+    d.update(extra)
+    return d
+
+
+def wl(rows, cand):
+    return {"rows": rows, "version_only_advisory": cand}
+
+
+class WorklistCounts(Fixture):
+    """summary.py: the rows of the default list and the version-only advisory candidates among them."""
+
+    def setUp(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t, True)
+        self.path = os.path.join(t, "worklist.jsonl")
+        write_jsonl(self.path, COUNT_ROWS)
+        with open(self.path, "a") as f:
+            f.write("not json\n")
+
+    def test_counts_rows_with_a_key_and_the_version_only_advisories(self):
+        # rows 1 to 7 name an item; of them rows 2 and 3 are version-only identifications with an advisory
+        self.assertEqual(summary.worklist_counts(self.path), {"rows": 7, "version_only_advisory": 2})
+
+    def test_the_sample_holds_the_counts_only_when_asked(self):
+        self.assertNotIn("worklist", summary.sample(KEY, self.grade, self.leads, 1800))
+        s = summary.sample(KEY, self.grade, self.leads, 1800, summary.worklist_counts(self.path))
+        self.assertEqual(s["worklist"], {"rows": 7, "version_only_advisory": 2})
+        self.assertEqual(secrets_in(json.dumps(s)), [])
+
+    def test_agg_and_the_table_show_them(self):
+        s = summary.sample(KEY, self.grade, self.leads, 1800, summary.worklist_counts(self.path))
+        r = summary.agg([s, s])
+        self.assertEqual(r["metrics"]["worklist_rows"]["mean"], 7)
+        self.assertEqual(r["metrics"]["worklist_version_only"]["min"], 2)
+        text = summary.table(r)
+        self.assertRegex(text, r"worklist rows +7 +7 +2\n")
+        self.assertRegex(text, r"version-only advisory candidates +2 +2 +2\n")
+        # the wide view has none: the rows are there, empty
+        self.assertRegex(summary.table(summary.agg([summary.sample(KEY, self.grade, self.leads, 1800)])), r"worklist rows +- +- +0\n")
+
+    def test_compare_sets_them_side_by_side(self):
+        a = json.loads(json.dumps(summary.sample(KEY, self.grade, self.leads, 1800, wl(120, 40))))
+        b = json.loads(json.dumps(summary.sample(KEY, self.grade, self.leads, 1800, wl(39, 9))))
+        c = summary.compare({"s1": a}, {"s1": b})
+        self.assertEqual(c["total"]["worklist_rows"], {"a": 120, "b": 39, "diff": -81, "repeat_spread": None, "within_repeat_spread": None})
+        self.assertEqual(c["ranges"]["s1"]["worklist_version_only"]["diff"], -31)
+        self.assertRegex(summary.compare_table(c), r"version-only advisory candidates +40 +9 +-31")
+
+    def test_cli_writes_the_counts_into_the_summary(self):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t, True)
+        gp, out = os.path.join(t, "grade.json"), os.path.join(t, "s.json")
+        write(gp, json.dumps(self.grade))
+        lp = os.path.join(self.out, "leads.jsonl")
+        cmd = [sys.executable, "-I", os.path.join(HERE, "summary.py"), "sample", self.key, gp, lp, "--out", out]
+        run(cmd + ["--worklist-rows", self.path])
+        self.assertEqual(json.loads(read(out))["worklist"], {"rows": 7, "version_only_advisory": 2})
+        run(cmd + ["--worklist-rows", os.path.join(t, "none.jsonl")])  # no hunt output: no counts, no failure
+        self.assertNotIn("worklist", json.loads(read(out)))
+
+
+class Headline(unittest.TestCase):
+    """summary.py headline: the default list is short, holds few version-only advisories and misses nothing the wide view recognises."""
+
+    def test_passes_when_all_three_hold(self):
+        r = summary.headline(summ(12), summ(12, worklist=wl(39, 9)))
+        self.assertTrue(all(ok for _, ok in r))
+        self.assertEqual([t for t, _ in r], [
+            "headline: 39 rows (fewer than 50): ok",
+            "headline: 9 version-only advisory candidates (fewer than 20): ok",
+            "headline: recognised 12 of the 12 the wide view recognised: ok"])
+
+    def test_the_limits_are_those_of_the_issue(self):
+        self.assertEqual((summary.HEADLINE_MAX_ROWS, summary.HEADLINE_MAX_VERSION_ONLY), (50, 20))
+        self.assertTrue(all(ok for _, ok in summary.headline(summ(1), summ(1, worklist=wl(49, 19)))))
+
+    def test_fails_on_fifty_rows(self):
+        r = summary.headline(summ(12), summ(12, worklist=wl(50, 9)))
+        self.assertEqual([ok for _, ok in r], [False, True, True])
+        self.assertEqual(r[0][0], "headline: 50 rows (fewer than 50): FAIL")
+
+    def test_fails_on_twenty_version_only_advisories(self):
+        r = summary.headline(summ(12), summ(12, worklist=wl(30, 20)))
+        self.assertEqual([ok for _, ok in r], [True, False, True])
+        self.assertEqual(r[1][0], "headline: 20 version-only advisory candidates (fewer than 20): FAIL")
+
+    def test_fails_when_the_list_recognises_fewer_than_the_wide_view(self):
+        r = summary.headline(summ(12), summ(9, worklist=wl(30, 9)))
+        self.assertEqual([ok for _, ok in r], [True, True, False])
+        self.assertEqual(r[2][0], "headline: recognised 9 of the 12 the wide view recognised: FAIL")
+        # more than the wide view is not a failure
+        self.assertTrue(summary.headline(summ(9), summ(10, worklist=wl(30, 9)))[2][1])
+
+    def test_an_old_summary_without_the_counts_fails_and_says_so(self):
+        r = summary.headline(summ(12), summ(12))
+        self.assertEqual(len(r), 1)
+        self.assertFalse(r[0][1])
+        self.assertIn("no row counts", r[0][0])
+
+    def test_a_summary_without_the_count_recognised_fails(self):
+        r = summary.headline({"version": 1}, summ(12, worklist=wl(1, 0)))
+        self.assertFalse(r[-1][1])
+
+    def files(self, wide, work):
+        t = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, t, True)
+        p = []
+        for n, d in (("a.json", wide), ("b.json", work)):
+            p.append(os.path.join(t, n))
+            write(p[-1], json.dumps(d))
+        return t, p
+
+    def cli(self, wide, work, *extra):
+        t, p = self.files(wide, work)
+        return t, run([sys.executable, "-I", os.path.join(HERE, "summary.py"), "headline", *p, *extra])
+
+    def test_cli_prints_a_line_each_and_exits_by_the_result(self):
+        _, r = self.cli(summ(12), summ(12, worklist=wl(39, 9)))
+        self.assertEqual((r.returncode, len(r.stdout.splitlines())), (0, 3), r.stdout)
+        _, r = self.cli(summ(12), summ(9, worklist=wl(61, 9)))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("headline: 61 rows (fewer than 50): FAIL", r.stdout)
+        self.assertIn("headline: recognised 9 of the 12 the wide view recognised: FAIL", r.stdout)
+        self.assertIn("headline: 9 version-only advisory candidates (fewer than 20): ok", r.stdout)
+
+    def test_cli_on_an_old_summary_and_on_a_missing_file(self):
+        _, r = self.cli(summ(12), summ(12))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("no row counts", r.stdout)
+        t, p = self.files(summ(1), summ(1))
+        r = run([sys.executable, "-I", os.path.join(HERE, "summary.py"), "headline", p[0], os.path.join(t, "none.json")])
+        self.assertEqual(r.returncode, 1)
+
+    def test_cli_out_holds_the_lines_and_the_result(self):
+        t, p = self.files(summ(12), summ(12, worklist=wl(50, 9)))
+        out = os.path.join(t, "h.json")
+        run([sys.executable, "-I", os.path.join(HERE, "summary.py"), "headline", *p, "--out", out])
+        d = json.loads(read(out))
+        self.assertFalse(d["ok"])
+        self.assertEqual([c["ok"] for c in d["checks"]], [False, True, True])
+
+
 class Workflow(unittest.TestCase):
     def setUp(self):
         self.text = read(os.path.join(HERE, "..", "..", "workflows", "parity.yml"))
@@ -852,6 +1011,18 @@ class Workflow(unittest.TestCase):
         self.assertNotIn("watch.json", step)
         self.assertNotIn("export-run", step)
         self.assertNotIn("cat ", step)
+
+    def test_the_headline_check_runs_beside_wire_and_the_counts_are_made_by_grade(self):
+        step = self.text.split("- name: headline")[1].split("- name: publish")[0]
+        wire = self.text.split("- name: wire")[1].split("- name: headline")[0]
+        cond = "if: ${{ !cancelled() && steps.replay.conclusion != 'skipped' }}"
+        self.assertIn(cond, step)
+        self.assertIn(cond, wire)  # neither stops the other
+        self.assertIn("summary.py headline", step)
+        self.assertIn("summary-worklist.json", step)
+        self.assertNotIn("cat ", step)
+        grade = self.text.split("- name: grade")[1].split("- name: wire")[0]
+        self.assertIn('--worklist-rows "$out/worklist.jsonl"', grade)
 
     def test_shell_scripts_parse(self):
         for f in ("replay.sh", "pair.sh", "seed.sh", "fetch.sh", "stack.sh"):
