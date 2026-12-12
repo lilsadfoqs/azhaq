@@ -120,6 +120,18 @@ type guessCap struct{}
 func (guessCap) Error() string        { return "not requested: -host-guesses reached for this host" }
 func (guessCap) Is(target error) bool { return target == ErrBudget }
 
+// ErrSweepShare is ErrBudget for a check of the built-in sweep once the sweep
+// has sent its share of the request budget: the rest is held for what the
+// answers lead to.
+var ErrSweepShare error = sweepShare{}
+
+type sweepShare struct{}
+
+func (sweepShare) Error() string {
+	return "not requested: the sweep's share of the request budget is spent"
+}
+func (sweepShare) Is(target error) bool { return target == ErrBudget }
+
 // ErrKilled is what a kill file refuses with: a file named by -kill-file
 // (default DB.stop) exists, so nothing more is sent. Killed carries the
 // path; like ErrBudget it leaves the work for azhaq resume, once the file

@@ -71,6 +71,7 @@ Plain text prints the same parts, one block each. `-json` prints one object.
 | `per_web_service` | What each web service costs before its links, scripts and archived URLs are followed. |
 | `cap` | The most requests to the targets. 0 is no cap. |
 | `cap_by` | The option that set `cap`: `-max-requests` or `-daily-requests`. |
+| `budget_stages` | With a cap and the built-in path checks, how the cap is shared by stage: the `cap`, the `web_services` counted, the `sweep`'s share, and each stage with its `share`, what it asks `at_most` and what it is. |
 | `passive` | `true` when nothing goes to the targets. `-passive` with a flag that asks them is a usage error, as for `run`. |
 
 ## Summary and exit codes
@@ -114,6 +115,10 @@ With a scope (`-allow`, `-scope`, or the targets given when a run has an active 
 - `per_web_service` covers a web service's page, the favicon, the built-in paths, the product checks and the exposure checks. It does not cover what its links, scripts and archived URLs lead to.
 - `guesses_per_host` says what each technique that guesses names (the built-in paths, `-dirs`, `-params`, `-graphql`) sends to one host, before any answer shortens it, and `host_guesses` is the cap `-host-guesses` sets (0: none).
 - `cap` is set by `cap_by`. With `-daily-requests`, a plan does not take off what the day's runs already spent.
+
+### The budget by stage
+
+With `-max-requests` (or `-daily-requests`) and the built-in path checks, the plan's estimate says how the cap is shared by stage in its `shared budget` line: `shared budget: 100 across stages (-max-requests), shared by stage as below.`, then one line for each stage. A cap that holds the pages and the whole sweep is not shared, and the plan says so in one line. Otherwise a quarter of the cap, and at least the page and the favicon of each web service, is held for the pages and links the answers lead to. The built-in sweep shares the rest, in the order it asks: the guesses of an API description (at most the guesses of the built-in list), the other path checks, then the exposure and product checks, each up to what the stages before it leave. The shares add up to the cap. A cap that leaves a stage 0 is named in the last line, and a run in which that stage sends nothing ends with exit 4 and names it. The `shared budget` line is the one place the plan says how the cap is shared.
 
 ### The estimate
 

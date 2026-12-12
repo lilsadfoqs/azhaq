@@ -34,6 +34,18 @@ func descRank(path string) int {
 	return slices.Index(descOrder, strings.Trim(path, "/"))
 }
 
+// DescriptionChecks is how many of the paths of list guess where an API
+// description or a GraphQL endpoint is.
+func DescriptionChecks(list []string) int {
+	n := 0
+	for _, p := range list {
+		if isDescLoc(p) || isGraphQLLoc(p) {
+			n++
+		}
+	}
+	return n
+}
+
 // isDescLoc says whether path is a guess of an API description's location.
 func isDescLoc(path string) bool { return descRank(path) >= 0 }
 

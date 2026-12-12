@@ -144,8 +144,10 @@ func TestExpectedRangeSetsNoCeiling(t *testing.T) {
 	srv := juiceShaped(&hits)
 	defer srv.Close()
 	sum := runJSON(t, "run", "-url", srv.URL+"/", "-allow", "127.0.0.1", "-sources", "none", "-max-requests", "300", "-db", filepath.Join(t.TempDir(), "w.db"))
-	if got := sentIn(stagesOf(t, sum)["web"]); got != 300 {
-		t.Errorf("-max-requests 300: the web stage sent %v", got)
+	// The cap is smaller than the sweep, so the sweep sends its share (three
+	// quarters) and the rest is held for the pages and links.
+	if got := sentIn(stagesOf(t, sum)["web"]); got < 225 || got > 300 {
+		t.Errorf("-max-requests 300: the web stage sent %v, want its 225 to 300", got)
 	}
 }
 

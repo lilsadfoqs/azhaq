@@ -1422,6 +1422,16 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			printEstimate(os.Stderr, "azhaq: before sending, the run's estimate is ", ep)
 		}
 	}
+	// -max-requests is shared by stage: the sweep sends up to its share and
+	// the rest is held for the pages and links the answers lead to.
+	var shares budgetSplit
+	if c := egress.MaxRequests(); c > 0 && !*runOpts.checks.noPaths {
+		shares = splitBudget(c, webServices(seeds), !*runOpts.scope.noFavicon, pathscol.DescriptionChecks(paths), len(paths), sweepChecks(cat, paths))
+		if shares.Binds {
+			egress.SetSweepShare(shares.Sweep)
+			defer egress.SetSweepShare(-1)
+		}
+	}
 	localErr := eng.RunLocal(ctx, seeds, budgets)
 	stopKeep()
 	if localErr != nil && !errors.Is(localErr, context.Canceled) && !errors.Is(localErr, context.DeadlineExceeded) {
@@ -1707,7 +1717,14 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	rep.estimate, rep.refusedBy = estimate, eng.Refused()
 	rep.Cost = accountCostBy(estimate, rep.spentFrom, nil, true)
 	rep.Cost.markRefused(rep.refusedBy)
+	// A refusal of the sweep's share is not the whole budget spent.
+	rep.Cost.shareSpent = !egress.Spent() && shares.Cap > 0
 	rep.RequestsBy = purposesOf(accountSince(rep.spentFrom))
+	if shares.Cap > 0 {
+		if rep.Cost != nil {
+			rep.Cost.shareNote = shares.spentNote(rep.Requests)
+		}
+	}
 	rep.holds("requests by purpose, added together, against the requests", sumOf(rep.RequestsBy), int(rep.Requests))
 	rep.hushCost = out.embedded
 	// Work the -timeout cut short (a source still asking) is not done:
@@ -1731,6 +1748,9 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			rep.Stopped = killStopped(left)
 		case egress.Spent():
 			rep.Stopped = fmt.Sprintf("the request budget of %d is spent%s, %d tasks known and not done (the cap holds for each run: azhaq resume sends up to %d more, or as many as its -max-requests says, 0 for no cap)", egress.MaxRequests(), stoppedIn(eng.Refused(), rep.Cost), left, egress.MaxRequests())
+		case shares.Cap > 0 && func() bool { _, n := shares.refusedIn(); return n > 0 }():
+			stage, n := shares.refusedIn()
+			rep.Stopped = fmt.Sprintf("the sweep's share of the request budget (%d of %d) is spent, reached in the %s stage, %d checks not sent, %d tasks known and not done (the rest of the budget is held for the pages and links; azhaq resume asks them, or a larger -max-requests gives the sweep more)", shares.Sweep, shares.Cap, stage, n, left)
 		case len(fetch.OriginsDown()) > 0:
 			rep.Stopped = fmt.Sprintf("%s stopped answering after %d timeouts, %d tasks known and not done", strings.Join(fetch.OriginsDown(), ", "), fetch.OriginTrips, left)
 		default:
@@ -1745,6 +1765,9 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 			default:
 				rep.Stopped = fmt.Sprintf("%d tasks known and not done", left)
 			}
+		}
+		if n := shares.leavesNothing("-max-requests", rep.RequestsBy); n != "" && egress.Killed() == nil {
+			rep.Stopped += "; " + n
 		}
 		if portCfg.Escalate {
 			// The summary says which pass the limit cut and what was left of it.

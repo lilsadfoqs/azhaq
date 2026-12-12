@@ -280,6 +280,9 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 	default:
 		return types.RunMeta{Status: types.StatusOK}, nil
 	}
+	if !root {
+		ctx = egress.WithoutSweepShare(ctx) // the guesses under a base are not the root sweep
+	}
 	meta := types.RunMeta{Status: types.StatusOK}
 	var mu sync.Mutex
 	sem := make(chan struct{}, sweepParallel())
@@ -488,7 +491,13 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 				// A guess about the origin itself: read at any -depth.
 				keys[types.KnownLocationKey], keys[types.ExposedByKey] = "1", raw
 			}
-			meta.NextHints = append(meta.NextHints, types.Seed{Type: types.TypeURL, Keys: keys})
+			hint := types.Seed{Type: types.TypeURL, Keys: keys}
+			// A description is handed over at once: under a budget the task may
+			// end refused, and its hints are lost with it.
+			if known && isDescLoc(path) && catalog.Hint(ctx, hint) {
+				continue
+			}
+			meta.NextHints = append(meta.NextHints, hint)
 		}
 		return isDescLoc(path) && res.Status < 400 && describes(res.Body)
 	}
@@ -567,6 +576,11 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 				}
 			}()
 		}
+	}
+	if egress.MaxRequests() > 0 {
+		// The guesses of a description come before the other checks: they stop
+		// at the first found, and a budget is not spent before they are asked.
+		descWG.Wait()
 	}
 	ask(locs)
 	wg.Wait()
@@ -655,6 +669,8 @@ func refusal(err error) string {
 		return k.Error()
 	case errors.Is(err, neterr.ErrGuessCap):
 		return "-host-guesses reached for this host"
+	case errors.Is(err, neterr.ErrSweepShare):
+		return "the sweep's share of the request budget is spent"
 	case errors.Is(err, neterr.ErrBudget):
 		return "the request budget is spent"
 	case errors.Is(err, neterr.ErrOutOfTargetPort):
