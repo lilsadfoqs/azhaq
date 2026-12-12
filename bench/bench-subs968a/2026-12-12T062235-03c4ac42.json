@@ -1,0 +1,374 @@
+{
+  "date": "2026-12-12T06:22:35Z",
+  "commit": "03c4ac42",
+  "version": "azhaq 0.30.1-0.20261212061831-03c4ac42490d+dirty\nadvisory index 2026-12-12 (54248 records)\n  CISA Known Exploited Vulnerabilities catalogue, 2026-12-10\n  NVD CVE records, feed 2.0 (with CPE configurations), 2026-12-10",
+  "go": "go1.27.5",
+  "tools": [
+    {
+      "name": "katana",
+      "version": "1.8.0"
+    },
+    {
+      "name": "subfinder",
+      "version": "2.17.0"
+    },
+    {
+      "name": "httpx",
+      "version": "1.12.0"
+    },
+    {
+      "name": "dnsx",
+      "version": "1.3.1"
+    },
+    {
+      "name": "naabu",
+      "version": "2.6.1"
+    },
+    {
+      "name": "gau",
+      "version": "2.2.4"
+    },
+    {
+      "name": "ffuf",
+      "version": "2.3.0"
+    },
+    {
+      "name": "alterx",
+      "version": "0.1.0"
+    },
+    {
+      "name": "gowitness",
+      "version": "3.2.2"
+    },
+    {
+      "name": "jsluice",
+      "version": "v0.0.0-20240110145140-0ddfab153e06"
+    },
+    {
+      "name": "notify",
+      "version": "v1.0.7"
+    }
+  ],
+  "profile": "default",
+  "domains": [
+    {
+      "domain": "hackerone.com",
+      "azhaq_names": 14,
+      "subfinder_names": 526,
+      "live": 14,
+      "azhaq_live": 14,
+      "subfinder_live": 12,
+      "shared_live": 12,
+      "azhaq_seconds": 30.182693669,
+      "azhaq_subs_seconds": 30.182693669,
+      "subfinder_seconds": 30.414233457999998,
+      "gau_seconds": 0,
+      "ct": "7 answered (failed_sources 0, asked 0, answered 0), 0 failed",
+      "azhaq_urls": 0,
+      "gau_urls": 0,
+      "gau_shared": 0,
+      "archives": "",
+      "profile": "default",
+      "reference_seconds": 66.17586449999999,
+      "azhaq_rss_mb": 72.93359375,
+      "reference_rss_mb": 53.609375
+    },
+    {
+      "domain": "tesla.com",
+      "azhaq_names": 539,
+      "subfinder_names": 1817,
+      "live": 550,
+      "azhaq_live": 539,
+      "subfinder_live": 475,
+      "shared_live": 464,
+      "azhaq_seconds": 32.272629389,
+      "azhaq_subs_seconds": 32.272629389,
+      "subfinder_seconds": 30.467894355,
+      "gau_seconds": 0,
+      "ct": "7 answered (asked 0, answered 0, failed 0), 0 failed",
+      "azhaq_urls": 0,
+      "gau_urls": 0,
+      "gau_shared": 0,
+      "archives": "",
+      "profile": "default",
+      "reference_seconds": 84.423476572,
+      "azhaq_rss_mb": 84.16796875,
+      "reference_rss_mb": 55.51171875,
+      "gaps": [
+        "akamai-apigateway-kro-reggi.tesla.com",
+        "akamai-apigateway-ownership-mobile-app-stage.tesla.com",
+        "akamai-apigateway-ownershipsvc-stg.tesla.com",
+        "akamai-apigateway-recycling.tesla.com",
+        "akamai-apigateway-stg-kro-reggi.tesla.com",
+        "apigateway-supplierprofileapi-stg.tesla.com",
+        "crossdock-logistics.tesla.com",
+        "em3673.tesla.com",
+        "geoevent-dev.tesla.com",
+        "origin-api-firebolt.tesla.com",
+        "origin-dms-api-stg.tesla.com"
+      ]
+    },
+    {
+      "domain": "vulnweb.com",
+      "azhaq_names": 7,
+      "subfinder_names": 518,
+      "live": 7,
+      "azhaq_live": 7,
+      "subfinder_live": 6,
+      "shared_live": 6,
+      "azhaq_seconds": 30.03545344,
+      "azhaq_subs_seconds": 30.03545344,
+      "subfinder_seconds": 51.475722139,
+      "gau_seconds": 0,
+      "ct": "7 answered (failed_sources 0, asked 0, answered 0), 0 failed",
+      "azhaq_urls": 0,
+      "gau_urls": 0,
+      "gau_shared": 0,
+      "archives": "",
+      "profile": "default",
+      "reference_seconds": 57.138877303,
+      "azhaq_rss_mb": 62.8046875,
+      "reference_rss_mb": 51.4140625
+    }
+  ],
+  "checks": [
+    {
+      "name": "[default] subs -live hackerone.com: results ≥ the reference's, confirmed by a name resolving at 9.9.9.9 or 208.67.222.222 (A, AAAA or CNAME)",
+      "pass": true,
+      "detail": "azhaq 14, reference 12; old bar: 12 of 12 = 100%; azhaq printed 14, subfinder 526 names, dnsx 12 live; azhaq 14, reference 12 confirmed, both 12; subfinder 30s + dnsx 1s; time against subfinder 30s + dnsx 36s on the 1450 names either side asked (azhaq 1216, subfinder 526); time ×0.46 of the reference, memory ×1.36 of the reference (73 MB against 54 MB) | azhaq subs -d hackerone.com -live -json -silent -resolvers /home/runner/work/azhaq/azhaq/bench/.work/domains/resolvers.txt -ledger /home/runner/work/azhaq/azhaq/bench/.work/domains/hackerone.com-default.ledger.jsonl vs subfinder -d hackerone.com -silent -json -cs | dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/domains/hackerone.com-default-names.txt -silent -a -aaaa -cname -r 1.1.1.1,8.8.8.8"
+    },
+    {
+      "name": "[default] subs -live hackerone.com: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 30.2s, reference 66.2s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq subs -d hackerone.com -live -json -silent -resolvers /home/runner/work/azhaq/azhaq/bench/.work/domains/resolvers.txt -ledger /home/runner/work/azhaq/azhaq/bench/.work/domains/hackerone.com-default.ledger.jsonl vs subfinder -d hackerone.com -silent -json -cs | dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/domains/hackerone.com-default-names.txt -silent -a -aaaa -cname -r 1.1.1.1,8.8.8.8"
+    },
+    {
+      "name": "[default] subs hackerone.com: -source-timeout 800ms ends the run within 4 s (every source is held to it)",
+      "pass": true,
+      "detail": "azhaq subs -d hackerone.com -source-timeout 800ms took 0.8s"
+    },
+    {
+      "name": "[default] subs -live hackerone.com: every confirmed live name subfinder | dnsx finds is in azhaq's list or its source is named as failed",
+      "pass": true,
+      "detail": "0 gaps, 0 unexplained: []"
+    },
+    {
+      "name": "[default] subs -live hackerone.com: rows are DNS-confirmed, raw candidates are counted apart and the confirmed set reaches the reference's",
+      "pass": true,
+      "detail": "raw candidates 1204, DNS-confirmed 14, reference confirmed 12: []; left out, the reference had them only from a source that answers at random: 0 []"
+    },
+    {
+      "name": "[default] subs -live hackerone.com: raw candidates reach the names the reference listed",
+      "pass": true,
+      "detail": "azhaq 1204 raw candidates, subfinder 526 names"
+    },
+    {
+      "name": "[default] subdomain sources: no silent zeros (hackerone.com)",
+      "pass": true,
+      "detail": "every empty result is a failure flagged as error or degraded, or a zero every source answered"
+    },
+    {
+      "name": "[default] subs -live tesla.com: results ≥ the reference's, confirmed by a name resolving at 9.9.9.9 or 208.67.222.222 (A, AAAA or CNAME)",
+      "pass": true,
+      "detail": "azhaq 539, reference 475; old bar: 464 of 475 = 98%; azhaq printed 539, subfinder 1817 names, dnsx 475 live; azhaq 539, reference 475 confirmed, both 464; subfinder 30s + dnsx 19s; time against subfinder 30s + dnsx 54s on the 3046 names either side asked (azhaq 2698, subfinder 1817); time ×0.38 of the reference, memory ×1.52 of the reference (84 MB against 56 MB) | azhaq subs -d tesla.com -live -json -silent -resolvers /home/runner/work/azhaq/azhaq/bench/.work/domains/resolvers.txt -ledger /home/runner/work/azhaq/azhaq/bench/.work/domains/tesla.com-default.ledger.jsonl vs subfinder -d tesla.com -silent -json -cs | dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/domains/tesla.com-default-names.txt -silent -a -aaaa -cname -r 1.1.1.1,8.8.8.8"
+    },
+    {
+      "name": "[default] subs -live tesla.com: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 32.3s, reference 84.4s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq subs -d tesla.com -live -json -silent -resolvers /home/runner/work/azhaq/azhaq/bench/.work/domains/resolvers.txt -ledger /home/runner/work/azhaq/azhaq/bench/.work/domains/tesla.com-default.ledger.jsonl vs subfinder -d tesla.com -silent -json -cs | dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/domains/tesla.com-default-names.txt -silent -a -aaaa -cname -r 1.1.1.1,8.8.8.8"
+    },
+    {
+      "name": "[default] subs tesla.com: -source-timeout 800ms ends the run within 4 s (every source is held to it)",
+      "pass": true,
+      "detail": "azhaq subs -d tesla.com -source-timeout 800ms took 0.9s"
+    },
+    {
+      "name": "[default] subs -live tesla.com: every confirmed live name subfinder | dnsx finds is in azhaq's list or its source is named as failed",
+      "pass": true,
+      "detail": "11 gaps, 0 unexplained: [akamai-apigateway-kro-reggi.tesla.com (subfinder: subdomaincenter) akamai-apigateway-ownership-mobile-app-stage.tesla.com (subfinder: subdomaincenter) akamai-apigateway-ownershipsvc-stg.tesla.com (subfinder: subdomaincenter) akamai-apigateway-recycling.tesla.com (subfinder: subdomaincenter) akamai-apigateway-stg-kro-reggi.tesla.com (subfinder: subdomaincenter) apigateway-supplierprofileapi-stg.tesla.com (subfinder: subdomaincenter) crossdock-logistics.tesla.com (subfinder: subdomaincenter) em3673.tesla.com (subfinder: subdomaincenter)] … 3 more"
+    },
+    {
+      "name": "[default] subs -live tesla.com: rows are DNS-confirmed, raw candidates are counted apart and the confirmed set reaches the reference's",
+      "pass": true,
+      "detail": "raw candidates 2635, DNS-confirmed 539, reference confirmed 464: []; left out, the reference had them only from a source that answers at random: 11 [akamai-apigateway-kro-reggi.tesla.com akamai-apigateway-ownership-mobile-app-stage.tesla.com akamai-apigateway-ownershipsvc-stg.tesla.com akamai-apigateway-recycling.tesla.com akamai-apigateway-stg-kro-reggi.tesla.com apigateway-supplierprofileapi-stg.tesla.com crossdock-logistics.tesla.com em3673.tesla.com] … 3 more"
+    },
+    {
+      "name": "[default] subs -live tesla.com: raw candidates reach the names the reference listed",
+      "pass": true,
+      "detail": "azhaq 2635 raw candidates, subfinder 1817 names"
+    },
+    {
+      "name": "[default] subdomain sources: no silent zeros (tesla.com)",
+      "pass": true,
+      "detail": "every empty result is a failure flagged as error or degraded, or a zero every source answered"
+    },
+    {
+      "name": "[default] subs -live vulnweb.com: results ≥ the reference's, confirmed by a name resolving at 9.9.9.9 or 208.67.222.222 (A, AAAA or CNAME)",
+      "pass": true,
+      "detail": "azhaq 7, reference 6; old bar: 6 of 6 = 100%; azhaq printed 7, subfinder 518 names, dnsx 6 live; azhaq 7, reference 6 confirmed, both 6; subfinder 51s + dnsx 7s; time against subfinder 51s + dnsx 6s on the 593 names either side asked (azhaq 97, subfinder 518); time ×0.53 of the reference, memory ×1.22 of the reference (63 MB against 51 MB) | azhaq subs -d vulnweb.com -live -json -silent -resolvers /home/runner/work/azhaq/azhaq/bench/.work/domains/resolvers.txt -ledger /home/runner/work/azhaq/azhaq/bench/.work/domains/vulnweb.com-default.ledger.jsonl vs subfinder -d vulnweb.com -silent -json -cs | dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/domains/vulnweb.com-default-names.txt -silent -a -aaaa -cname -r 1.1.1.1,8.8.8.8"
+    },
+    {
+      "name": "[default] subs -live vulnweb.com: time ≤ 1.05× the reference's",
+      "pass": true,
+      "detail": "azhaq 30.0s, reference 57.1s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq subs -d vulnweb.com -live -json -silent -resolvers /home/runner/work/azhaq/azhaq/bench/.work/domains/resolvers.txt -ledger /home/runner/work/azhaq/azhaq/bench/.work/domains/vulnweb.com-default.ledger.jsonl vs subfinder -d vulnweb.com -silent -json -cs | dnsx -l /home/runner/work/azhaq/azhaq/bench/.work/domains/vulnweb.com-default-names.txt -silent -a -aaaa -cname -r 1.1.1.1,8.8.8.8"
+    },
+    {
+      "name": "[default] subs vulnweb.com: -source-timeout 800ms ends the run within 4 s (every source is held to it)",
+      "pass": true,
+      "detail": "azhaq subs -d vulnweb.com -source-timeout 800ms took 0.8s"
+    },
+    {
+      "name": "[default] subs -live vulnweb.com: every confirmed live name subfinder | dnsx finds is in azhaq's list or its source is named as failed",
+      "pass": true,
+      "detail": "0 gaps, 0 unexplained: []"
+    },
+    {
+      "name": "[default] subs -live vulnweb.com: rows are DNS-confirmed, raw candidates are counted apart and the confirmed set reaches the reference's",
+      "pass": true,
+      "detail": "raw candidates 95, DNS-confirmed 7, reference confirmed 6: []; left out, the reference had them only from a source that answers at random: 0 []"
+    },
+    {
+      "name": "[default] subs -live vulnweb.com: raw candidates reach the names the reference listed",
+      "pass": false,
+      "detail": "azhaq 95 raw candidates, subfinder 518 names"
+    },
+    {
+      "name": "[default] subdomain sources: no silent zeros (vulnweb.com)",
+      "pass": true,
+      "detail": "every empty result is a failure flagged as error or degraded, or a zero every source answered"
+    }
+  ],
+  "runs": [
+    {
+      "tool": "azhaq",
+      "target": "hackerone.com",
+      "seconds": 30.182693669,
+      "rss_mb": 72.93359375,
+      "profile": "default"
+    },
+    {
+      "tool": "subfinder",
+      "target": "hackerone.com",
+      "seconds": 30.414233457999998,
+      "rss_mb": 46.37890625,
+      "anon_mb": 22.36328125,
+      "profile": "default"
+    },
+    {
+      "tool": "dnsx",
+      "target": "hackerone.com",
+      "seconds": 0.895455238,
+      "rss_mb": 53.609375,
+      "anon_mb": 30.40625,
+      "profile": "default"
+    },
+    {
+      "tool": "dnsx",
+      "target": "hackerone.com",
+      "seconds": 35.761631042,
+      "rss_mb": 54.35546875,
+      "anon_mb": 31.21484375,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "hackerone.com",
+      "seconds": 0.83371731,
+      "rss_mb": 54.51171875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "tesla.com",
+      "seconds": 32.272629389,
+      "rss_mb": 84.16796875,
+      "profile": "default"
+    },
+    {
+      "tool": "subfinder",
+      "target": "tesla.com",
+      "seconds": 30.467894355,
+      "rss_mb": 48.453125,
+      "anon_mb": 24.37890625,
+      "profile": "default"
+    },
+    {
+      "tool": "dnsx",
+      "target": "tesla.com",
+      "seconds": 19.363170868,
+      "rss_mb": 55.51171875,
+      "anon_mb": 32.375,
+      "profile": "default"
+    },
+    {
+      "tool": "dnsx",
+      "target": "tesla.com",
+      "seconds": 53.955582217,
+      "rss_mb": 55.30859375,
+      "anon_mb": 32.10546875,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "tesla.com",
+      "seconds": 0.882765424,
+      "rss_mb": 60.12890625,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "vulnweb.com",
+      "seconds": 30.03545344,
+      "rss_mb": 62.8046875,
+      "profile": "default"
+    },
+    {
+      "tool": "subfinder",
+      "target": "vulnweb.com",
+      "seconds": 51.475722139,
+      "rss_mb": 44.65625,
+      "anon_mb": 20.51953125,
+      "profile": "default"
+    },
+    {
+      "tool": "dnsx",
+      "target": "vulnweb.com",
+      "seconds": 6.541083933,
+      "rss_mb": 51.4140625,
+      "anon_mb": 28.0859375,
+      "profile": "default"
+    },
+    {
+      "tool": "dnsx",
+      "target": "vulnweb.com",
+      "seconds": 5.663155164,
+      "rss_mb": 52.6484375,
+      "anon_mb": 29.3828125,
+      "profile": "default"
+    },
+    {
+      "tool": "azhaq",
+      "target": "vulnweb.com",
+      "seconds": 0.823040204,
+      "rss_mb": 54.05859375,
+      "profile": "default"
+    }
+  ],
+  "units": [
+    {
+      "name": "default:domains/hackerone.com",
+      "checks": 7,
+      "runs": 5
+    },
+    {
+      "name": "default:domains/tesla.com",
+      "checks": 7,
+      "runs": 5
+    },
+    {
+      "name": "default:domains/vulnweb.com",
+      "checks": 7,
+      "runs": 5
+    }
+  ]
+}
