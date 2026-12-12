@@ -56,6 +56,72 @@ func classOf(verdict string) (class, label string) {
 	return "", ""
 }
 
+// leftOut counts the rows read from the evidence store that got no report.
+// A write the server answered 2xx is counted by name: a reader expects its
+// report. Every other row (a write refused, failed, redirected, not allowed,
+// not sent, owner-only or with its canary rejected; a read no role crosses)
+// shows no write accepted and is one number.
+type leftOut struct {
+	Rows            int `json:"rows_read"`
+	Total           int `json:"rows_left_out"`
+	Unverifiable    int `json:"unverifiable"`
+	Sender          int `json:"sender"`
+	NoChange        int `json:"no_change"`
+	NoWriteAccepted int `json:"no_write_accepted"`
+}
+
+func (l *leftOut) add(verdict string) {
+	l.Total++
+	switch verdict {
+	case verdictWriteUnverifiable:
+		l.Unverifiable++
+	case verdictWriteSender:
+		l.Sender++
+	case verdictWriteNoChange:
+		l.NoChange++
+	default:
+		l.NoWriteAccepted++
+	}
+}
+
+func (l leftOut) line() string {
+	var parts []string
+	for _, g := range []struct {
+		n    int
+		what string
+	}{
+		{l.Unverifiable, "unverifiable (a create was accepted, the created object could not be located)"},
+		{l.Sender, "sender (the replayed write changed the sender's own object)"},
+		{l.NoChange, "no change (answered 2xx, changed nothing of the owner's)"},
+	} {
+		if g.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", g.n, g.what))
+		}
+	}
+	if l.NoWriteAccepted > 0 {
+		parts = append(parts, fmt.Sprintf("%d where no write was accepted", l.NoWriteAccepted))
+	}
+	return fmt.Sprintf("azhaq report: %d of %d rows left out of the reports: %s", l.Total, l.Rows, strings.Join(parts, ", "))
+}
+
+// say prints the counts on stderr, once and only when rows were left out: with
+// -format json one JSON line, as the summary of the other commands is, in place
+// of the text line.
+func (l leftOut) say(format string) {
+	switch {
+	case l.Total == 0:
+	case format == "json":
+		raw, _ := json.Marshal(struct {
+			Type    string `json:"type"`
+			Command string `json:"command"`
+			leftOut
+		}{"left-out", "report", l})
+		fmt.Fprintf(os.Stderr, "%s\n", raw)
+	default:
+		fmt.Fprintln(os.Stderr, l.line())
+	}
+}
+
 type reportDoc struct {
 	Title       string        `json:"title"`
 	Class       string        `json:"class"`
@@ -198,6 +264,7 @@ func cmdReport(args []string) error {
 	}
 
 	var rows []store.EvidenceRow
+	var lo leftOut
 	if *target != "" {
 		found, err := loadEvidenceRows(ev, *target, m, *owner)
 		if err != nil {
@@ -233,8 +300,11 @@ func cmdReport(args []string) error {
 			for _, er := range found {
 				var row roleRow
 				if json.Unmarshal(er.Row, &row) == nil {
+					lo.Rows++
 					if c, _ := classOf(row.Verdict); c != "" {
 						rows = append(rows, er)
+					} else {
+						lo.add(row.Verdict)
 					}
 				}
 			}
@@ -253,8 +323,10 @@ func cmdReport(args []string) error {
 	sortReports(docs)
 	if len(docs) == 0 {
 		fmt.Fprintf(os.Stderr, "azhaq report: no row in %s is a role reading, writing or creating in another role's object or collection, or sensitive fields anyone or several roles alike read\n", filepath.Join(*dir, evidenceFile))
+		lo.say(*format)
 		return nil
 	}
+	lo.say(*format)
 	return emitReports(docs, *format, *out, *dir, *target != "" && len(docs) == 1)
 }
 

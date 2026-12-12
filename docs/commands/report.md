@@ -41,7 +41,9 @@ azhaq report -findings -db app.db -format jsonl
 
 With `-url URL`, `report` writes that row's report to standard output (a report for each owner when several owners' requests share the URL and method: see below). A write or create row also needs `-method M`. A row whose verdict is not one of the eight is refused, with exit 1, and a `-url` that matches no row is exit 1 too.
 
-When no row qualifies, `report` prints a note on stderr, writes nothing and exits 0.
+When no row qualifies, `report` prints a note on stderr, writes no report and exits 0.
+
+When `report` leaves rows out of the reports (without `-url`), it says how many on stderr, grouped by verdict, after the note when there is one: `unverifiable` (`create accepted: the created object could not be located to check who reads it`), `sender` (`the replayed write changed the sender's own object, not the owner's`) and `no change` (`answered 2xx but changed nothing of the owner's`) are writes the server accepted that get no report, and every other row (a write refused, failed, redirected, not allowed or not sent, a write only its owner makes, a read no role crosses) is one more number, `where no write was accepted`. The counts add up to the rows left out; with the rows that got a report they are the rows read. With `-format json` the counts are one JSON object on one line of stderr in place of the text line, never both: `{"type":"left-out","command":"report","rows_read":2,"rows_left_out":1,"unverifiable":1,"sender":0,"no_change":0,"no_write_accepted":0}` (two rows read, one left out). When nothing is left out neither line is printed, and when no row qualifies the note comes first and the counts after it. `report` writes no file other than the reports.
 
 ### Findings records (`-findings`)
 
