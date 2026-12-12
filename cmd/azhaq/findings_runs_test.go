@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/lilsadfoqs/azhaq/internal/egress"
 )
 
 func twoRunWorkspace(t *testing.T) (a, b, db, runA, runB string) {
@@ -301,5 +304,68 @@ func TestHuntNamesTheRunOfAFoldedRoute(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("no /orders row in %q (%s)", out, lastReport(t, errOut).Notes)
+	}
+}
+
+// A roles verdict comes from the roles file and no run: after two runs of the
+// workspace it is one record, and it names no run.
+func TestRolesVerdictBelongsToNoRun(t *testing.T) {
+	site, db, _, rolesFile := everyKindWorkspace(t)
+	if _, _, code := runContract(t, "run", "-url", site.URL+"/", "-db", db, "-allow", "127.0.0.1", "-graphql", "-no-tech", "-no-paths", "-no-favicon", "-sources", "none", "-ledger", "off"); code != exitOK && code != exitPartial {
+		t.Fatalf("second run: exit %d", code)
+	}
+	recs, _ := reportRecords(t, db, "-roles", rolesFile)
+	cross := recs[crossRoleKind]
+	if len(cross) != 1 {
+		t.Fatalf("%d roles records after two runs, want 1", len(cross))
+	}
+	if run, ok := cross[0]["run"]; ok && run != "" {
+		t.Errorf("the roles record names run %v, which did not produce it", run)
+	}
+	hrows, _ := huntFindings(t, db, "-roles", rolesFile)
+	h := hrows[site.URL+"/rest/basket/4711|"+crossRoleKind]
+	if h == nil {
+		t.Fatal("hunt lists no roles row")
+	}
+	if run, ok := h["run"]; ok && run != "" {
+		t.Errorf("hunt names run %v for the roles row", run)
+	}
+}
+
+// A listener the first run found is that run's, though a later run is the one
+// that read it: the row names the run that mapped the service.
+func TestHuntServiceRowNamesTheRunThatMappedIt(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	fx := newRedisFixture(t, redisInfoResp())
+	db := filepath.Join(t.TempDir(), "w.db")
+	var ids []string
+	for _, extra := range [][]string{nil, {"-verify"}} {
+		_, errOut, err := captureBoth(t, func() error {
+			return cmdPorts(append([]string{"-host", "127.0.0.1", "-p", strconv.Itoa(fx.port), "-db", db, "-json"}, extra...))
+		})
+		if err != nil {
+			t.Fatalf("ports: %v\n%s", err, errOut)
+		}
+		ids = append(ids, lastReport(t, errOut).RunID)
+	}
+	if ids[0] == "" || ids[0] == ids[1] {
+		t.Fatalf("run ids %q", ids)
+	}
+	out, _, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db, "-json", "-limit", "500"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, r := range jsonLines(t, out) {
+		if k := fmt.Sprint(r["key"]); strings.HasSuffix(k, ":"+strconv.Itoa(fx.port)) {
+			seen++
+			if r["run"] != ids[0] {
+				t.Errorf("%v row %s names run %v, want %s that mapped it", r["type"], k, r["run"], ids[0])
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatalf("no row for port %d in %s", fx.port, out)
 	}
 }
