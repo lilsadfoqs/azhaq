@@ -207,7 +207,7 @@ jobs:
             --start "$(jq -r .start "$out/replay.json")" --end "$(jq -r .end "$out/replay.json")"
           python3 -I .github/ci/range/grade.py "$HOME/parity/keep/key.json" "$w" --json "$w/grade.json" --md "$w/grade.md"
           python3 -I .github/ci/parity/summary.py sample "$HOME/parity/keep/key.json" "$w/grade.json" "$w/leads.jsonl" \
-            --cap-seconds "$(jq -r .cap_seconds "$out/replay.json")" --out "$out/summary-worklist.json"
+            --cap-seconds "$(jq -r .cap_seconds "$out/replay.json")" --worklist-rows "$out/worklist.jsonl" --out "$out/summary-worklist.json"
           # Product and version named per service; the misses name the key's products, so they go in the sample.
           python3 -I .github/ci/parity/ident.py sample "$HOME/parity/keep/key.json" "$out/export.jsonl" \
             --out "$out/ident.json" --misses "$g/ident-misses.jsonl"
@@ -226,6 +226,15 @@ jobs:
           for f in summary.json summary-worklist.json; do [ -s "$out/$f" ] && s+=("$out/$f"); done
           python3 -I .github/ci/parity/wire.py check --counters "$out/wire/counters.json" --ledger "$out/wire/ledger.csv" \
             --net "$(jq -r .NET1 "$vars")" --dns "$(jq -r .DNS1 "$vars")" --out "$out/wire/wire.json" --summary "${s[@]}"
+      - name: headline
+        # The default list a user reads first must stay short and complete: fewer than 50 rows, fewer than 20
+        # version-only advisory candidates, and no planted problem recognised in the wide view missing from it
+        # (summary.py headline). It prints counts only and fails the job when one does not hold; the files
+        # are still published.
+        if: ${{ !cancelled() && steps.replay.conclusion != 'skipped' }}
+        run: |
+          out="$HOME/parity/out"
+          python3 -I .github/ci/parity/summary.py headline "$out/summary.json" "$out/summary-worklist.json"
       - name: publish
         if: always()
         env:
