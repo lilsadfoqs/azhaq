@@ -1,6 +1,11 @@
 package hunt
 
-import "github.com/lilsadfoqs/azhaq/internal/proof"
+import (
+	"strconv"
+	"strings"
+
+	"github.com/lilsadfoqs/azhaq/internal/proof"
+)
 
 // The default list of hunt, and what a run's summary says of it: the rows a
 // reader takes first, few enough to read in one sitting.
@@ -39,6 +44,7 @@ func (r Row) headed() bool {
 func Headline(rows []Row) (list, rest []Row) {
 	keep := make([]bool, len(rows))
 	n, versionOnly := 0, 0
+	named := listeners{}
 	for i, r := range rows {
 		if n == HeadlineMax {
 			break
@@ -54,6 +60,21 @@ func Headline(rows []Row) (list, rest []Row) {
 		}
 		keep[i] = true
 		n++
+		named.add(r)
+	}
+	// One identification for each listener the list names no product of: its
+	// best one with no advisory (the advised ones are in, or past their limit),
+	// so every service the run named is in the list once.
+	for i, r := range rows {
+		if n == HeadlineMax {
+			break
+		}
+		if keep[i] || r.Tier != proof.TierIdentification || r.advised() || r.Ident == nil || r.Ident.Product == "" || named.has(r) {
+			continue
+		}
+		keep[i] = true
+		n++
+		named.add(r)
 	}
 	for i, r := range rows {
 		if n >= HeadlineLeads {
@@ -89,4 +110,35 @@ func (r Row) RestLabel() string {
 		return r.Reasons[0].Signal
 	}
 	return r.Tier
+}
+
+// listeners are the services (host and port, under each name they were named
+// by) the list holds a product of.
+type listeners map[string]bool
+
+func (l listeners) keys(r Row) []string {
+	if r.Ident == nil || r.Ident.Product == "" {
+		return nil
+	}
+	port := ":" + strconv.Itoa(r.Ident.Port)
+	out := []string{strings.ToLower(r.Ident.Host) + port}
+	for _, h := range r.Ident.Also {
+		out = append(out, strings.ToLower(h)+port)
+	}
+	return out
+}
+
+func (l listeners) add(r Row) {
+	for _, k := range l.keys(r) {
+		l[k] = true
+	}
+}
+
+func (l listeners) has(r Row) bool {
+	for _, k := range l.keys(r) {
+		if l[k] {
+			return true
+		}
+	}
+	return false
 }

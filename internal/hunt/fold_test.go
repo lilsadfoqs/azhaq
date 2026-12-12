@@ -100,3 +100,97 @@ func TestAnswerSigFoldsOnlyTheSameAnswerOfOneAddress(t *testing.T) {
 		}
 	}
 }
+
+// A route listed under the address and under a name of one listener (the same
+// address and port, root pages that answered the same) is one row, whether or
+// not its own answer was read under both: the row names the other URL and
+// says why. Answers that were read and differ, root pages that differ or are
+// not known, and another address leave one row each.
+func TestARouteUnderTwoNamesOfOneListenerIsOneRow(t *testing.T) {
+	const a, n = "http://127.0.0.1:8080/api/v1/users", "http://localhost:8080/api/v1/users"
+	const ra, rn = "http://127.0.0.1:8080/", "http://localhost:8080/"
+	addrs := map[string]string{"localhost": "127.0.0.1"}
+	with := func(in Input, roots map[string]string) Input {
+		for u, h := range roots {
+			in.Obs = append(in.Obs, hashObs(u, h))
+		}
+		return in
+	}
+	same := map[string]string{ra: "rr", rn: "rr"}
+	for name, in := range map[string]Input{
+		"read under one name": with(foldInput(map[string]string{a: "aa"}, addrs, a, n), same),
+		"read under neither":  with(foldInput(nil, addrs, a, n), same),
+	} {
+		rows := Build(in)
+		if len(rows) != 1 {
+			t.Fatalf("%s: %d rows %+v, want 1", name, len(rows), rows)
+		}
+		if rows[0].Key != a || len(rows[0].AlsoAt) != 1 || rows[0].AlsoAt[0] != n || !has(&rows[0], "same-listener") || has(&rows[0], "same-answer") {
+			t.Errorf("%s: the row %+v must name %s as the same listener's, not as the same answer", name, rows[0], n)
+		}
+	}
+	// The row keeps the name whose answer was read.
+	if rows := Build(with(foldInput(map[string]string{n: "aa"}, addrs, a, n), same)); len(rows) != 1 || rows[0].Key != n {
+		t.Errorf("read under the name only: %+v, want the one row keyed %s", rows, n)
+	}
+	for name, in := range map[string]Input{
+		"answers read and different": with(foldInput(map[string]string{a: "aa", n: "bb"}, addrs, a, n), same),
+		"root pages differ":          with(foldInput(map[string]string{a: "aa"}, addrs, a, n), map[string]string{ra: "rr", rn: "ss"}),
+		"one root page not read":     with(foldInput(map[string]string{a: "aa"}, addrs, a, n), map[string]string{ra: "rr"}),
+		"another address":            with(foldInput(map[string]string{a: "aa"}, map[string]string{"localhost": "127.0.0.2"}, a, n), same),
+	} {
+		if got := Build(in); len(got) != 2 {
+			t.Errorf("%s: %d rows, want 2: %+v", name, len(got), got)
+		}
+	}
+}
+
+// Two spellings of one route that differ only in the name of a placeholder
+// are one row, which says how else it is written; a literal segment in the
+// placeholder's place is another route, and so is the same path of another host.
+func TestRoutesThatDifferInAPlaceholderNameAreOneRow(t *testing.T) {
+	const id, user, me = "http://127.0.0.1:8080/api/users/{id}/orders", "http://127.0.0.1:8080/api/users/{userId}/orders", "http://127.0.0.1:8080/api/users/me/orders"
+	rows := Build(foldInput(nil, nil, id, user, me))
+	if len(rows) != 2 {
+		t.Fatalf("%d rows %+v, want 2: the route and /users/me", len(rows), rows)
+	}
+	var route *Row
+	for i := range rows {
+		if rows[i].Key == id {
+			route = &rows[i]
+		}
+		if rows[i].Key == user {
+			t.Errorf("the second spelling is a row of its own: %+v", rows[i])
+		}
+	}
+	if route == nil || !has(route, "same-route") {
+		t.Fatalf("no row for %s that names its other spelling: %+v", id, rows)
+	}
+	for _, r := range route.Reasons {
+		if r.Signal == "same-route" && r.Detail != "also written as "+user {
+			t.Errorf("the reason says %q", r.Detail)
+		}
+	}
+	if got := Build(foldInput(nil, nil, id, "http://127.0.0.2:8080/api/users/{userId}/orders")); len(got) != 2 {
+		t.Errorf("the same path of another host: %d rows, want 2", len(got))
+	}
+}
+
+// The summary's note counts what the two folds joined, and there is none when
+// they joined nothing.
+func TestJoinedNoteSaysHowManyRoutesTheFoldsJoined(t *testing.T) {
+	const a, n = "http://127.0.0.1:8080/api/users/{id}", "http://localhost:8080/api/users/{id}"
+	in := foldInput(nil, map[string]string{"localhost": "127.0.0.1"}, a, n, "http://127.0.0.1:8080/api/users/{userId}")
+	in.Obs = append(in.Obs, hashObs("http://127.0.0.1:8080/", "rr"), hashObs("http://localhost:8080/", "rr"))
+	rows := Build(in)
+	if len(rows) != 1 {
+		t.Fatalf("%d rows %+v, want 1", len(rows), rows)
+	}
+	want := "one row for a route listed more than once: 1 under another name of the same listener (also_at), 1 written with another placeholder name (also_written)"
+	if got := JoinedNote(rows); got != want {
+		t.Errorf("note %q, want %q", got, want)
+	}
+	if got := JoinedNote(Build(foldInput(nil, nil, a))); got != "" {
+		t.Errorf("nothing joined, note %q", got)
+	}
+}

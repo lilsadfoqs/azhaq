@@ -29,7 +29,7 @@ func cmdHunt(args []string) error {
 	var roles stringsFlag
 	fs.Var(&roles, "roles", "the JSONL `azhaq roles -json` printed: rows where one role reached another's data rank first (repeatable)")
 	since := fs.Duration("since", 7*24*time.Hour, "first seen within this long is new: a bonus, never the reason a row ranks")
-	limit := fs.Int("limit", 0, "rows at most, best first (default: every finding, name an outsider can register and identification with an advisory, 49 rows at most, then the best other rows up to 25 rows)")
+	limit := fs.Int("limit", 0, "rows at most, best first (default: every finding, name an outsider can register and identification with an advisory, 49 rows at most, one identification for each service not named yet, then the best other rows up to 25 rows)")
 	asJSON := fs.Bool("json", false, "one JSON object per row, and the summary as JSON on stderr")
 	if err := parse(fs, args); err != nil {
 		return err
@@ -124,6 +124,9 @@ func cmdHunt(args []string) error {
 		}
 		rep.Notes = append(rep.Notes, fmt.Sprintf("%d rows have a signal (%s); %s, %d are left out (%s): -limit %d prints them all",
 			len(all), countRows(all), printed, len(rest), restByLabel(rest), len(all)))
+	}
+	if line := hunt.JoinedNote(all); line != "" {
+		rep.Notes = append(rep.Notes, line)
 	}
 	if line := secretsLeftOut(g.obs); line != "" {
 		rep.Notes = append(rep.Notes, line)
@@ -318,7 +321,7 @@ func listenerPairs(set findingSet, titles map[string]string) []listenerPair {
 }
 
 // headlineSays is what the default list holds, in the words of its note.
-const headlineSays = "every finding, every name an outsider can register and every identification with an advisory, 49 rows and 19 version-only advisory candidates at most, then the best other rows up to 25 rows"
+const headlineSays = "every finding, every name an outsider can register and every identification with an advisory, 49 rows and 19 version-only advisory candidates at most, one identification for each service the list does not name yet, then the best other rows up to 25 rows"
 
 // huntLine is the next line a run names first: hunt, with the rows of the
 // workspace by tier and, when its default list leaves some out, how many it

@@ -86,16 +86,20 @@ type Row struct {
 	// AlsoAt, on a route that answered the same body at other host names of the
 	// same address and port, is their URLs.
 	AlsoAt []string `json:"also_at,omitempty"`
+	// AlsoWritten, on a route two sources spell with different placeholder
+	// names, is the other spellings.
+	AlsoWritten []string `json:"also_written,omitempty"`
 	// Ident is set on the row of a listener the run named (Type Service): its
 	// fields (kind, host, port, product, version, advisory_id, label…) are the
 	// row's own in JSON.
 	*Ident
 
-	scope     string
-	signals   int  // distinct signals, "new" not counted
-	named     bool // nothing but a script's naming or a DNS answer: no server confirmed it
-	claimable bool // a lead whose target is under a zone where an outsider can register a name
-	prefix    bool // the answer is also its prefix's catch-all: listed after the rows the server answered for themselves
+	scope      string
+	signals    int  // distinct signals, "new" not counted
+	named      bool // nothing but a script's naming or a DNS answer: no server confirmed it
+	claimable  bool // a lead whose target is under a zone where an outsider can register a name
+	prefix     bool // the answer is also its prefix's catch-all: listed after the rows the server answered for themselves
+	joinedHere int  // URLs of the route under other names of its listener, folded into the row
 }
 
 // Template says a row is an origin's template input: on Pages of its Of
@@ -126,6 +130,8 @@ type cand struct {
 	check           string          // the check a path verdict names, for a lead
 	proof           *proof.Proof
 	also            []string // URLs of other names that answered the same
+	alsoHere        []string // URLs of the route under other names of the same listener, not compared answer by answer
+	spelled         []string // other spellings of the route's placeholders, folded into it
 	codeKept        bool     // source maps: instances[0]'s answer, with its code, was kept (-sr)
 }
 
@@ -186,7 +192,9 @@ func Build(in Input) []Row {
 	h.secrets()
 	h.takeovers()
 	h.roles()
+	h.foldSpellings()
 	h.foldNames()
+	h.foldListeners()
 	var out []Row
 	for _, l := range in.Listeners {
 		out = append(out, l.row(in.DB))
@@ -287,11 +295,23 @@ func (c *cand) row(db string) Row {
 	if c.dangling && len(c.weights) == 1 {
 		named = true
 	}
-	var alsoAt []string
+	var alsoAt, spelled []string
 	if len(c.also) > 0 {
 		alsoAt = append(alsoAt, c.also...)
 		sort.Strings(alsoAt)
 		rs = append(rs, Reason{"same-answer", "the same answer, by body hash, at " + join(alsoAt, 4)})
+	}
+	if len(c.alsoHere) > 0 {
+		here := append([]string(nil), c.alsoHere...)
+		sort.Strings(here)
+		alsoAt = append(alsoAt, here...)
+		rs = append(rs, Reason{"same-listener", "the same route of one listener (one address and port, the same root page), also reached as " + join(here, 4)})
+	}
+	if len(c.spelled) > 0 {
+		sp := append([]string(nil), c.spelled...)
+		sort.Strings(sp)
+		rs = append(rs, Reason{"same-route", "also written as " + join(sp, 4)})
+		spelled = sp
 	}
 	prefix := c.prefixed > 0 && c.prefixed == len(c.instances)
 	if prefix {
@@ -312,7 +332,7 @@ func (c *cand) row(db string) Row {
 	if len(rs) > 0 {
 		best = rs[0].Signal
 	}
-	row := Row{Score: score, Key: c.display(), Type: c.typ, Reasons: rs, Next: c.next(db, best), Template: c.tmpl, AlsoAt: alsoAt, scope: c.scope, signals: n, named: named, prefix: prefix}
+	row := Row{Score: score, Key: c.display(), Type: c.typ, Reasons: rs, Next: c.next(db, best), Template: c.tmpl, AlsoAt: alsoAt, AlsoWritten: spelled, joinedHere: len(c.alsoHere), scope: c.scope, signals: n, named: named, prefix: prefix}
 	if len(c.proved) > 0 {
 		row.Tier, row.Proof = proof.TierFinding, c.proof
 		return row
