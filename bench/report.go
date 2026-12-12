@@ -126,7 +126,7 @@ func printSet(w *tabwriter.Writer, title string, ps *profileSet) {
 			if c := a.RunCPU; c != nil && len(c.Parts) > 0 {
 				fmt.Fprintf(w, "\nrun, what the checks add (%s)\trequests\ttime\tresults\tfindings\tidentifications\tleads\n", a.Name)
 				for _, p := range c.Parts {
-					fmt.Fprintf(w, "%s\t%d\t%.1fs\t%d\t%d\t%d\t%d\n", partName(p.Flags), p.Requests, p.Seconds, p.Results, p.Findings, p.Identifications, p.Leads)
+					fmt.Fprintf(w, "%s\t%d\t%.1fs\t%d\t%d\t%d\t%d\n", partName(p), p.Requests, p.Seconds, p.Results, p.Findings, p.Identifications, p.Leads)
 				}
 			}
 			if h := a.SlowHost; h != nil && h.Wall > 0 {
@@ -256,15 +256,17 @@ func known(s toolScore) string {
 	return fmt.Sprintf("%d/%d", s.Truth, s.TruthOf)
 }
 
-// partName names a run of runParts by what its flag turns off.
-func partName(flags string) string {
-	switch flags {
-	case "":
+// partName names a run of runParts by its binary and what its flag turns off.
+func partName(p runPart) string {
+	switch {
+	case p.Ref != "":
+		return "azhaq at " + p.Ref + " run"
+	case p.Flags == "":
 		return "azhaq run"
-	case "-no-tech":
+	case p.Flags == "-no-tech":
 		return "azhaq run -no-tech (no product checks)"
-	case "-no-paths":
+	case p.Flags == "-no-paths":
 		return "azhaq run -no-paths (no path, product or exposure checks)"
 	}
-	return "azhaq run " + flags
+	return "azhaq run " + p.Flags
 }

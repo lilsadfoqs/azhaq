@@ -127,7 +127,12 @@ func TestSummaryPartReadsRequestsResultsAndTiers(t *testing.T) {
 	if got := summaryPart("", "no json", 3); got != (runPart{Seconds: 3}) {
 		t.Errorf("no summary: %+v", got)
 	}
-	if partName("") != "azhaq run" || !strings.Contains(partName("-no-paths"), "no path, product or exposure checks") {
-		t.Errorf("names: %q, %q", partName(""), partName("-no-paths"))
+	if partName(runPart{}) != "azhaq run" || !strings.Contains(partName(runPart{Flags: "-no-paths"}), "no path, product or exposure checks") ||
+		partName(runPart{Ref: "v0.29.0"}) != "azhaq at v0.29.0 run" {
+		t.Errorf("names: %q, %q, %q", partName(runPart{}), partName(runPart{Flags: "-no-paths"}), partName(runPart{Ref: "v0.29.0"}))
+	}
+	// An earlier release's run is read the same way; a binary that cannot start gives no numbers.
+	if stderr, _ := runStderr(t.TempDir(), time.Second, "/nonexistent/azhaq", "run"); summaryPart("", stderr, 0) != (runPart{}) {
+		t.Errorf("a binary that is not there: %q", stderr)
 	}
 }

@@ -1,10 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -118,7 +121,8 @@ func replayApp(urls []string, flight int) appReplay {
 // runPart is one run of the whole map with a group of its checks turned off:
 // what the group costs (requests, seconds) and what the run still finds.
 type runPart struct {
-	Flags           string  `json:"flags"` // "" for the default run
+	Ref             string  `json:"ref,omitempty"` // an earlier release's binary; "" for this build
+	Flags           string  `json:"flags"`         // "" for the default run
 	Requests        int     `json:"requests"`
 	Seconds         float64 `json:"seconds"`
 	Results         int     `json:"results"`
@@ -173,5 +177,29 @@ func runParts(app, dir string) []runPart {
 		r := azExec(dir, 10*time.Minute, append(args, azPace(app)...)...)
 		out = append(out, summaryPart(f, r.stderr, r.seconds))
 	}
+	// The same map by each earlier release the row compares with: what its
+	// requests found, beside what this build's find.
+	for i, b := range alsoBins {
+		db := filepath.Join(dir, fmt.Sprintf("part-also%d.db", i))
+		freshApp(app)
+		stderr, seconds := runStderr(dir, 10*time.Minute, b.Path, append([]string{"run", "-url", app, "-db", db, "-json"}, azPace(app)...)...)
+		p := summaryPart("", stderr, seconds)
+		p.Ref = b.Ref
+		out = append(out, p)
+	}
 	return out
+}
+
+// runStderr runs a binary to its end and returns its stderr and the seconds
+// it took; a run past the timeout is killed.
+func runStderr(dir string, timeout time.Duration, bin string, args ...string) (string, float64) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = dir
+	var stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = io.Discard, &stderr
+	t0 := time.Now()
+	_ = cmd.Run()
+	return stderr.String(), time.Since(t0).Seconds()
 }
