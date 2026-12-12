@@ -1,0 +1,12 @@
+@cover docs/TASK-URLS.md
+docs-task-urls.no-request-to-domain	docs/TASK-URLS.md	It sends no request to `example.com`: the summary's `requests` is 0.	test:cmd/azhaq:TestTaskURLsPage,TestURLsExitCodeOfAFailedArchive
+docs-task-urls.plan-five-archives	docs/TASK-URLS.md	`azhaq plan -domain example.com` sends nothing, and its `source queries:` line names `azhaq-urls 5`: the five archives, at least one query each.	test:cmd/azhaq:TestTaskURLsPage,TestEgressContract
+docs-task-urls.archive-rows	docs/TASK-URLS.md	After the run, each archive has a row in the summary with `requests` (retries included), `pages` and `seconds`.	test:cmd/azhaq:TestURLsSummaryCountsTheArchiveRequests
+docs-task-urls.row-fields	docs/TASK-URLS.md	With `-json`, each row has `url`, `source` (the archive that gave it first) and `archived` (when it was captured, in UTC).	test:cmd/azhaq:TestTaskURLsPage,TestURLsRowsAreURLsAndTheDocumentedFields
+docs-task-urls.keep-junk	docs/TASK-URLS.md	`junk` and `junk_reason` on a URL that looks like noise. `-keep-junk` with `-json` keeps those rows.	test:cmd/azhaq:TestURLsEveryArchivesURLsGoThroughTheJunkRules
+docs-task-urls.record-counts	docs/TASK-URLS.md	- The archive rows: `kept`, `duplicates` and `junk` say where each record went, and `error` says why an archive failed.	test:cmd/azhaq:TestURLsSummaryGivesRecordsReadByArchiveThatAddUp,TestURLsExitCodeOfAFailedArchive
+docs-task-urls.partial-sources	docs/TASK-URLS.md	- The `partial_sources` list: an archive that gave URLs and then failed.	test:cmd/azhaq:TestURLsArchiveThatFailsMidwayIsPartial
+docs-task-urls.exit-0	docs/TASK-URLS.md	Every archive answered. Also when one failed at once and another answered in full: `failures` counts it.	test:cmd/azhaq:TestURLsEveryArchiveAnsweredIsComplete,TestURLsExitCodeOfAFailedArchive
+docs-task-urls.exit-2	docs/TASK-URLS.md	No domain was given. Nothing was sent.	test:cmd/azhaq:TestTaskURLsPage
+docs-task-urls.exit-3	docs/TASK-URLS.md	An archive failed after giving URLs, or every archive failed. The results are short.	test:cmd/azhaq:TestURLsArchiveCutAfterURLsMakesCompleteFalse,TestURLsNoArchiveAnsweredInFullIsPartial,TestURLsExitCodeOfAFailedArchive
+docs-task-urls.strict-exit	docs/TASK-URLS.md	`-strict-exit` makes any failed archive exit 3.	test:cmd/azhaq:TestTaskURLsPage,TestURLsExitCodeOfAFailedArchive

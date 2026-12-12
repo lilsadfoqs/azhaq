@@ -1,0 +1,11 @@
+@cover docs/TASK-MAP.md
+docs-task-map.ledger	docs/TASK-MAP.md	Every request it sends is a line of `app.db.ledger.jsonl`.	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes,TestEgressContract
+docs-task-map.plan-sends-nothing	docs/TASK-MAP.md	It sends nothing:	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes,TestEgressContract
+docs-task-map.plan-numbers	docs/TASK-MAP.md	For that command `plan` prints `source queries: none`, and an estimate of at least 1 request, 1 connect and 2 DNS queries. The two DNS queries ask the resolvers for the address of `app.example.com`. The requests to the app are at most 300 (`-max-requests`). What the pages and scripts lead to is not known until they are read, so `plan` says it leaves that out.	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes
+docs-task-map.plan-wide	docs/TASK-MAP.md	Leave `-no-paths` and `-sources none` off, and `plan` prints a much larger estimate. Read it before you do.	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes
+docs-task-map.budget-and-rate	docs/TASK-MAP.md	`-max-requests 300` stops it at 300 requests and `-rate 5` paces it at five a second.	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes,TestEgressContractControls
+docs-task-map.exit-0	docs/TASK-MAP.md	The run did its job.	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes,TestExitRule
+docs-task-map.exit-2	docs/TASK-MAP.md	A target is outside `-allow`, or a flag is wrong. Nothing was sent.	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes
+docs-task-map.exit-3	docs/TASK-MAP.md	Nothing the run was given answered.	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes
+docs-task-map.exit-4	docs/TASK-MAP.md	The 300 requests were spent with work left.	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes
+docs-task-map.resume-more	docs/TASK-MAP.md	`azhaq resume -db app.db` sends up to 300 more.	test:cmd/azhaq:TestTaskMapPageNumbersAndExitCodes
