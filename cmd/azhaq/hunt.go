@@ -127,7 +127,7 @@ func cmdHunt(args []string) error {
 	if n := g.runNote(); n != "" {
 		rep.Notes = append(rep.Notes, n)
 	}
-	if line := secretsLeftOut(g.obs); line != "" {
+	if line := secretsLeftOutRuns(g); line != "" {
 		rep.Notes = append(rep.Notes, line)
 	}
 	if len(roles) == 0 && signedWorkspace(path) {
