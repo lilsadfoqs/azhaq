@@ -1678,7 +1678,7 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if !out.embedded && !out.plan && !out.scratch && rep.Command == "run" && path != "" && len(rows) > 0 {
 		// The first step after a run: hunt, with what it would show. Not a hint:
 		// it is said whether stderr is a terminal or not.
-		rep.Next = slices.Insert(rep.Next, 0, huntLine(path, huntRows(&graphView{obs: obs, rows: rows, args: []string{}}, path, nil, 7*24*time.Hour)))
+		rep.Next = slices.Insert(rep.Next, 0, runHuntLine(path, st, obs, rows))
 	}
 	if !out.embedded && rep.Command == "run" {
 		runHints(rep, rows, obs, *runOpts.browser.interact, signedIn(*runOpts.browser.login, runOpts.access.cookies, runOpts.access.headers))
