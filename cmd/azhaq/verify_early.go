@@ -4,16 +4,20 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
+	"github.com/lilsadfoqs/azhaq/internal/neterr"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
@@ -34,11 +38,15 @@ type verifyRun struct {
 	mu                               sync.Mutex
 	results, declined                []verify.Result
 	failed, refused, stopped, denied int
-	tcpDone                          map[string][]string // verify.ReadKey → versions read
-	webDone                          map[string]bool     // origin + read id
-	plain                            plainTally
-	firstProved                      string
-	firstProvedAt                    time.Duration
+	// Reads that got no answer: how many, how many were sent again, how many of
+	// those then answered, and the listeners that still did not.
+	noAnswer, askedAgain, answeredAgain int
+	silent                              []string
+	tcpDone                             map[string][]string // verify.ReadKey → versions read
+	webDone                             map[string]bool     // origin + read id
+	plain                               plainTally
+	firstProved                         string
+	firstProvedAt                       time.Duration
 }
 
 func newVerifyRun(ctx context.Context, st *store.Store, command string) *verifyRun {
@@ -140,18 +148,39 @@ func (r *verifyRun) claim(svc advisory.Service, addrs map[string]string) bool {
 	return true
 }
 
-// tcp makes the one read of a listener through egress: the budget, the pace,
-// the kill file and, with the collector azhaq-verify, the ledger.
-func (r *verifyRun) tcp(ctx context.Context, rd verify.Read) {
+// verifyAskAgainPause is how long a read that got no answer waits before it is
+// asked once more.
+var verifyAskAgainPause = time.Second
+
+// readNoAnswer says err is a read that got no answer (a timeout, a reset, a
+// connection closed or an empty read), which may be asked again. A refusal, a
+// scope refusal, a stop and a spent budget are answers or decisions.
+func readNoAnswer(err error) bool {
+	switch {
+	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, neterr.ErrBudget), isScopeRefusal(err), isDenied(err):
+		return false
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return false
+	case errors.Is(err, verify.ErrNoAnswer), errors.Is(err, context.DeadlineExceeded),
+		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE),
+		errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return true
+	}
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
+}
+
+// tcpRead makes one read of a listener through egress: the budget, the pace,
+// the kill file and, with the collector azhaq-verify, the ledger. sent is false
+// when it was not made (a limit or the end of ctx came first).
+func (r *verifyRun) tcpRead(ctx context.Context, rd verify.Read) (res verify.Result, sent bool, err error) {
 	check, svc := rd.Check, rd.Svc
 	if err := egress.Take(); err != nil {
-		r.count(&r.stopped)
-		return
+		return res, false, err
 	}
 	if err := egress.Pace(ctx); err != nil {
 		egress.Refund()
-		r.count(&r.stopped)
-		return
+		return res, false, err
 	}
 	dial := func(ctx context.Context, host, ip string, port int) (net.Conn, error) {
 		addrHost := ip
@@ -164,9 +193,63 @@ func (r *verifyRun) tcp(ctx context.Context, rd verify.Read) {
 		}
 		return r.dialer.TCPDirect(ctx, host, addr)
 	}
-	res, err := check.Execute(r.cctx, svc, dial)
+	res, err = check.Execute(r.cctx, svc, dial)
+	return res, true, err
+}
+
+// again says a read whose error was err is asked once more: it got no answer
+// and neither the read's ctx nor the run has ended.
+func (r *verifyRun) again(ctx context.Context, err error) bool {
+	return readNoAnswer(err) && ctx.Err() == nil && r.ctx.Err() == nil
+}
+
+// pause waits verifyAskAgainPause, without any lock held; false when ctx or the
+// run ended first.
+func (r *verifyRun) pause(ctx context.Context) bool {
+	t := time.NewTimer(verifyAskAgainPause)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+	case <-r.ctx.Done():
+	}
+	return false
+}
+
+// tcp reads a listener, and once more after a short pause when it got no
+// answer, each read through the budget, the pace and the ledger as the first.
+// A refusal, a scope refusal, a stop and a spent budget are not asked again.
+func (r *verifyRun) tcp(ctx context.Context, rd verify.Read) {
+	res, sent, err := r.tcpRead(ctx, rd)
+	if !sent {
+		r.count(&r.stopped)
+		return
+	}
+	if err != nil && r.again(ctx, err) {
+		r.count(&r.noAnswer)
+		if !r.pause(ctx) {
+			r.count(&r.stopped)
+			return
+		}
+		if res, sent, err = r.tcpRead(ctx, rd); !sent {
+			r.count(&r.stopped)
+			return
+		}
+		r.count(&r.askedAgain)
+		switch {
+		case err == nil:
+			r.count(&r.answeredAgain)
+		case readNoAnswer(err):
+			r.mu.Lock()
+			r.silent = append(r.silent, rd.Svc.Target()+" "+rd.Check.ID)
+			r.mu.Unlock()
+			r.count(&r.failed)
+			return
+		}
+	}
 	if err != nil {
-		r.count(&r.failed)
+		r.webErr(err)
 		return
 	}
 	res.Command = r.command
