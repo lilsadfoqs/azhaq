@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -253,5 +254,52 @@ func TestHuntDoesNotCountAScriptTwiceWhenTwoRunsHoldIt(t *testing.T) {
 	}
 	if len(gotRows) != len(wantRows) {
 		t.Errorf("%d rows after two runs, %d after one", len(gotRows), len(wantRows))
+	}
+}
+
+// A route two runs each saw one URL of is one hunt row, named by its
+// template; it names the run that mapped an instance, not nothing.
+func TestHuntNamesTheRunOfAFoldedRoute(t *testing.T) {
+	var page atomic.Value
+	page.Store("6")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/":
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprintf(w, `<html><title>x</title><body><a href="/orders?page=%s">o</a></body></html>`, page.Load())
+		case r.URL.Path == "/orders":
+			w.WriteHeader(500)
+			fmt.Fprint(w, "boom")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Chdir(t.TempDir())
+	db := filepath.Join(t.TempDir(), "w.db")
+	var ids []string
+	for _, n := range []string{"6", "7"} {
+		page.Store(n)
+		_, rep, code := runContract(t, "run", "-url", srv.URL+"/", "-db", db, "-allow", "127.0.0.1", "-no-tech", "-no-paths", "-no-favicon", "-sources", "none", "-ledger", "off")
+		if code != exitOK && code != exitPartial {
+			t.Fatalf("exit %d", code)
+		}
+		ids = append(ids, rep.RunID)
+	}
+	out, errOut, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db, "-json", "-limit", "500"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range jsonLines(t, out) {
+		if k := fmt.Sprint(r["key"]); strings.Contains(k, "/orders?page=") {
+			found = true
+			if r["run"] != ids[0] {
+				t.Errorf("row %s names run %v, want the oldest run that mapped one of its URLs, %s", k, r["run"], ids[0])
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no /orders row in %q (%s)", out, lastReport(t, errOut).Notes)
 	}
 }
