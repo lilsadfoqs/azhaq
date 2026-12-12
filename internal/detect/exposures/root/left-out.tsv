@@ -1,0 +1,26 @@
+artifactory-api-password	a pattern with no literal to prefilter it or to start from: it would read the whole page on every answer
+aws-object-listing	unsupported request key max-size
+aws-redirect	redirects disabled
+bottle-debug	matcher uses variables
+credentials-disclosure	689 patterns with no literal to prefilter them: each would read the whole page on every answer
+csp-script-src-wildcard	reads only the response headers: a check of the host's posture, not a pattern in the page
+envoy-metadata-disclosure	reads only the response headers: a check of the host's posture, not a pattern in the page
+expect-ct-misconfigured	reads only the response headers: a check of the host's posture, not a pattern in the page
+fastly-backend-info-disclosure	reads only the response headers: a check of the host's posture, not a pattern in the page
+generic-tokens	dsl function replace
+github-app	a pattern with no literal to prefilter it or to start from: it would read the whole page on every answer
+google-client-id	its literal prefilter rejects a string its own pattern matches
+http-missing-security-headers	reads only the response headers: a check of the host's posture, not a pattern in the page
+https-to-http-redirect	dsl function startswith
+loqate-api-key	a pattern with no literal to prefilter it or to start from: it would read the whole page on every answer
+missing-cookie-samesite-strict	reads only the response headers: a check of the host's posture, not a pattern in the page
+missing-sri	matcher type xpath
+mixed-active-content	dsl function startswith
+pinata-api-key	redirects disabled
+s3-username-disclosure	reads only the response headers: a check of the host's posture, not a pattern in the page
+salesforce-access-token	a pattern with no literal to prefilter it or to start from: it would read the whole page on every answer
+smtp-credentials-exposure	internal extractor
+springboot-x-application-context	reads only the response headers: a check of the host's posture, not a pattern in the page
+weak-csp-detect	reads only the response headers: a check of the host's posture, not a pattern in the page
+weak-hsts-detect	reads only the response headers: a check of the host's posture, not a pattern in the page
+xss-deprecated-header	reads only the response headers: a check of the host's posture, not a pattern in the page

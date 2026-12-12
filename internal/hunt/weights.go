@@ -11,6 +11,7 @@ var weights = map[string]int{
 	"takeover":           60, // strong findings: see takeoverStrong
 	"takeover-candidate": 20, // a CNAME to a cloud name that does not resolve: NXDOMAIN alone
 	"secret":             40, // by severity: see secretWeight
+	"root-pattern":       15, // by the template's severity: see rootPatternWeight
 	"sourcemap":          45,
 	"exposed-file":       55, // by extension: see fileExt
 	"exposed-panel":      50, // a panel's own page answered: a finding only with its own title
@@ -72,6 +73,14 @@ const (
 
 // secretWeight is by the scanner's severity.
 var secretWeight = map[string]int{"high": 70, "medium": 40, "info": 15}
+
+// rootPatternWeight is by the severity of the template whose pattern holds in
+// a site's root page (the pack's own: nuclei's, and "unknown" or none counts as
+// info). A pattern in a page is a lead: nothing was asked to show that the
+// matched text is what the template says, so the scale stops at 50, a place a
+// tester starts, under a proved row of any kind. Most of the pack's token
+// templates are info: they weigh what a scanner's info secret does.
+var rootPatternWeight = map[string]int{"critical": 50, "high": 40, "medium": 30, "low": 20, "info": 15}
 
 // verdictWeight is what the roles verdicts that say one session reached
 // another's data are worth, scaled by confidence (confidenceScale). They
@@ -153,6 +162,7 @@ var leadChecks = map[string]string{
 	"takeover":           "GET the name's front page: the service's own page for an unclaimed name",
 	"takeover-candidate": "claim the name at the service (azhaq does not): a CNAME to a name that does not resolve shows only that the name does not exist, not who can create it",
 	"secret":             "check the value with the service that issued it (azhaq does not try a credential)",
+	"root-pattern":       "GET the page and read the quoted text: it is what the template names, not a placeholder, an example or a copy (a token is checked with the service that issued it; azhaq does not try one)",
 	"sourcemap":          "azhaq show lists the sources the map names; with -sr kept, show -body also prints the app's own code (the reason says whether the map carries it)",
 	"exposed-file":       "GET it: the body holds the file's own content (its signature), not a page",
 	"exposed-panel":      "GET it: the page's own title names the panel, and it is not the host's login",
