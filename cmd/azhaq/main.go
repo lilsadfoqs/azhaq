@@ -1649,6 +1649,9 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 		verifyFailures = append(verifyFailures, loginFailures...)
 		obs, _ = st.Observations()
 	}
+	for i := range verifyResults {
+		verifyResults[i] = capVerifyResult(verifyResults[i])
+	}
 	edges, _ := st.Edges()
 	leftover, _ := st.LoadLeftover()
 	scope := engine.ScopeSeeds(seeds, ents, edges)

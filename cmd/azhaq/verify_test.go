@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -87,6 +88,67 @@ func redisObs(port int, version string) []types.StoredObservation {
 	return []types.StoredObservation{{Observation: types.Observation{Collector: "azhaq-ports", Kind: "ports", Payload: raw}}}
 }
 
+func TestVerifyStageMongoStandinSeverity(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	port := ln.Addr().(*net.TCPAddr).Port
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(time.Second))
+		_, _ = conn.Read(make([]byte, 4096))
+		_, _ = conn.Write(mongoReply("7.0.5"))
+	}()
+	raw, _ := json.Marshal(map[string]any{
+		"host": "127.0.0.1", "ip": "127.0.0.1",
+		"services": []map[string]any{{"port": port, "service": "mongodb", "product": "MongoDB", "version": "7.0.5"}},
+	})
+	obs := []types.StoredObservation{{Observation: types.Observation{Collector: "azhaq-ports", Kind: "ports", Payload: raw}}}
+	st, err := store.Open(filepath.Join(t.TempDir(), "w.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	results, failures, _ := verifyStage(context.Background(), st, obs, nil, "azhaq run -verify")
+	if len(failures) != 0 || len(results) != 1 || results[0].Label != verify.Proved || results[0].Severity != "info" {
+		t.Fatalf("MongoDB stand-in results %+v, failures %+v; want one proved read at info", results, failures)
+	}
+	row := verifyRow(results[0])
+	if row["severity"] != "info" || row["not_tested"] == "" {
+		t.Errorf("MongoDB stand-in JSON row %v, want info and the not-tested scope", row)
+	}
+}
+
+func mongoReply(version string) []byte {
+	doc := []byte{0, 0, 0, 0}
+	doc = append(doc, 0x08)
+	doc = append(doc, "ismaster\x00"...)
+	doc = append(doc, 1)
+	doc = append(doc, 0x02)
+	doc = append(doc, "version\x00"...)
+	var length [4]byte
+	binary.LittleEndian.PutUint32(length[:], uint32(len(version)+1))
+	doc = append(doc, length[:]...)
+	doc = append(doc, version...)
+	doc = append(doc, 0, 0)
+	binary.LittleEndian.PutUint32(doc, uint32(len(doc)))
+	msg := make([]byte, 16, 21+len(doc))
+	binary.LittleEndian.PutUint32(msg[4:], 1)
+	binary.LittleEndian.PutUint32(msg[12:], 2013)
+	msg = append(msg, 0, 0, 0, 0, 0)
+	msg = append(msg, doc...)
+	binary.LittleEndian.PutUint32(msg, uint32(len(msg)))
+	return msg
+}
+
 // A DNS server that refuses version.bind identified nothing: no result row,
 // no label count, one declined, and no stored verify row.
 func TestVerifyStageCountsARefusedReadAsDeclined(t *testing.T) {
@@ -148,8 +210,8 @@ func TestVerifyStageRedisWithAndWithoutAuth(t *testing.T) {
 	for _, r := range results {
 		byPort[r.Port] = r
 	}
-	if r := byPort[unauth.port]; r.Label != verify.Proved || r.Version != "7.2.0" || r.Request != "INFO server" {
-		t.Errorf("unauthenticated fixture: %+v, want proved Redis 7.2.0 by INFO server", r)
+	if r := byPort[unauth.port]; r.Label != verify.Proved || r.Version != "7.2.0" || r.Request != "INFO server" || r.Severity != "info" || r.NotTested == "" {
+		t.Errorf("unauthenticated fixture: %+v, want proved Redis 7.2.0 by INFO server at info with a not-tested note", r)
 	}
 	if r := byPort[auth.port]; r.Label != verify.VersionOnly {
 		t.Errorf("authenticated fixture: %+v, want version-only, never proved", r)

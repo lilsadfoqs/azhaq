@@ -167,7 +167,7 @@ func huntRows(g *graphView, path string, roles []hunt.RoleRow, since time.Durati
 			// error text, a debug page, a listing or a GraphQL schema, from any stage,
 			// and a roles verdict.
 			in.Measured = append(in.Measured, hunt.Measured{Kind: r.Kind, Type: "URL", Host: r.URL, Severity: r.Severity, Evidence: r.Evidence,
-				Command: r.Command, Proof: r.Proof, Score: r.rank, Next: r.next})
+				NotTested: r.NotTested, Command: r.Command, Proof: r.Proof, Score: r.rank, Next: r.next})
 		case r.Kind == "exposed-file" && r.Template != "":
 			// A file the exposure pack read: a finding of its own by URL, the template named in its evidence.
 			in.Measured = append(in.Measured, hunt.Measured{Kind: r.Kind, Type: "URL", Host: r.URL, Severity: r.Severity, Evidence: r.Evidence,
@@ -211,7 +211,7 @@ func listenerPairs(set findingSet) []listenerPair {
 	toListener := func(r findingRecord, kind string) hunt.Listener {
 		return hunt.Listener{Ident: hunt.Ident{Kind: kind, What: r.Kind, Host: r.Host, Port: r.Port, Product: r.Product, Version: r.Version, Source: r.Source, DetectedBy: r.DetectedBy,
 			AdvisoryID: r.AdvisoryID, AdvisoryURL: r.AdvisoryURL, Label: r.Label, Severity: r.Severity, KEV: r.KEV, CVSS: r.CVSS,
-			Precondition: r.Precondition, Settled: r.Settled, Evidence: r.Evidence, Command: r.Command, Also: otherNames(r)}, Proof: r.Proof}
+			Precondition: r.Precondition, Settled: r.Settled, NotTested: r.NotTested, Evidence: r.Evidence, Command: r.Command, Also: otherNames(r)}, Proof: r.Proof}
 	}
 	for _, r := range set.Findings {
 		if r.Collector == "azhaq-verify" {

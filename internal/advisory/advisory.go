@@ -69,6 +69,16 @@ const (
 	Claimed  = "claimed"
 )
 
+// Labels returns the stored and user-facing labels of advisory matches.
+func Labels() []string {
+	return []string{LabelAffected, LabelNotAffected, LabelConditional, WordVersionOnly, WordVersionRead}
+}
+
+// ConfidenceLabels returns every label a confirmation read can carry.
+func ConfidenceLabels() []string {
+	return []string{Observed, Inferred, Claimed}
+}
+
 // Reference is one link of an advisory record.
 type Reference struct {
 	Type string `json:"type"`
@@ -375,6 +385,7 @@ type Lead struct {
 	MaxCVSS    float64        `json:"max_cvss,omitempty"`        // the highest score among those that apply
 	IndexLabel string         `json:"index_source,omitempty"`    // the built-in index, for the advisories that came from it
 	Confidence string         `json:"confidence,omitempty"`      // observed, inferred or claimed, when confirmation ran
+	Severity   string         `json:"severity,omitempty"`        // proof-level ceiling applied by the command
 	Read       string         `json:"read,omitempty"`            // what the confirmation read, or why it read nothing
 	Origin     string         `json:"origin,omitempty"`          // the web origin of the service, when it is a web one
 	ConfirmReq string         `json:"confirm_request,omitempty"` // the exact request a confirmation sent or would send ("GET /version")
@@ -407,6 +418,9 @@ func (l Lead) Line() string {
 	}
 	if l.CVSS > 0 {
 		s += fmt.Sprintf("; CVSS %.1f", l.CVSS)
+	}
+	if l.Severity != "" {
+		s += "; severity " + l.Severity
 	}
 	if l.Component != "" {
 		s += fmt.Sprintf("; the record's own CNA names %s, not %s (ranked after the advisories that name it)", l.Component, l.Product)
