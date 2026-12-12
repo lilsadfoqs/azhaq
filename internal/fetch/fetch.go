@@ -572,8 +572,8 @@ func DoReq(ctx context.Context, c *http.Client, raw string, rq *Req) (Result, bo
 	done := timing.Start(ctx, "fetch", raw)
 	res, err := do(ctx, c, raw, rq)
 	done()
+	noteOrigin(ctx, raw, err) // before the slot frees: a waiter must meet the count this request made
 	release()
-	noteOrigin(ctx, raw, err)
 	cacheMu.Lock()
 	cache[key] = cacheEnt{res: res, err: err}
 	var hops []Result

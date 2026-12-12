@@ -37,6 +37,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -396,10 +397,20 @@ var NoCheck = map[string]string{
 // nothing on its own authority.
 type DialFunc func(ctx context.Context, host, ip string, port int) (net.Conn, error)
 
+// ErrNoAnswer is what a read's error is when the service took the connection
+// and said nothing (no greeting, an empty answer): the read may be asked again,
+// where a refusal or a stop is the answer.
+var ErrNoAnswer = errors.New("no answer")
+
+type noAnswerError struct{ msg string }
+
+func (e *noAnswerError) Error() string        { return e.msg }
+func (e *noAnswerError) Is(target error) bool { return target == ErrNoAnswer }
+
 // Execute makes the check's one read of svc and labels the answer.
 // An error is a read that got no answer at all (a refusal, a timeout):
 // the caller counts it as a degraded result, as a confirmation read
-// that fails is counted.
+// that fails is counted. A silent service gives an error that is ErrNoAnswer.
 func (c Check) Execute(ctx context.Context, svc advisory.Service, dial DialFunc) (Result, error) {
 	host := firstNonEmpty(svc.Host, svc.IP)
 	r := Result{
@@ -429,7 +440,7 @@ func (c Check) Execute(ctx context.Context, svc advisory.Service, dial DialFunc)
 	var greeting []byte
 	if c.Wait {
 		if greeting = readAnswer(conn); len(greeting) == 0 {
-			return r, fmt.Errorf("no greeting from %s", r.Target)
+			return r, &noAnswerError{"no greeting from " + r.Target}
 		}
 		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	}
@@ -443,7 +454,7 @@ func (c Check) Execute(ctx context.Context, svc advisory.Service, dial DialFunc)
 		answer = append(answer, readAnswer(conn)...)
 	}
 	if len(answer) == 0 {
-		return r, fmt.Errorf("no answer from %s", r.Target)
+		return r, &noAnswerError{"no answer from " + r.Target}
 	}
 	r.Evidence = excerpt(answer)
 	if r.Evidence == "" { // only whitespace: its first bytes

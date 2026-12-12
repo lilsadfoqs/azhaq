@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -151,5 +152,54 @@ func TestCachedOriginDownMarksTask(t *testing.T) {
 	_, _, _ = Do(ctx2, slowClient(), url)
 	if egress.Stopped(ctx2) != nil {
 		t.Fatal("a cached timeout wrongly marked the task as its origin stopped")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The request whose timeout is the OriginTrips-th in a row counts it before
+// it frees its host slot: a request waiting for that slot meets the stopped
+// origin, not a count one short. Otherwise the waiter is sent, the run ends
+// with every request asked and none left, and nothing says the origin was dead.
+func TestOriginStopIsCountedBeforeTheHostSlotFrees(t *testing.T) {
+	t.Cleanup(Reset)
+	for round := 0; round < 2000; round++ {
+		Reset()
+		OriginTrips, HostParallel = 1, 1
+		inA, release := make(chan struct{}), make(chan struct{})
+		var sent atomic.Int32
+		c := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/a" {
+				close(inA)
+				<-release
+				return nil, context.DeadlineExceeded // no answer
+			}
+			sent.Add(1)
+			return &http.Response{StatusCode: 200, Body: http.NoBody, Header: http.Header{}, Request: r}, nil
+		})}
+		ctx := context.Background()
+		doneA := make(chan error, 1)
+		go func() { _, _, err := Do(ctx, c, "http://127.0.0.1:1/a"); doneA <- err }()
+		<-inA // A holds the only slot
+		doneB := make(chan error, 1)
+		go func() { _, _, err := Do(ctx, c, "http://127.0.0.1:1/b"); doneB <- err }()
+		for { // B is past its first check of the origin: it waits for the slot
+			cacheMu.Lock()
+			n := len(inflight)
+			cacheMu.Unlock()
+			if n == 2 {
+				break
+			}
+			runtime.Gosched()
+		}
+		close(release)
+		if err := <-doneA; !neterr.Unanswered(err) {
+			t.Fatalf("round %d: the first request: %v", round, err)
+		}
+		if err := <-doneB; !errors.Is(err, neterr.ErrOriginDown) || sent.Load() != 0 {
+			t.Fatalf("round %d: the waiting request got %v and %d were sent: want the stopped origin and none sent", round, err, sent.Load())
+		}
 	}
 }
