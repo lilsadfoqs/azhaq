@@ -3,8 +3,10 @@ package main
 import (
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -200,5 +202,44 @@ func TestAStoredSeverityAboveItsCeilingIsLowered(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("no hunt row of the Redis: %+v", rows)
+	}
+}
+
+// A secret a script carries as a guess from a name (the scanner calls it
+// medium) is a lead at info in hunt, as report -findings lists it: in the text
+// and in -json alike.
+func TestHuntSecretRowsPrintTheCappedSeverity(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/app.js" {
+			w.Header().Set("Content-Type", "application/javascript")
+			fmt.Fprint(w, `var c={apiToken:"k8Jx92LmQp7Rt5vWz3NbY6"};`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<html><title>x</title><script src="/app.js"></script></html>`)
+	}))
+	defer srv.Close()
+	work := t.TempDir()
+	t.Chdir(work)
+	db := filepath.Join(work, "w.db")
+	if _, _, err := captureBoth(t, func() error { return cmdRun([]string{"-url", srv.URL + "/", "-db", db, "-json"}) }); err != nil && exitCode(err) != exitPartial {
+		t.Fatal(err)
+	}
+	rows, _ := huntJSON(t, db, "-limit", "1000")
+	secrets := 0
+	for _, r := range rows {
+		if s := fmt.Sprint(r["reasons"]); strings.Contains(s, "generic-secret") {
+			secrets++
+			if !strings.Contains(s, "generic-secret (info)") {
+				t.Errorf("-json row %v, want the secret at info", s)
+			}
+		}
+	}
+	text, _, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db, "-limit", "1000"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secrets == 0 || !strings.Contains(text, "generic-secret (info)") || strings.Contains(text, "generic-secret (medium)") {
+		t.Errorf("%d secret rows in -json; text:\n%s", secrets, text)
 	}
 }

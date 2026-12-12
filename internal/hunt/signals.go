@@ -675,6 +675,13 @@ func (h *hunter) secrets() {
 	// The strongest first: a row keeps the first reason of a weight, so a
 	// file's row names its strongest secret, not the first found.
 	secrets := slices.Clone(h.in.Secrets)
+	for i, s := range secrets {
+		label := "lead" // a guess from a name; a key of a known format is proved
+		if s.Known {
+			label = "proved"
+		}
+		secrets[i].Severity = Cap(label, "secret", s.Severity)
+	}
 	slices.SortStableFunc(secrets, func(a, b Secret) int {
 		if wa, wb := secretWeight[a.Severity], secretWeight[b.Severity]; wa != wb {
 			return wb - wa

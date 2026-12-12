@@ -196,7 +196,7 @@ A product named only by the hash of an icon is not an identification but a lead 
 
 ### Secret candidates
 
-- A `secret` reason reads `generic-secret (medium) in URL; name apiToken, value Zx81Qp…7Ks, rule: name says secret, value looks random, entropy 4.3`.
+- A `secret` reason reads `generic-secret (info) in URL; name apiToken, value Zx81Qp…7Ks, rule: name says secret, value looks random, entropy 4.3`.
 - The rule is `known key format` (an AWS, GitHub, Stripe, Slack or similar key, a private key, a JWT), `variable a bundler inlined` (a `VITE_` or `NEXT_PUBLIC_` variable, severity `info`) or `name says secret, value looks random`.
 - A private key is a secret only as a whole block: the begin line, a base64 body that decodes (to DER, OpenSSH's key format or an OpenPGP packet, or ciphertext under a `Proc-Type: 4,ENCRYPTED` header) and the end line of the same type. A begin line without them (help text, a pattern, a line joined to a variable) is a `private-key-marker` of severity `info` with the rule `begin line only, no key body after it`: a lead, never a finding.
 - The last rule needs a property whose name holds `secret`, `token`, `password`, `apikey` and similar words, assigned a string of 10 characters or more with entropy of 3.2 bits per character or more. It leaves out placeholders, a parser's token tables, values with much punctuation, a class name a CSS module made (`_tokensUsage_dypaw_41`) a value that repeats its own name (`secretName: "secretName-input"`) and a translation key or a reference to one: two or more words of letters only, joined by `_` or `-`, each with a vowel and no capital after its first letter, and an optional leading `@` (`@Button_Cancel`, `Enter_Your_Password`). A value with a digit or a capital inside a word is still listed.
@@ -207,7 +207,8 @@ A product named only by the hash of an icon is not an identification but a lead 
 - A value with no digit whose every run of letters is a word or a name (lower case, capitals, or camel or Pascal case in which each capital starts two or more lower-case letters or one of 24 two-letter words such as `In`, `No` and `To`, with an acronym of two to five capitals only where the run ends: `accessToken`, `whitespace`, `permissions.api_keys.manage`, `signInWithPassword`, `loadFromRemoteURL`) is a name, not a credential: it is left out and counted with the labels. Random letters of both cases rarely read so (953 of 100,000 random values of 16 letters, 266 of 20, counted by a test), and a word that carries digits (`Summer2024`) is judged as any value is.
 - A key of a known format (its own prefix and length) is not touched by this rule: it is listed whatever name it is assigned to.
 - A file with several candidates is ranked by its strongest: the highest severity, then the most random value.
-- A `medium` candidate needs a human: read the value in `azhaq export -format secrets` before acting on it.
+- A secret row takes its severity through the ceiling table: a key of a known format is at most `high`, a guess from a name is `info`, as `report -findings` lists it.
+- A candidate the scanner rates `medium` needs a human: read the value in `azhaq export -format secrets` before acting on it.
 
 ### Cross-role rows
 
