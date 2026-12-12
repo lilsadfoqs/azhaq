@@ -1,9 +1,28 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/lilsadfoqs/azhaq/internal/collectors/pathscol"
 )
+
+func TestRunHelpCountsDefaultWebRequests(t *testing.T) {
+	out, _, err := captureBoth(t, func() error { return run([]string{"run", "-h"}) })
+	if exitCode(err) != exitOK {
+		t.Fatal(err)
+	}
+	paths, products, exposures := len(pathscol.DefaultWordlist), productChecks(), exposureChecks()
+	total := 2 + paths + products + exposures // page and favicon
+	lines := strings.Split(out, "\n")
+	if !hasLine(lines, fmt.Sprintf("about %d requests per web service", total), "azhaq plan", "before sending") {
+		t.Errorf("run -h should give the default estimate of %d and point to azhaq plan", total)
+	}
+	if !hasLine(lines, "  -no-paths ", fmt.Sprintf("%d built-in paths", paths), fmt.Sprintf("%d product checks", products), fmt.Sprintf("%d exposure checks", exposures)) {
+		t.Errorf("-no-paths should list %d built-in paths, %d product checks and %d exposure checks", paths, products, exposures)
+	}
+}
 
 // Every command prints its page for -h and exits 0; resume, whose flags are the
 // run's, too, and without -h it still asks for -db.

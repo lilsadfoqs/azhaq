@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `run -h` gives the default request estimate per web service, points to `azhaq plan` for a target-specific estimate and lists the checks that `-no-paths` skips.
+
 ## v0.30.0
 
 ### Added

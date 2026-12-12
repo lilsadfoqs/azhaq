@@ -617,6 +617,9 @@ func printHelp(w io.Writer, name string, fs *flag.FlagSet, all bool) {
 		fmt.Fprintf(w, " (like %s)", c.like)
 	}
 	fmt.Fprintf(w, "\n\nusage: azhaq %s %s\n", c.name, c.usage)
+	if name == "run" {
+		fmt.Fprintf(w, "A default map sends about %d requests per web service before following links. Use azhaq plan to estimate requests for your target before sending any.\n", webServiceCost(nil, nil, false, ""))
+	}
 	if c.output != "" {
 		fmt.Fprintf(w, "output: %s\n", c.output)
 	}
