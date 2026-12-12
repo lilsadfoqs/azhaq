@@ -59,7 +59,8 @@ type findingRecord struct {
 	// DetectedBy are the detection templates that named this product under
 	// another name on the listener, each with the version it stated when that
 	// differs from the row's: evidence on the row, not a row of its own.
-	DetectedBy   []string `json:"detected_by,omitempty"`
+	DetectedBy []string `json:"detected_by,omitempty"`
+	*advisory.Remediation
 	AdvisoryID   string   `json:"advisory_id,omitempty"`
 	AdvisoryURL  string   `json:"advisory_url,omitempty"`
 	Lead         string   `json:"lead,omitempty"` // an advisory record's service lead: "host:port Product"
@@ -501,7 +502,10 @@ func findingMarkdown(r findingRecord, group ...findingRecord) string {
 	} else if r.AdvisoryID != "" {
 		b.WriteString(" — " + r.AdvisoryID)
 	}
-	if r.Precondition != "" {
+	if len(group) <= 1 {
+		b.WriteString(r.Text())
+	}
+	if r.Precondition != "" && r.Remediation == nil {
 		b.WriteString("; precondition: " + r.Precondition)
 	}
 	if r.Settled != "" {
@@ -569,7 +573,7 @@ func advisoryFold(group []findingRecord) string {
 		if g.CVSS > 0 {
 			tags = append(tags, fmt.Sprintf("CVSS %.1f", g.CVSS))
 		}
-		top = append(top, fmt.Sprintf("%s (%s)", g.AdvisoryID, strings.Join(tags, ", ")))
+		top = append(top, fmt.Sprintf("%s (%s)", g.AdvisoryID, strings.Join(tags, ", "))+g.Text())
 	}
 	s := strings.Join(top, ", ")
 	if more := len(group) - len(top); more > 0 {
@@ -709,7 +713,14 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 		}
 		return rec
 	}
-	covered := map[string]bool{}    // advisory id + target a verify row already records
+	type matchKey struct{ id, target, product string }
+	key := func(id, target, product string) matchKey { return matchKey{id, target, advisory.ProductKey(product)} }
+	leads := advisoryLeadsExpanded(obs)
+	stats := make(map[matchKey]advisory.Lead, len(leads))
+	for _, lead := range leads {
+		stats[key(lead.AdvisoryID, lead.Target, lead.Product)] = lead
+	}
+	covered := map[matchKey]bool{}
 	identified := map[string]bool{} // host:port + product a record already identifies
 	for _, r := range verifyResultsOf(obs) {
 		rec := findingRecord{
@@ -726,7 +737,14 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 			rec.Command = command
 		}
 		if rec.AdvisoryID != "" {
-			covered[rec.AdvisoryID+"|"+r.Target] = true
+			k := key(rec.AdvisoryID, r.Target, r.Product)
+			covered[k] = true
+			if l, ok := stats[k]; ok {
+				rec.KEV, rec.CVSS = l.KEV, l.CVSS
+				rec.Remediation = l.Remediation(rec.Precondition)
+				rec.Settled = l.Settled
+				rec.checked = rec.checked || l.Confidence == advisory.Observed || l.Confidence == advisory.Inferred
+			}
 		}
 		identified[targetOf(rec)+"\x00"+advisory.ProductKey(rec.Product)] = true
 		switch {
@@ -742,17 +760,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 			add(ident(rec))
 		}
 	}
-	stats := map[string]advisory.Lead{} // advisory id + target → its lead, for the flags and the score
-	for _, lead := range advisoryLeadsExpanded(obs) {
-		stats[lead.AdvisoryID+"|"+lead.Target] = lead
-	}
-	for i := range set.Identifications {
-		if l, ok := stats[set.Identifications[i].AdvisoryID+"|"+targetOf(set.Identifications[i])]; ok && set.Identifications[i].AdvisoryID != "" {
-			set.Identifications[i].KEV, set.Identifications[i].CVSS = l.KEV, l.CVSS
-			set.Identifications[i].checked = set.Identifications[i].checked || l.Confidence == advisory.Observed || l.Confidence == advisory.Inferred
-		}
-	}
-	for _, lead := range advisoryLeadsExpanded(obs) {
+	for _, lead := range leads {
 		// The request is only carried when a confirmation read was
 		// actually sent, as in verifyStage.
 		request := ""
@@ -760,7 +768,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 			request = lead.ConfirmReq
 		}
 		r, ok := verify.AdvisoryResult(lead, request)
-		if !ok || covered[r.AdvisoryID+"|"+r.Target] {
+		if !ok || covered[key(r.AdvisoryID, r.Target, r.Product)] {
 			continue
 		}
 		rec := findingRecord{
@@ -768,7 +776,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 			URL: r.URL, Product: r.Product, Version: r.Version, AdvisoryID: r.AdvisoryID,
 			AdvisoryURL: r.AdvisoryURL, Precondition: r.Precondition, Request: r.Request,
 			Evidence: r.Evidence, Command: command, Collector: "azhaq-advisories", KEV: lead.KEV, CVSS: lead.CVSS, Component: lead.Component,
-			Needs: lead.Needs, Settled: lead.Settled,
+			Needs: lead.Needs, Settled: lead.Settled, Remediation: lead.Remediation(r.Precondition),
 			Lead: leadName(r.Target, r.Product), checked: lead.Confidence == advisory.Observed || lead.Confidence == advisory.Inferred,
 			names: lead.Names,
 		}

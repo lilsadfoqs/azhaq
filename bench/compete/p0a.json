@@ -1,0 +1,78 @@
+{
+  "tag": "p0a",
+  "date": "2026-12-08T19:09:08Z",
+  "commit": "694c55a02b4b69543a544c04cf8db212b3ce96b2",
+  "version": "v0.29.0-27-g694c55a0",
+  "run": 48138637803,
+  "samples": [
+    {
+      "job": 147814447703,
+      "kind": "passive",
+      "names": {
+        "subfinder": {
+          "reported": 200360,
+          "seconds": 380,
+          "max_peak_mb": 106,
+          "failed_runs": 0,
+          "runs": 12,
+          "confirmed": 6596
+        },
+        "azhaq-subs": {
+          "reported": 200159,
+          "seconds": 376,
+          "max_peak_mb": 577,
+          "failed_runs": 0,
+          "runs": 12,
+          "confirmed": 6558
+        },
+        "bbot": {
+          "reported": 2926,
+          "seconds": 2009,
+          "max_peak_mb": 363,
+          "failed_runs": 0,
+          "runs": 12,
+          "confirmed": 2480
+        },
+        "amass": {
+          "reported": 662,
+          "seconds": 6844,
+          "max_peak_mb": 413,
+          "failed_runs": 0,
+          "runs": 12,
+          "confirmed": 653
+        },
+        "assetfinder": {
+          "reported": 600,
+          "seconds": 14,
+          "max_peak_mb": 10,
+          "failed_runs": 0,
+          "runs": 12,
+          "confirmed": 346
+        }
+      },
+      "urls": {
+        "azhaq-urls": {
+          "reported": 3743041,
+          "seconds": 1624,
+          "max_peak_mb": 1405,
+          "failed_runs": 9,
+          "runs": 12
+        },
+        "gau": {
+          "reported": 98825,
+          "seconds": 1497,
+          "max_peak_mb": 72,
+          "failed_runs": 0,
+          "runs": 12
+        },
+        "waybackurls": {
+          "reported": 116,
+          "seconds": 128,
+          "max_peak_mb": 4,
+          "failed_runs": 0,
+          "runs": 12
+        }
+      }
+    }
+  ]
+}

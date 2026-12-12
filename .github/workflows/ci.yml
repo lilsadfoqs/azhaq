@@ -82,7 +82,9 @@ jobs:
       - name: documented claims
         # What the README and the covered command pages claim has a test or a bench
         # check that proves it (docs/claims/, one file per page); lists the pages not covered yet.
-        run: go run ./scripts/claims
+        run: |
+          go run ./scripts/claims
+          python3 .github/ci/gate/measurements.py --check
       - name: test shards
         # Every test runs in exactly one shard (keep --shards equal to the matrix below).
         run: python3 .github/ci/shard.py --check --shards 6

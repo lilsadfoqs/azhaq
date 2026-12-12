@@ -315,6 +315,41 @@ func (r *report) requestsText() string {
 	return n
 }
 
+// A complete run can still have partial answers or missing sources.
+func (r *report) failureHeadline() string {
+	var parts []string
+	var asked, failed, running, cut, sourceErrors int
+	for _, h := range r.sourceKinds() {
+		asked += h.Asked
+		failed += h.failures()
+		running += h.Running
+	}
+	for _, f := range r.Failed {
+		switch {
+		case f.Source != "":
+			sourceErrors += f.Count
+		case strings.HasPrefix(f.Error, "closed after "), strings.HasPrefix(f.Error, "cut at "):
+			cut += f.Count
+		}
+	}
+	if cut > 0 {
+		parts = append(parts, nOf(cut, "answer", "answers")+" cut short")
+	}
+	if failed > 0 && !r.Degraded {
+		parts = append(parts, fmt.Sprintf("%d of %d sources failed", failed, asked))
+	}
+	if running > 0 {
+		parts = append(parts, nOf(running, "source", "sources")+" still running at stop")
+	}
+	if failed+running == 0 && r.SourcesComplete != nil && !*r.SourcesComplete {
+		parts = append(parts, "sources incomplete")
+	}
+	if other := r.Failures - cut - min(sourceErrors, failed); other > 0 {
+		parts = append(parts, nOf(other, "failure", "failures"))
+	}
+	return strings.Join(parts, ", ")
+}
+
 func (r *report) print(w io.Writer) {
 	var head []string
 	what := r.what
@@ -355,6 +390,9 @@ func (r *report) print(w io.Writer) {
 			d += ": " + degradedText(r.DegradedBy)
 		}
 		head = append([]string{d + ", the names may be incomplete"}, head...)
+	}
+	if failures := r.failureHeadline(); failures != "" {
+		head = append(head, failures)
 	}
 	if r.NotAsked != nil {
 		head = append(head, r.NotAsked.line())

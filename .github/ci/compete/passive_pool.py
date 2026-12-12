@@ -72,7 +72,7 @@ def cmd_pool(a):
 def verified(out, domain):
     ok = set()
     path = os.path.join(out, "verified", domain + ".jsonl")
-    if not os.path.exists(path):
+    if not os.path.exists(path) or os.path.exists(path + ".failed"):
         return None
     with open(path) as f:
         for line in f:
@@ -119,13 +119,11 @@ def cmd_grade(a):
     truth = {}
     for d in domains:
         v = verified(a.out, d)
-        if v is None:
+        if v is None or (not v and any(per.get(d) for per in sets["names"].values())):
             summary["unverified_domains"].append(d)
         truth[d] = v or set()
-    confirmed = {}
     for tool, per in sets["names"].items():
-        confirmed[tool] = {}
-        t = {"reported": 0, "confirmed": 0, "pool_confirmed": 0, "unique_confirmed": 0, "per_domain_recall": {}}
+        t = {"reported": 0, "confirmed": 0, "pool_confirmed": 0, "unique_confirmed": 0, "per_domain_recall": {}, "per_domain": []}
         for d in domains:
             mine = set(per.get(d, []))
             others = set()
@@ -133,11 +131,11 @@ def cmd_grade(a):
                 if other != tool:
                     others.update(p2.get(d, []))
             conf = mine & truth[d]
-            confirmed[tool][d] = len(conf)
             t["reported"] += len(mine)
             t["confirmed"] += len(conf)
             t["pool_confirmed"] += len(truth[d])
             t["unique_confirmed"] += len(conf - others)
+            t["per_domain"].append(len(conf) if d not in summary["unverified_domains"] else None)
             t["per_domain_recall"][d] = ratio(len(conf), len(truth[d]))
         t["recall"] = ratio(t["confirmed"], t["pool_confirmed"])
         t["precision"] = ratio(t["confirmed"], t["reported"])
@@ -168,9 +166,9 @@ def cmd_grade(a):
             t["runs"] = len(ms)
     for t in summary["names"].values():
         t["unverified_share"] = ratio(t["reported"] - t["confirmed"], t["reported"])
-    ours = confirmed.get("azhaq-subs", {})
-    reference = confirmed.get("subfinder", {})
-    pairs = [(ours[d], reference[d]) for d in domains if d in ours and d in reference]
+    ours = summary["names"].get("azhaq-subs", {}).get("per_domain", [])
+    reference = summary["names"].get("subfinder", {}).get("per_domain", [])
+    pairs = list(zip(ours, reference))
     summary["comparison"] = compare_names(summary, pairs)
     with open(os.path.join(a.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
