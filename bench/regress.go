@@ -217,12 +217,16 @@ func (r *regressRow) dirsTime(dir string) {
 		r.record("PRB-13", false, false, "ffuf not found (bin or $AZHAQ_REFBIN)")
 		return
 	}
+	// The shop's search asks its database: it is the page that answers late
+	// while the app is busy, where its front page still answers at once.
+	page := regressJuice + "rest/products/search"
+	busy := map[string]string{regressJuice: page, regressVampi: regressVampi}
 	for _, app := range []string{regressJuice, regressVampi} {
 		// Each timed run starts on an app that answers at once: one still
 		// busy with the run before it would be timed for that run.
-		aw, aok := appSettled(app, settleLimit)
+		aw, aok := appSettled(busy[app], settleLimit)
 		azOut, am := run(app, 10*time.Minute, dir, azhaq, "dirs", "-u", app, "-w", words, "-silent")
-		fw, fok := appSettled(app, settleLimit)
+		fw, fok := appSettled(busy[app], settleLimit)
 		ffOut, fm := run(app, 10*time.Minute, dir, ffuf, "-u", app+"FUZZ", "-w", words, "-ac", "-s")
 		az, ff := map[string]bool{}, map[string]bool{}
 		for _, l := range lines(azOut) {
@@ -261,7 +265,6 @@ func (r *regressRow) dirsTime(dir string) {
 		r.record("PRB-13", false, false, "arjun not found for the params timing")
 		return
 	}
-	page := regressJuice + "rest/products/search"
 	// As for dirs: each timed run starts on a page that answers at once.
 	aw, aok := appSettled(page, settleLimit)
 	_, am := run(page, 20*time.Minute, dir, azhaq, "params", "-u", page, "-w", pwords, "-silent")
