@@ -186,19 +186,26 @@ func (l Listener) row(db string) Row {
 	return row
 }
 
-// tierRank orders the tiers: a proven finding, an identification with a
-// version, an identification with no version seen, then the leads.
+// tierRank orders the tiers: a proven finding, a lead whose name an outsider
+// can register, an identification with a version, an identification with no
+// version seen, then the other leads.
 func (r Row) tierRank() int {
 	switch {
 	case r.Tier == proof.TierFinding:
 		return 0
-	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.Version != "":
+	case r.claimable:
 		return 1
-	case r.Tier == proof.TierIdentification:
+	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.Version != "":
 		return 2
+	case r.Tier == proof.TierIdentification:
+		return 3
 	}
-	return 3
+	return 4
 }
+
+// Claimable says the row is a lead that ranks straight after the findings: its
+// target is under a zone where an outsider can register a name.
+func (r Row) Claimable() bool { return r.claimable }
 
 // Measured is a finding of the findings output that no route or listener
 // holds: what a DNS answer showed of a name (a CNAME to a name that answered
@@ -220,10 +227,13 @@ type Measured struct {
 	Next  string
 	// Lead, set with its Check, makes the row a lead: a measured fact that does
 	// not show the claim (a CNAME to a name that answered NXDOMAIN, which does not
-	// show the name is free). It ranks as a candidate, after the rows a server
-	// answered.
+	// show the name is free). It ranks as a candidate: after the rows a server
+	// answered, unless Claimable.
 	Lead  bool
 	Check string
+	// Claimable, on a lead, says the target is under a zone where an outsider can
+	// register a name: the row stays a lead and ranks right after the findings.
+	Claimable bool
 }
 
 // measuredScore is a measured finding's score by severity: below what a proven
@@ -254,7 +264,7 @@ func (m Measured) row(db string) Row {
 	}
 	if m.Lead {
 		return Row{Score: weights["takeover-candidate"], Key: m.Host, Type: typ, Reasons: rs, Next: next,
-			Tier: proof.TierLead, Check: m.Check, Proof: m.Proof, scope: "target", signals: 1, named: true}
+			Tier: proof.TierLead, Check: m.Check, Proof: m.Proof, scope: "target", signals: 1, named: true, claimable: m.Claimable}
 	}
 	return Row{Score: score, Key: m.Host, Type: typ, Reasons: rs, Next: next,
 		Tier: proof.TierFinding, Proof: m.Proof, scope: "target", signals: 1}
