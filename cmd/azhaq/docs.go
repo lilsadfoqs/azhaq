@@ -14,6 +14,12 @@ import (
 var topics = []struct{ name, file, about string }{
 	{"readme", "", "what Azhaq does, install, examples, benchmarks"},
 	{"start", "START.md", "the four first jobs in order: map, compare two sessions, verify a service, hand over findings"},
+	{"task-subdomains", "TASK-SUBDOMAINS.md", ""},
+	{"task-urls", "TASK-URLS.md", ""},
+	{"task-map", "TASK-MAP.md", ""},
+	{"task-ports", "TASK-PORTS.md", ""},
+	{"task-roles", "TASK-ROLES.md", ""},
+	{"task-watch", "TASK-WATCH.md", ""},
 	{"migrating", "MIGRATING.md", "coming from subfinder, dnsx, httpx, katana, ffuf, gau, arjun, naabu, nmap, gowitness, asnmap or notify: their flags next to Azhaq's"},
 	{"recipes", "RECIPES.md", "how do I…: map an app, log in, find IDOR, test writes, map a program, resume, watch, export, GraphQL, MCP, live subdomains"},
 	{"concepts", "CONCEPTS.md", "what the words mean: a map row, coverage, evidence, kinds, scope, budget, the ledger, roles verdicts, what Azhaq sends"},
@@ -23,6 +29,9 @@ var topics = []struct{ name, file, about string }{
 	{"connector", "CONNECTOR.md", "feeding other tools' results in: facts and connectors"},
 	{"architecture", "ARCHITECTURE.md", "how the engine works: seeds, collectors, the graph"},
 }
+
+// taskAbout says what the task topics are: the overview lists them as one entry.
+const taskAbout = "one short page for each workflow: the job, the safest command, the requests it sends, what to look at, how it fails"
 
 // commandPageName is what a command's name looks like: the pages of docs/commands.
 var commandPageName = lazyre.New(`^[a-z][a-z-]*$`)
@@ -74,7 +83,21 @@ func cmdDocs(args []string) error {
 	if fs.NArg() == 0 {
 		fmt.Print(docsOverview)
 		fmt.Println("azhaq docs TOPIC prints one of:")
+		var tasks []string
 		for _, t := range topics {
+			if strings.HasPrefix(t.name, "task-") {
+				tasks = append(tasks, t.name)
+			}
+		}
+		listed := false
+		for _, t := range topics {
+			if strings.HasPrefix(t.name, "task-") {
+				if !listed {
+					fmt.Printf("  %-16s %s\n  %-16s %s\n", "task-*", taskAbout, "", strings.Join(tasks, " "))
+					listed = true
+				}
+				continue
+			}
 			fmt.Printf("  %-16s %s\n", t.name, t.about)
 		}
 		fmt.Printf("  %-16s %s\n", "COMMAND", "the page of one command: azhaq docs ports (commands/mcp for mcp, which is also a topic)")

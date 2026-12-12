@@ -1,1 +1,2 @@
 docs.flags-take-no-topic	docs/commands/docs.md	`-flags` and `-flags-into` take no topic and are not used together. A name that is no topic or command is a usage error, exit 2.	test:cmd/azhaq:TestDocsFlagsTakeNoTopicAndAnUnknownNameIsAUsageError
+docs.task-topics	docs/commands/docs.md	The six `task-` topics are one short page for each workflow, at most 800 words: the job, the safest command, the requests it sends, what to look at and how it fails.	test:cmd/azhaq:TestTaskPagesAreListedPrintedAndShort

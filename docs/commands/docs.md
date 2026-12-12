@@ -26,8 +26,9 @@ azhaq docs -flags-into docs/commands
 
 ## What it does
 
-- With no argument, `docs` prints an overview and the list of topics.
-- `azhaq docs TOPIC` prints one topic: `readme`, `start`, `migrating`, `recipes`, `concepts`, `troubleshooting`, `output`, `mcp`, `connector` or `architecture`.
+- With no argument, `docs` prints an overview and the list of topics. The six task topics are one entry of it.
+- `azhaq docs TOPIC` prints one topic: `readme`, `start`, `task-subdomains`, `task-urls`, `task-map`, `task-ports`, `task-roles`, `task-watch`, `migrating`, `recipes`, `concepts`, `troubleshooting`, `output`, `mcp`, `connector` or `architecture`.
+- The six `task-` topics are one short page for each workflow, at most 800 words: the job, the safest command, the requests it sends, what to look at and how it fails. They are the files `docs/TASK-*.md`.
 - `azhaq docs COMMAND` prints the page of a command. `mcp` is also a topic, and the topic comes first: `azhaq docs commands/mcp` prints the page.
 - `-flags` and `-flags-into` take no topic and are not used together. A name that is no topic or command is a usage error, exit 2.
 
