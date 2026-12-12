@@ -1,5 +1,5 @@
 "use strict";
-// azhaq ui: the kept runs, each as three sentences and its graph on a canvas.
+// azhaq ui: the saved runs, their summaries and graphs.
 // Every number shown is the run's own summary or a count of its workspace and ledger.
 
 const $ = (id) => document.getElementById(id);
@@ -33,65 +33,191 @@ const TYPE_ONE = {
   Email: "email", CloudAccount: "cloud account",
 };
 const FOLD_OVER = 8; // a host with more routes than this shows them as one node until opened
-const NODE_W = 230, NODE_H = 24, COL_GAP = 300, ROW_GAP = 32;
+const NODE_H = 32, ROW_GAP = 46;
+let NODE_W = 220, COL_GAP = 304;
 
 let current = null; // { id, graph, nodes, edges, expanded:Set, layout }
 let view = { s: 1, x: 40, y: 40 };
 let hover = null, searchHits = new Set(), selectedGraph = null, graphMode = "results", executionNodes = [];
 
-// ---------- runs list ----------
+// ---------- saved runs ----------
+const compact = matchMedia("(max-width:860px)");
+const dateOptions = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+const shortDate = new Intl.DateTimeFormat("en-US", dateOptions);
+const longDate = new Intl.DateTimeFormat("en-US", { ...dateOptions, year: "numeric" });
+const count = new Intl.NumberFormat("en-US");
+let selection = 0;
+
+function badge(status) {
+  const tone = {ok:"ok", running:"running", "exit 3":"warn", "exit 4":"warn"}[status] || "bad";
+  const label = {ok:"Completed", running:"Running", "did not finish":"Stopped"}[status] || status;
+  const b = el("span", "badge " + tone, label);
+  b.title = status;
+  return b;
+}
+
+function runTitle(r) {
+  return r.target || (r.args?.includes("-demo") ? "Demo run" : "azhaq " + r.command);
+}
+
+function message(title, text, retry) {
+  $("empty").hidden = false;
+  $("empty").replaceChildren(el("h2", null, title), el("p", null, text));
+  if (retry) {
+    const button = el("button", null, "Try again");
+    button.onclick = retry;
+    $("empty").append(button);
+  }
+}
+
 async function loadRuns() {
-  const data = await getJSON("/api/runs");
-  const home = String(data.home || '');
-  const parts = home.split('/').filter(Boolean);
-  $('home').textContent = parts.length > 2 ? '…/' + parts.slice(-2).join('/') : home;
-  $('home').title = home;
+  let data;
+  try {
+    data = await getJSON("/api/runs");
+  } catch (e) {
+    $("target").textContent = "Run history unavailable";
+    message("Could not load runs", e.message, loadRuns);
+    return;
+  }
+  const home = data.home || "";
+  const parts = home.split("/").filter(Boolean);
+  $("home").textContent = parts.length > 2 ? "…/" + parts.slice(-2).join("/") : home;
+  $("home").title = home;
+  $("total").textContent = data.runs.length;
   const ol = $("runlist");
   ol.replaceChildren();
   if (!data.runs.length) {
-    ol.append(el("li", "muted", "No runs kept yet: run a command (azhaq run, subs, ports…) and reload."));
+    $("target").textContent = "No saved runs";
+    message("This folder is empty", "Saved runs will appear here. Refresh after saving a run.", loadRuns);
     return;
   }
   for (const r of data.runs) {
     const li = el("li");
-    li.dataset.id = r.id;
-    const t = el("div", "t", r.target || "(no target)");
-    const st = el("span", "badge " + (r.status === "ok" ? "ok" : r.status === "running" ? "" : "bad"), r.status);
-    t.append(st);
-    li.append(t);
-    li.append(el("div", "m", `${r.command} · ${new Date(r.started).toLocaleString()} · ${r.time}`));
-    li.append(el("div", "m", `requests: ${r.requests} · ${r.got}`));
-    li.onclick = () => selectRun(r.id);
+    const button = el("button");
+    button.dataset.id = r.id;
+    const title = el("span", "run-name", runTitle(r));
+    const time = el("small", null, [r.command, shortDate.format(new Date(r.started)), r.time].join(" · "));
+    const sent = r.requests === "not recorded" ? "Requests not recorded" : count.format(r.requests) + (Number(r.requests) === 1 ? " request" : " requests");
+    const tally = el("small", "tally", sent + (r.got === "not recorded" ? "" : " · " + r.got));
+    button.title = [runTitle(r), longDate.format(new Date(r.started)), tally.textContent].join("\n");
+    button.append(title, badge(r.status), time, tally);
+    button.onclick = () => {
+      if (compact.matches) toggleHistory(false);
+      selectRun(button);
+    };
+    li.append(button);
     ol.append(li);
   }
-  const want = decodeURIComponent(location.hash.slice(1));
-  selectRun(data.runs.some((r) => r.id === want) ? want : data.runs[0].id);
+  window.onhashchange = () => {
+    const buttons = [...ol.querySelectorAll("button")];
+    const button = buttons.find(b => encodeURIComponent(b.dataset.id) === location.hash.slice(1)) || buttons[0];
+    if (!button.hasAttribute("aria-current")) selectRun(button, false);
+  };
+  window.onhashchange();
 }
 
-async function selectRun(id) {
-  location.hash = encodeURIComponent(id);
-  for (const li of $("runlist").children) li.classList.toggle("on", li.dataset.id === id);
-  closePanel();
-  selectedGraph = null;
-  $("story").replaceChildren(el("p", "muted", "Reading the run…"));
-  const [run, graph] = await Promise.all([getJSON(`/api/runs/${encodeURIComponent(id)}`), getJSON(`/api/runs/${encodeURIComponent(id)}/graph`)]);
-  current = { id, run, graph, expanded: new Set() };
-  renderStory(run, graph);
-  relayout(true);
+async function selectRun(button, push = true) {
+  const ticket = ++selection;
+  const id = button.dataset.id;
+  const hash = "#" + encodeURIComponent(id);
+  if (hash !== location.hash) history[push ? "pushState" : "replaceState"](null, "", hash);
+  $("runlist").querySelector("[aria-current]")?.removeAttribute("aria-current");
+  button.setAttribute("aria-current", "true");
+  button.scrollIntoView({block:"nearest"});
+  $("graph-focus").textContent = "";
+  current = null;
+  changeMode(graphMode);
+  searchHits.clear();
+  $("search").value = $("matches").textContent = "";
+  $("story").replaceChildren();
+  $("started").textContent = "";
+  $("target").title = $("target").textContent = button.firstChild.textContent;
+  $("status").hidden = $("details").hidden = $("collapse-story").hidden = $("toolbar").hidden = true;
+  message("Loading run…", "");
+  const url = "/api/runs/" + encodeURIComponent(id);
+  try {
+    const [run, graph] = await Promise.all([getJSON(url), getJSON(url + "/graph")]);
+    if (ticket !== selection) return;
+    current = { id, run, graph, expanded: new Set() };
+    $("toolbar").hidden = $("details").hidden = $("collapse-story").hidden = false;
+    renderSummary(run, graph, button);
+    relayout(true);
+  } catch (e) {
+    if (ticket !== selection) return;
+    message("Could not open this run", e.message, () => selectRun(button));
+  }
 }
+
+function renderSummary(run, graph, button) {
+  const rec = run.record;
+  const name = runTitle(rec);
+  document.title = name + " · Azhaq";
+  $("target").title = $("target").textContent = button.firstChild.textContent = name;
+  button.title = [name, longDate.format(new Date(rec.started)), button.lastChild.textContent].join("\n");
+  const status = badge(run.status);
+  status.id = "status";
+  status.title = run.exit_meaning || run.status;
+  $("status").replaceWith(status);
+  $("started").dateTime = rec.started;
+  $("started").textContent = longDate.format(new Date(rec.started));
+
+  function row(label, value) {
+    const line = el("div");
+    line.append(el("dt", null, label), value);
+    summary.append(line);
+  }
+  const summary = el("dl");
+  const command = el("dd", "command", ["azhaq", rec.command, ...(rec.args || [])].join(" "));
+  command.title = command.textContent;
+  row("Asked", command);
+
+  function counts(parts) {
+    const values = el("dd");
+    for (const [value, label] of parts) {
+      const item = el("span");
+      if (value == null) item.append(label + " · Not recorded");
+      else item.append(el("b", null, count.format(value)), " " + label);
+      values.append(item);
+    }
+    return values;
+  }
+  const ledger = run.ledger?.by_class;
+  const sent = ledger ? ledger.target || 0 : rec.summary?.requests;
+  const activity = [[sent, sent === 1 ? "target request" : "target requests"]];
+  if (ledger?.source) activity.push([ledger.source, "to third parties"]);
+  const dns = ledger ? ledger.dns : rec.summary?.dns_queries;
+  if (dns) activity.push([dns, dns === 1 ? "DNS query" : "DNS queries"]);
+  const did = counts(activity);
+  if (run.time !== "-") did.append(el("span", null, "in " + run.time));
+  row("Did", did);
+  const nodes = graph.note && !graph.nodes.length ? null : graph.nodes;
+  const leads = nodes?.filter(n => n.lead).length;
+  const hints = nodes?.filter(n => n.hint && !n.lead).length;
+  row("Got", counts([
+    [nodes?.length, nodes?.length === 1 ? "entity" : "entities"],
+    [leads, leads === 1 ? "finding or lead" : "findings or leads"],
+    [hints, hints === 1 ? "map hint" : "map hints"]
+  ]));
+  $("story").append(summary);
+}
+
+$("details").onclick = () => {
+  selectedGraph = null;
+  draw();
+  const box = showPanel("Run details");
+  renderStory(current.run, current.graph, box);
+};
 
 // ---------- the three sentences ----------
-function renderStory(run, graph) {
+function renderStory(run, graph, box) {
   const rec = run.record;
   const s = rec.summary || null;
-  const box = $("story");
+
   box.replaceChildren();
   const line = (label, text) => {
-    const p = el("p");
-    p.append(el("b", null, label), document.createTextNode(" " + text));
-    box.append(p);
+    box.append(el("h3", null, label), el(label === "Asked" ? "pre" : "p", null, text));
   };
-  line("Asked", `azhaq ${rec.command} ${rec.args.join(" ")}`.trim() + (rec.target ? ` (pointed at ${rec.target})` : ""));
+  line("Asked", `azhaq ${rec.command} ${(rec.args || []).join(" ")}`.trim() + (rec.target ? ` (pointed at ${rec.target})` : ""));
 
   let did;
   const L = run.ledger;
@@ -106,8 +232,8 @@ function renderStory(run, graph) {
   } else {
     did = "what it sent was not recorded";
   }
-  did += `, in ${run.time}. `;
-  did += run.status === "ok" ? "It finished: " + (run.exit_meaning || "exit 0") :
+  did += run.time === "-" ? ". " : ` in ${run.time}. `;
+  did += run.status === "ok" ? "Completed (exit 0). " + (run.exit_meaning || "") :
     run.status === "running" ? "It is still running." :
     run.status === "did not finish" ? "It did not finish: the process stopped before it could say how it ended." :
     `It ended with ${run.status}: ${run.exit_meaning || ""}`;
@@ -126,8 +252,9 @@ function renderStory(run, graph) {
     const got = order.map((t) => `${by[t]} ${by[t] === 1 ? TYPE_ONE[t] || t : TYPE_NAME[t] || t}` + (fresh[t] && fresh[t] !== by[t] ? ` (${fresh[t]} new)` : ""));
     if (nodes.every((n) => n.new)) got.push("all first seen in this run");
     const hints = nodes.filter((n) => n.hint && !n.lead).length;
-    line("Got", got.join(", ") + (leads ? `; ${plural(leads, "finding or lead", "findings or leads")} in red` : "; no findings or leads") +
-      (hints ? `; ${plural(hints, "map hint")} (places to look, not findings)` : ""));
+    got.push(plural(leads, "finding or lead", "findings or leads"));
+    if (hints) got.push(plural(hints, "map hint"));
+    line("Got", got.join(" · "));
   } else if (s && s.counts) {
     line("Got", Object.entries(s.counts).map(([k, v]) => `${v} ${k}`).join(", ") + (graph.note ? ` (${graph.note})` : ""));
   } else {
@@ -135,24 +262,30 @@ function renderStory(run, graph) {
   }
   if (rec.error) box.append(el("p", "muted", "Error: " + rec.error));
 
-  const more = el("details");
-  more.append(el("summary", null, "Details"));
-  const ul = el("ul");
-  const li = (t) => ul.append(el("li", null, t));
-  li("Folder: " + run.dir);
-  if (rec.workspace) li("Workspace: " + rec.workspace);
-  for (const w of rec.wrote || []) li("Wrote: " + w);
+  function group(title, rows, open = false) {
+    if (!rows.length) return;
+    const section = el("details");
+    section.open = open;
+    const list = el("ul");
+    for (const row of rows) list.append(el("li", null, row));
+    section.append(el("summary", null, title), list);
+    box.append(section);
+  }
+  group("Failures", (s?.failed || []).map(f => f.collector + " · " + f.error + (f.count > 1 ? " (×" + f.count + ")" : "")), true);
+  const files = ["Folder · " + run.dir];
+  if (rec.workspace) files.push("Workspace · " + rec.workspace);
+  for (const path of rec.wrote || []) files.push("Wrote · " + path);
+  group("Files", files);
   if (L) {
-    for (const [k, v] of Object.entries(L.by_purpose).sort((a, b) => b[1] - a[1])) li(`${v} requests for ${k}`);
-    for (const h of L.hosts.slice(0, 20)) li(`${h.count} → ${h.name}`);
-    if (L.hosts.length > 20) li(`… and ${L.hosts.length - 20} more hosts`);
-    for (const h of L.sources) li(`${h.count} → ${h.name} (third party)`);
-  } else if (run.ledger_error) li(run.ledger_error);
-  if (s && s.failed) for (const f of s.failed) li(`failed: ${f.collector}: ${f.error}` + (f.count > 1 ? ` (×${f.count})` : ""));
-  if (s && s.notes) for (const n of s.notes) li("note: " + n);
-  if (s && s.next) for (const n of s.next) li("next: " + n);
-  more.append(ul);
-  box.append(more);
+    const purposes = Object.entries(L.by_purpose).sort((a, b) => b[1] - a[1]);
+    group("Requests by purpose", purposes.map(([k, v]) => count.format(v) + " · " + k));
+    const hosts = L.hosts.slice(0, 20).map(h => count.format(h.count) + " · " + h.name);
+    if (L.hosts.length > 20) hosts.push("… and " + (L.hosts.length - 20) + " more hosts");
+    group("Requests by host", hosts);
+    group("Third-party sources", L.sources.map(h => count.format(h.count) + " · " + h.name));
+  } else if (run.ledger_error) box.append(el("p", "muted", run.ledger_error));
+  group("Notes", s?.notes || []);
+  group("Next commands", s?.next || []);
 }
 
 // ---------- graph model: folding and layout ----------
@@ -305,9 +438,7 @@ function relayout(fit) {
     if (!current.adj.has(b)) current.adj.set(b, new Set());
     current.adj.get(a).add(b); current.adj.get(b).add(a);
   }
-  const empty = $("empty");
-  empty.hidden = model.nodes.size > 0;
-  empty.textContent = current.graph.note || "This run kept nothing to draw.";
+  syncControls();
   if (fit) fitView();
   draw();
 }
@@ -317,28 +448,50 @@ const canvas = $("canvas");
 const ctx = canvas.getContext("2d");
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
+let lastSize;
 function resize() {
   const r = canvas.getBoundingClientRect();
   const d = window.devicePixelRatio || 1;
+  const narrow = r.width < 550;
+  const newWidth = narrow ? 152 : 220;
+  if (newWidth !== NODE_W) {
+    NODE_W = newWidth;
+    COL_GAP = narrow ? 194 : 304;
+    if (current?.model) current.box = layout(current.model);
+    autoFit = true;
+  }
+  if (autoFit) fitView(fitAll);
+  else if (lastSize) {
+    view.x += (r.width - lastSize.width) / 2;
+    view.y += (r.height - lastSize.height) / 2;
+  }
+  lastSize = r;
   canvas.width = Math.max(1, r.width * d);
   canvas.height = Math.max(1, r.height * d);
   draw();
 }
 
-function fitView() {
+// Keep the initial labels readable on a small screen. Fit explicitly shows the whole graph.
+let autoFit = true, fitAll = false;
+function fitView(all = false) {
+  autoFit = true;
+  fitAll = all;
   if (!current || !current.box) return;
   const r = canvas.getBoundingClientRect();
   const w = Math.max(1, current.box.cols * COL_GAP - (COL_GAP - NODE_W));
-  const h = Math.max(1, current.box.height);
-  const s = Math.min(1.4, Math.max(0.08, Math.min((r.width - 60) / w, (r.height - 60) / h)));
-  view = { s, x: (r.width - w * s) / 2, y: Math.max(20, (r.height - h * s) / 2) };
+  const h = current.box.height + 28;
+  const pad = r.width < 550 ? 50 : 75;
+  const fit = Math.min((r.width - pad) / w, (r.height - 40) / h);
+  const s = Math.min(1.25, Math.max(all ? 0.001 : 0.85, fit));
+  const x = Math.max(16, (r.width - w * s) / 2);
+  const y = (r.height - h * s) / 2 + 36 * s;
+  view = { s, x, y };
 }
 
 function label(n) {
   let t = n.fold ? n.key : n.type === "URL" ? shortURL(n.key) : n.key;
   if (n.type === "Port" && !n.fold) t = "port " + t;
-  if (n.status && !n.fold) t += "  " + n.status;
-  return t.length > 34 ? t.slice(0, 33) + "…" : t;
+  return t;
 }
 function shortURL(u) {
   try { const x = new URL(u); return (x.pathname + x.search) || "/"; } catch { return u; }
@@ -346,13 +499,14 @@ function shortURL(u) {
 
 function draw() {
   if (graphMode === "execution") { drawExecution(); return; }
+  $("scale").textContent = view.s < .01 ? "<1%" : Math.round(view.s * 100) + "%";
   const d = window.devicePixelRatio || 1;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!current || !current.model) return;
   ctx.setTransform(view.s * d, 0, 0, view.s * d, view.x * d, view.y * d);
   const C = { fg: css("--fg"), muted: css("--muted"), line: css("--line"), card: css("--card"), accent: css("--accent"),
-    lead: css("--lead"), leadbg: css("--leadbg"), fold: css("--fold"), edge: css("--edge"), hi: css("--hi") };
+    lead: css("--lead"), leadbg: css("--leadbg"), border: css("--border"), sel: css("--sel"),  edge: css("--edge"), hi: css("--hi") };
   const r = canvas.getBoundingClientRect();
   const vx0 = -view.x / view.s - NODE_W, vy0 = -view.y / view.s - NODE_H;
   const vx1 = (r.width - view.x) / view.s, vy1 = (r.height - view.y) / view.s;
@@ -370,58 +524,100 @@ function draw() {
     ctx.globalAlpha = hover && !lit ? 0.25 : 1;
     ctx.beginPath();
     const x1 = L.x + NODE_W, y1 = L.y + NODE_H / 2, x2 = R.x, y2 = R.y + NODE_H / 2;
-    if (L.x === R.x) { ctx.moveTo(L.x + NODE_W, y1); ctx.lineTo(R.x + NODE_W, y2); } else {
+    if (L.x === R.x) { ctx.moveTo(L.x + NODE_W, y1); ctx.bezierCurveTo(x1 + 28, y1, x1 + 28, y2, x1, y2); } else {
       const mx = (x1 + x2) / 2;
       ctx.moveTo(x1, y1); ctx.bezierCurveTo(mx, y1, mx, y2, x2, y2);
     }
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  const small = view.s < 0.35;
-  ctx.font = "12px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const small = view.s < 0.4;
+  const line = 1 / Math.max(view.s, 0.5);
+  const rect = (x,y,w,h,r) => {
+    ctx.beginPath();
+    ctx.roundRect(x,y,w,h,r);
+  };
+  const font = NODE_W < 180 ? "12px monospace" : "13px monospace";
   ctx.textBaseline = "middle";
+  const headings = new Map();
   for (const n of nodes.values()) {
+    if (!headings.has(n.x)) headings.set(n.x, new Set());
+    headings.get(n.x).add(TYPE_NAME[n.type] || n.type);
     if (!inView(n)) continue;
     const dim = hover && n.id !== hover && !near.has(n.id);
-    ctx.globalAlpha = dim ? 0.3 : 1;
-    ctx.fillStyle = n.lead ? C.leadbg : n.fold ? C.line : C.card;
-    const fresh = n.new && !current.allNew;
-    ctx.strokeStyle = n.lead ? C.lead : n.fold ? C.fold : C.muted;
-    ctx.lineWidth = (n.lead || n.id === selectedGraph ? 2 : 1) / Math.max(view.s, 0.5);
+    ctx.globalAlpha = dim ? 0.45 : 1;
+    const active = n.id === selectedGraph || n.id === hover;
+    const tone = n.lead ? C.lead : n.fold ? C.accent : C.fg;
+    ctx.fillStyle = n.lead ? C.leadbg : n.fold ? C.sel : C.card;
+    ctx.strokeStyle = active ? C.accent : n.lead ? C.lead : n.passive ? C.muted : C.border;
+    ctx.lineWidth = (active ? 2 : 1) * line;
     ctx.setLineDash(n.passive ? [4, 3] : []);
-    ctx.beginPath();
-    ctx.roundRect(n.x, n.y, NODE_W, NODE_H, 6);
+    rect(n.x, n.y, NODE_W, NODE_H, 3);
     ctx.fill(); ctx.stroke();
     ctx.setLineDash([]);
-    if (fresh) { ctx.strokeStyle=C.accent;ctx.lineWidth=2/Math.max(view.s,.5);ctx.beginPath();ctx.moveTo(n.x+2,n.y+4);ctx.lineTo(n.x+2,n.y+NODE_H-4);ctx.stroke(); }
-    if (n.id === selectedGraph) { ctx.strokeStyle=C.accent;ctx.lineWidth=2/Math.max(view.s,.5);ctx.strokeRect(n.x-3,n.y-3,NODE_W+6,NODE_H+6); }
-    if (n.hint && !n.lead) { // a map hint: a small dot, not a finding's colour
-      ctx.fillStyle = C.hi; ctx.beginPath(); ctx.arc(n.x + NODE_W - 9, n.y + NODE_H / 2, 3.5, 0, 7); ctx.fill();
+    if (n.new && !current.allNew) {
+      ctx.fillStyle = C.accent;
+      rect(n.x+2, n.y+6, 3, NODE_H-12, 2);
+      ctx.fill();
     }
-    if (searchHits.has(n.id)) {
-      ctx.strokeStyle = C.hi; ctx.lineWidth = 3 / Math.max(view.s, 0.5);
-      ctx.strokeRect(n.x - 3, n.y - 3, NODE_W + 6, NODE_H + 6);
+    if (n.id === selectedGraph || searchHits.has(n.id)) {
+      ctx.strokeStyle = searchHits.has(n.id) ? C.hi : C.accent;
+      ctx.lineWidth = 2 * line;
+      rect(n.x-3, n.y-3, NODE_W+6, NODE_H+6, 4);
+      ctx.stroke();
     }
-    if (!small) {
-      ctx.fillStyle = n.noise ? C.muted : n.lead ? C.lead : C.fg;
-      const caps=Array.isArray(n.capabilities)?n.capabilities.filter(id=>CAP_PATHS[id]):[];
-      if(caps.length){ ctx.save();ctx.translate(n.x+6,n.y+5);ctx.scale(.5,.5);ctx.strokeStyle=C.fg;ctx.lineWidth=2;ctx.stroke(new Path2D(CAP_PATHS[caps[0]]));ctx.restore(); }
-      const suffix=caps.length>1?' +'+(caps.length-1):'';
-      ctx.fillText(label(n)+suffix, n.x + (caps.length?26:8), n.y + NODE_H / 2, NODE_W-(caps.length?34:16));
+    const cy = n.y + NODE_H/2;
+    let left = n.x + 10, right = n.x + NODE_W - 9;
+    if (n.hint && !n.lead) {
+      ctx.fillStyle = C.hi;
+      ctx.beginPath(); ctx.arc(right-3, cy, 3.5, 0, 7); ctx.fill();
+      right -= 14;
     }
+    if (small) continue;
+    const caps = (n.capabilities || []).filter(id => CAP_PATHS[id]);
+    if (n.fold) {
+      ctx.font = "600 17px system-ui";
+      ctx.fillStyle = tone;
+      ctx.fillText("+", left, cy);
+      left += 19;
+    } else if (caps.length) {
+      ctx.save();
+      ctx.translate(left-2, cy-8); ctx.scale(.58,.58);
+      ctx.strokeStyle = active ? C.accent : C.muted; ctx.lineWidth = 2;
+      ctx.stroke(new Path2D(CAP_PATHS[caps[0]]));
+      ctx.restore();
+      left += 18;
+    }
+    if (n.status && !n.fold) {
+      ctx.fillStyle = n.status >= 200 && n.status < 300 ? C.accent : C.muted;
+      ctx.font = "12px monospace";
+      ctx.fillText(String(n.status), right-22, cy);
+      right -= 28;
+    }
+    if (caps.length > 1) {
+      ctx.fillStyle = C.muted;
+      ctx.font = "12px system-ui";
+      ctx.fillText("+" + (caps.length - 1), right-18, cy);
+      right -= 23;
+    }
+    ctx.fillStyle = n.noise ? C.muted : tone;
+    ctx.font = font;
+    let text = label(n);
+    if (text.length > 40 || ctx.measureText(text).width > right-left) {
+      text = text.slice(0, 40);
+      while (text && ctx.measureText(text + "…").width > right-left) text = text.slice(0,-1);
+      text += "…";
+    }
+    ctx.fillText(text, left, cy);
   }
   ctx.globalAlpha = 1;
-  // Column headings.
   if (!small) {
-    const seen = new Map();
-    for (const n of nodes.values()) if (!seen.has(n.x)) seen.set(n.x, n.type);
+    ctx.font = "600 11px Hubot, sans-serif";
     ctx.fillStyle = C.muted;
-    for (const [x, t] of seen) {
-      const types = new Set([...nodes.values()].filter((n) => n.x === x).map((n) => TYPE_NAME[n.type] || n.type));
-      ctx.fillText([...types].join(" · "), x, -14);
-    }
+    for (const [x, types] of headings) ctx.fillText([...types].join(" · ").toUpperCase(), x+2, -21, NODE_W);
   }
 }
+
 
 // ---------- interaction ----------
 function at(ev) {
@@ -433,41 +629,77 @@ function at(ev) {
   return null;
 }
 let drag = null;
-canvas.addEventListener("mousedown", (ev) => { drag = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y, moved: false }; canvas.classList.add("drag"); });
-window.addEventListener("mouseup", (ev) => {
-  canvas.classList.remove("drag");
-  if (drag && !drag.moved) { const n = at(ev); if (n) openNode(n); }
-  drag = null;
+function clearHover() {
+  canvas.classList.remove("over");
+  canvas.title = "";
+  if (hover) { hover = null; draw(); }
+}
+canvas.addEventListener("pointerdown", ev => {
+  if (!ev.isPrimary || ev.button !== 0) return;
+  $("legend-toggle").setAttribute("aria-expanded", "false");
+  canvas.setPointerCapture(ev.pointerId);
+  drag = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y, moved: false };
 });
-window.addEventListener("mousemove", (ev) => {
+canvas.addEventListener("pointerup", ev => {
+  if (!ev.isPrimary || !drag) return;
+  if (!drag.moved) {
+    const n = at(ev);
+    if (n) openNode(n);
+  }
+  drag = null;
+  canvas.classList.remove("drag");
+});
+canvas.addEventListener("pointercancel", () => { drag = null; canvas.classList.remove("drag"); });
+canvas.addEventListener("pointerleave", clearHover);
+canvas.addEventListener("pointermove", ev => {
+  if (!ev.isPrimary) return;
   if (drag) {
     const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+    if (!drag.moved || graphMode === "execution") return;
+    autoFit = false;
+    canvas.classList.add("drag");
     view.x = drag.vx + dx; view.y = drag.vy + dy; draw();
     return;
   }
-  if (ev.target !== canvas) return;
   const n = at(ev);
-  const id = n ? n.id : null;
-  canvas.title = n ? (n.fold ? n.key + " (click to open)" : `${n.type}: ${n.key}`) : "";
+  const id = n?.id || null;
+  canvas.classList.toggle("over", !!n);
+  canvas.title = n ? (n.fold ? n.key + " (click to open)" : n.type + ": " + n.key) : "";
   if (id !== hover) { hover = id; draw(); }
 });
-canvas.addEventListener("wheel", (ev) => {
+
+function zoom(k, mx = canvas.clientWidth/2, my = canvas.clientHeight/2) {
+  autoFit = false;
+  const s = Math.min(3, Math.max(0.001, view.s * k));
+  view.x = mx - ((mx - view.x) * s) / view.s;
+  view.y = my - ((my - view.y) * s) / view.s;
+  view.s = s;
+  draw();
+}
+canvas.addEventListener("wheel", ev => {
+  if (graphMode !== "results" || ev.ctrlKey) return;
   ev.preventDefault();
   const r = canvas.getBoundingClientRect();
-  const mx = ev.clientX - r.left, my = ev.clientY - r.top;
-  const k = Math.exp(-ev.deltaY * 0.0015);
-  const s = Math.min(3, Math.max(0.03, view.s * k));
-  view.x = mx - ((mx - view.x) * s) / view.s; view.y = my - ((my - view.y) * s) / view.s; view.s = s;
-  draw();
+  zoom(Math.exp(-ev.deltaY * 0.0015), ev.clientX-r.left, ev.clientY-r.top);
 }, { passive: false });
-window.addEventListener("resize", resize);
-$("fit").onclick = () => { fitView(); draw(); };
+$("minus").onclick = () => zoom(.8);
+$("plus").onclick = () => zoom(1.25);
+$("fit").onclick = () => { fitView(true); draw(); };
 $("unfold").onclick = () => {
   if (!current) return;
-  for (const n of current.model.nodes.values()) if (n.fold) current.expanded.add(n.id);
+  if ($("unfold").dataset.action === "fold") {
+    current.expanded.clear();
+    $("search").value = $("matches").textContent = "";
+    searchHits.clear();
+    selectedGraph = null;
+    closePanel();
+  } else {
+    for (const n of current.model.nodes.values()) if (n.fold) current.expanded.add(n.id);
+  }
   relayout(true);
 };
+
 $("search").addEventListener("input", (ev) => {
   const q = ev.target.value.trim().toLowerCase();
   searchHits = new Set();
@@ -481,36 +713,57 @@ $("search").addEventListener("input", (ev) => {
     relayout(false);
     const first = [...searchHits].map((id) => current.model.nodes.get(id)).find(Boolean);
     if (first) {
+      autoFit = false;
       const r = canvas.getBoundingClientRect();
       view.x = r.width / 2 - (first.x + NODE_W / 2) * view.s; view.y = r.height / 2 - first.y * view.s;
     }
   }
+  $("matches").textContent = q ? (searchHits.size ? count.format(searchHits.size) : "No matches") : "";
   draw();
 });
 
 // ---------- side panel ----------
-function closePanel() { $("panel").hidden = true; if (graphMode === "execution") requestAnimationFrame(resize); }
+let panelRevision = 0, returnFocus;
+function showPanel(title) {
+  panelRevision++;
+  if (!$("panel").contains(document.activeElement)) returnFocus = document.activeElement;
+  $("ptitle").textContent = title;
+  $("panel").hidden = false;
+  $("panel").scrollTop = 0;
+  $("close").focus({preventScroll:true});
+  $("pbody").replaceChildren();
+  return $("pbody");
+}
+function closePanel() {
+  panelRevision++;
+  const restore = $("panel").contains(document.activeElement);
+  $("panel").hidden = true;
+  if (restore) returnFocus?.focus({preventScroll:true});
+  draw();
+}
 $("close").onclick = closePanel;
 
 async function openNode(n) {
   if (n.execution) { showExecution(n); return; }
   selectedGraph = n.id;
   if (n.fold) {
+    selectedGraph = hover = null;
     current.expanded.add(n.id);
-    relayout(false);
+    relayout(true);
     return;
   }
-  $("panel").hidden = false;
-  $("ptitle").textContent = n.key;
-  const body = $("pbody");
+  const body = showPanel(n.key);
+  const revision = panelRevision;
+  draw();
   body.replaceChildren(el("p", "muted", "Reading…"));
   let data;
   try {
     data = await getJSON(`/api/runs/${encodeURIComponent(current.id)}/node/${encodeURIComponent(n.id)}`);
   } catch (e) {
-    body.replaceChildren(el("p", null, e.message));
+    if (revision === panelRevision) body.replaceChildren(el("p", null, e.message));
     return;
   }
+  if (revision !== panelRevision) return;
   body.replaceChildren();
   const e = data.entity;
   const facts = [
@@ -523,8 +776,8 @@ async function openNode(n) {
   if (n.hint) facts.push(["Map hint", n.hint + " (a place to look, not a finding)"]);
   if (n.status) facts.push(["Status", String(n.status)]);
   for (const [k, v] of facts) {
-    const p = el("p");
-    p.append(el("b", null, k + ": "), document.createTextNode(v));
+    const p = el("p", "fact");
+    p.append(el("b", null, k), el("span", null, v));
     body.append(p);
   }
   if (data.curl) {
@@ -591,19 +844,22 @@ function appendCollectorFacts(body, name) {
 }
 function drawExecution() {
   const d=window.devicePixelRatio||1, r=canvas.getBoundingClientRect();
-  ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,r.width,r.height);executionNodes=[];if(!current)return;
-  const cx=r.width/2, cy=r.height/2, rx=Math.max(40,Math.min(300,(r.width-150)/2)), ry=Math.max(40,Math.min(180,(r.height-130)/2));
+  ctx.textBaseline="alphabetic";ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,r.width,r.height);executionNodes=[];if(!current)return;
+  const cx = r.width / 2, cy = r.height / 2 - 6;
+  const rx = Math.max(40, Math.min(300, (r.width - 150) / 2));
+  const ry = Math.max(40, Math.min(180, (r.height - 94) / 2));
+  const radius = Math.min(28, ry / 3, rx / 4);
   const focused=CAPABILITIES.find(c=>c.id===focusCapability), caps=focused?[focused]:CAPABILITIES;
   const nodes=[];
   if(focused) {
-    nodes.push({id:'cap:'+focused.id,key:focused.name,type:'Capability',execution:true,capability:focused,x:cx,y:cy,radius:31});
+    nodes.push({id:'cap:'+focused.id,key:focused.name,type:'Capability',execution:true,capability:focused,x:cx,y:cy,radius:radius+3});
     const own=(focused.collectors||[]).map(name=>'azhaq-'+name), external=[];
     for(const name of own){const parent=COLLECTORS.find(c=>c.name===name)?.after;if(parent&&!own.includes(parent)&&!external.includes(parent))external.push(parent)}
-    [...own,...external].forEach((name,i,all)=>{const a=-Math.PI/2+i*Math.PI*2/all.length;nodes.push({id:'collector:'+name,key:name,type:'Collector',execution:true,collector:name,capability:focused,external:!own.includes(name),x:cx+rx*Math.cos(a),y:cy+ry*Math.sin(a),radius:24})});
+    [...own,...external].forEach((name,i,all)=>{const a=-Math.PI/2+i*Math.PI*2/all.length;nodes.push({id:'collector:'+name,key:name,type:'Collector',execution:true,collector:name,capability:focused,external:!own.includes(name),x:cx+rx*Math.cos(a),y:cy+ry*Math.sin(a),radius:radius-3})});
   } else {
     ctx.strokeStyle=css('--line');ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);ctx.stroke();
-    ctx.fillStyle=css('--fg');ctx.font='600 22px Arial, sans-serif';ctx.textAlign='center';ctx.fillText('azhaq',cx,cy+8);
-    caps.forEach((cap,i)=>{const a=-Math.PI/2+i*Math.PI/4;nodes.push({id:'cap:'+cap.id,key:cap.name,type:'Capability',execution:true,capability:cap,x:cx+rx*Math.cos(a),y:cy+ry*Math.sin(a),radius:28})});
+    ctx.fillStyle=css('--fg');ctx.font='600 26px Display, sans-serif';ctx.textAlign='center';ctx.fillText('azhaq',cx,cy+8);
+    caps.forEach((cap,i)=>{const a=-Math.PI/2+i*Math.PI/4;nodes.push({id:'cap:'+cap.id,key:cap.name,type:'Capability',execution:true,capability:cap,x:cx+rx*Math.cos(a),y:cy+ry*Math.sin(a),radius})});
   }
   const nodeMap=new Map(nodes.filter(n=>n.collector).map(n=>[n.collector,n]));
   if(focused)for(const n of nodes.filter(n=>n.collector)) {
@@ -613,13 +869,13 @@ function drawExecution() {
   }
   ctx.textAlign='center';
   for(const n of nodes) {
-    const active=selectedGraph===n.id, used=n.collector?collectorFacts(n.collector).used:(n.capability.collectors||[]).some(name=>collectorFacts('azhaq-'+name).used);
-    n.used=used;executionNodes.push(n);ctx.fillStyle=css('--card');ctx.strokeStyle=active?css('--accent'):used?css('--fg'):css('--line');ctx.lineWidth=active?2:1;
-    ctx.beginPath();ctx.roundRect(n.x-n.radius,n.y-n.radius,n.radius*2,n.radius*2,6);ctx.fill();ctx.stroke();
+    const active=selectedGraph===n.id || hover===n.id, used=n.collector?collectorFacts(n.collector).used:(n.capability.collectors||[]).some(name=>collectorFacts('azhaq-'+name).used);
+    n.used=used;executionNodes.push(n);ctx.fillStyle=css(used?'--sel':'--card');ctx.strokeStyle=active||used?css('--accent'):css('--border');ctx.lineWidth=active?2:1;
+    ctx.beginPath();ctx.roundRect(n.x-n.radius,n.y-n.radius,n.radius*2,n.radius*2,3);ctx.fill();ctx.stroke();
     if(used){ctx.strokeStyle=css('--fg');ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(n.x-n.radius,n.y-8);ctx.lineTo(n.x-n.radius,n.y+8);ctx.stroke()}
     if(n.collector){const meta=COLLECTORS.find(c=>c.name===n.collector);ctx.fillStyle=used?css('--fg'):css('--muted');ctx.font='12px Arial,sans-serif';ctx.fillText(meta?.kind==='passive'?'○':meta?.kind==='touch'?'●':'◇',n.x,n.y+4)}
-    else{ctx.save();ctx.translate(n.x-14,n.y-14);ctx.strokeStyle=used?css('--fg'):css('--muted');ctx.lineWidth=2;ctx.stroke(new Path2D(CAP_PATHS[n.capability.id]));ctx.restore()}
-    ctx.fillStyle=used?css('--fg'):css('--muted');ctx.font='12px Arial,sans-serif';ctx.fillText(n.collector?n.key.replace('azhaq-','')+(n.external?' · external':''):n.key,n.x,n.y+n.radius+16);
+    else{ctx.save();ctx.translate(n.x-14,n.y-14);ctx.strokeStyle=used?css('--accent'):css('--muted');ctx.lineWidth=2;ctx.stroke(new Path2D(CAP_PATHS[n.capability.id]));ctx.restore()}
+    ctx.fillStyle=used?css('--fg'):css('--muted');ctx.font='12px Hubot,sans-serif';ctx.fillText(n.collector?n.key.replace('azhaq-','')+(n.external?' · external':''):n.key,n.x,n.y+n.radius+16);
   }
   ctx.textAlign='start';
 }
@@ -627,8 +883,7 @@ function showExecution(node) {
   selectedGraph=node.id;
   if(!node.collector) focusCapability=focusCapability===node.capability.id?null:node.capability.id;
   $('execution-back').hidden=!focusCapability;
-  $('panel').hidden=false;$('ptitle').textContent=node.key;
-  const body=$('pbody');body.replaceChildren();
+  const body = showPanel(node.key);
   if(node.collector) {
     const meta=COLLECTORS.find(c=>c.name===node.collector)||{};
     body.append(el('p',null,'Kind: '+(meta.kind||'not recorded')),el('p',null,'Inputs: '+(meta.inputs?.join(', ')||'not recorded')),el('p',null,'Outputs: '+(meta.outputs?.join(', ')||'not recorded')),el('p',null,'Declared after: '+(meta.after||'none')));
@@ -639,42 +894,122 @@ function showExecution(node) {
     if(!names.length) body.append(el('p','muted','Stage details: not recorded.'));
     for(const short of names) {const full='azhaq-'+short,meta=COLLECTORS.find(c=>c.name===full)||{},item=el('div','obs');item.append(el('strong',null,full),el('p','muted',(meta.kind||'not recorded')+' · '+(collectorFacts(full).used?'Used':'Available')));appendCollectorFacts(item,full);body.append(item)}
   }
-  // Grid tracks change when the panel opens; wait until layout has settled.
-  requestAnimationFrame(resize);
+  draw();
 }
-$('execution').addEventListener('click',()=>{graphMode='execution';focusCapability=null;selectedGraph=null;for(const id of ['search','fit','unfold','legend'])$(id).hidden=true;$('execution-back').hidden=true;$('execution').setAttribute('aria-pressed','true');$('results').setAttribute('aria-pressed','false');closePanel();draw()});
-$('execution-back').addEventListener('click',()=>{focusCapability=null;selectedGraph=null;$('execution-back').hidden=true;closePanel();draw()});
-$('results').addEventListener('click',()=>{graphMode='results';selectedGraph=null;for(const id of ['search','fit','unfold','legend'])$(id).hidden=false;$('execution-back').hidden=true;$('execution').setAttribute('aria-pressed','false');$('results').setAttribute('aria-pressed','true');closePanel();draw()});
-canvas.addEventListener('keydown',event=>{if(!current)return;const nodes=graphMode==='execution'?executionNodes:[...current.model.nodes.values()];if(!nodes.length)return;const currentNode=nodes.find(n=>n.id===selectedGraph);let next=null;if(['ArrowRight','ArrowLeft','ArrowUp','ArrowDown'].includes(event.key)){const vector={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[event.key];if(!currentNode)next=nodes[0];else{const options=nodes.filter(n=>n.id!==currentNode.id).map(n=>{const dx=n.x-currentNode.x,dy=n.y-currentNode.y,forward=dx*vector[0]+dy*vector[1],side=Math.abs(dx*vector[1]-dy*vector[0]);return {n,forward,score:forward+2*side}}).filter(v=>v.forward>0).sort((a,b)=>a.score-b.score);next=options[0]?.n}event.preventDefault();if(next){selectedGraph=next.id;hover=next.id;if(graphMode==='results'){const r=canvas.getBoundingClientRect();view.x=r.width/2-(next.x+NODE_W/2)*view.s;view.y=r.height/2-(next.y+NODE_H/2)*view.s} $('graph-focus').textContent=next.key;draw()}}else if((event.key==='Enter'||event.key===' ')&&currentNode){event.preventDefault();openNode(currentNode)}});
-
-new ResizeObserver(() => resize()).observe(canvas.parentElement);
-resize();
-loadRuns().catch((e) => $("story").replaceChildren(el("p", null, "Could not read the runs: " + e.message)));
-
-// Shell controls retain the original application IDs and API code.
-(() => {
-  const root = document.documentElement, theme = document.getElementById('theme');
-  const saved = (() => { try { return localStorage.getItem('azhaq-ui-theme') || 'system'; } catch { return 'system'; } })();
-  function applyTheme(value) {
-    if (value === 'system') delete root.dataset.theme; else root.dataset.theme = value;
-    theme.value = value;
-    try { localStorage.setItem('azhaq-ui-theme', value); } catch {}
-    window.dispatchEvent(new Event('resize'));
+canvas.addEventListener("keydown", event => {
+  if (!current?.model) return;
+  const nodes = graphMode === "execution" ? executionNodes : [...current.model.nodes.values()];
+  const selected = nodes.find(n => n.id === selectedGraph);
+  if ((event.key === "Enter" || event.key === " ") && selected) {
+    event.preventDefault();
+    openNode(selected);
+    return;
   }
-  applyTheme(['system','light','dark'].includes(saved) ? saved : 'system');
-  theme.addEventListener('change', () => applyTheme(theme.value));
-  const runs = document.getElementById('collapse-runs');
-  runs.setAttribute('aria-expanded', String(!matchMedia('(max-width:720px)').matches));
-  runs.addEventListener('click', () => {
-    const mobile = matchMedia('(max-width:720px)').matches;
-    const open = mobile ? document.body.classList.toggle('mobile-runs') : !document.body.classList.toggle('runs-collapsed');
-    runs.setAttribute('aria-expanded', String(open));
-    window.dispatchEvent(new Event('resize'));
-  });
-  const story = document.getElementById('collapse-story');
-  story.addEventListener('click', () => {
-    const open = !document.body.classList.toggle('story-collapsed');
-    story.setAttribute('aria-expanded', String(open));
-    window.dispatchEvent(new Event('resize'));
-  });
-})();
+  const vector = {ArrowRight:[1,0], ArrowLeft:[-1,0], ArrowDown:[0,1], ArrowUp:[0,-1]}[event.key];
+  if (!vector) return;
+  event.preventDefault();
+  let next = selected ? null : nodes[0];
+  if (selected) {
+    let best = Infinity;
+    for (const n of nodes) {
+      const dx = n.x - selected.x, dy = n.y - selected.y;
+      const forward = dx * vector[0] + dy * vector[1];
+      const side = Math.abs(dx * vector[1] - dy * vector[0]);
+      const score = forward + 2 * side;
+      if (forward > 0 && score < best) {
+        best = score;
+        next = n;
+      }
+    }
+  }
+  if (!next) return;
+  selectedGraph = hover = next.id;
+  if (graphMode === "results") {
+    autoFit = false;
+    view.x = canvas.clientWidth/2 - (next.x + NODE_W/2) * view.s;
+    view.y = canvas.clientHeight/2 - (next.y + NODE_H/2) * view.s;
+  }
+  $("graph-focus").textContent = next.key;
+  draw();
+});
+
+function syncControls() {
+  const results = graphMode === "results";
+  const visible = !!current?.model?.nodes.size;
+  $("tools").hidden = $("controls").hidden = !results || !visible;
+  $("empty").hidden = !results || visible;
+  if (!current) return;
+  if (!visible && results) message("No graph to display", current.graph.note || "This run saved no entities.");
+  const folded = [...current.model.nodes.values()].some(n => n.fold);
+  $("unfold").hidden = !folded && !current.expanded.size;
+  $("unfold").dataset.action = folded ? "unfold" : "fold";
+  $("unfold").lastElementChild.textContent = folded ? "Unfold all" : "Fold all";
+}
+
+function changeMode(mode) {
+  graphMode = mode;
+  focusCapability = selectedGraph = hover = null;
+  $("legend-toggle").setAttribute("aria-expanded", "false");
+  $("execution-back").hidden = true;
+  for (const id of ["results","execution"]) $(id).setAttribute("aria-pressed", String(mode === id));
+  closePanel();
+  syncControls();
+  draw();
+}
+$("results").onclick = () => changeMode("results");
+$("execution").onclick = $("execution-back").onclick = () => changeMode("execution");
+const legend = $("legend-toggle");
+legend.onclick = () => legend.setAttribute("aria-expanded", String(legend.getAttribute("aria-expanded") !== "true"));
+
+function toggleHistory(open) {
+  document.body.classList.toggle("mobile-runs", open && compact.matches);
+  document.body.classList.toggle("runs-collapsed", !open && !compact.matches);
+  $("scrim").hidden = !(open && compact.matches);
+  $("collapse-runs").setAttribute("aria-expanded", String(open));
+  document.querySelector("main").inert = !$("scrim").hidden;
+  $("panel").inert = !$("scrim").hidden;
+  if (compact.matches && open) $("dismiss-runs").focus();
+  if (compact.matches && !open && $("runs").contains(document.activeElement)) $("collapse-runs").focus();
+}
+$("collapse-runs").onclick = () => toggleHistory($("collapse-runs").getAttribute("aria-expanded") !== "true");
+$("dismiss-runs").onclick = $("scrim").onclick = () => toggleHistory(false);
+compact.onchange = () => toggleHistory(!compact.matches);
+$("collapse-runs").setAttribute("aria-expanded", String(!compact.matches));
+$("collapse-story").onclick = () => {
+  $("story").hidden = !$("story").hidden;
+  $("collapse-story").setAttribute("aria-expanded", String(!$("story").hidden));
+};
+const shallow = matchMedia("(max-height:500px)");
+function adaptSummary() {
+  $("story").hidden = shallow.matches;
+  $("collapse-story").setAttribute("aria-expanded", String(!shallow.matches));
+}
+shallow.onchange = adaptSummary;
+adaptSummary();
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  if (!$("scrim").hidden) toggleHistory(false);
+  else if (!$("panel").hidden) closePanel();
+  else if (legend.getAttribute("aria-expanded") === "true") legend.click();
+});
+
+const systemDark = matchMedia("(prefers-color-scheme:dark)");
+function applyTheme() {
+  const choice = $("theme").value;
+  document.documentElement.dataset.theme = choice === "system" ? (systemDark.matches ? "dark" : "light") : choice;
+  draw();
+}
+try {
+  const saved = localStorage.getItem("azhaq-ui-theme");
+  if (["light", "dark", "system"].includes(saved)) $("theme").value = saved;
+} catch {}
+$("theme").onchange = () => {
+  try { localStorage.setItem("azhaq-ui-theme", $("theme").value); } catch {}
+  applyTheme();
+};
+systemDark.onchange = applyTheme;
+applyTheme();
+new ResizeObserver(resize).observe(canvas.parentElement);
+resize();
+document.fonts.ready.then(draw);
+loadRuns();

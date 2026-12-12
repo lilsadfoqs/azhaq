@@ -28,7 +28,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/media/ui-results-light.png">
-    <img alt="azhaq ui: a run told in three sentences, and the graph of what it found" src="docs/media/ui-results-dark.png" width="900">
+    <img alt="Azhaq showing a saved demo run, its summary and the results graph" src="docs/media/ui-results-dark.png" width="900">
   </picture>
 </p>
 
