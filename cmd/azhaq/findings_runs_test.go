@@ -221,7 +221,8 @@ func runScriptSite(t *testing.T, url, db string) {
 }
 
 // huntShape is hunt's rows by key, with their score and reasons and without
-// the run: what must not change when the same site is mapped twice.
+// the run and the time of the answer: what must not change when the same
+// site is mapped twice.
 func huntShape(t *testing.T, db string, extra ...string) (map[string]string, string) {
 	t.Helper()
 	out, errOut, err := captureBoth(t, func() error { return cmdHunt(append([]string{"-db", db, "-json", "-limit", "500"}, extra...)) })
@@ -231,6 +232,9 @@ func huntShape(t *testing.T, db string, extra ...string) (map[string]string, str
 	rows := map[string]string{}
 	for _, r := range jsonLines(t, out) {
 		delete(r, "run")
+		if p, ok := r["proof"].(map[string]any); ok {
+			delete(p, "observed_at") // the clock, not the finding
+		}
 		raw, _ := json.Marshal(r)
 		rows[fmt.Sprint(r["key"])] = strings.ReplaceAll(string(raw), db, "DB")
 	}
@@ -438,5 +442,44 @@ func TestFoldedHintsOfTwoRunsAreTheirUnion(t *testing.T) {
 	}
 	if got != 3 {
 		t.Errorf("beyond-depth folds %d hints after two runs of 2 (one shared), want the 3 distinct", got)
+	}
+}
+
+// A site mapped twice into one workspace is hunted as it is after one run:
+// the same rows, once each, with the same score and reasons.
+func TestHuntListsARepeatedFindingOnce(t *testing.T) {
+	site := everyKindSite()
+	t.Cleanup(site.Close)
+	t.Chdir(t.TempDir())
+	one, two := filepath.Join(t.TempDir(), "one.db"), filepath.Join(t.TempDir(), "two.db")
+	for _, db := range []string{one, two, two} {
+		if _, _, code := runContract(t, "run", "-url", site.URL+"/", "-db", db, "-allow", "127.0.0.1", "-graphql", "-no-tech", "-no-paths", "-no-favicon", "-sources", "none", "-ledger", "off"); code != exitOK && code != exitPartial {
+			t.Fatalf("exit %d", code)
+		}
+	}
+	want, _ := huntShape(t, one)
+	got, _ := huntShape(t, two)
+	if len(want) < 4 {
+		t.Fatalf("one run ranks %d rows", len(want))
+	}
+	for k, w := range want {
+		if g := got[k]; g != strings.ReplaceAll(w, one, two) {
+			t.Errorf("row %s\n one run:  %s\n two runs: %s", k, w, g)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("%d rows after two runs, %d after one", len(got), len(want))
+	}
+	out, _, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", two, "-json", "-limit", "500"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]bool{}
+	for _, r := range jsonLines(t, out) {
+		k := fmt.Sprint(r["tier"], r["type"], r["key"])
+		if keys[k] {
+			t.Errorf("row %s listed twice", k)
+		}
+		keys[k] = true
 	}
 }

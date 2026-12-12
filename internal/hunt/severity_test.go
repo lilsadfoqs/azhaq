@@ -83,7 +83,8 @@ func TestOneReadSaysWhatWasNotTested(t *testing.T) {
 			t.Errorf("%s %s: a row of one read says nothing of what it did not test", c.label, c.kind)
 		}
 	}
-	for _, c := range []struct{ label, kind string }{{"proved", "default-login"}, {"proved", "cross-role-access"}, {"lead", "hint"}} {
+	for _, c := range []struct{ label, kind string }{{"proved", "default-login"}, {"proved", "cross-role-access"}, {"lead", "hint"},
+		{"proved", "sql-error"}, {"proved", "debug-page"}, {"proved", "directory-listing"}, {"proved", "graphql-schema"}, {"proved", "error-disclosure"}, {"proved", "exposed-file"}, {"proved", "secret"}} {
 		if n := NotTested(c.label, c.kind); n != "" {
 			t.Errorf("%s %s: %q", c.label, c.kind, n)
 		}
