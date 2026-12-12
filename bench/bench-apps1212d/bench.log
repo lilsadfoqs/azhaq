@@ -1,0 +1,175 @@
+=== parts/bench-p1.log
+bench: building azhaq
+bench: built azhaq at v0.29.0
+bench: built azhaq at v0.30.0
+bench: starting docker apps
+bench: default: apps
+bench: default: apps took 1447s
+
+== default flags ==
+apps                      azhaq routes  known  shell  time    RSS    katana routes  known  shell  time   RSS
+juice-shop (crawl)        60            53/77  0      1.6s    211MB  5              1/77   0      13.8s  1438MB
+juice-shop (run)          103           70/77  0      16.9s   219MB  5              1/77   3      13.7s  1415MB
+vampi (crawl)             1             1/12   0      0.4s    171MB  1              1/12   0      10.4s  49MB
+vampi (run)               13            12/12  0      2.2s    167MB  1              1/12   0      10.5s  49MB
+ginandjuice.shop (crawl)  11            2/3    0      12.5s   212MB  14             2/3    0      20.6s  790MB
+ginandjuice.shop (run)    37            3/3    0      416.7s  235MB  14             2/3    0      20.6s  712MB
+
+run, CPU (juice-shop)  azhaq  katana -jc -jsl
+CPU seconds            3.63   5.35
+time                   17.5s  13.8s
+time at v0.30.0        17.8s  
+
+run, where the time goes (juice-shop)       requests  time
+azhaq, the whole run                        2092      17.5s
+azhaq, azhaq-http (first to last)           89        17.6s
+azhaq, azhaq-paths (first to last)          1966      7.5s
+azhaq, azhaq-js (first to last)             29        3.8s
+azhaq, azhaq-openapi (first to last)        8         0.1s
+the app alone, the run's GETs 1 at a time   2092      17.3s
+the app alone, the run's GETs 10 at a time  2092      17.5s
+the app alone, the run's GETs 25 at a time  2092      17.5s
+
+run, a host that answers in 50 ms  time   requests
+azhaq                              5.3s   2063
+azhaq at v0.29.0                   8.9s   1393
+azhaq at v0.30.0                   12.4s  2063
+
+with a browser (juice-shop)  routes  known  shell  time   RSS
+azhaq -browser               104     70/77  0      20.3s  213MB
+katana -headless             31      7/77   4      7.8s   78MB
+
+roles (juice-shop)         endpoints that differ  expected 401 → 200  time
+anon → user (token)        39                     2/2                 35.9s
+anon → user (-role-login)  41                     2/2                 48.8s
+
+wordlist (51 words)  azhaq hits  shell  ffuf -ac hits  shell  shared  ffuf time
+juice-shop           3           0      4              0      3       0.3s
+
+checks
+  PASS  [default] juice-shop: ≥ 90% of the server routes its frontend calls  (azhaq 70/77, katana 1/77, jsluice 0/77)
+  PASS  [default] juice-shop: no catch-all page reported as visited  (0 visited URLs return the SPA index)
+  PASS  [default] crawl juice-shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)  (azhaq 53, reference 1; routes found azhaq 60, katana 5; stylesheets listed azhaq 1, katana 1; known 53 and 1 of 77; time ×0.12 of the reference, memory ×0.15 of the reference (211 MB against 1438 MB) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] crawl juice-shop: time ≤ 1.05× the reference's  (azhaq 1.6s, reference 13.8s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] crawl juice-shop: requests per route found ≤ katana's  (azhaq 81 requests for 60 routes (1.35 a route), katana 39 for 5 (7.80) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] juice-shop run: time ≤ 1.05× the release before's on this machine  (azhaq 17.5 s, azhaq at v0.30.0 17.8 s (0.98×, the median of 5 runs in turn) | azhaq run -url http://127.0.0.1:3101/ -db /home/runner/work/azhaq/azhaq/bench/.work/runcpu479872293/cpu.db -quiet)
+  PASS  [default] juice-shop run: CPU ≤ katana -jc -jsl's  (azhaq 3.63 CPU s in 17.5 s, katana 5.35 CPU s in 13.8 s (0.68×, the median of 5 runs in turn); in the same turns, azhaq at v0.29.0 4.71 CPU s in 12.6 s (5 runs); in the same turns, azhaq at v0.30.0 3.68 CPU s in 17.8 s (5 runs) | azhaq run -url http://127.0.0.1:3101/ -db /home/runner/work/azhaq/azhaq/bench/.work/runcpu479872293/cpu.db -quiet vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] a host that answers in 50 ms: time ≤ 1.05× the release before's on this machine  (azhaq 5.3 s for 2063 requests, azhaq at v0.30.0 12.4 s for 2063 (0.43×, the median of 3 runs in turn) | azhaq run -url http://127.0.0.1:42091/ -quiet)
+  PASS  [default] roles: Juice Shop anonymous → user  (39 endpoints differ; 401 → 200 on 2/2 of /api/Users, /rest/user/authentication-details)
+  PASS  [default] roles: Juice Shop anonymous → user, signed in with Chrome  (41 endpoints differ; 401 → 200 on 2/2 (with a token: 39 endpoints) )
+  PASS  [default] juice-shop: -browser finds the known routes katana -headless finds  (azhaq -browser 70/77 in 20s, katana -headless 7/77 in 8s)
+  PASS  [default] identical runs diff empty  (added=0 removed=0 observations=0)
+  PASS  [default] crawl vampi: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)  (azhaq 1, reference 1; routes found azhaq 1, katana 1; stylesheets listed azhaq 0, katana 0; known 1 and 1 of 12; time ×0.04 of the reference, memory ×3.48 of the reference (171 MB against 49 MB) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] crawl vampi: time ≤ 1.05× the reference's  (azhaq 0.4s, reference 10.4s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] crawl vampi: requests per route found ≤ katana's  (azhaq 1 requests for 1 routes (1.00 a route), katana 1 for 1 (1.00) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] vampi: paths from /openapi.json  (azhaq 12/12, katana 1/12)
+  PASS  [default] diff across different seeds is labelled  (seeds_differ=true)
+  PASS  [default] crawl ginandjuice.shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)  (azhaq 2, reference 2; routes found azhaq 11, katana 14; stylesheets listed azhaq 4, katana 4; known 2 and 2 of 3; time ×0.61 of the reference, memory ×0.27 of the reference (212 MB against 790 MB) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5)
+  PASS  [default] crawl ginandjuice.shop: time ≤ 1.05× the reference's  (azhaq 12.5s, reference 20.6s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5)
+  PASS  [default] ginandjuice: page scripts parsed  (4/4 page scripts, 3/3 routes only in page scripts or script-driven forms)
+  PASS  [default] ginandjuice: product and blog pages are one template each  (map lines: product 1, blog post 1)
+  PASS  [default] known routes ≥ katana ∪ jsluice on every app  (juice-shop 70/77 vs 1, vampi 12/12 vs 1, ginandjuice.shop 3/3 vs 2)
+  PASS  [default] no catch-all page reported as visited on any app  (3 apps)
+
+23 of 23 checks pass
+
+record bench/history/2026-12-12T014912-71533d10.json
+=== join
+go: downloading github.com/miekg/dns v1.1.73
+go: downloading golang.org/x/net v0.64.0
+go: downloading modernc.org/sqlite v1.57.0
+go: downloading go.yaml.in/yaml/v3 v3.0.5
+go: downloading github.com/projectdiscovery/awesome-search-queries v0.0.0-20260104120501-961ef30f7193
+go: downloading github.com/chromedp/chromedp v0.21.0
+go: downloading github.com/lib/pq v1.10.9
+go: downloading github.com/zmap/zcrypto v0.0.0-20261015050653-aa1de3126e87
+go: downloading golang.org/x/sys v0.50.0
+go: downloading golang.org/x/time v0.16.0
+go: downloading golang.org/x/text v0.44.0
+go: downloading github.com/hdm/jarm-go v0.0.8
+go: downloading github.com/mfonda/simhash v0.0.0-20151007195837-79f94a1100d6
+go: downloading github.com/microcosm-cc/bluemonday v1.0.27
+go: downloading github.com/chromedp/cdproto v0.157.8
+go: downloading golang.org/x/crypto v0.60.0
+go: downloading github.com/happyhackingspace/dit v0.0.33
+go: downloading github.com/aymerick/douceur v0.2.0
+go: downloading github.com/weppos/publicsuffix-go v0.50.4-0.20260918082853-3c3d7dc4a0cb
+go: downloading github.com/gaissmai/bart v0.30.0
+go: downloading github.com/gorilla/css v1.0.1
+go: downloading github.com/PuerkitoBio/goquery v1.13.0
+go: downloading github.com/andybalholm/cascadia v1.3.4
+go: downloading modernc.org/libc v1.74.4
+go: downloading modernc.org/mathutil v1.7.1
+go: downloading github.com/dustin/go-humanize v1.0.1
+go: downloading modernc.org/memory v1.11.0
+go: downloading github.com/google/uuid v1.6.0
+go: downloading github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec
+
+== default flags ==
+apps                      azhaq routes  known  shell  time    RSS    katana routes  known  shell  time   RSS
+juice-shop (crawl)        60            53/77  0      1.6s    211MB  5              1/77   0      13.8s  1438MB
+juice-shop (run)          103           70/77  0      16.9s   219MB  5              1/77   3      13.7s  1415MB
+vampi (crawl)             1             1/12   0      0.4s    171MB  1              1/12   0      10.4s  49MB
+vampi (run)               13            12/12  0      2.2s    167MB  1              1/12   0      10.5s  49MB
+ginandjuice.shop (crawl)  11            2/3    0      12.5s   212MB  14             2/3    0      20.6s  790MB
+ginandjuice.shop (run)    37            3/3    0      416.7s  235MB  14             2/3    0      20.6s  712MB
+
+run, CPU (juice-shop)  azhaq  katana -jc -jsl
+CPU seconds            3.63   5.35
+time                   17.5s  13.8s
+time at v0.30.0        17.8s  
+
+run, where the time goes (juice-shop)       requests  time
+azhaq, the whole run                        2092      17.5s
+azhaq, azhaq-http (first to last)           89        17.6s
+azhaq, azhaq-paths (first to last)          1966      7.5s
+azhaq, azhaq-js (first to last)             29        3.8s
+azhaq, azhaq-openapi (first to last)        8         0.1s
+the app alone, the run's GETs 1 at a time   2092      17.3s
+the app alone, the run's GETs 10 at a time  2092      17.5s
+the app alone, the run's GETs 25 at a time  2092      17.5s
+
+run, a host that answers in 50 ms  time   requests
+azhaq                              5.3s   2063
+azhaq at v0.29.0                   8.9s   1393
+azhaq at v0.30.0                   12.4s  2063
+
+with a browser (juice-shop)  routes  known  shell  time   RSS
+azhaq -browser               104     70/77  0      20.3s  213MB
+katana -headless             31      7/77   4      7.8s   78MB
+
+roles (juice-shop)         endpoints that differ  expected 401 → 200  time
+anon → user (token)        39                     2/2                 35.9s
+anon → user (-role-login)  41                     2/2                 48.8s
+
+wordlist (51 words)  azhaq hits  shell  ffuf -ac hits  shell  shared  ffuf time
+juice-shop           3           0      4              0      3       0.3s
+
+checks
+  PASS  [default] juice-shop: ≥ 90% of the server routes its frontend calls  (azhaq 70/77, katana 1/77, jsluice 0/77)
+  PASS  [default] juice-shop: no catch-all page reported as visited  (0 visited URLs return the SPA index)
+  PASS  [default] crawl juice-shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)  (azhaq 53, reference 1; routes found azhaq 60, katana 5; stylesheets listed azhaq 1, katana 1; known 53 and 1 of 77; time ×0.12 of the reference, memory ×0.15 of the reference (211 MB against 1438 MB) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] crawl juice-shop: time ≤ 1.05× the reference's  (azhaq 1.6s, reference 13.8s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] crawl juice-shop: requests per route found ≤ katana's  (azhaq 81 requests for 60 routes (1.35 a route), katana 39 for 5 (7.80) | azhaq crawl -u http://127.0.0.1:3101/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] juice-shop run: time ≤ 1.05× the release before's on this machine  (azhaq 17.5 s, azhaq at v0.30.0 17.8 s (0.98×, the median of 5 runs in turn) | azhaq run -url http://127.0.0.1:3101/ -db /home/runner/work/azhaq/azhaq/bench/.work/runcpu479872293/cpu.db -quiet)
+  PASS  [default] juice-shop run: CPU ≤ katana -jc -jsl's  (azhaq 3.63 CPU s in 17.5 s, katana 5.35 CPU s in 13.8 s (0.68×, the median of 5 runs in turn); in the same turns, azhaq at v0.29.0 4.71 CPU s in 12.6 s (5 runs); in the same turns, azhaq at v0.30.0 3.68 CPU s in 17.8 s (5 runs) | azhaq run -url http://127.0.0.1:3101/ -db /home/runner/work/azhaq/azhaq/bench/.work/runcpu479872293/cpu.db -quiet vs katana -u http://127.0.0.1:3101/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] a host that answers in 50 ms: time ≤ 1.05× the release before's on this machine  (azhaq 5.3 s for 2063 requests, azhaq at v0.30.0 12.4 s for 2063 (0.43×, the median of 3 runs in turn) | azhaq run -url http://127.0.0.1:42091/ -quiet)
+  PASS  [default] roles: Juice Shop anonymous → user  (39 endpoints differ; 401 → 200 on 2/2 of /api/Users, /rest/user/authentication-details)
+  PASS  [default] roles: Juice Shop anonymous → user, signed in with Chrome  (41 endpoints differ; 401 → 200 on 2/2 (with a token: 39 endpoints) )
+  PASS  [default] juice-shop: -browser finds the known routes katana -headless finds  (azhaq -browser 70/77 in 20s, katana -headless 7/77 in 8s)
+  PASS  [default] identical runs diff empty  (added=0 removed=0 observations=0)
+  PASS  [default] crawl vampi: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)  (azhaq 1, reference 1; routes found azhaq 1, katana 1; stylesheets listed azhaq 0, katana 0; known 1 and 1 of 12; time ×0.04 of the reference, memory ×3.48 of the reference (171 MB against 49 MB) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] crawl vampi: time ≤ 1.05× the reference's  (azhaq 0.4s, reference 10.4s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] crawl vampi: requests per route found ≤ katana's  (azhaq 1 requests for 1 routes (1.00 a route), katana 1 for 1 (1.00) | azhaq crawl -u http://127.0.0.1:5102/ -depth 3 -silent -hints vs katana -u http://127.0.0.1:5102/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10)
+  PASS  [default] vampi: paths from /openapi.json  (azhaq 12/12, katana 1/12)
+  PASS  [default] diff across different seeds is labelled  (seeds_differ=true)
+  PASS  [default] crawl ginandjuice.shop: results ≥ the reference's, confirmed by the app's own routes (its server code or OpenAPI document, or the routes only its page scripts hold)  (azhaq 2, reference 2; routes found azhaq 11, katana 14; stylesheets listed azhaq 4, katana 4; known 2 and 2 of 3; time ×0.61 of the reference, memory ×0.27 of the reference (212 MB against 790 MB) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5)
+  PASS  [default] crawl ginandjuice.shop: time ≤ 1.05× the reference's  (azhaq 12.5s, reference 20.6s (the median of 9 runs below 20 s, 3 below 60 s, one run above) | azhaq crawl -u https://ginandjuice.shop/ -depth 3 -silent -hints -rate 5 vs katana -u https://ginandjuice.shop/ -d 3 -jc -jsl -silent -nc -timeout 10 -c 10 -rl 5)
+  PASS  [default] ginandjuice: page scripts parsed  (4/4 page scripts, 3/3 routes only in page scripts or script-driven forms)
+  PASS  [default] ginandjuice: product and blog pages are one template each  (map lines: product 1, blog post 1)
+  PASS  [default] known routes ≥ katana ∪ jsluice on every app  (juice-shop 70/77 vs 1, vampi 12/12 vs 1, ginandjuice.shop 3/3 vs 2)
+  PASS  [default] no catch-all page reported as visited on any app  (3 apps)
+
+23 of 23 checks pass
+
+record bench/joined/2026-12-12T012410-71533d10.json (joined from 1)
