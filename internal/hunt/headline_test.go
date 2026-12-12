@@ -120,3 +120,38 @@ func TestRestLabel(t *testing.T) {
 		}
 	}
 }
+
+// A listener the list names no product of gets one row: its best
+// identification, with no advisory. A listener an advised row already names,
+// under its address or under a name of it, gets none, and neither does a
+// second product of one listener.
+func TestHeadlineNamesEachListenerOnce(t *testing.T) {
+	id := func(host string, port int, product, adv string, also ...string) Row {
+		return Row{Tier: proof.TierIdentification, Ident: &Ident{Host: host, Port: port, Product: product, AdvisoryID: adv, Label: "version-only", Also: also}}
+	}
+	var rows []Row
+	add := func(r Row) {
+		r.Rank = len(rows) + 1
+		r.Key = fmt.Sprintf("row-%d", r.Rank)
+		rows = append(rows, r)
+	}
+	add(id("127.0.0.1", 8080, "Jenkins", "CVE-2024-0001", "ci.example.com")) // 1: advised
+	for i := 0; i < 30; i++ {
+		add(Row{Tier: proof.TierLead, Reasons: []Reason{{Signal: "object-id"}}}) // 2..31
+	}
+	add(id("ci.example.com", 8080, "Jetty", ""))      // 32: the listener of row 1, by its name
+	add(id("127.0.0.1", 8086, "InfluxDB", ""))        // 33: a listener the list does not name
+	add(id("127.0.0.1", 8086, "Go", ""))              // 34: its second product
+	add(id("db.example.com", 9000, "phpMyAdmin", "")) // 35: another one
+	list, rest := Headline(rows)
+	in := map[int]bool{}
+	for _, r := range list {
+		in[r.Rank] = true
+	}
+	if !in[1] || !in[33] || !in[35] || in[32] || in[34] {
+		t.Errorf("list holds rows 1 %v, 32 %v, 33 %v, 34 %v, 35 %v: want the advised row and one row for each of the two listeners it does not name", in[1], in[32], in[33], in[34], in[35])
+	}
+	if len(list) != HeadlineLeads || len(rest) != len(rows)-HeadlineLeads {
+		t.Errorf("list %d, rest %d: the listeners' rows take the place of fill rows", len(list), len(rest))
+	}
+}
