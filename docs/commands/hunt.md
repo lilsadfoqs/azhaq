@@ -7,7 +7,7 @@ A map of thousands of routes does not say where to start. `hunt` ranks the mappe
 ## Synopsis
 
 ```
-azhaq hunt -db FILE [-roles roles.jsonl] [-limit 25] [-since 168h] [-json]
+azhaq hunt -db FILE [-roles roles.jsonl] [-limit 25] [-since 168h] [-run ID] [-json]
 ```
 
 ## Examples
@@ -26,7 +26,7 @@ azhaq hunt -db app.db -roles roles.jsonl -limit 10
 
 ## What it does
 
-1. Reads the workspace, and the JSONL files of `-roles` if you give any. It sends nothing.
+1. Reads the workspace, and the JSONL files of `-roles` if you give any. It sends nothing. It reads every run of the workspace, so a follow-up run into the same `-db` adds to the list, and each row names the run that found it (`run` in the JSON; `[run ID]` after the name in the text, when the workspace holds more than one run). `-run ID` ranks one run alone. A finding two runs both made is one row, under the first run that found it. An advisory of a service that one run only matched by version and a later run read is one row, under the run whose label is stronger.
 2. Folds URLs into route templates, so `/rest/basket/6` and `/rest/basket/7` are one row.
 3. Raises signals on each row, such as an identifier in the path, a backup file or a role reading another role's object. [Signals](#signals) lists them.
 4. Scores each row as the sum of its signals, and drops rows with no signal.
@@ -147,6 +147,8 @@ A listener row is what the run named on one `host:port`. The rows come from the 
 
 An identification is never softened: `version-only` says the version is in the advisory's range and nothing more was checked.
 
+A row never carries a severity above the ceiling of its label and kind: one table gives it, and `hunt`, `report -findings`, `export` and the run's `verify` lines and summary all take their severity through it, so one row has one rating. A listener row whose proof is one read adds a `not tested` reason (`not_tested` in the JSON), which says what that read left untested.
+
 ### A workspace whose run is still going
 
 `hunt -db PATH` reads a workspace a `run` is still writing: the rows committed so far, a listener named and a proof answered included, as another reader of the file would see them. It opens the file as a reader of its WAL database does, so the run's writes are not held back and the run does not fail: a batch the run has open is not in the rows until it commits. The rows grow as the run goes, and the rank of a row changes with them. `hunt` does not say the run is going: the progress line of the run does, and names `azhaq hunt -db PATH` once its first listener row is stored; `run -stream` prints each listener row as `found  identified …` and `found  finding …` when it is stored ([run](run.md#streaming-found-lines)).
@@ -194,7 +196,7 @@ A product named only by the hash of an icon is not an identification but a lead 
 
 ### Secret candidates
 
-- A `secret` reason reads `generic-secret (medium) in URL; name apiToken, value Zx81Qp…7Ks, rule: name says secret, value looks random, entropy 4.3`.
+- A `secret` reason reads `generic-secret (info) in URL; name apiToken, value Zx81Qp…7Ks, rule: name says secret, value looks random, entropy 4.3`.
 - The rule is `known key format` (an AWS, GitHub, Stripe, Slack or similar key, a private key, a JWT), `variable a bundler inlined` (a `VITE_` or `NEXT_PUBLIC_` variable, severity `info`) or `name says secret, value looks random`.
 - A private key is a secret only as a whole block: the begin line, a base64 body that decodes (to DER, OpenSSH's key format or an OpenPGP packet, or ciphertext under a `Proc-Type: 4,ENCRYPTED` header) and the end line of the same type. A begin line without them (help text, a pattern, a line joined to a variable) is a `private-key-marker` of severity `info` with the rule `begin line only, no key body after it`: a lead, never a finding.
 - The last rule needs a property whose name holds `secret`, `token`, `password`, `apikey` and similar words, assigned a string of 10 characters or more with entropy of 3.2 bits per character or more. It leaves out placeholders, a parser's token tables, values with much punctuation, a class name a CSS module made (`_tokensUsage_dypaw_41`) a value that repeats its own name (`secretName: "secretName-input"`) and a translation key or a reference to one: two or more words of letters only, joined by `_` or `-`, each with a vowel and no capital after its first letter, and an optional leading `@` (`@Button_Cancel`, `Enter_Your_Password`). A value with a digit or a capital inside a word is still listed.
@@ -205,7 +207,8 @@ A product named only by the hash of an icon is not an identification but a lead 
 - A value with no digit whose every run of letters is a word or a name (lower case, capitals, or camel or Pascal case in which each capital starts two or more lower-case letters or one of 24 two-letter words such as `In`, `No` and `To`, with an acronym of two to five capitals only where the run ends: `accessToken`, `whitespace`, `permissions.api_keys.manage`, `signInWithPassword`, `loadFromRemoteURL`) is a name, not a credential: it is left out and counted with the labels. Random letters of both cases rarely read so (953 of 100,000 random values of 16 letters, 266 of 20, counted by a test), and a word that carries digits (`Summer2024`) is judged as any value is.
 - A key of a known format (its own prefix and length) is not touched by this rule: it is listed whatever name it is assigned to.
 - A file with several candidates is ranked by its strongest: the highest severity, then the most random value.
-- A `medium` candidate needs a human: read the value in `azhaq export -format secrets` before acting on it.
+- A secret row takes its severity through the ceiling table: a key of a known format is at most `high`, a guess from a name is `info`, as `report -findings` lists it.
+- A candidate the scanner rates `medium` needs a human: read the value in `azhaq export -format secrets` before acting on it.
 
 ### Cross-role rows
 
@@ -288,6 +291,7 @@ When none is found, the row's command is `azhaq show`.
 | Flag | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `-db` | string |  | workspace database; a run that is still going may be writing it (default: the last run's) |
+| `-run` | string |  | the one run to rank, by the run_id of its summary (default: every run of the workspace, each row naming the run that found it) |
 | `-roles` | string, repeatable |  | the JSONL azhaq roles -json printed: rows where one role reached another's data rank first |
 | `-limit` | int | `25` | rows at most, best first |
 | `-since` | duration | `168h0m0s` | first seen within this long is new: a bonus, never the reason a row ranks |
