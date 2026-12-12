@@ -222,3 +222,28 @@ func TestRootPatternsFitTheRowType(t *testing.T) {
 		t.Errorf("rows %+v", rows)
 	}
 }
+
+// A match that quotes a URL of another host keeps the path and leaves the
+// host out: a row names no address the scope may not hold. The page's own
+// host stays.
+func TestRootPatternMatchNamesNoOtherHost(t *testing.T) {
+	hdr := http.Header{"Content-Type": {"text/html"}}
+	page := func(src string) fetch.Result {
+		return fetch.Result{Status: 200, Header: hdr, Body: []byte(`<html><title>in</title><img src="` + src + `"></html>`)}
+	}
+	match := func(res fetch.Result) string {
+		for _, p := range rootPatterns("https://a.example.com/", res) {
+			if p.Template == "mixed-passive-content" {
+				return p.Match
+			}
+		}
+		t.Fatalf("no mixed-passive-content match on %s", res.Body)
+		return ""
+	}
+	if got := match(page("http://127.0.0.1:8081/i.png")); got != "http://(another host)/i.png" {
+		t.Errorf("another host: %q", got)
+	}
+	if got := match(page("http://a.example.com/i.png")); got != "http://a.example.com/i.png" {
+		t.Errorf("the page's own host: %q", got)
+	}
+}

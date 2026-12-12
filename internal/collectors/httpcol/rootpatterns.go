@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/lilsadfoqs/azhaq/internal/detect"
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
 	"github.com/lilsadfoqs/azhaq/internal/httprow"
+	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/webextract"
 )
@@ -46,7 +48,7 @@ func rootPatterns(reqURL string, res fetch.Result) []httprow.RootPattern {
 			p.Secret = true
 			p.Match = proof.Printable([]byte(webextract.Redact(hit.Quote)), matchChars)
 		case hit.Quote != "":
-			p.Match = proof.Printable([]byte(hit.Quote), matchChars)
+			p.Match = proof.Printable([]byte(ownHostOnly(hit.Quote, u.Host)), matchChars)
 		}
 		out = append(out, p)
 		if len(out) == maxRootPatterns {
@@ -54,4 +56,18 @@ func rootPatterns(reqURL string, res fetch.Result) []httprow.RootPattern {
 		}
 	}
 	return out
+}
+
+var quotedOrigin = lazyre.New(`(?i)\b(?:https?|wss?|ftp)://[^/\s"'<>?#]+`)
+
+// ownHostOnly leaves out the host of each URL in a quote that is not host,
+// the page's own: a row names no address the scope may not hold.
+func ownHostOnly(quote, host string) string {
+	return quotedOrigin.ReplaceAllStringFunc(quote, func(m string) string {
+		i := strings.Index(m, "://") + 3
+		if strings.EqualFold(m[i:], host) {
+			return m
+		}
+		return m[:i] + "(another host)"
+	})
 }
