@@ -12,7 +12,7 @@ type Ref struct {
 	ID                string   `json:"id"`
 	URL               string   `json:"url"`
 	Label             string   `json:"label"`
-	FixedIn           string   `json:"fixed_in"`
+	FixedIn           *string  `json:"fixed_in,omitempty"`
 	OpenPreconditions []string `json:"open_preconditions,omitempty"`
 	Range             string   `json:"range,omitempty"`
 	KEV               bool     `json:"kev,omitempty"`

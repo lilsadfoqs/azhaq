@@ -8,8 +8,55 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/hunt"
+	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/types"
 )
+
+func TestVerifyRowsKeepProductFixAndReason(t *testing.T) {
+	var obs []types.StoredObservation
+	appendRow := func(kind string, v any) {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		collector := "azhaq-advisories"
+		if kind == "verify" {
+			collector = "azhaq-verify"
+		}
+		obs = append(obs, types.StoredObservation{Observation: types.Observation{Collector: collector, Kind: kind, Payload: raw}})
+	}
+	fixes := map[string]string{"first": "3", "second": "5"}
+	var leads []advisory.Lead
+	for product, fix := range fixes {
+		leads = append(leads, advisory.Lead{Target: "example.invalid:80", Host: "example.invalid", Port: 80, Product: product, VersionSeen: "2", AdvisoryID: "shared", Label: advisory.LabelAffected, FixedIn: &fix, AffectedRange: "<" + fix, OpenPreconditions: []string{"none stated in the record"}})
+	}
+	for _, l := range advisory.Group(leads) {
+		appendRow("advisory", l)
+		r, ok := verify.AdvisoryResult(l, "")
+		if !ok {
+			t.Fatal(l)
+		}
+		r.Label, r.Precondition = verify.Conditional, "reason for "+l.Product
+		appendRow("verify", r)
+	}
+	set, _, _ := listenerRecords(obs, "")
+	if len(set.Identifications) != 2 {
+		t.Fatalf("%+v", set)
+	}
+	for _, r := range set.Identifications {
+		want := fixes[r.Product]
+		if r.Remediation == nil || r.FixedIn == nil || *r.FixedIn != want || r.AffectedRange != "<"+want || strings.Join(r.OpenPreconditions, ",") != "reason for "+r.Product {
+			t.Fatalf("%+v: %+v", r, r.Remediation)
+		}
+	}
+	for _, text := range []string{string(findingsMarkdown(set)), fmt.Sprint(hunt.ListenerRows(listenersOf(set), "w.db"))} {
+		for product := range fixes {
+			if !strings.Contains(text, "reason for "+product) {
+				t.Errorf("missing %s: %s", product, text)
+			}
+		}
+	}
+}
 
 func TestAdvisoryRemediationInReports(t *testing.T) {
 	records := []advisory.IndexVuln{

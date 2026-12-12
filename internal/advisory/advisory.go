@@ -358,7 +358,7 @@ type Lead struct {
 	Product           string   `json:"product"`
 	VersionSeen       string   `json:"version_seen"`
 	AffectedRange     string   `json:"affected_range"`
-	FixedIn           string   `json:"fixed_in"`
+	FixedIn           *string  `json:"fixed_in,omitempty"`
 	OpenPreconditions []string `json:"open_preconditions,omitempty"`
 	Label             string   `json:"label"` // stored: affected (told as version-only), not affected or conditional
 	Precondition      string   `json:"precondition,omitempty"`
@@ -532,7 +532,7 @@ func leadFor(svc Service, adv Advisory, aff Affected) Lead {
 		Target: svc.Target(), Host: firstNonEmpty(svc.Host, svc.IP), Port: svc.Port,
 		Address: svc.Address(), Names: svc.Names, Proto: svc.Proto, AlsoSeen: svc.AlsoSeen,
 		Service: svc.Service, Product: svc.Product, VersionSeen: svc.Version,
-		AffectedRange: ranges, FixedIn: fixed, Origin: svc.Origin, Component: adv.Component,
+		AffectedRange: ranges, FixedIn: &fixed, Origin: svc.Origin, Component: adv.Component,
 	}
 	if p := adv.confirmPath(); p != "" {
 		lead.ConfirmReq = "GET " + p
@@ -554,6 +554,9 @@ func leadFor(svc Service, adv Advisory, aff Affected) Lead {
 	}
 	if lead.Label != LabelNotAffected {
 		lead.Settled = settled
+		if st == stateUncertain {
+			lead.OpenPreconditions = append(lead.OpenPreconditions, lead.Precondition)
+		}
 		if base := adv.precondition(); base != "" {
 			lead.OpenPreconditions = append(lead.OpenPreconditions, base)
 		}
@@ -657,13 +660,18 @@ func evalAffected(aff Affected, version string) (state, string, string) {
 }
 
 func affectedDetails(aff Affected, version string) (state, string, string, string) {
+	listedMatch := ""
 	for _, v := range aff.Versions {
 		if sameVersion(v, version) {
-			return stateIn, "version " + v + " listed as affected", "", ""
+			listedMatch = "version " + v + " listed as affected"
+			break
 		}
 	}
 	listed := versionsText(aff.Versions)
 	if len(aff.Ranges) == 0 {
+		if listedMatch != "" {
+			return stateIn, listedMatch, "", ""
+		}
 		if len(aff.Versions) > 0 {
 			return stateOut, listed, "", ""
 		}
@@ -688,10 +696,19 @@ func affectedDetails(aff Affected, version string) (state, string, string, strin
 		st, why, fixed := evalRange(r, version)
 		switch st {
 		case stateIn:
+			if listedMatch != "" {
+				if fixed != "" {
+					return stateIn, listedMatch, "", fixed
+				}
+				continue
+			}
 			return stateIn, text(), "", fixed
 		case stateUncertain:
 			uncertain = why
 		}
+	}
+	if listedMatch != "" {
+		return stateIn, listedMatch, "", ""
 	}
 	if uncertain != "" {
 		return stateUncertain, text(), uncertain, ""
