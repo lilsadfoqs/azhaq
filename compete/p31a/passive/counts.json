@@ -1,0 +1,87 @@
+{
+  "domains": 12,
+  "names": {
+    "azhaq-subs": {
+      "reported": 3136,
+      "confirmed": 3086,
+      "unique_confirmed": 861,
+      "recall": 0.835,
+      "precision": 0.984,
+      "unverified_share": 0.016,
+      "seconds": 1105.2,
+      "max_peak_mb": 1278.6,
+      "failed_runs": 5,
+      "runs": 12,
+      "per_domain": [
+        400,
+        333,
+        125,
+        1031,
+        88,
+        20,
+        321,
+        54,
+        71,
+        33,
+        595,
+        15
+      ]
+    },
+    "bbot": {
+      "reported": 1899,
+      "confirmed": 1743,
+      "unique_confirmed": 40,
+      "recall": 0.472,
+      "precision": 0.918,
+      "unverified_share": 0.082,
+      "seconds": 1981.3,
+      "max_peak_mb": 362.5,
+      "failed_runs": 0,
+      "runs": 12,
+      "per_domain": [
+        0,
+        181,
+        96,
+        622,
+        0,
+        1,
+        306,
+        0,
+        71,
+        10,
+        442,
+        14
+      ]
+    },
+    "subfinder": {
+      "reported": 15097,
+      "confirmed": 1588,
+      "unique_confirmed": 566,
+      "recall": 0.43,
+      "precision": 0.105,
+      "unverified_share": 0.895,
+      "seconds": 3923.7,
+      "max_peak_mb": 107.3,
+      "failed_runs": 3,
+      "runs": 12,
+      "per_domain": [
+        321,
+        85,
+        29,
+        291,
+        7,
+        534,
+        109,
+        39,
+        26,
+        4,
+        139,
+        4
+      ]
+    }
+  },
+  "urls": {},
+  "kind": "passive",
+  "commit": "2e16f6436c3e5ab01d0f8819398298b2432bb5e7",
+  "started": 1797280134
+}
