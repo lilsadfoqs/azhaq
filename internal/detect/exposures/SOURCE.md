@@ -60,4 +60,5 @@ Templates of the same groups that the pack does not list, each with its reason.
 
 ```
 go run ./scripts/detectgen -src DIR -pack internal/detect/exposures -tag TAG -commit SHA
+go run ./scripts/detectgen -src DIR -check-pack internal/detect/exposures
 ```
