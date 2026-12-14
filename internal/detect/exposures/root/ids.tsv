@@ -230,6 +230,7 @@ gitlab-runner-token	token
 gitter-token	token
 gocardless-token	token
 google-calendar-link	token
+google-client-id	token
 google-oauth-access-key	token
 google-oauth-prefixed	token
 grafana-cloud-token	token

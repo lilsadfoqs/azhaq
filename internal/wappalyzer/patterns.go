@@ -323,11 +323,14 @@ func flattenConcat(re *syntax.Regexp, dst []*syntax.Regexp) []*syntax.Regexp {
 			dst = flattenConcat(sub, dst)
 		}
 		return dst
+	case re.Op == syntax.OpPlus && len(re.Sub) == 1:
+		dst = flattenConcat(re.Sub[0], dst)
+		return append(dst, optional)
 	case re.Op == syntax.OpRepeat && re.Min > 0 && len(re.Sub) == 1:
 		for i := 0; i < re.Min; i++ {
 			dst = flattenConcat(re.Sub[0], dst)
 		}
-		if re.Max != re.Min && re.Max != -1 {
+		if re.Max != re.Min {
 			dst = append(dst, optional)
 		}
 		return dst
@@ -335,58 +338,211 @@ func flattenConcat(re *syntax.Regexp, dst []*syntax.Regexp) []*syntax.Regexp {
 	return append(dst, re)
 }
 
-// coverConcat AND-combines required pieces. Adjacent single literals are
-// glued into one needle. A gap keeps both sides, since each is still required.
+// coverConcat AND-combines required pieces. A part that is exactly a literal
+// (or a choice of them) is glued to a neighbour that is too: its cover is the
+// whole text it matches. Any other part only has a necessary literal, so it is
+// kept apart from its neighbours; what sits between it and them is not known.
 func coverConcat(parts []*syntax.Regexp) [][]string {
 	var acc [][]string
-	adjacent := false
+	var run []string // exact texts of the whole-text parts seen in a row
+	flush := func() {
+		if run != nil {
+			acc = andLiterals(acc, textsCover(run))
+			run = nil
+		}
+	}
 	for _, part := range parts {
-		next := cover(part)
-		if len(next) == 0 {
-			adjacent = false
-			continue
-		}
-		if acc == nil {
-			acc = next
-			adjacent = true
-			continue
-		}
-		if adjacent {
-			if glued, ok := glueLiterals(acc, next); ok {
-				acc = glued
+		if texts, ok := exactTexts(part); ok {
+			if run == nil {
+				run = texts
 				continue
 			}
+			if len(run)*len(texts) <= 32 {
+				run = crossTexts(run, texts)
+				continue
+			}
+			flush()
+			run = texts
+			continue
 		}
-		acc = andLiterals(acc, next)
-		adjacent = true
+		if lead, ok := leadTexts(part); ok && run != nil && len(run)*len(lead) <= 32 {
+			// The part's text starts with one of lead, right after the run.
+			glued := textsCover(crossTexts(run, lead))
+			run = nil
+			acc = andLiterals(acc, glued)
+			if c := cover(part); !implies(glued, c) {
+				acc = andLiterals(acc, c)
+			}
+			continue
+		}
+		flush()
+		acc = andLiterals(acc, cover(part))
 	}
+	flush()
 	return acc
 }
 
-func glueLiterals(left, right [][]string) ([][]string, bool) {
-	leftText, leftOK := singleLiterals(left)
-	rightText, rightOK := singleLiterals(right)
-	if !leftOK || !rightOK || len(leftText)*len(rightText) > 32 {
-		return nil, false
-	}
-	glued := make([][]string, 0, len(leftText)*len(rightText))
-	for _, a := range leftText {
-		for _, b := range rightText {
-			glued = append(glued, []string{a + b})
+// implies says every group of a holds some group of b, so a alone is enough.
+func implies(a, b [][]string) bool {
+	for _, g := range a {
+		found := false
+		for _, c := range b {
+			all := true
+			for _, l := range c {
+				in := false
+				for _, x := range g {
+					if strings.Contains(x, l) {
+						in = true
+						break
+					}
+				}
+				if !in {
+					all = false
+					break
+				}
+			}
+			if all {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
 		}
 	}
-	return glued, true
+	return true
 }
 
-func singleLiterals(groups [][]string) ([]string, bool) {
-	out := make([]string, len(groups))
-	for i, group := range groups {
-		if len(group) != 1 {
+// leadTexts lists the lower-cased texts that the text re matches must start
+// with (one of them), when it is known: a literal's own, a choice's when every
+// branch has them, a sequence's glued through its whole-text parts as far as
+// they go. The go parser factors a common prefix out of a choice, so a part
+// often is a literal followed by a choice of what comes next.
+func leadTexts(re *syntax.Regexp) ([]string, bool) {
+	if t, ok := exactTexts(re); ok {
+		return t, true
+	}
+	switch re.Op {
+	case syntax.OpLiteral:
+		text := string(re.Rune)
+		end := 0
+		for end < len(text) && text[end] <= unicodeASCIIMax {
+			end++
+		}
+		if end == 0 {
 			return nil, false
 		}
-		out[i] = group[0]
+		return []string{strings.ToLower(text[:end])}, true
+	case syntax.OpCapture:
+		if len(re.Sub) == 1 {
+			return leadTexts(re.Sub[0])
+		}
+	case syntax.OpPlus:
+		if len(re.Sub) == 1 {
+			return leadTexts(re.Sub[0])
+		}
+	case syntax.OpRepeat:
+		if re.Min > 0 && len(re.Sub) == 1 {
+			return leadTexts(re.Sub[0])
+		}
+	case syntax.OpAlternate:
+		var out []string
+		for _, sub := range re.Sub {
+			t, ok := leadTexts(sub)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, t...)
+			if len(out) > 32 {
+				return nil, false
+			}
+		}
+		return out, true
+	case syntax.OpConcat:
+		acc := []string{""}
+		for _, sub := range re.Sub {
+			if t, ok := exactTexts(sub); ok && len(acc)*len(t) <= 32 {
+				acc = crossTexts(acc, t)
+				continue
+			}
+			if t, ok := leadTexts(sub); ok && len(acc)*len(t) <= 32 {
+				acc = crossTexts(acc, t)
+			}
+			break
+		}
+		if len(acc) == 1 && acc[0] == "" {
+			return nil, false
+		}
+		return acc, true
 	}
-	return out, true
+	return nil, false
+}
+
+func textsCover(texts []string) [][]string {
+	out := make([][]string, len(texts))
+	for i, t := range texts {
+		out[i] = []string{t}
+	}
+	return out
+}
+
+func crossTexts(left, right []string) []string {
+	out := make([]string, 0, len(left)*len(right))
+	for _, a := range left {
+		for _, b := range right {
+			out = append(out, a+b)
+		}
+	}
+	return out
+}
+
+// exactTexts lists the lower-cased texts re matches when it is nothing but
+// ASCII literals: a literal, a capture or a choice of such, a concatenation of
+// such. A literal with a non-ASCII character only has its ASCII pieces
+// as a cover, so it is not exact.
+func exactTexts(re *syntax.Regexp) ([]string, bool) {
+	switch re.Op {
+	case syntax.OpLiteral:
+		text := string(re.Rune)
+		if text == "" {
+			return nil, false
+		}
+		for i := 0; i < len(text); i++ {
+			if text[i] > unicodeASCIIMax {
+				return nil, false
+			}
+		}
+		return []string{strings.ToLower(text)}, true
+	case syntax.OpCapture:
+		if len(re.Sub) == 0 {
+			return nil, false
+		}
+		return exactTexts(re.Sub[0])
+	case syntax.OpAlternate:
+		var out []string
+		for _, sub := range re.Sub {
+			t, ok := exactTexts(sub)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, t...)
+			if len(out) > 32 {
+				return nil, false
+			}
+		}
+		return out, true
+	case syntax.OpConcat:
+		out := []string{""}
+		for _, sub := range re.Sub {
+			t, ok := exactTexts(sub)
+			if !ok || len(out)*len(t) > 32 {
+				return nil, false
+			}
+			out = crossTexts(out, t)
+		}
+		return out, true
+	}
+	return nil, false
 }
 
 func andLiterals(left, right [][]string) [][]string {
