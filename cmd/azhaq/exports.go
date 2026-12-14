@@ -1564,7 +1564,8 @@ func secretRows(obs []types.StoredObservation) []secretRow {
 		for _, s := range p.Secrets {
 			if !seen[s.Value] {
 				seen[s.Value] = true
-				out = append(out, secretRow{s.Severity, s.Kind, s.Value, webextract.Redact(s.Value), s.Script, s.Name, s.Rule, s.Entropy, s.Context, s.Offset, o.ObservedAt})
+				known := s.Rule == webextract.RuleFormat && s.Severity != "info"
+				out = append(out, secretRow{hunt.CapSecret(known, s.Severity), s.Kind, s.Value, webextract.Redact(s.Value), s.Script, s.Name, s.Rule, s.Entropy, s.Context, s.Offset, o.ObservedAt})
 			}
 		}
 	}

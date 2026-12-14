@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/store"
 )
@@ -970,7 +971,7 @@ func buildReport(er store.EvidenceRow, order []string, saved time.Time, savedOK,
 			anyone = true
 		}
 	}
-	d.Severity = severityOf(row, class, anyone)
+	d.Severity = ceilReportSeverity(severityOf(row, class, anyone))
 	if row.WriteVerification == verifyRefuted {
 		// The step the user gave showed the write did not take: no finding.
 		d.Title = fmt.Sprintf("Write not applied: %s's %s to %s did not take as %s's", joinNames(readers), verb, route, owner)
@@ -1183,6 +1184,16 @@ func summaryOf(row roleRow, class, verb, route string, answers []store.EvidenceA
 		s2 += "."
 	}
 	return s1 + ". " + s2
+}
+
+// ceilReportSeverity takes the guess through the table of internal/hunt: a
+// report is of a roles comparison, which shows access and not what it is worth.
+func ceilReportSeverity(g reportSeverty) reportSeverty {
+	lvl := hunt.Cap("proved", crossRoleKind, g.Level)
+	if lvl == g.Level {
+		return g
+	}
+	return reportSeverty{Level: lvl, Reason: g.Reason + "; capped at " + lvl + ": the comparison of two roles shows access, not what it is worth"}
 }
 
 // severityNone is the level of a row that is not a finding.

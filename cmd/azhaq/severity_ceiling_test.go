@@ -9,16 +9,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/lilsadfoqs/azhaq/engine"
+	"github.com/lilsadfoqs/azhaq/internal/certfacts"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
 	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
+	"github.com/lilsadfoqs/azhaq/internal/webextract"
 	"github.com/lilsadfoqs/azhaq/store"
 	"github.com/lilsadfoqs/azhaq/types"
 	"time"
@@ -51,21 +54,37 @@ func mongoHello() string {
 	return string(msg)
 }
 
+// printed is one severity a place prints for a row.
+type printed struct{ place, label, kind, sev string }
+
 // printedSeverities are the severities every place that prints one gives the
 // rows of a product in a workspace: the run's verify lines and summary,
-// report -findings, and hunt.
-func printedSeverities(t *testing.T, product, runOut string, rep report, db string) map[string][]string {
+// report -findings (JSON Lines and Markdown), hunt -json, and export
+// (findings, findings-md and jsonl).
+func printedSeverities(t *testing.T, product, runOut string, rep report, db string) []printed {
 	t.Helper()
-	got := map[string][]string{}
-	add := func(place, sev string) { got[place] = append(got[place], sev) }
+	var got []printed
+	add := func(place, label, kind, sev string) { got = append(got, printed{place, label, kind, sev}) }
+	str := func(v any) string { s, _ := v.(string); return s }
 	for _, r := range verifyRowsOf(t, runOut) {
 		if r["product"] == product {
-			add("run: verify line", r["label"].(string)+" "+r["severity"].(string))
+			add("run: verify line", str(r["label"]), str(r["kind"]), str(r["severity"]))
 		}
 	}
 	for _, r := range rep.Verify {
 		if r.Product == product {
-			add("run: summary verify", r.Label+" "+r.Severity)
+			add("run: summary verify", r.Label, r.Kind, r.Severity)
+		}
+	}
+	rows := func(out string, place string) {
+		for _, r := range jsonLines(t, out) {
+			if r["product"] == product && r["severity"] != nil {
+				kind := str(r["kind"])
+				if w := str(r["what"]); w != "" {
+					kind = w // hunt's kind is the tier; what is the check
+				}
+				add(place, str(r["label"]), kind, str(r["severity"]))
+			}
 		}
 	}
 	out, _, err := captureBoth(t, func() error {
@@ -74,30 +93,52 @@ func printedSeverities(t *testing.T, product, runOut string, rep report, db stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range jsonLines(t, out) {
-		if r["product"] == product && r["severity"] != nil {
-			add("report -findings: "+r["type"].(string), r["label"].(string)+" "+r["severity"].(string))
-		}
+	rows(out, "report -findings")
+	md, _, err := captureBoth(t, func() error { return cmdReport([]string{"-findings", "-db", db, "-format", "md"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	mdRow := regexp.MustCompile(`(?m)^- \*\*(\w+)\*\* (\S+) on [^\n(]*\(` + regexp.QuoteMeta(product))
+	for _, m := range mdRow.FindAllStringSubmatch(md, -1) {
+		add("report -findings -format md", "", m[2], m[1])
 	}
 	hout, _, err := captureBoth(t, func() error { return cmdHunt([]string{"-db", db, "-json", "-limit", "500"}) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range jsonLines(t, hout) {
-		if r["product"] == product && r["severity"] != nil {
-			add("hunt: "+r["tier"].(string), r["label"].(string)+" "+r["severity"].(string))
-		}
+	rows(hout, "hunt -json")
+	var buf bytes.Buffer
+	if err := exportAs(db, "findings", "", &buf); err != nil {
+		t.Fatal(err)
 	}
-	for k := range got {
-		sort.Strings(got[k])
+	rows(buf.String(), "export -format findings")
+	buf.Reset()
+	if err := exportAs(db, "findings-md", "", &buf); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range mdRow.FindAllStringSubmatch(buf.String(), -1) {
+		add("export -format findings-md", "", m[2], m[1])
+	}
+	jl, _, err := captureBoth(t, func() error { return cmdExport([]string{"-db", db, "-format", "jsonl"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range jsonLines(t, jl) {
+		raw, _ := json.Marshal(o["observation"])
+		var ob types.StoredObservation
+		var r verify.Result
+		if o["kind"] == "observation" && json.Unmarshal(raw, &ob) == nil && ob.Kind == "verify" &&
+			json.Unmarshal(ob.Payload, &r) == nil && r.Product == product {
+			add("export -format jsonl", r.Label, r.Kind, r.Severity)
+		}
 	}
 	return got
 }
 
 // The stand-ins of the issue: a Redis, a MongoDB and an Elasticsearch with no
 // credential. Every place that prints a severity gives each the same one, and
-// none is above the ceiling of its label and kind; the severities are logged
-// as the measurement.
+// none is above the ceiling of its label and kind; the table of what each
+// prints is logged as the measurement.
 func TestStoresWithNoCredentialAreRatedTheSameEverywhere(t *testing.T) {
 	cases := map[string]func(t *testing.T) (product, out string, rep report, db string){
 		"Redis": func(t *testing.T) (string, string, report, string) {
@@ -131,27 +172,32 @@ func TestStoresWithNoCredentialAreRatedTheSameEverywhere(t *testing.T) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	t.Logf("MEASURE row | place | label | kind | severity | ceiling")
 	for _, name := range names {
 		product, out, rep, db := cases[name](t)
 		got := printedSeverities(t, product, out, rep, db)
-		places := make([]string, 0, len(got))
-		for p := range got {
-			places = append(places, p)
-		}
-		sort.Strings(places)
-		seen := map[string]bool{}
-		for _, p := range places {
-			t.Logf("MEASURE %s | %s | %s", name, p, strings.Join(got[p], ", "))
-			for _, ls := range got[p] {
-				seen[ls] = true
-				f := strings.Fields(ls)
-				if hunt.Above(f[0], verify.KindUnauthenticatedRead, f[1]) {
-					t.Errorf("%s: %s prints %s, above its ceiling", name, p, ls)
-				}
+		// A place that prints no label (Markdown) is rated as the other places
+		// rate the same kind.
+		labelOf := map[string]string{}
+		for _, p := range got {
+			if p.label != "" {
+				labelOf[p.kind] = p.label
 			}
 		}
-		if len(places) != 4 || len(seen) != 1 {
-			t.Errorf("%s: %d places print severities %v, want 4 places and one value", name, len(places), seen)
+		seen, places := map[string]bool{}, map[string]bool{}
+		for _, p := range got {
+			if p.label == "" {
+				p.label = labelOf[p.kind]
+			}
+			ceil, _ := hunt.Ceiling(p.label, p.kind)
+			t.Logf("MEASURE %s | %s | %s | %s | %s | %s", name, p.place, p.label, p.kind, p.sev, ceil)
+			seen[p.sev], places[p.place] = true, true
+			if _, ok := hunt.Ceiling(p.label, p.kind); !ok || hunt.Above(p.label, p.kind, p.sev) {
+				t.Errorf("%s: %s prints %s %s at %s, above its ceiling %q", name, p.place, p.label, p.kind, p.sev, ceil)
+			}
+		}
+		if len(places) != 8 || len(seen) != 1 {
+			t.Errorf("%s: %d places print severities %v, want 8 places and one value:\n%v", name, len(places), seen, got)
 		}
 	}
 }
@@ -273,5 +319,64 @@ func TestHuntSecretRowsPrintTheCappedSeverity(t *testing.T) {
 	}
 	if secrets == 0 || !strings.Contains(text, "generic-secret (info)") || strings.Contains(text, "generic-secret (medium)") {
 		t.Errorf("%d secret rows in -json; text:\n%s", secrets, text)
+	}
+}
+
+// A report of a roles row guesses a severity from its class and fields; the
+// guess is taken through the table, so an anonymous write is never above what
+// the findings give a roles verdict.
+func TestReportSeverityGuessIsCappedAtTheCeiling(t *testing.T) {
+	g := severityOf(roleRow{Verdict: verdictWriteAnyone, Sensitive: []string{"secret"}}, classWrite, true)
+	if g.Level != "critical" {
+		t.Fatalf("the guess is %s, the case needs it above the ceiling", g.Level)
+	}
+	c := ceilReportSeverity(g)
+	if max, _ := hunt.Ceiling("proved", crossRoleKind); c.Level != max || !strings.Contains(c.Reason, g.Reason) || !strings.Contains(c.Reason, "capped at "+max) {
+		t.Errorf("capped guess %+v, want %s and the reason kept", c, max)
+	}
+	if low := severityOf(roleRow{Verdict: verdictCross}, classRead, false); ceilReportSeverity(low) != low {
+		t.Errorf("a guess under the ceiling changed: %+v", ceilReportSeverity(low))
+	}
+}
+
+// export -format secrets and the HTML report list the severity report
+// -findings and hunt give a secret: one of a known format keeps its own, a
+// guess from a name is info.
+func TestSecretsExportTakesSeverityThroughTheCeilingTable(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "w.db")
+	st, err := store.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	e, _ := st.UpsertEntity(types.TypeURL, "http://127.0.0.1/app.js", now)
+	payload, _ := json.Marshal(map[string]any{"secrets": []map[string]any{
+		{"Kind": "aws-access", "Severity": "high", "Value": "AKIAIOSFODNN7EXAMPLE", "Script": "http://127.0.0.1/app.js", "Rule": webextract.RuleFormat},
+		{"Kind": "generic-secret", "Severity": "medium", "Value": "k8Jx92LmQp7Rt5vWz3NbY6", "Script": "http://127.0.0.1/app.js", "Name": "apiToken", "Rule": "assigned to a name that says secret"},
+	}})
+	if _, err := st.AddObservation(e.ID, types.Observation{Collector: "azhaq-js", Kind: "secrets", Payload: payload, ObservedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	var buf bytes.Buffer
+	if err := exportAs(db, "secrets", "", &buf); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, l := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+		f := strings.Split(l, "\t")
+		got[f[1]] = f[0]
+	}
+	if got["aws-access"] != "high" || got["generic-secret"] != "info" {
+		t.Errorf("export secrets severities %v, want aws-access high and generic-secret info", got)
+	}
+}
+
+// A record of one observation (a certificate, a dangling name) says in its
+// text what that observation left untested.
+func TestOneObservationRecordsSayWhatWasNotTested(t *testing.T) {
+	rec, ok := certRecord("a.test", 443, certfacts.Facts{Expired: true, NotAfter: "2021-01-01T00:00:00Z"}, "2026-01-01T00:00:00Z", "azhaq-ports", "azhaq run")
+	if !ok || !strings.Contains(rec.Evidence, "was not tested") {
+		t.Errorf("certificate record %q", rec.Evidence)
 	}
 }
