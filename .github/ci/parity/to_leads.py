@@ -15,9 +15,11 @@ identification or a finding:
   verify     a -verify result (unauthenticated read or handshake) and an
              advisory lead (CVE, product, version)
   stack      an answer that held a stack trace
-  hunt       the rows hunt ranks for a finding-like signal (exposed file,
-             listing, source map, secret, API description, GraphQL, admin
-             path, debug path, config or env file)
+  hunt       hunt's identification rows, and the rows it ranks for a
+             finding-like signal (exposed file, listing, source map, secret,
+             API description, GraphQL, admin path, debug path, config or env
+             file, a panel's own page) or for one that names a product or a
+             published check (an icon's product, a root-page pattern)
 Map rows that only prove a URL exists, and hunt's route heuristics, are not leads.
 
 --worklist is the other view: the leads are the rows of `azhaq hunt -json` with
@@ -45,6 +47,11 @@ HUNT_KINDS = {
     "path-debug": ("misconfig", 30),
     "path-config": ("exposed-file", 30),
     "path-env": ("exposed-file", 30),
+    # Signals that name a product or a published check: a scanner's row of the
+    # same kind is a lead of the other tools, so it is one here.
+    "exposed-panel": ("exposed-panel", 50),
+    "root-pattern": ("misconfig", 15),
+    "favicon": ("info-leak", 5),
 }
 VERIFY_KINDS = {"unauthenticated-read": "unauthenticated-access", "unauthenticated-handshake": "unauthenticated-access",
                 "advisory-precondition": "vulnerable-software"}
@@ -78,6 +85,16 @@ def split_url(u):
     except ValueError:
         port = None
     return (p.hostname or "").lower(), port or {"http": 80, "https": 443}.get(p.scheme)
+
+
+def split_key(key):
+    """(host, port) of a hunt row's key: a URL, a service (host:port) or a host."""
+    if "://" in key:
+        return split_url(key)
+    host, sep, port = key.rpartition(":")
+    if sep and port.isdigit() and not host.endswith(":"):
+        return host.strip("[]").lower(), int(port)
+    return key.lower(), None
 
 
 def is_root(u):
@@ -280,7 +297,25 @@ def url_times(ents, obs):
     return t
 
 
+def ident_lead(d, t, evidence):
+    """The lead of an identification row: its product, version and advisory."""
+    host = str(d.get("host") or "").lower()
+    if not host:
+        return None
+    pv = product_text(d.get("product", ""), d.get("version", ""))
+    adv = d.get("advisory_id") or ""
+    page = " ".join(str(d.get("page_title") or "").split())[:80]
+    title = "%s: %s" % (d.get("label") or "identified", pv or d.get("key", "")) + (" (%s)" % adv if adv else "")
+    if page:  # the row prints it, as the wide view's web lead does
+        title += ' on a page titled "%s"' % page
+    return lead(t, VERIFY_KINDS.get(d.get("what"), "vulnerable-software"), d.get("severity") or "info", host,
+                d.get("port"), title[:140], product=pv, cve=adv if CVE.fullmatch(adv) else "",
+                evidence=evidence, how="azhaq hunt")
+
+
 def hunt_leads(path, times, fallback):
+    """The wide view: every identification row, and every other row with a
+    finding-like signal or one that names a product (HUNT_KINDS)."""
     out = []
     if not path or not os.path.exists(path):
         return out
@@ -292,12 +327,18 @@ def hunt_leads(path, times, fallback):
                 continue
             if not isinstance(d, dict) or not isinstance(d.get("reasons"), list):
                 continue
+            key = d.get("key", "")
+            if d.get("kind") == "identification":
+                ev = "; ".join("%s: %s" % (x.get("signal"), x.get("detail")) for x in d["reasons"] if isinstance(x, dict))[:300]
+                x = ident_lead(d, times.get(key, fallback), d.get("evidence") or ev)
+                if x:
+                    out.append(x)
+                continue
             hit = [(HUNT_KINDS[r["signal"]], r) for r in d["reasons"] if isinstance(r, dict) and r.get("signal") in HUNT_KINDS]
             if not hit:
                 continue
             (kind, _), r = max(hit, key=lambda x: x[0][1])
-            key = d.get("key", "")
-            host, port = split_url(key) if "://" in key else (key.lower(), None)
+            host, port = split_key(key)
             if not host:
                 continue
             score = d.get("score", 0)
@@ -332,20 +373,11 @@ def worklist_leads(path, times, fallback):
             reasons = [r for r in d.get("reasons") or [] if isinstance(r, dict)]
             evidence = (d.get("evidence") or "; ".join("%s: %s" % (r.get("signal"), r.get("detail")) for r in reasons))[:300]
             if d.get("kind") == "identification":
-                host = str(d.get("host") or "").lower()
-                if not host:
-                    continue
-                pv = product_text(d.get("product", ""), d.get("version", ""))
-                adv = d.get("advisory_id") or ""
-                page = " ".join(str(d.get("page_title") or "").split())[:80]
-                title = "%s: %s" % (d.get("label") or "identified", pv or key) + (" (%s)" % adv if adv else "")
-                if page:  # the row prints it, as the wide view's web lead does
-                    title += ' on a page titled "%s"' % page
-                out.append(lead(t, VERIFY_KINDS.get(d.get("what"), "vulnerable-software"), d.get("severity") or "info", host,
-                                d.get("port"), title[:140], product=pv, cve=adv if CVE.fullmatch(adv) else "",
-                                evidence=evidence, how="azhaq hunt"))
+                x = ident_lead(d, t, evidence)
+                if x:
+                    out.append(x)
                 continue
-            host, port = split_url(key) if "://" in key else (key.lower(), None)
+            host, port = split_key(key)
             if not host:
                 continue
             hit = [(HUNT_KINDS[r["signal"]], r) for r in reasons if r.get("signal") in HUNT_KINDS]

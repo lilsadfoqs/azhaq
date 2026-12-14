@@ -15,6 +15,8 @@ name: compete
 #             its own runner on the same estate and is graded against the key
 # "count=N" (1 to 4, default 1) estates, "minutes=M" (default 30) azhaq's cap
 # and the base of the stack steps' caps, "groups=a,b" the estate groups,
+# "estates=NAME" (build the estates of the earlier tag compete-NAME, so a later
+# build is measured on the ones an earlier run was),
 # "tools=a,b" the passive tools (default all of them), "sites=a,b" the sites
 # whose URL contains one of the words (default all of them).
 # Each tool runs in a job of its own, all at once, so they see the same sources
@@ -40,6 +42,7 @@ jobs:
       minutes: ${{ steps.p.outputs.minutes }}
       samples_json: ${{ steps.p.outputs.samples_json }}
       groups_json: ${{ steps.p.outputs.groups_json }}
+      estates: ${{ steps.p.outputs.estates }}
       sites_json: ${{ steps.p.outputs.sites_json }}
       tools_json: ${{ steps.p.outputs.tools_json }}
     steps:
@@ -59,6 +62,7 @@ jobs:
           count=$(echo " $msg " | sed -n 's/.* count=\([0-9]*\) .*/\1/p')
           minutes=$(echo " $msg " | sed -n 's/.* minutes=\([0-9]*\) .*/\1/p')
           groups=$(echo " $msg " | sed -n 's/.* groups=\([a-z,]*\) .*/\1/p')
+          estates=$(echo " $msg " | sed -n 's/.* estates=\([A-Za-z0-9._-]*\) .*/\1/p')
           tools=$(echo " $msg " | sed -n 's/.* tools=\([a-z,-]*\) .*/\1/p')
           all=subfinder,assetfinder,amass,bbot,azhaq-subs,gau,waybackurls,azhaq-urls
           tools=${tools:-$all}
@@ -72,12 +76,13 @@ jobs:
           [ "$count" -ge 1 ] && [ "$count" -le 4 ] || { echo "::error title=compete::count=$count: it is 1 to 4"; exit 1; }
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
+          echo "estates=${estates:+compete-$estates}" >> "$GITHUB_OUTPUT"
           echo "samples_json=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
           echo "sites_json=$(grep -v -e '^#' -e '^$' .github/ci/compete/sites.txt | jq -Rsc --arg w "$sites" \
             'split("\n") | map(select(. != "")) | map(select(. as $u | $w == "" or any($w | split(",")[]; . as $x | $x != "" and ($u | contains($x)))))')" >> "$GITHUB_OUTPUT"
           echo "groups_json=$(echo "$groups" | jq -Rc 'split(",") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
           echo "tools_json=$(echo "$tools" | jq -Rc 'split(",") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
-          echo "compete:$targets count=$count minutes=$minutes groups=$groups tools=$tools"
+          echo "compete:$targets count=$count minutes=$minutes groups=$groups estates=${estates:-new} tools=$tools"
   build:
     needs: params
     runs-on: ubuntu-latest
@@ -270,6 +275,7 @@ jobs:
         group: ${{ fromJSON(needs.params.outputs.groups_json) }}
     env:
       MINUTES: ${{ needs.params.outputs.minutes }}
+      ESTATES: ${{ needs.params.outputs.estates }}
     steps:
       - uses: actions/checkout@v7
       - name: disk
@@ -293,10 +299,11 @@ jobs:
           PATH="$HOME/bin:$PATH" GITHUB_TOKEN="${{ github.token }}" .github/ci/compete/templates.sh
       - name: estate
         # The same seed for every group of a sample: each group's runner builds the same estate.
+        # With estates=NAME the seed is that earlier tag's, so the estate is the one it ran on.
         env:
           CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
         run: |
-          seed=$(.github/ci/parity/seed.sh "$GITHUB_REF_NAME" "${{ matrix.sample }}")
+          seed=$(.github/ci/parity/seed.sh "${ESTATES:-$GITHUB_REF_NAME}" "${{ matrix.sample }}")
           echo "::add-mask::$seed"
           range="$RUNNER_TEMP/range"
           mkdir -p "$range" "$HOME/keep" "$HOME/pub"

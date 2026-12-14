@@ -262,6 +262,34 @@ class ToLeads(Fixture):
             ph = read(os.path.join(t, "o", "phases.log"))
             self.assertIn("phase 1 start " + iso(20), ph)
 
+    def test_the_wide_view_keeps_the_rows_that_name_a_product(self):
+        # An identification row, an icon's lead keyed by host:port and a root-pattern
+        # lead are what a scanner's row of the same kind is for the other tools.
+        hunt = [
+            {"key": "127.31.0.30:4000", "kind": "identification", "tier": "identification", "host": "127.31.0.30", "port": 4000,
+             "product": "Quux Board", "label": "named", "reasons": [{"signal": "named", "detail": "no advisory matched"}]},
+            {"key": "127.31.0.31:4100", "tier": "lead", "reasons": [{"signal": "favicon", "detail": "favicon matches Zorbo Console"}]},
+            {"key": "http://app1.acme.test:28080/", "tier": "lead", "reasons": [{"signal": "root-pattern", "detail": "quux-debug-page"}]},
+            {"key": "http://app1.acme.test:28080/x", "tier": "lead", "reasons": [{"signal": "object-id", "detail": "a route heuristic"}]},
+        ]
+        with tempfile.TemporaryDirectory() as t:
+            write_jsonl(os.path.join(t, "e.jsonl"), [])
+            write_jsonl(os.path.join(t, "h.jsonl"), hunt)
+            convert(["--export", os.path.join(t, "e.jsonl"), "--hunt", os.path.join(t, "h.jsonl"), "--out", os.path.join(t, "o"),
+                     "--start", iso(0), "--end", iso(10)])
+            got = [json.loads(l) for l in read(os.path.join(t, "o", "leads.jsonl")).splitlines()]
+        self.assertEqual([(l["host"], l.get("port"), l["kind"]) for l in got],
+                         [("127.31.0.30", 4000, "vulnerable-software"), ("127.31.0.31", 4100, "info-leak"),
+                          ("app1.acme.test", 28080, "misconfig")])
+        self.assertEqual(got[0]["product"], "Quux Board")
+        self.assertIn("Zorbo Console", got[1]["title"])
+
+    def test_a_row_key_is_a_url_a_service_or_a_host(self):
+        self.assertEqual(to_leads.split_key("https://a.acme.test/x"), ("a.acme.test", 443))
+        self.assertEqual(to_leads.split_key("A.acme.test:8443"), ("a.acme.test", 8443))
+        self.assertEqual(to_leads.split_key("a.acme.test"), ("a.acme.test", None))
+        self.assertEqual(to_leads.split_key("[::1]:8080"), ("::1", 8080))
+
     def test_unreadable_lines_are_skipped(self):
         with tempfile.TemporaryDirectory() as t:
             with open(os.path.join(t, "e.jsonl"), "w") as f:
