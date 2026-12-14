@@ -185,7 +185,7 @@ def main(argv=None, out=sys.stdout):
     p = argparse.ArgumentParser(description="measure how many calls a keyless source takes in a row")
     p.add_argument("--url", default=DEFAULT_URL, help="URL with one {domain} (or %%s); default: %(default)s")
     p.add_argument("--calls", type=int, default=30, help="calls per domain (default 30)")
-    p.add_argument("--poll", type=float, default=15, help="seconds between asks after a refusal (default 15)")
+    p.add_argument("--poll", type=float, default=3, help="seconds between asks after a refusal (default 3)")
     p.add_argument("--poll-max", type=float, default=600, help="seconds to ask for after a refusal (default 600)")
     p.add_argument("domains", nargs="+", metavar="DOMAIN")
     a = p.parse_args(argv)

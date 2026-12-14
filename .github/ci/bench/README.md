@@ -22,7 +22,7 @@ python3 -I .github/ci/bench/source_limit.py [--url TEMPLATE] [--calls N] [--poll
 ```
 
 Per domain it calls back to back (`--calls`, default 30) until a call is refused (HTTP
-530, 429 or 403, or no connection), then asks again every `--poll` seconds (default 15)
+530, 429 or 403, or no connection), then asks again every `--poll` seconds (default 3)
 until a call is accepted (HTTP 2xx) or `--poll-max` seconds (default 600) have passed.
 It exits 0 whenever it ran; a refusal is a result. The tests use a stand-in server on
 127.0.0.1: `python3 -m unittest discover -s .github/ci/bench`.
