@@ -12,6 +12,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/engine"
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/egress"
+	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/store"
@@ -274,6 +275,7 @@ func verifyResultsOf(obs []types.StoredObservation) []verify.Result {
 				// data, as it is now named.
 				r.Label = verify.Handshake
 			}
+			r.Severity = hunt.Cap(r.Label, r.Kind, r.Severity)
 			out = append(out, r)
 		}
 	}
