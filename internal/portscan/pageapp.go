@@ -10,6 +10,15 @@ package portscan
 // states (Apache Tomcat/9.0.1).
 func TitleProduct(title string) (product, version string) { return titleProduct(title, nil) }
 
+// RuleTitleProduct is TitleProduct by the written title rules only, which a
+// header, a technology or a template of the same product does not outrank.
+func RuleTitleProduct(title string) (product, version string) { return ruleTitleProduct(title, nil) }
+
+// DataTitleProduct names the product a title is the name of by the shipped
+// data (see titlenames.go), as the page writes it. It is the weakest source:
+// a caller lets every other source of the same product win over it.
+func DataTitleProduct(title string) string { return dataTitleProduct(title) }
+
 // GeneratorProduct reads the content of a generator meta tag: the product and
 // the version its last word states.
 func GeneratorProduct(content string) (product, version string) { return generatorContent(content) }

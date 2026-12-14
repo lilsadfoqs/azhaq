@@ -546,3 +546,22 @@ func ParseIndexRange(s string) (Range, error) {
 	}
 	return Range{Type: "ECOSYSTEM", Events: ev}, nil
 }
+
+// CPEProducts are the vendor:product of every product the index holds, sorted.
+func (ix *Index) CPEProducts() []string {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	seen := map[string]bool{}
+	for c := range ix.raw {
+		seen[c] = true
+	}
+	for c := range ix.vulns {
+		seen[c] = true
+	}
+	out := make([]string, 0, len(seen))
+	for c := range seen {
+		out = append(out, c)
+	}
+	sort.Strings(out)
+	return out
+}

@@ -553,13 +553,23 @@ func realmProduct(realm string) string {
 			return r.product
 		}
 	}
-	p, _ := titleProduct(realm, nil)
+	p, _ := ruleTitleProduct(realm, nil)
 	return p
 }
 
 var tomcatTitle = lazyre.New(`^Apache Tomcat/(\d[\w.]*)`)
 
+// titleProduct reads a title by the rules above, then as the name of a
+// product the shipped data knows (titlenames.go).
 func titleProduct(title string, body []byte) (product, version string) {
+	if p, v := ruleTitleProduct(title, body); p != "" {
+		return p, v
+	}
+	return dataTitleProduct(title), ""
+}
+
+// ruleTitleProduct is the title rules written above, the only ones a realm is read by.
+func ruleTitleProduct(title string, body []byte) (product, version string) {
 	if m := tomcatTitle.FindStringSubmatch(title); m != nil {
 		return "Apache Tomcat", m[1]
 	}

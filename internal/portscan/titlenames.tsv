@@ -1,0 +1,2938 @@
+# The product names a front page's title is read as, built by `go run ./scripts/titlenames`
+# from internal/detect/templates.json.gz and the advisory index. Do not edit.
+# folded name, product as written, sources
+10web booster	10web booster	advisory
+1password scim bridge	1Password SCIM Bridge	detect
+3cx phone system management console	3CX Phone System Management Console	detect
+3cx phone system web client management console	3CX Phone System Web Client Management Console	detect
+3dprinteros client	3DPrinterOS Client	detect
+3g wireless gateway	3G Wireless Gateway	detect
+7 zip	7 zip	advisory
+74cms	74cms	advisory
+a blog cms	a-blog cms	detect
+aapanel linux	aaPanel Linux	detect
+abb ability genix industrial analytics and ai suite	ABB Ability Genix Industrial Analytics and AI Suite	detect
+abbott i stat	Abbott i-STAT	detect
+abyss web server	Abyss Web Server	detect
+accellion	Accellion	detect
+accessally	accessally	advisory
+acemanager	ACEmanager	detect
+acenet acereporter report	AceNet AceReporter Report	detect
+achecker	AChecker	detect
+ackee	Ackee	detect
+acontent	AContent	detect
+acrolinx	Acrolinx	detect
+acronis backup	acronis backup	advisory
+acti video monitoring	ACTi Video Monitoring	detect
+actifio resource center	Actifio Resource Center	detect
+actiontec modem advanced setup	ActionTec Modem Advanced Setup	detect
+activeadmin admin dasboard	ActiveAdmin Admin Dasboard	detect
+activecollab	activecollab	detect,advisory
+activehelper livehelp live chat	activehelper livehelp live chat	advisory
+activepieces	Activepieces	detect
+actual budget	Actual Budget	detect
+acunetix	Acunetix	detect
+adapt authoring tool	Adapt Authoring Tool	detect
+addonfinance portal	AddOnFinance Portal	detect
+adempiere	ADempiere	detect
+adfinity	Adfinity	detect
+adfs	ADFS	detect
+adguard	AdGuard	detect,advisory
+adiscon loganalyzer information disclosure	Adiscon LogAnalyzer - Information Disclosure	detect
+admidio	Admidio	detect,advisory
+admin font editor	admin font editor	advisory
+adminer	adminer	advisory
+adminset	Adminset	detect
+admiralcloud	AdmiralCloud	detect
+adobe aem crx package manager	Adobe AEM CRX Package Manager	detect
+adobe air	adobe air	advisory
+adobe air sdk	adobe air sdk	advisory
+adobe coldfusion component browser	Adobe ColdFusion Component Browser	detect
+adobe coldfusion detector	Adobe ColdFusion Detector	detect
+adobe connect central	Adobe Connect Central	detect
+adobe experience manager	Adobe Experience Manager	detect
+adobe experience manager forms	Adobe Experience Manager Forms	detect
+adobe experience manager sling user	Adobe Experience Manager Sling User	detect
+adobe media server	Adobe Media Server	detect
+adonisjs	AdonisJS	detect
+advanced custom fields	advanced custom fields	advisory
+advanced email solution deepmail	Advanced eMail Solution DEEPMail	detect
+advantech r seenet	Advantech R-SeeNet	detect
+advantech webaccess scada	Advantech WebAccess/SCADA	detect
+aem finder	AEM Finder	detect
+aerocms	AeroCMS	detect,advisory
+aerohive netconfig ui	Aerohive NetConfig UI	detect
+aethra telecommunications	Aethra Telecommunications	detect
+affine	AFFiNE	detect
+afterlogic webmail	AfterLogic WebMail	detect
+agent zero application	Agent-Zero Application	detect
+agenta	Agenta	detect
+agentejo cockpit	Agentejo Cockpit	detect
+agentgpt	AgentGPT	detect
+airbyte	Airbyte	detect
+aircube	airCube	detect
+airdroid	airdroid	advisory
+airnotifier	AirNotifier	detect
+airos	AirOS	detect
+airtame device	Airtame Device	detect
+ajaxpro 2	ajaxpro 2	advisory
+akamai bot manager protection	Akamai Bot Manager Protection	detect
+akamai cloudtest	Akamai CloudTest	detect
+akhq	AKHQ	detect
+akkoma	Akkoma	detect
+akuiteo	Akuiteo	detect
+alamos gmbh	Alamos GmbH	detect
+alfresco cms	Alfresco CMS	detect
+alfresco content app	Alfresco Content App	detect
+algonomia leaf platform	Algonomia Leaf Platform	detect
+alibaba arthas web console	Alibaba Arthas Web Console	detect
+alibaba druid	Alibaba Druid	detect
+alienvault usm	AlienVault USM	detect
+allegro rompager	Allegro RomPager	detect
+allied telesis device gui	Allied Telesis Device GUI	detect
+alternc desktop	AlternC Desktop	detect
+amatera stealer c2	Amatera Stealer C2	detect
+amazon cloudfront	amazon cloudfront	advisory
+amazon cognito developer authentication sample	Amazon Cognito Developer Authentication Sample	detect
+amazon ec2 server	Amazon EC2 Server	detect
+amazon ecs sample app default	Amazon ECS Sample App Default	detect
+amazon s3 bucket	Amazon-S3 Bucket	detect
+ambassador edge stack	Ambassador Edge Stack	detect
+amcrest	Amcrest	detect
+ametys	ametys	advisory
+ametys admin	Ametys Admin	detect
+ampache	Ampache	detect,advisory
+ampps	AMPPS	detect
+ampps admin	AMPPS Admin	detect
+amprion grid loss	Amprion Grid Loss	detect
+analytify google analytics dashboard	analytify google analytics dashboard	advisory
+anaqua	Anaqua	detect
+andover continuum bms	Andover Continuum BMS	detect
+angular	Angular	detect,advisory
+angular js	angular js	advisory
+ansible awx	Ansible AWX	detect
+ansible semaphore	Ansible Semaphore	detect,advisory
+ansible tower	Ansible Tower	detect
+ant media server	Ant Media Server	detect
+anti plagiarism	anti plagiarism	advisory
+anythingllm	AnythingLLM	detect
+apache	Apache	detect
+apache activemq	Apache ActiveMQ	detect
+apache activemq artemis	Apache ActiveMQ Artemis	detect
+apache airflow admin	Apache Airflow Admin	detect
+apache allura	Apache Allura	detect
+apache ambari exposure admin	Apache Ambari Exposure Admin	detect
+apache answer	Apache Answer	detect
+apache apisix	Apache APISIX	detect
+apache apollo	Apache Apollo	detect
+apache axis	apache-axis	detect
+apache casbin mcp gateway	Apache Casbin MCP Gateway	detect
+apache cloudstack	Apache CloudStack	detect
+apache cocoon	Apache Cocoon	detect
+apache couchdb	Apache CouchDB	detect
+apache couchdb fauxton	Apache CouchDB Fauxton	detect
+apache dubbo	Apache dubbo	detect
+apache flink	Apache Flink	detect
+apache gravitino	Apache Gravitino	detect
+apache guacamole login page and	Apache Guacamole Login Page and	detect
+apache hadoop	Apache Hadoop	detect
+apache hertzbeat	Apache Hertzbeat	detect
+apache hive	Apache Hive	detect
+apache http server test	Apache HTTP Server Test	detect
+apache inlong	Apache InLong	detect
+apache jmeter	Apache JMeter	detect
+apache jspwiki	Apache JSPWiki	detect
+apache kafka connect ui	Apache Kafka Connect UI	detect
+apache kafka consumer offset monitor	Apache Kafka Consumer Offset Monitor	detect
+apache kafka control center	Apache Kafka Control Center	detect
+apache kafka monitor	Apache Kafka Monitor	detect
+apache kafka topics	Apache Kafka Topics	detect
+apache karaf	Apache Karaf	detect
+apache kyuubi	Apache Kyuubi	detect
+apache livy	Apache Livy	detect
+apache mesos	Apache Mesos	detect
+apache mod proxy cluster cluster manager interface	Apache `mod_proxy_cluster` Cluster Manager Interface	detect
+apache nifi	Apache NiFi	detect
+apache ofbiz	Apache OFBiz	detect
+apache ozone	Apache Ozone	detect
+apache pinot	Apache Pinot	detect
+apache ranger	Apache Ranger	detect
+apache rocketmq console	Apache RocketMQ Console	detect
+apache shenyu gateway management system	Apache Shenyu Gateway Management System	detect
+apache shiro default	Apache Shiro Default	detect
+apache skywalking horizon ui	Apache SkyWalking Horizon UI	detect
+apache sling	Apache Sling	detect
+apache solr admin	Apache Solr Admin	detect
+apache spark	Apache Spark	detect
+apache streampark	Apache Streampark	detect
+apache streampipes	Apache StreamPipes	detect
+apache superset	Apache Superset	detect
+apache syncope	Apache Syncope	detect
+apache tapestry framework	Apache Tapestry Framework	detect
+apache tika	Apache Tika	detect
+apache yarn resourcemanager	Apache YARN ResourceManager	detect
+apache zeppelin	Apache Zeppelin	detect
+apache2 default test	Apache2 Default Test	detect
+apache2 ubuntu default	Apache2 Ubuntu Default	detect
+aperio eslidemanager	Aperio eSlideManager	detect
+apigee	Apigee	detect
+apostrophecms	ApostropheCMS	detect
+appcms	AppCms	detect,advisory
+appdynamics cisco rum	AppDynamics (Cisco) RUM	detect
+appflowy cloud	AppFlowy Cloud	detect
+apple httpserver	Apple HttpServer	detect
+application management	Application Management	detect
+apprise api	Apprise API	detect
+appsmith	appsmith	advisory
+appsmith user	Appsmith User	detect
+appspace	Appspace	detect,advisory
+appsuite	Appsuite	detect
+appwrite	Appwrite	detect,advisory
+aptabase	Aptabase	detect
+aptus	Aptus	detect
+aqua enterprise	Aqua Enterprise	detect
+arangodb	arangodb	advisory
+arangodb web interface	ArangoDB Web Interface	detect
+arcane	Arcane	detect
+arcgis	ArcGIS	detect
+arcgis enterprise	ArcGIS Enterprise	detect
+arcgis exposed rest api documentation	ArcGIS Exposed REST API documentation	detect
+arcgis rest services directory	ArcGIS REST Services Directory	detect
+arcgis token service	ArcGIS Token Service	detect
+archibus web central	Archibus Web Central	detect
+archivesspace	ArchivesSpace	detect
+arcserve	ArcServe	detect
+area rat c2	Area Rat C2	detect
+argilla	Argilla	detect
+arize phoenix	Arize Phoenix	detect
+array networks ssl vpn	Array Networks SSL VPN	detect
+arris touchstone telephony modem	ARRIS Touchstone Telephony Modem	detect
+artica web proxy	Artica Web Proxy	detect
+aruba airwave management platform	Aruba AirWave Management Platform	detect
+aruba via vpn	Aruba VIA VPN	detect
+asgaros forum	asgaros forum	advisory
+asp net default	ASP.Net Default	detect
+aspect control	ASPECT Control	detect
+aspnet version disclosure	AspNet Version Disclosure	detect
+aspnetmvc	AspNetMvc	detect
+asterisk	asterisk	advisory
+astrbot webui	AstrBot WebUI	detect
+astro framework	Astro Framework	detect
+asus aicloud	ASUS AiCloud	detect
+asus router	Asus Router	detect
+asustor adm	ASUSTOR ADM	detect
+asustor data master	asustor data master	advisory
+atera customer portal	Atera Customer Portal	detect
+atlantis	Atlantis	detect
+atlassian bamboo	Atlassian Bamboo	detect
+atlassian connect descriptor	Atlassian Connect Descriptor	detect
+atlassian crowd	Atlassian Crowd	detect
+atmail	atmail	advisory
+attu	Attu	detect
+atutor	atutor	advisory
+atvise	Atvise	detect
+audiobookshelf	Audiobookshelf	detect,advisory
+audiocodes	AudioCodes	detect
+auth0 js	auth0 js	advisory
+authelia	Authelia	detect,advisory
+authentik	Authentik	detect
+autobahn python webserver	Autobahn-Python Webserver	detect
+autobrr	autobrr	detect
+automatisch	Automatisch	detect
+autoset	AutoSet	detect
+avantfax	AvantFAX	detect,advisory
+avatier password management	Avatier Password Management	detect
+avaya aura communication manager	Avaya Aura Communication Manager	detect
+avaya aura system manager	Avaya Aura System Manager	detect
+aveva edge scada	AVEVA Edge SCADA	detect
+aveva intouch access anywhere	AVEVA InTouch Access Anywhere	detect
+aviatrix cloud controller	Aviatrix Cloud Controller	detect
+avideo	Avideo	detect
+avigilon	Avigilon	detect
+avigilon control center	avigilon control center	advisory
+avtech avc798ha dvr information	AVTECH AVC798HA DVR - Information	detect
+avtech avn801 network camera admin	Avtech AVN801 Network Camera Admin	detect
+avtech room alert	AVTECH Room Alert	detect
+aws cloudfront service	AWS Cloudfront service	detect
+aws ec2 auto scaling lab	AWS EC2 Auto Scaling Lab	detect
+aws elastic beanstalk	AWS Elastic Beanstalk	detect
+aws opensearch	AWS OpenSearch	detect
+awstats	awstats	advisory
+axel webserver	Axel WebServer	detect
+axigen mail server	axigen mail server	advisory
+axigen mobile webmail	axigen mobile webmail	advisory
+axigen web admin	Axigen Web Admin	detect
+axigen webmail	Axigen WebMail	detect
+axway api manager	Axway API Manager	detect
+axway securetransport	Axway SecureTransport	detect
+axway securetransport web client	Axway SecureTransport Web Client	detect
+axxon next client	Axxon Next Client	detect
+azkaban	azkaban	advisory
+azkaban web client	Azkaban Web Client	detect
+azuracast	AzuraCast	detect
+azure container instance	Azure Container Instance	detect
+azure function app default	Azure Function App - Default	detect
+azure kubernetes service	Azure Kubernetes Service	detect
+b2bbuilder	B2BBuilder	detect
+backbone	backbone	advisory
+backdrop cms	Backdrop CMS	detect,advisory
+backstage	Backstage	detect
+bagisto	Bagisto	detect
+bahmni	Bahmni	detect
+bamboo	Bamboo	detect
+bareos webui	Bareos WebUI	detect
+barracuda message archiver	Barracuda Message Archiver	detect
+barracuda ssl vpn log in	Barracuda SSL VPN Log In	detect
+baserow	Baserow	detect
+basic auth	Basic Auth	detect
+batflat	batflat	advisory
+bazarr	Bazarr	detect,advisory
+beckhoff twincat hmi server	Beckhoff TwinCAT HMI Server	detect
+bedita	BEdita	detect,advisory
+beego	beego	advisory
+beego admin	Beego Admin	detect
+bentoml	bentoml	advisory
+bentoml prediction service	BentoML Prediction Service	detect
+beproduct nestjs auth	beproduct nestjs auth	advisory
+beszel	Beszel	detect
+beyondtrust	BeyondTrust	detect
+beyondtrust privileged access management	BeyondTrust Privileged Access Management	detect
+beyondtrust privileged remote access	BeyondTrust Privileged Remote Access	detect
+beyondtrust remote support	BeyondTrust Remote Support	detect
+big agi	big-AGI	detect
+big ip configuration utility	BIG-IP Configuration Utility	detect
+bigant admin	BigAnt Admin	detect
+bigcommerce	BigCommerce	detect
+bigip	BIGIP	detect
+bigip apm	BIGIP APM	detect
+bigtree cms	bigtree cms	advisory
+bigware shop	bigware shop	advisory
+biotime web	BioTime Web	detect
+bitbucket	Bitbucket	detect
+bitdefender gravityzone	Bitdefender GravityZone	detect
+bitnami apache solr stack	Bitnami Apache Solr Stack	detect
+bitrix	Bitrix	detect
+bitrix24	bitrix24	advisory
+bitwarden	bitwarden	advisory
+bitwarden web vault	Bitwarden Web Vault	detect
+bizzy	BIZZY	detect
+black duck	Black Duck	detect
+blazor webassembly	Blazor WebAssembly	detect
+blinger	blinger	advisory
+blinko	Blinko	detect
+blogengine net	blogengine net	advisory
+blogger	Blogger	detect
+bloofoxcms	bloofoxCMS	detect
+bludit	Bludit	detect,advisory
+blue iris	Blue Iris	detect
+blue yonder	Blue Yonder	detect
+bluemind	Bluemind	detect
+bmc control m mft	BMC Control-M MFT	detect
+bmc discovery	BMC Discovery	detect
+bmc discovery outpost admin	BMC Discovery Outpost Admin	detect
+bmc remedy sso	BMC Remedy SSO	detect
+boa web server	Boa Web Server	detect
+bofamet stealer c2	Bofamet Stealer C2	detect
+boltcms	BoltCMS	detect
+bomgar	Bomgar	detect
+bonita portal	Bonita Portal	detect
+bonobo git server	Bonobo Git Server	detect,advisory
+booking	booking	advisory
+bookstack	BookStack	detect
+botpress admin	Botpress Admin	detect
+brafton	brafton	advisory
+broadleaf commerce	Broadleaf Commerce	detect
+brother printer	Brother Printer	detect
+brute ratel c4	Brute Ratel C4	detect
+bubble	Bubble	detect
+buddy	Buddy	detect
+buddypress	buddypress	advisory
+budibase	Budibase	detect
+buffalo terastation pro	Buffalo TeraStation Pro	detect
+bugzilla	Bugzilla	detect
+buildbot	Buildbot	detect,advisory
+bulma css framework	Bulma CSS Framework	detect
+bunkerweb	BunkerWeb	detect
+burp collaborator server	Burp Collaborator Server	detect
+burp rest api server running	Burp Rest API Server Running	detect
+busybox	busybox	advisory
+busybox repository browser	Busybox Repository Browser	detect
+bynder	Bynder	detect
+bytebase auth	Bytebase Auth	detect
+cabot	Cabot	detect
+cacti	Cacti	detect,advisory
+caddy	caddy	advisory
+cakephp	cakephp	advisory
+cakephp default	CakePHP Default	detect
+calaos web app	Calaos Web App	detect
+caldera c2	Caldera C2	detect
+caldera forms	caldera forms	advisory
+calendarix admin	Calendarix Admin	detect
+call break cms	Call Break CMS	detect
+camaleon cms	Camaleon CMS	detect
+camunda	Camunda	detect
+canon ir adv	Canon iR-ADV	detect
+canon remote ui	Canon Remote UI	detect
+canto	canto	advisory
+car rental management system	car rental management system	advisory
+carel boss mini	CAREL Boss Mini	detect
+carestream vue motion detector	CARESTREAM Vue Motion Detector	detect
+casaos	CasaOS	detect
+cascade cms	Cascade CMS	detect
+casdoor	Casdoor	detect
+casemanager	CaseManager	detect
+cassia bluetooth gateway	Cassia Bluetooth Gateway	detect
+castopod	Castopod	detect
+catalogcreator	CATALOGcreator	detect
+caton network manager system	Caton Network Manager System	detect
+cefsharp	cefsharp	advisory
+celebrus	Celebrus	detect
+celonis	Celonis	detect
+centos	centos	advisory
+centos eol	CentOS EOL	detect
+centos webpanel test	CentOs-WebPanel Test	detect
+centreon	Centreon	detect
+centreon web	centreon web	advisory
+centrestack	CentreStack	detect
+cerebro	Cerebro	detect
+cgit	CGIT	detect,advisory
+cgit web interface	cgit Web Interface	detect
+chainlit	Chainlit	detect
+chamilo	chamilo	advisory
+chamilo lms	chamilo lms	advisory
+changedetection	changedetection	advisory
+changedetection io	Changedetection.io	detect
+chartbrew	Chartbrew	detect
+chatbot ui	Chatbot UI	detect
+chatwoot	Chatwoot	detect
+chatwoot super admin	Chatwoot Super Admin	detect
+cheat sh	cheat.sh	detect
+check point mobile ssl vpn	Check Point Mobile SSL VPN	detect
+checkmarx cxsast	Checkmarx CxSAST	detect
+checkmate	Checkmate	detect
+checkmk	Checkmk	detect,advisory
+checkpoint	Checkpoint	detect
+checkpoint ssl network extender	CheckPoint SSL Network Extender	detect
+chemotargets clarity vista	Chemotargets Clarity Vista	detect
+cherokee	cherokee	advisory
+cherrypy web server	CherryPy Web Server	detect
+chevereto	Chevereto	detect,advisory
+chibisafe	Chibisafe	detect
+chirpstack lorawan	ChirpStack LoRaWAN	detect
+chromadb vector database	ChromaDB Vector Database	detect
+chronos	Chronos	detect
+churchcrm	ChurchCRM	detect,advisory
+cinny	Cinny	detect
+cisco ace 4710 device manager	Cisco ACE 4710 Device Manager	detect
+cisco anyconnect vpn	Cisco AnyConnect VPN	detect
+cisco asa vpn	Cisco ASA VPN	detect
+cisco edge 340	Cisco Edge 340	detect
+cisco expressway	CISCO Expressway	detect
+cisco finesse	Cisco Finesse	detect
+cisco identity services engine admin	Cisco Identity Services Engine Admin	detect
+cisco integrated management controller	Cisco Integrated Management Controller	detect
+cisco meraki local status	Cisco Meraki Local Status	detect
+cisco prime infrastructure	Cisco Prime Infrastructure	detect
+cisco prime license manager	Cisco Prime License Manager	detect
+cisco sd wan	Cisco SD-WAN	detect
+cisco secure cn	Cisco Secure CN	detect
+cisco secure desktop installation	Cisco Secure Desktop Installation	detect
+cisco servicegrid	Cisco ServiceGrid	detect
+cisco smart software manager on prem	Cisco Smart Software Manager On-Prem	detect
+cisco systems	Cisco Systems	detect
+cisco telepresence mcu	Cisco TelePresence MCU	detect
+cisco ucs manager kvm	Cisco UCS Manager KVM	detect
+cisco unified cm console	Cisco Unified CM Console	detect
+cisco unified communications self service user portal	Cisco Unified Communications Self-Service User Portal	detect
+cisco unity connection	Cisco Unity Connection	detect
+cisco vmanage	Cisco vManage	detect
+cisco web ui	Cisco Web UI	detect
+cisco webex meetings	Cisco Webex Meetings	detect
+cisco webvpn	Cisco WebVPN	detect
+citrix adc gateway	Citrix ADC Gateway	detect
+citrix hypervisor	Citrix Hypervisor	detect
+citrix vpn	Citrix VPN	detect
+ckan	CKAN	detect
+ckeditor	ckeditor	advisory
+clamav	clamav	advisory
+claris filemaker server admin console	Claris FileMaker Server Admin Console	detect
+claris filemaker webdirect	Claris FileMaker WebDirect	detect
+clave	Clave	detect
+cleanweb	CleanWeb	detect
+clear com core configuration manager	Clear-Com Core Configuration Manager	detect
+clearml	ClearML	detect
+clearpass policy manager	ClearPass Policy Manager	detect
+cleo technology	Cleo Technology	detect
+clickdesk live support live chat plugin	clickdesk live support live chat plugin	advisory
+clickhouse	clickhouse	advisory
+cliniccases	cliniccases	advisory
+clipbucket	clipbucket	advisory
+cloudbeaver community	CloudBeaver Community	detect
+cloudflare access	Cloudflare Access	detect
+cloudflare nginx	Cloudflare Nginx	detect
+cloudflare speedtest	Cloudflare Speedtest	detect
+cloudlog	Cloudlog	detect
+cloudpanel	CloudPanel	detect
+cloudphysician radar	Cloudphysician RADAR	detect
+cloudreve	Cloudreve	detect
+cloudron	Cloudron	detect,advisory
+cluster overview trino	Cluster Overview Trino	detect
+cms made simple	cms made simple	advisory
+cmseasy	cmseasy	advisory
+cmsimple	CMSimple	detect,advisory
+cobbler	cobbler	advisory
+cobbler webgui	Cobbler WebGUI	detect
+cockroachdb db console	CockroachDB DB Console	detect
+code server	Code-Server	detect
+code42	Code42	detect
+codeception	codeception	advisory
+codeigniter	codeigniter	advisory
+coder	Coder	detect
+codesys webvisu	CODESYS WebVisu	detect
+cofense vision	Cofense Vision	detect
+cogent datahub opc datahub	Cogent DataHub (OPC DataHub)	detect
+cognita	Cognita	detect
+coldfusion administrator	ColdFusion Administrator	detect
+collabora online built in code server	collabora online built in code server	advisory
+combodo itop	Combodo iTop	detect
+comet opik	Comet Opik	detect
+comfyui	ComfyUI	detect
+coming soon	Coming Soon	detect
+communigate pro	communigate pro	advisory
+communigate pro core server	communigate pro core server	advisory
+commvault	commvault	advisory
+commvault web console	Commvault Web Console	detect
+compal ch7465lg	Compal CH7465LG	detect
+compalex	Compalex	detect
+completeview	CompleteView	detect
+compreface	CompreFace	detect
+concourse ci	Concourse CI	detect
+concrete cms	concrete cms	advisory
+concrete5	Concrete5	detect,advisory
+confluence	Confluence	detect
+connectwise control	ConnectWise Control	detect
+connectwise control remote support software	ConnectWise Control Remote Support Software	detect
+connectwise server backup manager se	ConnectWise Server Backup Manager SE	detect
+constant contact forms	constant contact forms	advisory
+contao	Contao	detect,advisory
+contao cms	contao cms	advisory
+content central	Content Central	detect
+contentkeeper cloud	ContentKeeper Cloud	detect
+contest gallery	contest gallery	advisory
+control web	Control Web	detect
+coolify	Coolify	detect
+copa data zenon	Copa-Data zenon	detect
+corebos	coreBOS	detect,advisory
+cornerstone ondemand	Cornerstone OnDemand	detect
+coroot	Coroot	detect
+cortex xsoar	Cortex XSOAR	detect
+cosmoshop	cosmoshop	advisory
+cotonti siena	cotonti siena	advisory
+coturn	coturn	advisory
+couchbase server	couchbase server	advisory
+couchbase server console	Couchbase Server Console	detect
+couchbase sync gateway	Couchbase Sync Gateway	detect
+couchdb	CouchDB	detect
+count per day	count per day	advisory
+countly	Countly	detect
+covenant c2	Covenant C2	detect
+cowboy	Cowboy	detect
+cox business dominion gateway	Cox Business Dominion Gateway	detect
+cpanel	cPanel	detect,advisory
+cpanel api codes	cPanel API Codes	detect
+cradlepoint gateway	CradlePoint Gateway	detect
+craft cms	Craft CMS	detect,advisory
+craft cms admin	Craft CMS Admin	detect
+crafter cms	crafter cms	advisory
+crafty controller	Crafty Controller	detect
+cratedb	cratedb	advisory
+crater	Crater	detect
+creatio	Creatio	detect
+creativedream file uploader	creativedream file uploader	advisory
+cribl stream	Cribl Stream	detect
+crmeb	crmeb	advisory
+crontab ui	Crontab UI	detect
+crushftp	crushftp	advisory
+crushftp webinterface	CrushFTP WebInterface	detect
+cryptobox	Cryptobox	detect
+cryptpad	CryptPad	detect
+ctrlpanel	CtrlPanel	detect
+cube js playground	Cube.js Playground	detect
+cubecart	cubecart	advisory
+cudatel	CudaTel	detect
+cups	CUPS	detect
+cvat computer vision annotation tool	CVAT Computer Vision Annotation Tool	detect
+cvent	Cvent	detect
+cvsweb	CVSweb	detect
+cx cloud	CX Cloud	detect
+cyber chef	Cyber Chef	detect
+cyber stealer c2	Cyber Stealer C2	detect
+cyberark password vault web access	CyberArk Password Vault Web Access	detect
+cyberoam firewall	Cyberoam Firewall	detect
+cyberoam ssl vpn	Cyberoam SSL VPN	detect
+cyberpanel	Cyberpanel	detect,advisory
+d link wireless router	D-Link Wireless Router	detect
+d3 js	d3 js	advisory
+dagster webserver ui	Dagster - Webserver UI	detect
+dahua web service	Dahua Web Service	detect
+danfoss ak sm 800a web management	Danfoss AK-SM 800A Web Management	detect
+danswer	Danswer	detect
+darktrace threat visualizer	Darktrace Threat Visualizer	detect
+dash	Dash	detect
+dash core	dash core	advisory
+dashy	Dashy	detect,advisory
+datadog	Datadog	detect
+datadog browser rum	Datadog Browser RUM	detect
+dataease	Dataease	detect,advisory
+datagerry	Datagerry	detect
+datahub	datahub	advisory
+dataiku	Dataiku	detect
+datasette	Datasette	detect
+datatables net	datatables net	advisory
+dataverse	Dataverse	detect
+davantis video analytics	Davantis Video Analytics	detect
+dawarich	Dawarich	detect
+daybydaycrm	DaybydayCRM	detect
+dbgate web client management	DbGate Web Client Management	detect
+dbt docs	dbt Docs	detect
+dd wrt	dd wrt	advisory
+dd wrt router	DD-WRT - Router	detect
+debian linux	debian linux	advisory
+dedecms	dedecms	advisory
+deep sea electronics dse 855 generator controller	Deep Sea Electronics DSE 855 Generator Controller	detect
+deepstack ai server	DeepStack AI Server	detect
+defa online image protector	defa online image protector	advisory
+default apache miracle linux web server	Default Apache Miracle Linux Web Server	detect
+default codeigniter	Default CodeIgniter	detect
+default ibm http server	Default IBM HTTP Server	detect
+default parallels plesk	Default Parallels Plesk	detect
+default web application	Default Web Application	detect
+defectdojo	DefectDojo	detect
+defguard	Defguard	detect
+deimos c2	Deimos C2	detect
+delinea secret server	Delinea Secret Server	detect
+dell bmc	Dell BMC	detect
+dell dpi remote power management	Dell DPI Remote Power Management	detect
+dell emc recoverpoint	Dell EMC RecoverPoint	detect
+dell idrac	Dell IDRAC	detect
+dell idrac6	Dell iDRAC6	detect
+dell idrac7	Dell iDRAC7	detect
+dell idrac8	Dell iDRAC8	detect
+dell idrac9	Dell iDRAC9	detect
+dell openmanage switch administrator	Dell OpenManage Switch Administrator	detect
+dell remote web access	Dell Remote Web Access	detect
+dell wyse management suite	Dell Wyse Management Suite	detect
+delta controls admin	Delta Controls Admin	detect
+deluge webui	Deluge WebUI	detect
+dependency track	Dependency-Track	detect
+dericam	Dericam	detect
+deskpro	deskpro	advisory
+deskpro on premise controller default	Deskpro On-Premise Controller - Default	detect
+deskpro private controller default	Deskpro Private Controller - Default	detect
+desktop portal vmware horizon daas trade platform	Desktop Portal VMware Horizon DaaS Trade Platform	detect
+determined ai	Determined AI	detect
+devexpress	DevExpress	detect
+device42	Device42	detect
+devtron	Devtron	detect
+dex authentication	Dex Authentication	detect
+dgraph	dgraph	advisory
+dialogic xms admin console	Dialogic XMS Admin Console	detect
+diced zipline	Diced Zipline	detect
+dify	Dify	detect
+digi international router	Digi International Router	detect
+digital watchdog	Digital Watchdog	detect
+directadmin	DirectAdmin	detect,advisory
+directum	Directum	detect,advisory
+directus	Directus	detect
+dirigible ai sdk	dirigible ai sdk	advisory
+discourse	discourse	advisory
+discuz	Discuz	detect
+divi form builder	Divi Form Builder	detect
+dizquetv	dizqueTV	detect
+django	Django	detect,advisory
+django default	Django Default	detect
+dkron	Dkron	detect
+docebo	docebo	advisory
+docebo elearning	Docebo eLearning	detect
+docker	docker	advisory
+docker registry browser	Docker Registry Browser	detect
+docker registry ui	Docker Registry UI	detect
+dockge	Dockge	detect
+dockwatch	Dockwatch	detect
+docmost	Docmost	detect
+docspell	Docspell	detect
+documenso	Documenso	detect
+document locator	document locator	advisory
+documize	Documize	detect
+docusaurus	Docusaurus	detect
+docuseal	DocuSeal	detect
+docuware	DocuWare	detect
+dogtagpki	dogtagpki	advisory
+dokploy	Dokploy	detect
+dokuwiki	Dokuwiki	detect,advisory
+dolibarr	Dolibarr	detect,advisory
+domibus	Domibus	detect
+dompdf	dompdf	advisory
+donetick	Donetick	detect
+doorgets	doorgets	advisory
+doris	Doris	detect
+dotadmin	dotAdmin	detect
+dotclear	dotclear	advisory
+dotclear admin	Dotclear Admin	detect
+dotcms	dotcms	advisory
+dotnetnuke	dotnetnuke	advisory
+dovecot	dovecot	advisory
+doxygen	doxygen	advisory
+dplus	DPLUS	detect
+dqs superadmin	DQS Superadmin	detect
+dradis professional edition	Dradis Professional Edition	detect
+dragonfly	DragonFly	detect
+draw io flowchart maker	draw.io Flowchart Maker	detect
+dreambox	DreamBox	detect
+drone ci	Drone CI	detect
+dropbear ssh	dropbear ssh	advisory
+druid monitor	Druid Monitor	detect
+drupal	Drupal	detect,advisory
+dtsearch	dtsearch	advisory
+duckdb	duckdb	advisory
+dufs	DUFS	detect
+dukapress	dukapress	advisory
+duplicati	Duplicati	detect
+dxplanning	DXPlanning	detect
+dynatrace	Dynatrace	detect
+dynatrace rum tech	Dynatrace RUM - Tech	detect
+dzzoffice	DzzOffice	detect,advisory
+e mobile	E-mobile	detect
+e search	e search	advisory
+eagle for apache kakfa	Eagle For Apache Kakfa	detect
+earcu	eArcu	detect
+easy appointments	Easy!Appointments	detect
+easy diffusion	Easy Diffusion	detect
+easy timepro	easy TimePro	detect
+easyjob	EasyJOB	detect
+easyvista	EasyVista	detect
+ecessa wanworx	Ecessa WANworX	detect
+echelon i lon smartserver	Echelon i.LON SmartServer	detect
+eclipse birt	Eclipse BIRT	detect
+eclipse kapua	Eclipse Kapua	detect
+eclipse theia ide	Eclipse Theia IDE	detect
+ecology	Ecology	detect
+ecosys command center rx	ECOSYS Command Center RX	detect
+ecstatic	ecstatic	advisory
+ectouch	ectouch	advisory
+ed1s0nz cyberstrikeai	Ed1s0nZ CyberStrikeAI	detect
+edgeos	EdgeOS	detect
+eg manager	eG Manager	detect
+ekare insight	eKare inSight	detect
+eko charger management console	Eko Charger Management Console	detect
+eko software update	Eko Software Update	detect
+ekoapi admin	EkoAPI Admin	detect
+ektron cms	Ektron CMS	detect
+ektron content management system	ektron content management system	advisory
+elasticsearch	elasticsearch	advisory
+elasticsearch sql client	Elasticsearch - SQL Client	detect
+eleanor cms	eleanor cms	advisory
+elemiz network manager	Elemiz Network Manager	detect
+elfinder	elFinder	detect
+elfinder install	elFinder - Install	detect
+elfiq link balancer	Elfiq Link Balancer	detect
+elgg	elgg	advisory
+ember js	ember js	advisory
+emby	Emby	detect,advisory
+emerson network power intellislot web card	Emerson Network Power IntelliSlot Web Card	detect
+emessage	eMessage	detect
+emlog	emlog	advisory
+empire c2	Empire C2	detect
+empirecms	EmpireCMS	detect
+emqx	EMQX	detect,advisory
+ems web client	EMS Web Client	detect
+enablix	Enablix	detect
+endian firewall	Endian Firewall	detect
+endpoint protector	Endpoint Protector	detect
+enigma nms	Enigma NMS	detect
+entrust identityguard self service	Entrust IdentityGuard Self-Service	detect
+eos http browser	EOS HTTP Browser	detect
+episerver	episerver	advisory
+eprints	eprints	advisory
+epson device unauthorized access	Epson Device Unauthorized Access	detect
+epson printer	Epson Printer	detect
+epson projector	Epson Projector	detect
+erlang otp	erlang otp	advisory
+erxes	Erxes	detect,advisory
+esearch	esearch	advisory
+eset protect	Eset Protect	detect
+espec web controller	Espec Web Controller	detect
+esphome	ESPHome	detect,advisory
+espocrm	EspoCRM	detect,advisory
+esxi system	ESXi System	detect
+etcd	Etcd	detect,advisory
+evcc	EVCC	detect
+evershop	EverShop	detect
+evidently ai	Evidently AI	detect
+evilginx	EvilGinx	detect
+evlink local controller	EVlink Local Controller	detect
+evse web interface	EVSE Web Interface	detect
+ewm manager	EWM Manager	detect
+exagrid manager	ExaGrid Manager	detect
+excalidraw	Excalidraw	detect
+exiftool	exiftool	advisory
+exim	exim	advisory
+exolis engage	Exolis Engage	detect
+express default	Express Default	detect
+expressionengine	ExpressionEngine	detect
+extreme netconfig ui	Extreme NetConfig UI	detect
+eyesofnetwork	EyesOfNetwork	detect,advisory
+eyoucms	eyoucms	advisory
+ez publish	eZ Publish	detect,advisory
+f secure policy manager server	F-Secure Policy Manager Server	detect
+f5 admin interface	F5 Admin Interface	detect
+f5 big ip icontrol rest	F5 BIG-IP iControl REST	detect
+f5 next central manager	F5 Next Central Manager	detect
+facefusion	FaceFusion	detect
+facturascripts	facturascripts	advisory
+falcosidekick ui	Falcosidekick UI	detect
+fanruanoa	FanRuanOA	detect
+fanruanoa2012	FanRuanOA2012	detect
+faraday	Faraday	detect,advisory
+fastadmin	fastadmin	advisory
+fastapi docs	FastAPI Docs	detect
+fastcgi default test	Fastcgi Default Test	detect
+fastcgi test	FastCGI Test	detect
+fastchat	FastChat	detect
+fastgpt	FastGPT	detect
+fastmile 5g gateway	FastMile 5G Gateway	detect
+fastpanel	FASTPANEL	detect
+fatpipe ipvpn	FatPipe IPVPN®	detect
+fatpipe mpvpn	FatPipe MPVPN	detect
+fatpipe warp	FatPipe WARP	detect
+faveo helpdesk	Faveo Helpdesk	detect
+favicon based aem	Favicon based AEM	detect
+feast feature store	Feast Feature Store	detect
+featherpanel	FeatherPanel	detect
+featurific for wordpress	featurific for wordpress	advisory
+fedora	fedora	advisory
+fedora default test	Fedora Default Test	detect
+femtocell access point	Femtocell Access Point	detect
+fiberhome router	Fiberhome Router	detect
+fiftyone	FiftyOne	detect
+file browser	File Browser	detect
+filebrowser	filebrowser	advisory
+filecatalyst file transfer solution	FileCatalyst File Transfer Solution	detect
+fileflows	FileFlows	detect
+filegator	FileGator	detect,advisory
+filemage	filemage	advisory
+filerise	FileRise	detect
+filerun	FileRun	detect
+filestash	filestash	advisory
+filezilla server	filezilla server	advisory
+financial transaction manager	Financial Transaction Manager	detect
+fiori launchpad	Fiori Launchpad	detect
+firebase	firebase	detect
+firebase authentication	Firebase Authentication	detect
+firefly iii	Firefly III	detect
+firemon asset manager	FireMon Asset Manager	detect
+fireware xtm	Fireware XTM	detect
+firezone	Firezone	detect
+firstpromoter	FirstPromoter	detect
+flagsmith	Flagsmith	detect
+flahscookie superadmin	Flahscookie Superadmin	detect
+flarum	flarum	advisory
+flask	Flask	detect
+flatpress	flatpress	advisory
+flexnet operations	FlexNet Operations	detect
+flightpath	FlightPath	detect
+flipcms	FlipCMS	detect
+flipt	Flipt	detect
+flowable	Flowable	detect
+flowci	FlowCI	detect
+flower	Flower	detect,advisory
+flowfuse	FlowFuse	detect
+flowise	Flowise	detect
+flowpaper	flowpaper	advisory
+flowweb web server	FlowWeb Web Server	detect
+fluidd	Fluidd	detect
+flureedb admin console	FlureeDB Admin Console	detect
+flutter web application	Flutter Web Application	detect
+fluxbb	fluxbb	advisory
+focalboard	Focalboard	detect
+fogproject	fogproject	advisory
+fooocus	Fooocus	detect
+footprints service core	FootPrints Service Core	detect
+forcepoint	Forcepoint	detect
+forcepoint appliance	Forcepoint Appliance	detect
+forgerock ig login welcome	ForgeRock IG Login/Welcome	detect
+fork cms	fork cms	advisory
+formbricks	Formbricks	detect
+formstone	formstone	advisory
+fortiadc	FortiADC	detect
+fortiap	FortiAP	detect
+fortiauthenticator	FortiAuthenticator	detect
+forticlient endpoint management server	FortiClient Endpoint Management Server	detect
+fortinet	Fortinet	detect
+fortinet fortianalyzer	Fortinet FortiAnalyzer	detect
+fortinet fortiddos	Fortinet FortiDDoS	detect
+fortinet fortimail	Fortinet FortiMail	detect
+fortinet fortimanager	Fortinet FortiManager	detect
+fortinet fortinac	Fortinet FortiNAC	detect
+fortinet fortios management interface	Fortinet FortiOS Management Interface	detect
+fortinet fortisandbox	Fortinet FortiSandbox	detect
+fortinet fortisiem	Fortinet FortiSIEM	detect
+fortinet fortitester	Fortinet FortiTester	detect
+fortinet fortiweb	Fortinet FortiWeb	detect
+fortinet fortiwlm	Fortinet FortiWLM	detect
+fortios admin	FortiOS Admin	detect
+fortirecorder	FortiRecorder	detect
+fortiswitch	Fortiswitch	detect
+fossbilling	FOSSBilling	detect,advisory
+foswiki	foswiki	advisory
+frappe	Frappe	detect
+frappe framework	Frappe Framework	detect
+frappe helpdesk	Frappe Helpdesk	detect
+free5gc	free5gc	advisory
+freeipa	freeipa	advisory
+freeipa identity management	FreeIPA Identity Management	detect
+freepbx admin	FreePBX Admin	detect
+freescout	FreeScout	detect
+freeswitch	freeswitch	advisory
+freetype	freetype	advisory
+freshrss	Freshrss	detect,advisory
+friendica	Friendica	detect,advisory
+frigate	frigate	advisory
+fronius datalogger web	Fronius Datalogger Web	detect
+fronius inverter	Fronius Inverter	detect
+frontaccounting	FrontAccounting	detect
+froxlor	Froxlor	detect,advisory
+froxlor server management	Froxlor Server Management	detect
+frps	FRPS	detect
+fudforum	fudforum	advisory
+fuel cms	Fuel CMS	detect
+fuji xerox printer	Fuji Xerox Printer	detect
+fullstory rum	FullStory RUM	detect
+funkwhale	Funkwhale	detect
+fusionauth	fusionauth	advisory
+fusionauth admin	FusionAuth Admin	detect
+fuxa scada hmi	FUXA - SCADA/HMI	detect
+g auto hyperlink	g auto hyperlink	advisory
+gabia server	Gabia Server	detect
+galaxy project	Galaxy Project	detect
+gameap	GameAP	detect
+ganglia web	ganglia web	advisory
+gargoyle router management utility admin	Gargoyle Router Management Utility Admin	detect
+gatus	Gatus	detect
+ge proficy webspace	GE Proficy WebSpace	detect
+gemweb plus 500	GEMweb Plus 500	detect
+genieacs	genieacs	advisory
+geonetwork	GeoNetwork	detect
+geowebserver detector	GeoWebServer Detector	detect
+gerapy	Gerapy	detect
+gespage	Gespage	detect,advisory
+gestsup	gestsup	advisory
+getsimple cms	GetSimple CMS	detect,advisory
+ghost	Ghost	detect,advisory
+gigabyte app center	gigabyte app center	advisory
+gilacms	GilaCMS	detect
+gira homeserver 4	Gira HomeServer 4	detect
+gitblit	Gitblit	detect,advisory
+gitbook	GitBook	detect,advisory
+gitea	Gitea	detect,advisory
+github	github	advisory
+github enterprise	Github Enterprise	detect
+github enterprise encrypted saml	GitHub Enterprise - Encrypted SAML	detect
+gitlab	Gitlab	detect,advisory
+gitlab instance explore	GitLab Instance Explore	detect
+gitlab saml	Gitlab SAML	detect
+gitlist	gitlist	advisory
+givewp	givewp	advisory
+gladys assistant	Gladys Assistant	detect
+glassfish server default	GlassFish Server Default	detect
+glftpd	glftpd	advisory
+glitchtip	GlitchTip	detect
+glowroot	Glowroot	detect
+glpi	GLPI	detect,advisory
+glpi status	GLPI Status	detect
+gnu mailman	GNU Mailman	detect
+gnuboard cms	Gnuboard CMS	detect
+go control event administration	Go.Control Event Administration	detect
+goahead webserver	goahead webserver	advisory
+goanywhere managed file transfer	GoAnywhere Managed File Transfer	detect
+goanywhere web client	GoAnywhere Web Client	detect
+goatcounter	GoatCounter	detect
+gocd	GoCD	detect
+gocron	Gocron	detect,advisory
+gogs	Gogs	detect,advisory
+gokapi	Gokapi	detect
+goliath	Goliath	detect,advisory
+gollum	Gollum	detect
+gonic	gonic	detect
+goodjob	goodjob	detect
+google adk development ui	Google ADK Development UI	detect
+google adsense	google adsense	advisory
+google bucket	Google Bucket	detect
+google chromecast	Google Chromecast	detect
+google cloud run default	Google Cloud Run Default	detect
+google firebase db url finder	Google Firebase DB URL Finder	detect
+google frontend httpserver	Google frontend HttpServer	detect
+gophish	Gophish	detect
+gotify	Gotify	detect
+gotosocial	GoToSocial	detect
+gotweb	GotWeb	detect
+gpustack	gpustack	advisory
+gradio	Gradio	detect,advisory
+gradle	gradle	advisory
+gradle develocity build cache node	Gradle Develocity Build Cache Node	detect
+gradle enterprise	Gradle Enterprise	detect
+gradle enterprise build cache node	Gradle Enterprise Build Cache Node	detect
+grafana	Grafana	detect,advisory
+grails admin console	Grails Admin Console	detect
+grandnode	grandnode	advisory
+grapesjs	grapesjs	advisory
+graphiql	GraphiQL	detect
+graphite	graphite	advisory
+graphite browser	Graphite Browser	detect
+grav cms	Grav CMS	detect
+gravitee apim	Gravitee APIM	detect
+graylog	Graylog	detect,advisory
+graylog rest api	Graylog REST API	detect
+graylog rest api endpoints	Graylog REST API Endpoints	detect
+greenbone security assistant	Greenbone Security Assistant	detect,advisory
+grist	Grist	detect
+grocy	Grocy	detect
+group ib managed xdr	Group-IB Managed XDR	detect
+growatt shinelink	Growatt Shinelink	detect
+growthbook	GrowthBook	detect
+grpc	grpc	advisory
+gryphon	Gryphon	detect
+gtranslate	gtranslate	advisory
+guardrails ai	guardrails ai	advisory
+gunicorn	gunicorn	advisory
+gunicorn server	Gunicorn Server	detect
+gxd5 pacs connexion	GXD5 Pacs Connexion	detect
+gyra master admin	GYRA Master Admin	detect
+h2 console web	H2 Console Web	detect
+h2o driverless ai	H2O Driverless AI	detect
+h2o wave ml application server	H2O Wave ML Application Server	detect
+hack5 cloud c2	Hack5 Cloud C2	detect
+haivision gateway	Haivision Gateway	detect
+haivision media platform	Haivision Media Platform	detect
+hal management console	HAL Management Console	detect
+handlebars js	handlebars js	advisory
+hangfire	Hangfire	detect,advisory
+hanwang	hanwang	detect
+haproxy	haproxy	advisory
+haraka	haraka	advisory
+harbor	Harbor	detect
+hashicorp boundary	HashiCorp Boundary	detect
+hashicorp consul agent	Hashicorp Consul Agent	detect
+hashicorp consul web ui	HashiCorp Consul Web UI	detect
+hashicorp vault	HashiCorp Vault	detect
+hatchet	Hatchet	detect
+hcl bigfix	HCL BigFix	detect
+hcp anywhere	HCP Anywhere	detect
+hd network real time monitoring system	hd network real time monitoring system	advisory
+hdw tube	hdw tube	advisory
+headlamp kubernetes ui	Headlamp Kubernetes UI	detect
+headplane	Headplane	detect
+headscale	Headscale	detect
+heat trackr	heat trackr	advisory
+hedgedoc	hedgedoc	advisory
+hedgedoc collaborative editor	HedgeDoc Collaborative Editor	detect
+helicone	Helicone	detect
+helm	helm	advisory
+hermes agent	Hermes Agent	detect
+hestia control	Hestia Control	detect
+hetzner cloud	Hetzner Cloud	detect
+hewlett packard enterprise system management	Hewlett Packard Enterprise System Management	detect
+hewlett packard integrated lights out 5	Hewlett Packard Integrated Lights Out 5	detect
+highlight io	Highlight.io	detect
+highmail admin	HighMail Admin	detect
+hikvision	Hikvision	detect
+hillstone networks ssl vpn	Hillstone Networks SSL VPN	detect
+hitron technologies router	Hitron Technologies Router	detect
+hivemanager	HiveManager	detect
+homarr	Homarr	detect,advisory
+home assistant	Home Assistant	detect,advisory
+homebox	Homebox	detect
+homebridge	Homebridge	detect
+homegenie	HomeGenie	detect
+homematic	Homematic	detect
+homer	Homer	detect
+honeywell excel web control	Honeywell Excel Web Control	detect
+hoobs	HOOBS	detect
+hookbot rat	Hookbot Rat	detect
+hoppscotch	Hoppscotch	detect
+horde	Horde	detect,advisory
+horde webmail	Horde Webmail	detect
+horilla	Horilla	detect
+hospital management system	Hospital Management System	detect,advisory
+hotjar rum	Hotjar RUM	detect
+hp bladesystem onboard administrator panel detector	HP BladeSystem Onboard Administrator Panel - Detector	detect
+hp ilo	HP iLO	detect
+hp media vault	HP Media Vault	detect
+hp service manager	HP Service Manager	detect
+hp ux	hp ux	advisory
+hp virtual connect manager	HP Virtual Connect Manager	detect
+hpe officeconnect switch	HPE OfficeConnect Switch	detect
+htmly	HTMLy	detect
+httpbin	HTTPBin	detect
+huawei hg532e router	Huawei HG532e Router	detect
+hubble	Hubble	detect
+hue personal wireless lighting	Hue Personal Wireless Lighting	detect
+hugegraph	HugeGraph	detect
+hugegraph studio	HugeGraph Studio	detect
+huggingface tei tgi	HuggingFace TEI & TGI	detect
+huginn	Huginn	detect
+hugo	Hugo	detect
+huly	Huly	detect
+humhub	HumHub	detect
+hybris administration console	Hybris Administration Console	detect
+hybris management console	Hybris Management Console	detect
+hydra	hydra	advisory
+hydra router	Hydra Router	detect
+hyperdx	HyperDX	detect
+hyperplanning	HYPERPLANNING	detect
+hypertest common	HyperTest Common	detect
+i librarian	I-Librarian	detect
+ibm advanced system management	IBM Advanced System Management	detect
+ibm api connect	IBM API Connect	detect
+ibm api connect developer portal	IBM API Connect Developer Portal	detect
+ibm decision center enterprise console	IBM Decision Center Enterprise Console	detect
+ibm decision runner	IBM Decision Runner	detect
+ibm decision server console	IBM Decision Server Console	detect
+ibm decision server runtime	IBM Decision Server Runtime	detect
+ibm inotes	IBM iNotes	detect
+ibm maximo	IBM Maximo	detect
+ibm mq web console	IBM MQ Web Console	detect
+ibm openadmin tool	IBM OpenAdmin Tool	detect
+ibm operational decision manager	IBM Operational Decision Manager	detect
+ibm security access manager	IBM Security Access Manager	detect
+ibm security verify access	IBM Security Verify Access	detect
+ibm service assistant	IBM Service Assistant	detect
+ibm spectrum	IBM Spectrum	detect
+ibm sterling file gateway	IBM Sterling File Gateway	detect
+ibm webmethods integration	IBM webMethods Integration	detect
+ibm websphere application server	IBM WebSphere Application Server	detect
+ibm websphere application server community edition admin	IBM WebSphere Application Server Community Edition Admin	detect
+ibm websphere portal	IBM WebSphere Portal	detect
+icc pro	ICC PRO	detect
+ice hrm	ICE HRM	detect
+icecast streaming media server	Icecast Streaming Media Server	detect
+icecast streaming media server information	Icecast Streaming Media Server Information	detect
+icewarp server	icewarp server	advisory
+icinga web 2	Icinga Web 2	detect,advisory
+iclock automatic data master server admin	iClock Automatic Data Master Server Admin	detect
+ict protege wx	ICT Protege WX	detect
+ictbroadcast	ICTBroadcast	detect
+idccms	idccms	advisory
+idempiere	iDempiere	detect
+identity server v3	Identity Server V3	detect
+igel os	igel os	advisory
+iis 7 default	IIS-7 Default	detect
+iis windows server default	IIS Windows Server Default	detect
+ilch cms admin	Ilch CMS Admin	detect
+ilias	ILIAS	detect,advisory
+illa builder	ILLA Builder	detect
+imagemagick	imagemagick	advisory
+images to webp	images to webp	advisory
+imgproxy	Imgproxy	detect
+immich	Immich	detect
+impresscms	ImpressCMS	detect,advisory
+impresspages cms	impresspages cms	advisory
+indexhibit	indexhibit	advisory
+indexisto	indexisto	advisory
+inductive automation ignition gateway	Inductive Automation Ignition - Gateway	detect
+inertia js	Inertia.js	detect
+infinispan console	Infinispan Console	detect
+infisical	Infisical	detect
+influxdb admin interface	InfluxDB Admin Interface	detect
+influxdb version information	InfluxDB Version Information	detect
+infoblox nios	Infoblox NIOS	detect
+infusionsoft	infusionsoft	advisory
+inngest	Inngest	detect
+instantcms	instantcms	advisory
+instawp connect	instawp connect	advisory
+intel active management technology server	Intel Active Management Technology Server	detect
+intellian aptus web	Intellian Aptus Web	detect
+intelliflash	IntelliFlash	detect
+interact software	Interact Software	detect
+interactsh server	Interactsh Server	detect
+intercom widget	Intercom widget	detect
+internet multi server control	Internet Multi Server Control	detect
+inventree	InvenTree	detect
+invoice ninja	Invoice Ninja	detect
+invoiceplane	InvoicePlane	detect
+iobroker	ioBroker	detect
+iomega lenovoemc nas	Iomega LenovoEMC NAS	detect
+iotsharp	IoTSharp	detect
+iparapheur	Iparapheur	detect
+ipdiva mediation	IPdiva Mediation	detect
+iplanet webserver	iPlanet Webserver	detect
+ipplan	IPPlan	detect
+ipswitch imail server	Ipswitch IMail Server	detect
+iptime router	ipTIME Router	detect
+irisnext	IRISNext	detect
+isams	iSAMS	detect
+islandora	Islandora	detect
+ispconfig	ispconfig	advisory
+ispyconnect	iSpyConnect	detect
+issabel	Issabel	detect
+istio	istio	advisory
+it tools	IT-Tools	detect
+ivanti connect secure	Ivanti Connect Secure	detect
+ivanti endpoint manager	Ivanti Endpoint Manager	detect
+ivanti incapptic connect	Ivanti Incapptic Connect	detect
+ivanti r cloud services appliance	Ivanti(R) Cloud Services Appliance	detect
+ivanti sentry	Ivanti Sentry	detect
+ivanti traffic manager	Ivanti Traffic Manager	detect
+ivanti xtraction	Ivanti Xtraction	detect
+ixbus	iXBus	detect
+j2store	j2store	advisory
+jalios jcms	Jalios JCMS	detect
+jamf	jamf	advisory
+jamf mdm	Jamf MDM	detect
+jamf pro	Jamf Pro	detect
+jamf pro setup assistant	Jamf Pro Setup Assistant	detect
+jan ai	Jan AI	detect
+janitza gridvis energy management	Janitza GridVis Energy Management	detect
+janitza umg power meter	Janitza UMG Power Meter	detect
+janus webrtc server	Janus WebRTC Server	detect
+java spring	Java Spring	detect
+javaserver faces	JavaServer Faces	detect
+javs viewer	javs viewer	advisory
+jboss	JBoss	detect
+jboss as eap admin console	JBoss AS/EAP Admin Console	detect
+jboss jbpm administration console	JBoss jBPM Administration Console	detect
+jboss jmx management console	JBoss JMX Management Console	detect
+jboss soa platform	JBoss SOA Platform	detect
+jboss ws juddi console	JBoss WS JUDDI Console	detect
+jedox	jedox	advisory
+jedox web	Jedox Web	detect
+jeecg	jeecg	advisory
+jeecg boot	Jeecg-Boot	detect,advisory
+jeecg p3 biz chat	jeecg p3 biz chat	advisory
+jeedom	Jeedom	detect,advisory
+jeesns	jeesns	advisory
+jellyfin	Jellyfin	detect,advisory
+jellyseerr	Jellyseerr	detect
+jenkins	Jenkins	detect,advisory
+jenkins api	Jenkins API	detect
+jetty default	Jetty Default	detect
+jfinalcms	jfinalcms	advisory
+jfrog	JFrog	detect
+jhipster	JHipster	detect,advisory
+jira	Jira	detect
+jira rest api server information	Jira Rest API Server Information	detect
+jira service desk	Jira Service Desk	detect
+jirafeau	Jirafeau	detect
+jitsi meet	Jitsi Meet	detect
+joget	Joget	detect
+joget dx	joget dx	advisory
+jolokia	Jolokia	detect,advisory
+joplin	joplin	advisory
+joplin server	Joplin Server	detect
+jotty page	jotty·page	detect
+journyx	journyx	advisory
+jquery	jquery	advisory
+jquery bbq	jquery bbq	advisory
+jsherp boot	JshERP Boot	detect
+json server	Json Server	detect
+jspxcms	Jspxcms	detect
+jszip	jszip	advisory
+jumpserver	JumpServer	detect
+juniper j web	Juniper J-Web	detect
+jupyter notebook	Jupyter Notebook	detect
+jupyterhub	JupyterHub	detect
+jway products	JWay Products	detect
+kae s file manager	Kae's File Manager	detect
+kae s file manager admin	Kae's File Manager Admin	detect
+kaeser sigma air manager	Kaeser Sigma Air Manager	detect
+kafka manager	Kafka Manager	detect
+kanboard	Kanboard	detect,advisory
+kanidm	Kanidm	detect
+kargo	Kargo	detect
+karma	karma	advisory
+kaseya vsa	Kaseya VSA	detect
+kaswara	kaswara	advisory
+kaui	Kaui	detect
+kavita	Kavita	detect
+kedacom network keyboard console	Kedacom Network Keyboard Console	detect
+keenetic web	Keenetic Web	detect
+keila	Keila	detect
+kener	Kener	detect
+kenesto	Kenesto	detect
+kentico	Kentico	detect
+kentico cms	kentico cms	advisory
+kerio connect	Kerio Connect	detect
+kestra	Kestra	detect,advisory
+kettle	Kettle	detect
+keycloak admin	Keycloak Admin	detect
+keystonejs	KeystoneJS	detect
+khoj	Khoj	detect
+kiali	Kiali	detect,advisory
+kibana	Kibana	detect
+kimai	Kimai	detect
+kingsoft antivirus	kingsoft antivirus	advisory
+kingsoft web server	Kingsoft Web Server	detect
+kiteworks pcn	Kiteworks PCN	detect
+kiwi tcms	Kiwi TCMS	detect,advisory
+kkfileview	kkFileView	detect
+klog server	Klog Server	detect,advisory
+klr 300n router	KLR 300N Router	detect
+knime server business hub webportal	KNIME Server / Business Hub WebPortal	detect
+knowledgetree	knowledgetree	advisory
+koboldai	KoboldAI	detect
+kodexplorer	KodExplorer	detect
+koel	Koel	detect,advisory
+koha	koha	advisory
+komga	Komga	detect
+komodo	Komodo	detect
+kong	Kong	detect
+kong manager oss admin	Kong Manager OSS/Admin	detect
+kopano webapp	Kopano WebApp	detect
+kraken cluster monitoring	Kraken Cluster Monitoring	detect
+kronos workforce central	Kronos Workforce Central	detect
+krpano panorama viewer	Krpano Panorama Viewer	detect
+kube api	Kube API	detect
+kube api deployments	Kube API Deployments	detect
+kube api namespaces	Kube API Namespaces	detect
+kube api nodes	Kube API Nodes	detect
+kube api pods	Kube API Pods	detect
+kube api secrets	Kube API Secrets	detect
+kube api services	Kube API Services	detect
+kubeflow katib	Kubeflow Katib	detect
+kubeflow pipelines	Kubeflow Pipelines	detect
+kubelet healthz	Kubelet Healthz	detect
+kubelet metrics	Kubelet Metrics	detect
+kubelet running pods	Kubelet Running Pods	detect
+kubelet scan	Kubelet Scan	detect
+kubelet stats	Kubelet Stats	detect
+kubernetes enterprise manager	Kubernetes Enterprise Manager	detect
+kubernetes local cluster web view	Kubernetes Local Cluster Web View	detect
+kubernetes operational view	Kubernetes Operational View	detect
+kubesphere	KubeSphere	detect
+kubeview	KubeView	detect,advisory
+label studio	Label Studio	detect
+labkey server	LabKey Server	detect,advisory
+labtech web portal	LabTech Web Portal	detect
+lacie	LaCie	detect
+lago	Lago	detect
+lancom router	Lancom Router	detect
+landesk management suite	landesk management suite	advisory
+landesk r cloud services appliance	LANDESK(R) Cloud Services Appliance	detect
+landesk r management agent	LANDESK(R) Management Agent	detect
+landray	Landray	detect
+landray ekp	landray ekp	advisory
+langfuse	Langfuse	detect
+langsmith	LangSmith	detect
+langtrace	Langtrace	detect
+lansweeper	Lansweeper	detect,advisory
+lantronix web manager	Lantronix Web Manager	detect
+laravel	Laravel	detect,advisory
+laravel backpack admin	Laravel Backpack Admin	detect
+laravel file manager	Laravel File Manager	detect
+laravel livewire	Laravel Livewire	detect
+launchdarkly	LaunchDarkly	detect
+ldap account manager	LDAP Account Manager	detect,advisory
+leantime	Leantime	detect,advisory
+learndash	learndash	advisory
+lemmy	Lemmy	detect
+lenovo fan power controller	Lenovo Fan Power Controller	detect
+lenovo thinkserver system manager	Lenovo ThinkServer System Manager	detect
+leostream	Leostream	detect
+letta	Letta	detect,advisory
+lexmark device	Lexmark Device	detect
+librebooking	LibreBooking	detect
+librechat	LibreChat	detect
+librenms	LibreNMS	detect,advisory
+librephotos	LibrePhotos	detect,advisory
+librespeed	LibreSpeed	detect
+libretime	LibreTime	detect
+libssh	libssh	advisory
+libssh2	libssh2	advisory
+libuser	libuser	advisory
+liferay portal	liferay portal	advisory
+lightbox photo gallery	lightbox photo gallery	advisory
+lightdash	Lightdash	detect,advisory
+lighttpd	lighttpd	advisory
+lighttpd default	lighttpd Default	detect
+lighttpd placeholder	Lighttpd Placeholder	detect
+lighttpd web server	Lighttpd Web Server	detect
+ligolo ng	Ligolo-ng	detect
+likeshop	likeshop	advisory
+limesurvey	limesurvey	advisory
+limesurvey survey software	LimeSurvey Survey Software	detect
+linkding	Linkding	detect
+linkerd	Linkerd	detect,advisory
+linksys smart wi fi	Linksys Smart Wi-Fi	detect
+linkwarden	Linkwarden	detect
+linshare	LinShare	detect
+linux kernel	linux kernel	advisory
+litellm	litellm	advisory
+litellm api swagger ui	LiteLLM API - Swagger UI	detect
+live helper chat	Live Helper Chat	detect,advisory
+live helper chat admin	Live Helper Chat Admin	detect
+livezilla	LiveZilla	detect,advisory
+lizmap	Lizmap	detect
+llama cpp	llama.cpp	detect
+lldap	LLDAP	detect
+lm studio	LM Studio	detect
+lobechat	LobeChat	detect
+localai	LocalAI	detect
+localgpt	LocalGPT	detect
+localstack	LocalStack	detect
+locklizard web viewer	Locklizard Web Viewer	detect
+lockself	LockSelf	detect
+locust	locust	advisory
+lodash	lodash	advisory
+loginizer	loginizer	advisory
+logitech harmony pro installer portal	Logitech Harmony Pro Installer Portal	detect
+logrocket rum	LogRocket RUM	detect
+lollms web ui	lollms web ui	advisory
+lollms webui	LoLLMS WebUI	detect
+lomnido	Lomnido	detect
+looker	Looker	detect
+lorex	Lorex	detect
+lotus domino version extractor	Lotus Domino Version Extractor	detect
+loxberry	LoxBerry	detect
+loxone intercom video	Loxone Intercom Video	detect
+loxone webinterface	Loxone WebInterface	detect
+lucee	Lucee	detect
+lucee default	Lucee Default	detect
+lucee web and lucee server admin	Lucee Web and Lucee Server Admin	detect
+luci	LuCi	detect
+lucy security admin	Lucy Security Admin	detect
+lufi	Lufi	detect
+luigi	Luigi	detect
+luxtrust cosi	LuxTrust COSI	detect
+lylme spage	lylme spage	advisory
+m bus converter web interface	M-Bus Converter Web Interface	detect
+m files	m files	advisory
+m files web	M-Files Web	detect
+mach proweb	MACH-ProWeb	detect
+machform	machform	advisory
+machform admin	MachForm Admin	detect
+macos server	macOS Server	detect
+maestro listserv	Maestro LISTSERV	detect
+maestro luci	Maestro LuCI	detect
+mage ai	Mage AI	detect
+mageia	mageia	advisory
+magento	Magento	detect,advisory
+magento admin	Magento Admin	detect
+magento connect manager installer	Magento Connect Manager Installer	detect
+magmi	magmi	advisory
+magmi magento mass importer plugin	MAGMI (Magento Mass Importer) Plugin	detect
+magnolia cms	Magnolia CMS	detect,advisory
+magnusbilling	MagnusBilling	detect
+maian cart	Maian Cart	detect
+mail masta	mail masta	advisory
+mailenable	mailenable	advisory
+mailenable enterprise	mailenable enterprise	advisory
+mailenable professional	mailenable professional	advisory
+mailenable standard	mailenable standard	advisory
+mailhog	MailHog	detect
+mailtrain	Mailtrain	detect
+mailu	Mailu	detect
+mailwatch	MailWatch	detect
+mainflux	Mainflux	detect
+mainsail	Mainsail	detect
+maltrail	Maltrail	detect
+malwared build your own botnet	Malwared (Build Your Own Botnet)	detect
+mantisbt	MantisBT	detect,advisory
+mapplic	mapplic	advisory
+mapproxy	Mapproxy	detect
+mapsvg	mapsvg	advisory
+mariadb	mariadb	advisory
+marimo	Marimo	detect
+marked	marked	advisory
+marked 2	marked 2	advisory
+marqo vector search engine	Marqo Vector Search Engine	detect
+masacms	masacms	advisory
+masteriyo	masteriyo	advisory
+materialize css	Materialize CSS	detect
+mathesar	Mathesar	detect
+matomo	Matomo	detect,advisory
+matomo piwik rum tech	Matomo (Piwik) RUM - Tech	detect
+matrix homeserver	Matrix Homeserver	detect
+matrix server	Matrix Server	detect
+mattermost	Mattermost	detect
+mattermost server	mattermost server	advisory
+mautic	mautic	advisory
+mautic crm	Mautic CRM	detect
+maxkb	MaxKB	detect
+maxsite cms	maxsite cms	advisory
+mayan edms	Mayan EDMS	detect
+mdaemon	mdaemon	advisory
+mealie	Mealie	detect
+meddream dicom viewer	MedDream DICOM Viewer	detect
+mediacms	MediaCMS	detect
+mediawiki	mediawiki	advisory
+medusa storefront	Medusa Storefront	detect
+meilisearch	Meilisearch	detect
+memberspace	memberspace	advisory
+memcached	memcached	advisory
+memos	Memos	detect
+mercurial	mercurial	advisory
+mesadev rest	mesadev rest	advisory
+mesadev saguaro	mesadev saguaro	advisory
+mesadev sdk	mesadev sdk	advisory
+meshcentral	MeshCentral	detect,advisory
+meshery	Meshery	detect
+metabase	Metabase	detect,advisory
+metaflow ui	Metaflow UI	detect
+metasfresh	metasfresh	detect
+metasploit	Metasploit	detect
+metasploit setup and configuration	Metasploit Setup and Configuration	detect
+metatag cms	Metatag CMS	detect
+meteobridge	MeteoBridge	detect
+meteor js framework	Meteor.js Framework	detect
+metersphere	MeterSphere	detect,advisory
+metube	MeTube	detect
+mguard security appliance	mGuard Security Appliance	detect
+micro focus application lifecycle management	Micro Focus Application Lifecycle Management	detect
+micro focus enterprise server admin	Micro Focus Enterprise Server Admin	detect
+micro focus filr	Micro Focus Filr	detect
+micro focus iprint appliance	Micro Focus iPrint Appliance	detect
+micro focus vibe	Micro Focus Vibe	detect
+microbin	MicroBin	detect
+microsoft azure default	Microsoft Azure Default	detect
+microsoft exchange server	Microsoft Exchange Server	detect
+microsoft iis	Microsoft IIS	detect
+microsoft internet information services 8	Microsoft Internet Information Services 8	detect
+microsoft sharepoint	Microsoft SharePoint	detect
+microsoft sharepoint list api disclosure	Microsoft SharePoint - List API Disclosure	detect
+microsoft sharepoint web services discovery	Microsoft SharePoint - Web Services Discovery	detect
+microsoft sql server reporting	Microsoft SQL Server Reporting	detect
+microstrategy	MicroStrategy	detect
+microsys promotic scada	Microsys Promotic SCADA	detect
+microweber	Microweber	detect,advisory
+mikrotik httpproxy	MikroTik httpproxy	detect
+mikrotik router os	MikroTik Router OS	detect
+milvus	Milvus	detect
+mindsdb	MindsDB	detect,advisory
+minecraft	minecraft	advisory
+miniflux	Miniflux	detect
+minio	minio	advisory
+minio aistor console	MinIO AIStor Console	detect
+minio browser	MinIO Browser	detect
+miniupnpd	MiniUPnPd	detect
+miniweb start	Miniweb Start	detect
+minthcm	MintHCM	detect
+mirantis kubernetes engine	Mirantis Kubernetes Engine	detect
+mirth connect admin	Mirth Connect Admin	detect
+misp threat intelligence sharing platform	MISP Threat Intelligence Sharing Platform	detect
+misskey	Misskey	detect
+mistralai mistralai	mistralai mistralai	advisory
+mistralai mistralai azure	mistralai mistralai azure	advisory
+mistralai mistralai gcp	mistralai mistralai gcp	advisory
+mitel	Mitel	detect
+mitel micollab	Mitel MiCollab	detect
+mitel micollab unified communications server	Mitel MiCollab Unified Communications Server	detect
+mitel nupoint unified messaging	Mitel NuPoint Unified Messaging	detect
+mitric checker	Mitric Checker	detect
+mixpanel analytics	Mixpanel Analytics	detect
+mixpost auth	Mixpost Auth	detect
+mkdocs	mkdocs	advisory
+mlflow	MLflow	detect
+mobile management platform	Mobile Management Platform	detect
+mobileiron	MobileIron	detect
+mobileiron sentry	MobileIron Sentry	detect
+mobilizon	Mobilizon	detect
+mochiweb	MochiWeb	detect,advisory
+mod ssl	mod ssl	advisory
+mod wsgi	mod wsgi	advisory
+modoboa	Modoboa	detect,advisory
+modx revolution	modx revolution	advisory
+moinmoin wiki	MoinMoin wiki	detect
+mojoportal	Mojoportal	detect,advisory
+molgenis	Molgenis	detect
+monai label	monai label	advisory
+mongo express	mongo express	advisory
+mongodb	mongodb	advisory
+mongodb ops manager	MongoDB Ops Manager	detect
+mongoose server	Mongoose Server	detect
+monica	Monica	detect
+monitorix	Monitorix	detect
+monitoror	Monitoror	detect
+monitorr	Monitorr	detect,advisory
+mono	mono	advisory
+monsta ftp	Monsta FTP	detect,advisory
+monstra	monstra	advisory
+monstra admin	Monstra Admin	detect
+monstra cms	monstra cms	advisory
+monstracms	MonstraCMS	detect
+moodle	moodle	advisory
+moodle workplace	Moodle Workplace	detect
+moosocial	moosocial	advisory
+morningstar prostar mppt solar charge controller	Morningstar ProStar MPPT Solar Charge Controller	detect
+mosparo	mosparo	advisory
+motioneye	motioneye	advisory
+motive esim secure connect	Motive eSIM Secure Connect	detect
+movable default	Movable Default	detect
+movable type pro	Movable Type Pro	detect
+moveit file transfer	Moveit File Transfer	detect
+moxa mxview one network management	Moxa MXview One - Network Management	detect
+mpftvc admin	MPFTVC Admin	detect
+mpsec isg1000 security gateway	MPSec ISG1000 Security Gateway	detect
+mrtg	MRTG	detect
+mtheme unus	mtheme unus	advisory
+multi router looking glass	multi router looking glass	advisory
+my calendar	my calendar	advisory
+mybb	MyBB	detect,advisory
+mylittleadmin	myLittleAdmin	detect
+mylittlebackup	myLittleBackup	detect
+mypixs	mypixs	advisory
+myq print server	MyQ Print Server	detect
+mysql	mysql	advisory
+mysql community server	mysql community server	advisory
+mystic stealer	Mystic Stealer	detect
+mystrom	MyStrom	detect
+mythic c2	Mythic C2	detect
+n central	N-central	detect
+nacos	Nacos	detect
+nagios	Nagios	detect,advisory
+nagios log server	Nagios Log Server	detect
+nagios xi	Nagios XI	detect,advisory
+nagvis	NagVis	detect,advisory
+nakivo backup replication	NAKIVO Backup & Replication	detect
+navicat on prem server	Navicat On-Prem Server	detect
+navidrome	navidrome	advisory
+ncast	ncast	advisory
+ncftpd server	ncftpd server	advisory
+nconf	NConf	detect,advisory
+neo4j	neo4j	advisory
+neo4j browser	Neo4j Browser	detect
+neo4j neodash	Neo4j Neodash	detect
+neobox web server	Neobox Web Server	detect
+neocase hr portal	Neocase HR Portal	detect
+neos cms	Neos CMS	detect
+net snmp	net snmp	advisory
+netalert x	NetAlert X	detect
+netalertx	netalertx	advisory
+netatalk	netatalk	advisory
+netbird	NetBird	detect
+netdata	Netdata	detect,advisory
+netflix conductor ui	Netflix Conductor UI	detect
+netflow analyzer	Netflow Analyzer	detect
+netgate pfsense plus	Netgate pfSense Plus	detect
+netgear router	NETGEAR Router	detect
+netis router	Netis Router	detect
+netlify cms admin	Netlify CMS Admin	detect
+netmaker	Netmaker	detect
+netris	Netris	detect
+netscaler aaa	NetScaler AAA	detect
+netscaler console	NetScaler Console	detect
+netscaler gateway	Netscaler Gateway	detect
+netsparker	Netsparker	detect
+netsus server	NetSUS Server	detect
+netsweeper webadmin	Netsweeper WebAdmin	detect
+netty	netty	advisory
+new relic browser monitoring rum tech	New Relic Browser Monitoring (RUM) - Tech	detect
+nextchat	NextChat	detect
+nextcloud server	nextcloud server	advisory
+nextcloudpi	NextcloudPi	detect
+nexus	Nexus	detect
+nexus repository manager	Nexus Repository Manager	detect
+nexusphp	nexusphp	advisory
+nghttp2	nghttp2	advisory
+nginx	Nginx	detect,advisory
+nginx admin manager	Nginx Admin Manager	detect
+nginx default test	Nginx Default Test	detect
+nginx http server amazon linux	Nginx HTTP Server Amazon Linux	detect
+nginx proxy manager	Nginx Proxy Manager	detect,advisory
+nginx test page for opencloudos	Nginx Test Page for OpenCloudOS	detect
+nginx ui	Nginx UI	detect
+ngsurvey	ngSurvey	detect
+nh c2 server	NH C2 Server	detect
+ni web based configuration monitoring	NI Web-based Configuration & Monitoring	detect
+nicegui	NiceGUI	detect
+nimplant c2 server	NimPlant C2 Server	detect
+nimsoft wasp	Nimsoft Wasp	detect
+ninja forms	ninja forms	advisory
+nipap	NIPAP	detect
+nixos	nixos	advisory
+nmon	nMon	detect
+nocobase	NocoBase	detect
+node js	node js	advisory
+node red	Node-RED	detect,advisory
+node red dashboard	node red dashboard	advisory
+nodebb	nodebb	advisory
+noescape	NoEscape	detect
+nokia nuage networks vsp	Nokia Nuage Networks VSP	detect
+nopcommerce	nopcommerce	advisory
+nordex control wind farm portal	Nordex Control Wind Farm Portal	detect
+normhost backup server manager	Normhost Backup Server Manager	detect
+nortek linear emerge	Nortek Linear eMerge	detect
+nostromo web server	Nostromo Web Server	detect
+notion	Notion	detect,advisory
+novnc	noVNC	detect,advisory
+nozomi guardian	Nozomi Guardian	detect
+np data cache	NP Data Cache	detect
+nperf server	nPerf Server	detect
+nport web console	NPort Web Console	detect
+nsq admin	NSQ Admin	detect
+ntop	Ntop	detect
+ntpsec	ntpsec	advisory
+nutanix web console	Nutanix Web Console	detect
+nuxeo	nuxeo	advisory
+nuxeo platform	Nuxeo Platform	detect
+nx console	nx console	advisory
+nymea	nymea	detect
+nzbget	NZBGet	detect,advisory
+o2 router setup	O2 Router Setup	detect
+ocomon	OcoMon	detect,advisory
+ocs inventory	OCS Inventory	detect
+octobercms	OctoberCMS	detect
+octoprint	OctoPrint	detect,advisory
+odoo	Odoo	detect,advisory
+odoo database manager discovery	Odoo - Database Manager Discovery	detect
+odoo openerp database selector	Odoo OpenERP Database Selector	detect
+odoo website information disclosure	Odoo Website - Information Disclosure	detect
+office web apps server	Office Web Apps Server	detect
+officekeeper admin	OfficeKeeper Admin	detect
+oki data	OKI Data	detect
+okiok s filer portal	OKIOK S-Filer Portal	detect
+okta	Okta	detect
+olivetti crf	Olivetti CRF	detect
+ollama	ollama	advisory
+ollama llm	Ollama LLM	detect
+olt web management interface	OLT Web Management Interface	detect
+olympic banking system	OLYMPIC Banking System	detect
+omeka	omeka	advisory
+omeka s	Omeka S	detect
+omni commerce connect occ rest apis	Omni Commerce Connect (OCC) Rest APIs	detect
+omnia mpx node	Omnia MPX Node	detect
+one identity password manager	One Identity Password Manager	detect
+one identity safeguard for privileged passwords	One Identity Safeguard for Privileged Passwords	detect
+oneblog	OneBlog	detect
+onedev	OneDev	detect,advisory
+onlyoffice	ONLYOFFICE	detect,advisory
+open classifieds	open classifieds	advisory
+open game	Open Game	detect
+open journal systems	Open Journal Systems	detect,advisory
+open virtualization manager	Open Virtualization Manager	detect
+open virtualization userportal webadmin	Open Virtualization Userportal & Webadmin	detect
+open web analytics	Open Web Analytics	detect,advisory
+open xchange appsuite	open xchange appsuite	advisory
+openai plugin	OpenAI Plugin	detect
+openam	OpenAM	detect
+openarchives	openarchives	detect
+openbao web ui	OpenBao Web UI	detect
+openbas	OpenBAS	detect
+openbmcs	OpenBMCS	detect
+openboxes	OpenBoxes	detect
+openbullet 2	OpenBullet 2	detect
+opencart	OpenCart	detect,advisory
+opencast admin panel discovery	Opencast Admin Panel Discovery	detect
+opencats	OpenCATS	detect,advisory
+openclaw control	OpenClaw Control	detect
+opencloud	OpenCloud	detect
+openconnect vpn server ocserv	OpenConnect VPN Server (ocserv)	detect
+opencpu	OpenCPU	detect
+opendcim	openDCIM	detect
+openedge	OpenEdge	detect
+openelis global	OpenELIS Global	detect
+openemr product registration	OpenEMR Product Registration	detect
+openenergymonitor emoncms	OpenEnergyMonitor emonCMS	detect
+openevse wifi	OpenEVSE WiFi	detect
+openfire admin console	Openfire Admin Console	detect
+opengear	opengear	advisory
+opengear management console	Opengear Management Console	detect
+openhab	openhab	advisory
+openhab web interface	openhab web interface	advisory
+openhands	OpenHands	detect
+openhap	OpenHAP	detect
+openid connect provider	OpenID Connect provider	detect
+openldap	openldap	advisory
+openllm	OpenLLM	detect
+openmage	openmage	advisory
+openmediavault	openmediavault	advisory
+openmetadata	OpenMetadata	detect,advisory
+openmrs	OpenMRS	detect,advisory
+opennebula	OpenNebula	detect
+opennms web console	OpenNMS Web Console	detect
+openobserve	OpenObserve	detect
+openproject	OpenProject	detect,advisory
+openreplay rum tech	OpenReplay RUM - Tech	detect
+openresty	OpenResty	detect,advisory
+openresty default	OpenResty Default	detect
+openroaming portal	OpenRoaming Portal	detect
+openscada	OpenSCADA	detect
+opensearch	OpenSearch	detect
+openshift monitoring plugin	OpenShift Monitoring Plugin	detect
+openshift oauth proxy	OpenShift OAuth Proxy	detect
+opensign	OpenSign	detect
+opensis	OpenSIS	detect
+openslp	openslp	advisory
+opensmtpd	opensmtpd	advisory
+openspeedtest	OpenSpeedTest	detect
+openssl	Openssl	detect,advisory
+openstack	OpenStack	detect
+opensupports	OpenSupports	detect
+opensuse	opensuse	advisory
+opentext content server	OpenText Content Server	detect
+opentouch multimedia services	OpenTouch Multimedia Services	detect
+opentsdb	opentsdb	advisory
+opentwrt login configuration interface	Opentwrt Login / Configuration Interface	detect
+opentwrt luci admin	Opentwrt luCI - Admin	detect
+openvas	OpenVas	detect
+openvas manager	openvas manager	advisory
+openvpn	openvpn	advisory
+openvpn access server	openvpn access server	advisory
+openvpn admin	OpenVPN Admin	detect
+openvpn connect	OpenVPN Connect	detect
+openvpn monitor	OpenVPN Monitor	detect
+openvpn server router management	OpenVPN Server Router Management	detect
+openvz web	OpenVZ Web	detect
+openwb	openWB	detect
+openweb ui	Openweb UI	detect
+openwisp	OpenWISP	detect
+openwrt	openwrt	advisory
+openx	openx	advisory
+openx revive adserver	OpenX/Revive Adserver	detect
+operations automation default	Operations Automation Default	detect
+opnsense	OPNsense	detect,advisory
+opsview	opsview	advisory
+optinmonster	optinmonster	advisory
+opto 22 groov	Opto 22 groov	detect
+oqtane cms database	Oqtane CMS Database	detect
+oracle access management	Oracle Access Management	detect
+oracle access manager	Oracle Access Manager	detect
+oracle application server	Oracle Application Server	detect
+oracle application server containers	Oracle Application Server Containers	detect
+oracle atg commerce	Oracle ATG Commerce	detect
+oracle business intelligence	Oracle Business Intelligence	detect
+oracle commerce business control center	Oracle Commerce Business Control Center	detect
+oracle containers for j2ee 10g	Oracle Containers for J2EE 10g	detect
+oracle database as a service	Oracle Database as a Service	detect
+oracle dbaas monitor	Oracle DBaaS Monitor	detect
+oracle e business suite	Oracle E-Business Suite	detect
+oracle enterprise manager	Oracle Enterprise Manager	detect
+oracle fusion middleware	Oracle Fusion Middleware	detect
+oracle httpserver12c	Oracle HTTPServer12c	detect
+oracle integrated lights out manager	Oracle Integrated Lights Out Manager	detect
+oracle iplanet web server	Oracle-iPlanet-Web-Server	detect
+oracle opera	Oracle Opera	detect
+oracle peoplesoft	Oracle PeopleSoft	detect
+oracle peoplesoft enterprise	Oracle PeopleSoft Enterprise	detect
+oracle webcenter sites	Oracle WebCenter Sites	detect
+oracle weblogic	Oracle WebLogic	detect
+oracle weblogic uddi explorer	Oracle WebLogic UDDI Explorer	detect
+orangehrm	OrangeHRM	detect,advisory
+orangescrum	orangescrum	advisory
+orbeon forms	Orbeon Forms	detect
+orbit telephone system	Orbit Telephone System	detect
+orchard	orchard	advisory
+orchard core	orchard core	advisory
+orchid core vms	Orchid Core VMS	detect
+orpak siteomat	Orpak SiteOmat	detect
+orthanc	Orthanc	detect
+osasi	OSASI	detect
+oscommerce	osCommerce	detect,advisory
+osisoft pi vision	OSIsoft PI Vision	detect
+osnexus quantastor manager	OSNEXUS QuantaStor Manager	detect
+osquery fleet	OSQuery Fleet	detect
+osticket	osTicket	detect,advisory
+otobo	OTOBO	detect
+otter wiki	Otter Wiki	detect
+ourmgmt3 admin	OurMGMT3 Admin	detect
+outback power mate3s gateway	OutBack Power Mate3s Gateway	detect
+outline	Outline	detect
+outsystems service center	OutSystems Service Center	detect
+ovenmediaengine	OvenMediaEngine	detect
+overseerr	Overseerr	detect
+ovirt engine	ovirt engine	advisory
+owasp juice shop	OWASP Juice Shop	detect
+owncast	Owncast	detect,advisory
+owncloud	owncloud	advisory
+owncloud server	owncloud server	advisory
+owncloud statuspage	Owncloud StatusPage	detect
+oxf phishing as a service	OXF Phishing as a Service	detect
+page layout builder	page layout builder	advisory
+pagekit	pagekit	advisory
+pagespeed	Pagespeed	detect
+pahtool	PAHTool	detect
+pair drop	Pair Drop	detect
+palo alto expedition project	Palo Alto Expedition Project	detect
+palo alto networks globalprotect	Palo Alto Networks GlobalProtect	detect
+pan os management	PAN-OS Management	detect
+panabit	Panabit	detect
+pandora fms	pandora fms	advisory
+pandora fms mobile console	Pandora FMS Mobile Console	detect
+pangolin	Pangolin	detect
+paperclip	Paperclip	detect
+papercut mf	papercut mf	advisory
+papercut ng	PaperCut NG	detect,advisory
+paperless ngx	Paperless-ngx	detect
+parallels	parallels	advisory
+parallels h sphere	Parallels H-Sphere	detect
+parallels html5 client	Parallels HTML5 Client	detect
+parallels plesk panel	parallels plesk panel	advisory
+parse	Parse	detect
+parseable	Parseable	detect
+part db	Part-DB	detect
+passbolt	Passbolt	detect
+passbolt api	passbolt api	advisory
+payara	payara	advisory
+payara micro	Payara Micro	detect
+payara server default	Payara Server Default	detect
+payloadcms	PayloadCMS	detect
+paypal	paypal	advisory
+payroll management system	payroll management system	advisory
+payroll management system web	Payroll Management System Web	detect
+pbootcms	PbootCMS	detect,advisory
+pcoweb	pCOWeb	detect
+pdi intellifuel device	PDI Intellifuel - Device	detect
+peertube	PeerTube	detect
+pega infinity	Pega Infinity	detect
+pelican	Pelican	detect
+penpot	Penpot	detect
+pentaho user console	Pentaho User Console	detect
+peplink	Peplink	detect
+peplink incontrol	Peplink InControl	detect
+peppermint helpdesk	Peppermint Helpdesk	detect
+perfsonar	perfsonar	advisory
+perl	perl	advisory
+perplexica	Perplexica	detect
+perses	Perses	detect
+pexip	Pexip	detect
+pexip infinity	pexip infinity	advisory
+pfsense	pfSense	detect,advisory
+pghero	PgHero	detect,advisory
+pgweb	Pgweb	detect
+phabricator	Phabricator	detect
+phoenix contact charx sec 3xxx ac charging controller	Phoenix Contact CHARX SEC-3XXX AC Charging Controller	detect
+phoronix test suite	Phoronix Test Suite	detect
+photoprism	PhotoPrism	detect
+php curl class	php curl class	advisory
+php fusion	PHP Fusion	detect,advisory
+php ldap admin	PHP LDAP Admin	detect
+php nuke	php nuke	advisory
+php proxy	PHP Proxy	detect,advisory
+phpbb	phpbb	advisory
+phpcms	phpcms	advisory
+phpcollab	phpCollab	detect,advisory
+phpgedview	phpgedview	advisory
+phpipam	phpipam	advisory
+phpldapadmin	phpldapadmin	advisory
+phplist	phpList	detect,advisory
+phpmailer	PHPMailer	detect,advisory
+phpminiadmin	phpMiniAdmin	detect,advisory
+phpmyadmin	phpMyAdmin	detect,advisory
+phpmyfaq	phpmyfaq	advisory
+phpok	phpok	advisory
+phppgadmin version information	PhpPgAdmin Version Information	detect
+phpshe	phpshe	advisory
+phpsysinfo	phpsysinfo	advisory
+phpunit	phpunit	advisory
+phpwind	phpwind	advisory
+phusion passenger	phusion passenger	advisory
+pi hole	Pi-hole	detect,advisory
+pichome	Pichome	detect
+picoshare	PicoShare	detect
+pimatic	pimatic	detect
+pimcore	pimcore	advisory
+pimcore admin	Pimcore Admin	detect
+pingaccess	PingAccess	detect
+pingfederate	PingFederate	detect
+pingvin share	Pingvin Share	detect
+piwigo	Piwigo	detect,advisory
+pixelfed	Pixelfed	detect
+plane	Plane	detect
+planet estream	Planet eStream	detect,advisory
+planka	Planka	detect
+plantumlserver	PlantUMLServer	detect
+plausible	Plausible	detect
+play framework	play framework	advisory
+playsms	playsms	advisory
+plesk default test	Plesk Default Test	detect
+plesk obsidian	Plesk Obsidian	detect
+pligg cms	pligg cms	advisory
+plik	Plik	detect
+plone	plone	advisory
+plone cms	Plone CMS	detect
+plupload	plupload	advisory
+pluxml	PluXml	detect
+pocket id	Pocket ID	detect
+pocketbase	PocketBase	detect
+pointsharp cryptshare	Pointsharp Cryptshare	detect
+polarion siemens	Polarion Siemens	detect
+polkit	polkit	advisory
+polycom	Polycom	detect
+polycom admin	Polycom Admin	detect
+polycom hdx web interface	Polycom HDX - Web Interface	detect
+polynote	Polynote	detect
+pomerium	Pomerium	detect
+portainer	Portainer	detect,advisory
+portkey ai	Portkey AI	detect
+postal	Postal	detect
+poste io admin	Poste.io Admin	detect
+postfix	postfix	advisory
+postgresql	postgresql	advisory
+postgresql pgadmin	PostgreSQL pgAdmin	detect
+posthog	PostHog	detect,advisory
+posthog browser rum	PostHog Browser RUM	detect
+powerbi report server	PowerBI Report Server	detect
+powerchute network shutdown	PowerChute Network Shutdown	detect
+powercom network manager	PowerCom Network Manager	detect
+powerdns admin	PowerDNS-Admin	detect
+powerjob	PowerJob	detect,advisory
+powerlogic ion	PowerLogic ION	detect
+prefect	Prefect	detect,advisory
+prestashop	prestashop	advisory
+prestashop admin	Prestashop Admin	detect
+prestashop tech	PrestaShop Tech	detect
+pretix	pretix	detect
+prison management system	prison management system	advisory
+pritunl	Pritunl	detect,advisory
+privatebin	PrivateBin	detect,advisory
+privategpt	PrivateGPT	detect
+processwire	ProcessWire	detect,advisory
+procore	Procore	detect
+prodigy annotation tool unauthenticated	Prodigy Annotation Tool - Unauthenticated	detect
+proget	ProGet	detect
+progress kemp loadmaster	Progress Kemp LoadMaster	detect
+project insight	Project Insight	detect
+projectsend	ProjectSend	detect,advisory
+prometheus	Prometheus	detect,advisory
+prometheus pushgateway	Prometheus Pushgateway	detect
+promptfoo	Promptfoo	detect
+pronote	PRONOTE	detect
+proofpoint protection server	Proofpoint Protection Server	detect,advisory
+proxmox backup server	Proxmox Backup Server	detect
+proxmox mail gateway	proxmox mail gateway	advisory
+proxmox virtual environment	Proxmox Virtual Environment	detect
+prtg	PRTG	detect
+prusalink	PrusaLink	detect
+psitransfer	PsiTransfer	detect
+ptc thingworx	PTC ThingWorx	detect
+pterodactyl game server	Pterodactyl game server	detect
+publii	Publii	detect
+pufferpanel	PufferPanel	detect
+pulsar admin console	Pulsar Admin Console	detect
+pulsar admin ui	Pulsar Admin UI	detect
+pulsar360 admin	Pulsar360 Admin	detect
+pulse secure	Pulse Secure	detect
+pulse secure vpn	Pulse Secure VPN	detect
+puppet	puppet	advisory
+puppet enterprise	puppet enterprise	advisory
+puppet node manager	Puppet Node Manager	detect
+puppetboard	Puppetboard	detect
+puppetdb	PuppetDB	detect
+pupyc2	PupyC2	detect
+pure ftpd	pure ftpd	advisory
+pure storage	Pure Storage	detect
+pureftpd	pureftpd	advisory
+putty	putty	advisory
+pydio cells	Pydio Cells	detect
+pygments	pygments	advisory
+pyload	PyLoad	detect,advisory
+pypi server	PyPI Server	detect
+pypicloud	PyPICloud	detect
+python	python	advisory
+python django admin	Python Django Admin	detect
+pytorch torchserve	PyTorch TorchServe	detect
+qbittorrent	qbittorrent	advisory
+qbittorrent web ui	qBittorrent Web UI	detect
+qdpm	qdPM	detect,advisory
+qdrant	Qdrant	detect
+qlik sense	qlik sense	advisory
+qlik sense server	Qlik Sense Server	detect
+qlikview accesspoint	QlikView AccessPoint	detect
+qmailadmin	QmailAdmin	detect
+qnap photo station	QNAP Photo Station	detect
+qnap turbo nas	QNAP Turbo NAS	detect
+qualcomm 4g lte wifi voip router	Qualcomm 4G LTE WiFi VoIP Router	detect
+qualitor	qualitor	advisory
+qualitor itsm	Qualitor ITSM	detect
+qualtrics	Qualtrics	detect
+qualys cloud platform	Qualys Cloud Platform	detect
+quantum scalar i500	Quantum Scalar i500	detect
+quay	Quay	detect
+quest modem configuration	Quest Modem Configuration	detect
+quilium	Quilium	detect
+quivr	Quivr	detect
+quixplorer	quixplorer	advisory
+r webserver	R WebServer	detect
+rackn digital rebar	RackN Digital Rebar	detect
+racksnet	Racksnet	detect
+radius manager admininstration control	Radius Manager Admininstration Control	detect
+ragflow	RAGFlow	detect
+raidenmaild	raidenmaild	advisory
+railsadmin	RailsAdmin	detect
+rallly	Rallly	detect
+raneto	Raneto	detect
+rapid scada	Rapid SCADA	detect
+rapid7 nexpose vm security console	Rapid7 Nexpose VM Security Console	detect
+raritan pdu	Raritan PDU	detect
+rasa open source	Rasa Open Source	detect
+raspap	raspap	advisory
+raspberrymatic	RaspberryMatic	detect
+raygun rum	Raygun RUM	detect
+rcdevs webadm	RCDevs WebADM	detect
+rconfig	rconfig	advisory
+rd web access	RD Web Access	detect
+rdweb remoteapp and desktop connections web access	RDWeb RemoteApp and Desktop Connections - Web Access	detect
+react native community cli	react native community cli	advisory
+realvnc	realvnc	advisory
+red hat enterprise linux test	Red Hat Enterprise Linux Test	detect
+red hat satellite	Red Hat Satellite	detect
+red lion control	Red Lion Control	detect
+red lion hmi	Red Lion HMI	detect
+redash	Redash	detect,advisory
+redcap detector	REDCap detector	detect
+redirection for contact form 7	redirection for contact form 7	advisory
+redis	redis	advisory
+redis commander	Redis Commander	detect
+redis enterprise	Redis Enterprise	detect
+redmine	Redmine	detect,advisory
+redmine cli configuration file	Redmine CLI Configuration File	detect
+regify	Regify	detect
+relevanssi	relevanssi	advisory
+reliable controls mach pro	Reliable Controls MACH-Pro	detect
+remedy axis	Remedy Axis	detect
+remkon device manager	RemKon Device Manager	detect
+reolink	Reolink	detect
+repetier server	Repetier Server	detect,advisory
+reportico	reportico	advisory
+reportico administration	Reportico Administration	detect
+reposilite	Reposilite	detect
+reqlogic	reqlogic	advisory
+request tracker	Request Tracker	detect
+resa vista	RESA Vista	detect
+residential gateway	Residential Gateway	detect
+responsive mega menu pro	responsive mega menu pro	advisory
+restate	Restate	detect
+restreamer	Restreamer	detect
+retool	Retool	detect,advisory
+reveal js	reveal js	advisory
+revive adserver	revive adserver	advisory
+rhadamanthys stealer c2	Rhadamanthys Stealer C2	detect
+rhymix cms	Rhymix CMS	detect
+ricoh web image monitor	Ricoh Web Image Monitor	detect
+riello ups netman 204	Riello UPS NetMan 204	detect
+rise up	Rise Up	detect
+ritecms	ritecms	advisory
+roadiz cms	Roadiz CMS	detect
+robotcpa	robotcpa	advisory
+rocket chat	rocket chat	advisory
+rocketchat	RocketChat	detect
+rockwell automation factorytalk viewpoint	Rockwell Automation FactoryTalk ViewPoint	detect
+romm	RomM	detect
+rosariosis	Rosariosis	detect,advisory
+roundcube webmail	roundcube webmail	advisory
+roxy file manager	Roxy File Manager	detect
+roxy fileman	roxy fileman	advisory
+roxy wi	roxy wi	advisory
+royal elementor addons	royal elementor addons	advisory
+royal event management system admin	Royal Event Management System Admin	detect
+rport	RPort	detect
+rsa self service	RSA Self-Service	detect
+rsshub	RSSHub	detect,advisory
+rstudio sign in	RStudio Sign In	detect
+rtm web	RTM WEB	detect
+rubedo	rubedo	advisory
+rubocop	rubocop	advisory
+rubrik	Rubrik	detect
+ruckus wireless unleashed	Ruckus Wireless Unleashed	detect
+ruijie rg uac	Ruijie RG-UAC	detect
+rukovoditel	rukovoditel	advisory
+runcloud default	RunCloud Default	detect
+rundeck	Rundeck	detect
+ruoyi	RuoYi	detect
+rustdesk server pro	RustDesk Server Pro	detect
+rustfs	Rustfs	detect
+rustici content controller	Rustici Content Controller	detect
+sabnzbd	sabnzbd	advisory
+safenet authentication	SafeNet Authentication	detect
+saferoads vms	Saferoads VMS	detect
+sage x3	Sage X3	detect
+saia pcd web server	Saia PCD Web Server	detect
+sailpoint identityiq	SailPoint IdentityIQ	detect
+sails js framework	Sails.js Framework	detect
+saleor	Saleor	detect
+saleor api	Saleor API	detect
+salesforce b2c commerce webdav	Salesforce B2C Commerce WebDAV	detect
+salesforce tableau server	Salesforce Tableau Server	detect
+saltbo zpan	Saltbo/zpan	detect
+saltgui	SaltGUI	detect
+saltstack	saltstack	advisory
+saltstack config	SaltStack Config	detect
+samba	samba	advisory
+samba swat	Samba SWAT	detect
+sambar server	sambar server	advisory
+samsung magicinfo	Samsung MagicINFO	detect
+samsung printer	Samsung Printer	detect
+samsung smarttv debug config	Samsung SmartTV Debug Config	detect
+sangfor internet access management	Sangfor Internet Access Management	detect
+sangfor next generation application firewall ngaf	Sangfor Next-Generation Application Firewall (NGAF)	detect
+sanity studio	Sanity Studio	detect
+sap analytics cloud	SAP Analytics Cloud	detect
+sap cloud connector	SAP Cloud Connector	detect
+sap fiori	SAP Fiori	detect
+sap hana xs engine admin	SAP HANA XS Engine Admin	detect
+sap internet graphics server	SAP Internet Graphics Server	detect
+sap management console	SAP Management Console	detect
+sap message server console	SAP Message Server Console	detect
+sap message server http	SAP Message Server HTTP	detect
+sap netweaver composition environment tools	SAP NetWeaver Composition Environment Tools	detect
+sap netweaver icm	SAP NetWeaver ICM	detect
+sap netweaver portal	SAP NetWeaver Portal	detect
+sap netweaver webgui	SAP NetWeaver WebGUI	detect
+sap spartacus	SAP Spartacus	detect
+sap successfactors	SAP SuccessFactors	detect
+sap web application server	sap web application server	advisory
+sap web dispatcher	SAP Web Dispatcher	detect
+sap web dispatcher admin portal	SAP Web Dispatcher admin portal	detect
+satis composer repository	Satis Composer Repository	detect
+sauter moduweb	Sauter moduWeb	detect
+sauter moduweb vision	SAUTER moduWeb Vision	detect
+scada lts	Scada-LTS	detect
+scadabr	ScadaBR	detect,advisory
+scalar api documentation	Scalar API Documentation	detect
+scale computing hc3	Scale Computing HC3	detect
+scan2net	Scan2Net	detect
+sceditor	SCEditor	detect
+schneider ecostruxure building operation webstation	Schneider EcoStruxure Building Operation WebStation	detect
+schneider electric clearscada	Schneider Electric ClearSCADA	detect
+schneider tac vista	Schneider TAC Vista	detect
+sciencelogic sl1 em7	ScienceLogic SL1 (EM7)	detect
+scribble diffusion	Scribble Diffusion	detect
+scriptcase	ScriptCase	detect,advisory
+scriptcase production environment	ScriptCase Production Environment	detect
+scrutiny	Scrutiny	detect
+scrypted	Scrypted	detect
+scs remote monitoring and control	SCS Remote Monitoring and Control	detect
+se html5 album audio player	se html5 album audio player	advisory
+seafile	Seafile	detect,advisory
+seagate nas	Seagate NAS	detect
+searchwp live ajax search	searchwp live ajax search	advisory
+searxng	SearXNG	detect
+seats	Seats	detect
+secmail	SecMail	detect
+secnet	SecNet	detect
+secomea gatemanager	Secomea GateManager	detect
+secui waf	SECUI WAF	detect
+secure login service	Secure Login Service	detect
+securenvoy	SecurEnvoy	detect
+securepoint utm admin	Securepoint UTM Admin	detect
+security onion	Security Onion	detect
+securityspy camera	SecuritySpy Camera	detect
+seeddms	SeedDMS	detect,advisory
+sekolahku cms	Sekolahku CMS	detect
+sel real time automation controller	SEL Real-Time Automation Controller	detect
+seldon core	Seldon Core	detect
+selenium	selenium	advisory
+selenium grid	Selenium Grid	detect,advisory
+selenoid ui	Selenoid UI	detect
+selfcheck system manager	SelfCheck System Manager	detect
+semantic ui framework	Semantic UI Framework	detect
+senaite	SENAITE	detect
+sendgrid	sendgrid	advisory
+sendmail	sendmail	advisory
+sensu by sumo logic	Sensu by Sumo Logic	detect
+sentinelone management console	SentinelOne Management Console	detect
+sentrifugo	Sentrifugo	detect
+sentry	Sentry	detect,advisory
+sequoiadb	SequoiaDB	detect
+serge	Serge	detect
+server backup manager se	Server Backup Manager SE	detect
+servicenow	ServiceNow	detect,advisory
+sevone nms network manager	SevOne NMS Network Manager	detect
+sftpgo	sftpgo	advisory
+sglang	SGLang	detect
+shardingsphere elasticjob ui	ShardingSphere ElasticJob UI	detect
+shareaholic	shareaholic	advisory
+sharecenter	ShareCenter	detect
+sharefile	Sharefile	detect
+sharefile storage server	ShareFile Storage Server	detect
+sharry	Sharry	detect
+shell in a box	Shell In A Box	detect
+shellhub	ShellHub	detect
+shellinabox	shellinabox	advisory
+shibboleth sso	Shibboleth SSO	detect
+shiori bookmark manager	Shiori Bookmark Manager	detect
+ship manager dnv	Ship Manager DNV	detect
+shopify	Shopify	detect
+shopizer	Shopizer	detect
+shopware	shopware	advisory
+shopware cms	Shopware CMS	detect
+shopxo	shopxo	advisory
+shortpixel adaptive images	shortpixel adaptive images	advisory
+shoutcast server	SHOUTcast Server	detect
+showdoc	ShowDoc	detect
+shuffle soar	Shuffle SOAR	detect
+shynet	Shynet	detect
+sicom mgrng administrative login found	Sicom MGRNG - Administrative Login Found	detect
+sidekiq	Sidekiq	detect
+signet explorer	Signet Explorer	detect
+sillytavern	SillyTavern	detect
+silver peak hpe aruba edgeconnect orchestrator	Silver Peak / HPE Aruba EdgeConnect - Orchestrator	detect
+silverback mdm	Silverback MDM	detect
+silverbullet	SilverBullet	detect
+silverstripe	SilverStripe	detect
+simple file list	simple file list	advisory
+simplehelp	SimpleHelp	detect,advisory
+simplesamlphp	SimpleSAMLphp	detect,advisory
+sitecore	Sitecore	detect
+sitecore admin	Sitecore Admin	detect
+sitecore default	Sitecore Default	detect
+sitecore net	sitecore net	advisory
+sitefinity	Sitefinity	detect
+skeepers	Skeepers	detect
+skycaiji admin	SkyCaiji Admin	detect
+skysa app bar integration plugin	skysa app bar integration plugin	advisory
+skysea client view	SKYSEA Client View	detect
+skyvern	Skyvern	detect
+slims cms	Slims CMS	detect
+slocum fleet mission control	Slocum Fleet Mission Control	detect
+sma opcon	SMA OpCon	detect
+smartermail	SmarterMail	detect
+smartping	SmartPing	detect
+smartstore	SmartStore	detect,advisory
+smash balloon social post feed	smash balloon social post feed	advisory
+smokeping	smokeping	advisory
+smoothwall firewall	Smoothwall Firewall	detect
+smtp2go	SMTP2GO	detect
+snapcomms content manager	SnapComms Content Manager	detect
+snipe it	Snipe-IT	detect
+softether vpn	SoftEther VPN	detect
+sogo	SOGo	detect
+solar log monitoring	Solar-Log - Monitoring	detect
+solaranzeige	Solaranzeige	detect
+solarassistant	SolarAssistant	detect
+solaredge monitoring	SolarEdge Monitoring	detect
+solarview compact	SolarView Compact	detect
+solarwinds arm access rights manager	SolarWinds ARM (Access Rights Manager)	detect
+solarwinds orion	SolarWinds Orion	detect
+solarwinds serv u file server	SolarWinds Serv-U File Server	detect
+somansa dlp	Somansa DLP	detect
+somfy	Somfy	detect
+sonar poller	Sonar Poller	detect
+sonarqube	SonarQube	detect
+sonicwall analytics	SonicWall Analytics	detect
+sonicwall analyzer	SonicWall Analyzer	detect
+sonicwall appliance management console	SonicWall Appliance Management Console	detect
+sonicwall email security	SonicWall Email Security	detect
+sonicwall management admin	SonicWall Management Admin	detect
+sonicwall network security	SonicWall Network Security	detect
+sonicwall secure mobile access	SonicWall Secure Mobile Access	detect
+sonicwall virtual office ssl vpn	SonicWall Virtual Office SSL VPN	detect
+sophos firewall	Sophos Firewall	detect
+sophos mobile	Sophos Mobile	detect
+sophos utm user portal	Sophos UTM User Portal	detect
+sophos web appliance	Sophos Web Appliance	detect
+soplanning	soplanning	advisory
+spa cart	spa cart	advisory
+spacelogic c bus home	SpaceLogic C-Bus Home	detect
+spamtitan	spamtitan	advisory
+spark lighter	Spark Lighter	detect
+speed test	speed test	advisory
+speedtest	Speedtest	detect
+sphider admin	Sphider Admin	detect
+sphinxonline	SphinxOnline	detect
+spiderfoot	SpiderFoot	detect
+spinnaker	Spinnaker	detect
+spip	SPIP	detect,advisory
+splash	Splash	detect
+splunk	splunk	advisory
+splunk enterprise	Splunk Enterprise	detect
+splunk hec	Splunk HEC	detect
+splunk mcp server ide	Splunk MCP Server IDE	detect
+splunk soar	Splunk SOAR	detect
+spotweb	SpotWeb	detect,advisory
+springboot actuators	Springboot Actuators	detect
+sql buddy	SQL Buddy	detect,advisory
+sql monitor discovery	SQL Monitor - Discovery	detect
+sqlite	sqlite	advisory
+sqlpad	SQLPad	detect
+squarespace	Squarespace	detect
+squid	squid	advisory
+squidex headless cms	Squidex Headless CMS	detect
+squirrelmail	SquirrelMail	detect,advisory
+sqwebmail	SqWebMail	detect
+srs simple hits counter	srs simple hits counter	advisory
+ssh privx	SSH PrivX	detect
+ssl tls aware test	SSL/TLS-aware Test	detect
+stable diffusion webui	Stable Diffusion WebUI	detect
+stackstorm	stackstorm	advisory
+stackstorm web ui	StackStorm Web UI	detect
+stageshow	stageshow	advisory
+stagil navigation	stagil navigation	advisory
+stalwart mail server	Stalwart Mail Server	detect
+star micronics network utility	Star Micronics Network Utility	detect
+starrocks	StarRocks	detect
+start element manager	Start Element Manager	detect
+statamic	Statamic	detect,advisory
+statping ng	Statping-ng	detect
+steve	SteVe	detect
+stirling pdf	Stirling PDF	detect
+stormshield network security	Stormshield Network Security	detect
+storybook	Storybook	detect
+strapi	Strapi	detect,advisory
+strapi cms	Strapi CMS	detect
+strapi cms documentation	Strapi CMS Documentation	detect
+streamlit	Streamlit	detect
+strider cd	Strider CD	detect
+structurizr	Structurizr	detect
+submitty	Submitty	detect
+subrion admin	Subrion Admin	detect
+subrion cms	Subrion CMS	detect
+sucuri website firewall not configured	Sucuri Website Firewall - Not Configured	detect
+sudo	sudo	advisory
+sugarcrm	SugarCRM	detect,advisory
+sunbird dcim	Sunbird DCIM	detect
+sungrow logger1000	SUNGROW Logger1000	detect
+sunshine game streaming	Sunshine Game Streaming	detect
+supabase studio	Supabase Studio	detect
+super store finder	super store finder	advisory
+superadmin	SuperAdmin	detect
+superagi	SuperAGI	detect
+supermicro bmc	Supermicro BMC	detect
+supershell c2	Supershell C2	detect
+supertokens	Supertokens	detect
+supervpn	SuperVPN	detect
+superwebmailer	superwebmailer	advisory
+supportcandy	supportcandy	advisory
+suprema biostar 2	Suprema BioStar 2	detect
+suse linux enterprise desktop	suse linux enterprise desktop	advisory
+suse linux enterprise high availability extension	suse linux enterprise high availability extension	advisory
+suse linux enterprise server	suse linux enterprise server	advisory
+suse manager server	SUSE Manager Server	detect
+swag	Swag	detect
+swarmpit	Swarmpit	detect
+swarmui	SwarmUI	detect
+swetrix	Swetrix	detect
+swim team	swim team	advisory
+switching protocol	Switching Protocol	detect
+syfadis xperience	Syfadis Xperience	detect
+sylius	Sylius	detect
+symantec data loss prevention	Symantec Data Loss Prevention	detect
+symantec encryption server	Symantec Encryption Server	detect
+symantec endpoint protection manager	Symantec Endpoint Protection Manager	detect
+symantec identity manager management console	Symantec Identity Manager Management Console	detect
+symantec pgp global directory	Symantec PGP Global Directory	detect
+symfony default	Symfony Default	detect
+symmetricom syncserver	Symmetricom SyncServer	detect
+sympa	sympa	advisory
+synapse mobility	Synapse Mobility	detect
+syncthing	syncthing	advisory
+syncthru web service	SyncThru Web Service	detect
+synnefo admin	Synnefo Admin	detect
+synology rackstation	Synology RackStation	detect
+synology web station	Synology Web Station	detect
+synopsys coverity	Synopsys Coverity	detect
+sysaid	SysAid	detect,advisory
+sysaid on premises	sysaid on premises	advisory
+systeminformation	systeminformation	advisory
+t up openframe	T-Up OpenFrame	detect
+tabby	Tabby	detect
+tableau python server	Tableau Python Server	detect
+tableau services manager	Tableau Services Manager	detect
+tablepress	tablepress	advisory
+tactical rmm	Tactical RMM	detect
+tagdiv composer	tagdiv composer	advisory
+taiga	Taiga	detect
+tailon	Tailon	detect
+tailscale	Tailscale	detect
+tanstack arktype adapter	tanstack arktype adapter	advisory
+tanstack eslint plugin router	tanstack eslint plugin router	advisory
+tanstack eslint plugin start	tanstack eslint plugin start	advisory
+tanstack history	tanstack history	advisory
+tanstack nitro v2 vite plugin	tanstack nitro v2 vite plugin	advisory
+tanstack react router	tanstack react router	advisory
+tanstack react router devtools	tanstack react router devtools	advisory
+tanstack react router ssr query	tanstack react router ssr query	advisory
+tanstack react start	tanstack react start	advisory
+tanstack react start client	tanstack react start client	advisory
+tanstack react start rsc	tanstack react start rsc	advisory
+tanstack react start server	tanstack react start server	advisory
+tanstack router cli	tanstack router cli	advisory
+tanstack router core	tanstack router core	advisory
+tanstack router devtools	tanstack router devtools	advisory
+tanstack router devtools core	tanstack router devtools core	advisory
+tanstack router generator	tanstack router generator	advisory
+tanstack router plugin	tanstack router plugin	advisory
+tanstack router ssr query core	tanstack router ssr query core	advisory
+tanstack router utils	tanstack router utils	advisory
+tanstack router vite plugin	tanstack router vite plugin	advisory
+tanstack solid router	tanstack solid router	advisory
+tanstack solid router devtools	tanstack solid router devtools	advisory
+tanstack solid router ssr query	tanstack solid router ssr query	advisory
+tanstack solid start	tanstack solid start	advisory
+tanstack solid start client	tanstack solid start client	advisory
+tanstack solid start server	tanstack solid start server	advisory
+tanstack start client core	tanstack start client core	advisory
+tanstack start fn stubs	tanstack start fn stubs	advisory
+tanstack start plugin core	tanstack start plugin core	advisory
+tanstack start server core	tanstack start server core	advisory
+tanstack start static server functions	tanstack start static server functions	advisory
+tanstack start storage context	tanstack start storage context	advisory
+tanstack valibot adapter	tanstack valibot adapter	advisory
+tanstack virtual file routes	tanstack virtual file routes	advisory
+tanstack vue router	tanstack vue router	advisory
+tanstack vue router devtools	tanstack vue router devtools	advisory
+tanstack vue router ssr query	tanstack vue router ssr query	advisory
+tanstack vue start	tanstack vue start	advisory
+tanstack vue start client	tanstack vue start client	advisory
+tanstack vue start server	tanstack vue start server	advisory
+tanstack zod adapter	tanstack zod adapter	advisory
+taskingai	TaskingAI	detect
+tasmoadmin	TasmoAdmin	detect
+tastyigniter	tastyigniter	advisory
+tautulli	Tautulli	detect,advisory
+tautulli panel unauthenticated access	Tautulli Panel - Unauthenticated Access	detect
+teamcity	TeamCity	detect
+teamforge	TeamForge	detect
+teampass	TeamPass	detect,advisory
+teamviewer	teamviewer	advisory
+tecconnect openmessaging webservice	TecConnect OpenMessaging Webservice	detect
+technitium dns server	Technitium DNS Server	detect
+tectuus scada monitor	Tectuus SCADA Monitor	detect
+tekton	Tekton	detect
+telecontrol server basic	Telecontrol Server Basic	detect
+teleport	Teleport	detect
+telerik report server	Telerik Report Server	detect
+telerik web ui dialog handler	Telerik Web UI Dialog Handler	detect
+telerik web ui fileupload handler	Telerik Web UI Fileupload Handler	detect
+telesquare tlr 2005ksh	Telesquare TLR-2005KSH	detect
+telnyx	telnyx	advisory
+teltonika	Teltonika	detect
+temboard	temBoard	detect
+tembosocial admin	TemboSocial Admin	detect
+temenos transact	Temenos Transact	detect
+temporal	temporal	advisory
+tenable nessus	Tenable Nessus	detect
+tenable sc	tenable sc	advisory
+tenable security center	Tenable Security Center	detect
+tenda 11n wireless router admin	Tenda 11n Wireless Router - Admin	detect
+tenda web master	Tenda Web Master	detect
+tenemos t24	Tenemos T24	detect
+tengine default	Tengine Default	detect
+tensorboard	TensorBoard	detect
+teradek cube administrative console	Teradek Cube Administrative Console	detect
+teradici pcoip	Teradici PCoIP	detect
+teradici pcoip zero client	Teradici PCoIP Zero Client	detect
+terraform enterprise	Terraform Enterprise	detect
+terraform provider	Terraform Provider	detect
+terramaster	Terramaster	detect
+terramaster operating system	terramaster operating system	advisory
+thegreenbow vpn	TheGreenBow VPN	detect
+thinfinity virtualui	Thinfinity VirtualUI	detect
+thinger io	Thinger.io	detect
+thingsboard	ThingsBoard	detect
+thingspanel	ThingsPanel	detect
+thinkcmf	ThinkCMF	detect,advisory
+thinkphp	thinkphp	advisory
+threatq	ThreatQ	detect
+thruk	Thruk	detect,advisory
+tibco businessconnect	TIBCO BusinessConnect	detect
+tibco businessworks	TIBCO BusinessWorks	detect
+tibco jaspersoft	TIBCO Jaspersoft	detect
+tibco managed file transfer	TIBCO Managed File Transfer	detect
+tibco spotfire	TIBCO Spotfire	detect
+tibco spotfire statistics services	TIBCO Spotfire Statistics Services	detect
+tigase	tigase	advisory
+tigase xmpp server	Tigase XMPP Server	detect
+tiki	tiki	advisory
+tiki wiki cms groupware	Tiki Wiki CMS Groupware	detect
+tileserver gl	TileServer GL	detect
+timesheet next gen	timesheet next gen	advisory
+tinacms	TinaCMS	detect
+tiny file manager	Tiny File Manager	detect
+tiny rss	Tiny RSS	detect
+tinyproxy	Tinyproxy	detect,advisory
+tixeo	Tixeo	detect
+tom m8te plugin	tom m8te plugin	advisory
+tomcat	Tomcat	detect
+tooljet	ToolJet	detect,advisory
+tools4ever self service reset password manager	Tools4Ever Self-Service Reset Password Manager	detect
+tor socks proxy	tor SOCKS proxy	detect
+tornado server	Tornado Server	detect
+toshiba topaccess	Toshiba TopAccess	detect
+total js	total js	advisory
+total web solutions	Total Web Solutions	detect
+totemomail	Totemomail	detect
+tp link router r470t	TP-LINK Router R470T	detect
+traccar	Traccar	detect,advisory
+tracer sc	Tracer SC	detect
+traefik	Traefik	detect,advisory
+traggo	traggo	advisory
+transposh wordpress translation	transposh wordpress translation	advisory
+trellix	Trellix	detect
+trend micro apex one	Trend Micro Apex One	detect
+trend micro deep security manager	Trend Micro Deep Security Manager	detect
+trendmicro apex central	TrendMicro Apex Central	detect
+trendnet tew 827dru	TRENDnet TEW-827DRU	detect
+trigger dev	Trigger.dev	detect
+trilium	trilium	advisory
+triliumnext notes	TriliumNext Notes	detect
+triton inference server	Triton Inference Server	detect
+trueconf	trueconf	advisory
+trueconf server	trueconf server	advisory
+truenas	TrueNAS	detect
+trusted firmware m	trusted firmware m	advisory
+tryton sao	Tryton SAO	detect
+tufin securetrack	Tufin SecureTrack	detect
+turn server	TURN Server	detect
+turnkey lamp	TurnKey LAMP	detect
+turnkey openvpn	TurnKey OpenVPN	detect
+tuxedo connected controller	Tuxedo Connected Controller	detect
+twenty	Twenty	detect
+txadmin	txAdmin	detect
+tyk api gateway	Tyk API Gateway	detect
+typebot	Typebot	detect
+typemill	TypeMill	detect
+typesense	Typesense	detect
+typesense search server	Typesense Search Server	detect
+typesetter cms	Typesetter CMS	detect
+typo3	TYPO3	detect,advisory
+ubigeo de peru para woocommerce	ubigeo de peru para woocommerce	advisory
+ubiquiti edgerouter	Ubiquiti EdgeRouter	detect
+ubiquiti unifi security gateway	Ubiquiti UniFi Security Gateway	detect
+uipath access policy sdk	uipath access policy sdk	advisory
+uipath access policy tool	uipath access policy tool	advisory
+uipath admin tool	uipath admin tool	advisory
+uipath agent tool	uipath agent tool	advisory
+uipath aops policy tool	uipath aops policy tool	advisory
+uipath ap chat	uipath ap chat	advisory
+uipath api workflow tool	uipath api workflow tool	advisory
+uipath apollo core	uipath apollo core	advisory
+uipath apollo react	uipath apollo react	advisory
+uipath apollo wind	uipath apollo wind	advisory
+uipath auth	uipath auth	advisory
+uipath case tool	uipath case tool	advisory
+uipath cli	uipath cli	advisory
+uipath codedagent tool	uipath codedagent tool	advisory
+uipath codedagents tool	uipath codedagents tool	advisory
+uipath codedapp tool	uipath codedapp tool	advisory
+uipath common	uipath common	advisory
+uipath context grounding tool	uipath context grounding tool	advisory
+uipath data fabric tool	uipath data fabric tool	advisory
+uipath docsai tool	uipath docsai tool	advisory
+uipath filesystem	uipath filesystem	advisory
+uipath flow tool	uipath flow tool	advisory
+uipath functions tool	uipath functions tool	advisory
+uipath gov tool	uipath gov tool	advisory
+uipath identity tool	uipath identity tool	advisory
+uipath insights sdk	uipath insights sdk	advisory
+uipath insights tool	uipath insights tool	advisory
+uipath integrationservice sdk	uipath integrationservice sdk	advisory
+uipath integrationservice tool	uipath integrationservice tool	advisory
+uipath llmgw tool	uipath llmgw tool	advisory
+uipath maestro sdk	uipath maestro sdk	advisory
+uipath maestro tool	uipath maestro tool	advisory
+uipath orchestrator	UiPath Orchestrator	detect
+uipath orchestrator tool	uipath orchestrator tool	advisory
+uipath packager tool apiworkflow	uipath packager tool apiworkflow	advisory
+uipath packager tool bpmn	uipath packager tool bpmn	advisory
+uipath packager tool case	uipath packager tool case	advisory
+uipath packager tool connector	uipath packager tool connector	advisory
+uipath packager tool flow	uipath packager tool flow	advisory
+uipath packager tool functions	uipath packager tool functions	advisory
+uipath packager tool webapp	uipath packager tool webapp	advisory
+uipath packager tool workflowcompiler	uipath packager tool workflowcompiler	advisory
+uipath packager tool workflowcompiler browser	uipath packager tool workflowcompiler browser	advisory
+uipath platform tool	uipath platform tool	advisory
+uipath project packager	uipath project packager	advisory
+uipath resource tool	uipath resource tool	advisory
+uipath resourcecatalog tool	uipath resourcecatalog tool	advisory
+uipath resources tool	uipath resources tool	advisory
+uipath robot	uipath robot	advisory
+uipath rpa legacy tool	uipath rpa legacy tool	advisory
+uipath rpa tool	uipath rpa tool	advisory
+uipath solution packager	uipath solution packager	advisory
+uipath solution tool	uipath solution tool	advisory
+uipath solutionpackager sdk	uipath solutionpackager sdk	advisory
+uipath solutionpackager tool core	uipath solutionpackager tool core	advisory
+uipath tasks tool	uipath tasks tool	advisory
+uipath telemetry	uipath telemetry	advisory
+uipath test manager tool	uipath test manager tool	advisory
+uipath tool workflowcompiler	uipath tool workflowcompiler	advisory
+uipath traces tool	uipath traces tool	advisory
+uipath ui widgets multi file upload	uipath ui widgets multi file upload	advisory
+uipath uipath python bridge	uipath uipath python bridge	advisory
+uipath vertical solutions tool	uipath vertical solutions tool	advisory
+uipath vss	uipath vss	advisory
+uipath widget sdk	uipath widget sdk	advisory
+uisp fiber	UISP Fiber	detect
+ultimate member	ultimate member	advisory
+umbraco cms	umbraco cms	advisory
+umbrel	Umbrel	detect
+unibox	Unibox	detect
+unifi network	UniFi Network	detect
+unifi os	UniFi OS	detect
+unigui framework	UniGUI Framework	detect
+unitrends recovery series	Unitrends Recovery Series	detect
+unitronics plc	Unitronics PLC	detect
+unity plastic scm	Unity Plastic SCM	detect
+unleash	Unleash	detect
+unraid	unraid	advisory
+unrealircd	unrealircd	advisory
+untangle administrator	Untangle Administrator	detect
+uptime kuma	Uptime Kuma	detect,advisory
+uptrace	Uptrace	detect
+urbackup	UrBackup	detect,advisory
+user control	User Control	detect
+usergate ngfw utm admin	UserGate NGFW/UTM Admin	detect
+usermin	Usermin	detect
+utility services administration	Utility Services Administration	detect
+v2924 admin	V2924 Admin	detect
+vaadin framework	Vaadin Framework	detect
+vanna ai	Vanna AI	detect
+varnish cache	varnish cache	advisory
+vault	Vault	detect
+vaultwarden	Vaultwarden	detect
+vbulletin	vBulletin	detect,advisory
+vectoradmin	VectorAdmin	detect
+veeam	Veeam	detect
+veeam backup enterprise manager	Veeam Backup Enterprise Manager	detect
+veeam backup for google cloud	veeam backup for google cloud	advisory
+veeam backup for google cloud platform	Veeam Backup for Google Cloud Platform	detect
+veeam backup for microsoft azure	Veeam Backup for Microsoft Azure	detect
+veeam backup replication	veeam backup replication	advisory
+veracore	Veracore	detect
+verba the golden ragtriever	Verba (The Golden RAGtriever)	detect
+veritas netbackup opscenter analytics	Veritas NetBackup OpsCenter Analytics	detect
+veriz0wn osint	Veriz0wn OSINT	detect
+verizon router	Verizon Router	detect
+vermeg solife	Vermeg Solife	detect
+versa analytics server	Versa Analytics Server	detect
+versa director	Versa Director	detect
+versa director api endpoint	Versa Director API Endpoint	detect
+versa flexvnf	Versa FlexVNF	detect
+versa flexvnf server	Versa FlexVNF Server	detect
+versa networks	Versa Networks	detect
+versa sd wan	Versa SD-WAN	detect
+vertex tax installer	Vertex Tax Installer	detect
+vertigis	VertiGIS	detect
+vespa	Vespa	detect
+vicidial	vicidial	advisory
+victoriametrics	VictoriaMetrics	detect
+video list manager	video list manager	advisory
+vidyo admin	Vidyo Admin	detect
+vigor	Vigor	detect
+vikunja	Vikunja	detect
+vince	Vince	detect
+vinchin backup and recovery	vinchin backup and recovery	advisory
+vinchin backup recovery	Vinchin Backup & Recovery	detect
+viper c2	Viper C2	detect
+virto commerce	Virto Commerce	detect
+virtua software	Virtua Software	detect
+virtual ems	Virtual EMS	detect
+vista web	Vista Web	detect
+vivotek web console	VIVOTEK Web Console	detect
+vllm openai compatible server	vLLM OpenAI-Compatible Server	detect
+vmware aria operations	VMware Aria Operations	detect
+vmware carbon black edr	VMware Carbon Black EDR	detect
+vmware cloud director	VMware Cloud Director	detect
+vmware cloud director availability	VMware Cloud Director Availability	detect
+vmware ftp server	VMware FTP Server	detect
+vmware hcx	VMware HCX	detect,advisory
+vmware horizon	VMware Horizon	detect
+vmware nsx	VMware NSX	detect
+vmware site recovery manager	VMware Site Recovery Manager	detect
+vmware vcenter converter	VMware vCenter Converter	detect
+vmware vcloud director	VMware vCloud Director	detect
+vmware vrealize	VMware vRealize	detect
+vmware workspace one uem airwatch	VMware Workspace ONE UEM Airwatch	detect
+vmware workspace one uem airwatch self service portal	VMware Workspace ONE UEM Airwatch Self-Service Portal	detect
+vodafone vox ui	Vodafone Vox UI	detect
+voilà	Voilà	detect
+voipmonitor	VoIPmonitor	detect,advisory
+volumio	Volumio	detect
+voyager	voyager	advisory
+vrealize hyperic	vRealize Hyperic	detect
+vrealize log insight	vRealize Log Insight	detect
+vsftpd	vsftpd	advisory
+vtiger crm	Vtiger CRM	detect,advisory
+vtscada internet client	VTScada - Internet Client	detect
+vue pacs	Vue PACS	detect
+wago plc	WAGO PLC	detect
+wagtail	Wagtail	detect
+wallabag	Wallabag	detect
+wallix access manager	Wallix Access Manager	detect
+wallos	Wallos	detect
+wampserver	WampServer	detect,advisory
+watcher	Watcher	detect
+watchguard	Watchguard	detect
+watchyourlan	WatchYourLAN	detect
+watershed	Watershed	detect
+wazuh	Wazuh	detect,advisory
+wd my cloud	WD My Cloud	detect
+weatherlinkip configuration	WeatherLinkIP Configuration	detect
+weave scope	Weave Scope	detect
+weaviate console	Weaviate Console	detect
+web editor check	Web Editor Check	detect
+web file manager	Web File Manager	detect
+web ftp	Web FTP	detect
+web local craft terminal	Web Local Craft Terminal	detect
+web suite	Web Suite	detect
+web transfer client	Web Transfer Client	detect
+web viewer for samsung dvr	Web Viewer for Samsung DVR	detect
+web2py	web2py	advisory
+webalizer	Webalizer	detect
+webcomco	WebcomCo	detect
+webedition cms	webedition cms	advisory
+weberp	webERP	detect
+webgrind	webgrind	advisory
+webmin	webmin	advisory
+webmin admin	Webmin Admin	detect
+webmodule	Webmodule	detect
+webp server go	webp server go	advisory
+webpagetest	WebPageTest	detect,advisory
+webroot	Webroot	detect
+webshell4	WebShell4	detect
+websitepanel	websitepanel	advisory
+websites using aws bucket storage	websites using AWS bucket storage	detect
+websites using google bucket storage	websites using Google bucket storage	detect
+websphere liberty default	WebSphere Liberty Default	detect
+webswing rest api	WebSwing REST API	detect
+webtitan cloud	WebTitan Cloud	detect
+webtrees	webtrees	advisory
+webuzo admin	Webuzo Admin	detect
+webvirtcloud	WebVirtCloud	detect
+weebly	Weebly	detect
+weights biases	Weights & Biases	detect
+weiphp	Weiphp	detect,advisory
+wekan	Wekan	detect
+werkzeug debugger console	Werkzeug debugger console	detect
+westermo industrial router	Westermo Industrial Router	detect
+whatsapp	whatsapp	advisory
+whatsapp business	whatsapp business	advisory
+whatsup gold	Whatsup Gold	detect
+whodb	WhoDB	detect
+wiki js	Wiki.js	detect
+wildfly welcome page tech	WildFly Welcome Page - Tech	detect
+wildix collaboration	Wildix Collaboration	detect
+windmill	Windmill	detect
+windows admin center	Windows Admin Center	detect
+windows communication foundation	Windows Communication Foundation	detect
+wing ftp server	Wing FTP Server	detect
+wing ftp service	Wing FTP Service	detect
+winstone servlet engine	Winstone Servlet Engine	detect
+winter cms	Winter CMS	detect
+wireguard easy wg easy	WireGuard Easy (wg-easy)	detect
+wiren board webui	Wiren Board WebUI	detect
+wms server	Wms-Server	detect
+wmw enterprise	WMW Enterprise	detect
+wondercms	WonderCMS	detect
+woodpecker	Woodpecker	detect
+woodpecker ci	Woodpecker CI	detect
+woodwing studio server	Woodwing Studio Server	detect
+wordpress	WordPress	detect,advisory
+wordpress bricks builder theme	WordPress Bricks Builder Theme	detect
+wordpress user registration membership plugin	WordPress User Registration & Membership Plugin	detect
+workerman websocket	Workerman Websocket	detect
+wowonder	wowonder	advisory
+wowza streaming engine	Wowza Streaming Engine	detect
+wowza streaming engine manager	Wowza Streaming Engine Manager	detect
+wp attachment export	wp attachment export	advisory
+wp cli	wp cli	advisory
+wp content source control	wp content source control	advisory
+wp fastest cache	wp fastest cache	advisory
+wp user	wp user	advisory
+wpb show core	wpb show core	advisory
+wpe webkit	wpe webkit	advisory
+wpml	wpml	advisory
+writebook	Writebook	detect
+writefreely	WriteFreely	detect
+ws ftp ad hoc transfer	WS-FTP Ad Hoc Transfer	detect
+ws ftp server web transfer	WS_FTP Server Web Transfer	detect
+wso2 management console	WSO2 Management Console	detect
+wso2 products	WSO2 Products	detect
+wuzhicms	Wuzhicms	detect,advisory
+x proxy	X-Proxy	detect
+xampp default	XAMPP Default	detect
+xcp ng xo lite	XCP-ng XO Lite	detect
+xds amr status	XDS-AMR Status	detect
+xeams admin console	Xeams Admin Console	detect
+xen orchestra server	xen orchestra server	advisory
+xenforo	xenforo	advisory
+xenforo forum	XenForo Forum	detect
+xenmobile console	Xenmobile Console	detect
+xerox fuji versalink	Xerox Fuji/VersaLink	detect
+xerox workcentre	Xerox Workcentre	detect
+xfinity	Xfinity	detect
+xiaomi wireless router admin	Xiaomi Wireless Router Admin	detect
+xibo cms	Xibo CMS	detect
+xinference	Xinference	detect
+xnat	XNAT	detect,advisory
+xoops	xoops	advisory
+xphone connect admin interface	XPhone Connect Admin Interface	detect
+xspeeder	XSpeeder	detect
+xstream	xstream	advisory
+xweb500	Xweb500	detect
+xwiki	XWiki	detect,advisory
+xxljob admin	XXLJOB Admin	detect
+xymon	Xymon	detect
+yaade	Yaade	detect
+yacht	Yacht	detect
+yapi	YApi	detect
+yaws	yaws	advisory
+yearning	yearning	advisory
+yellowfin information collaboration	Yellowfin Information Collaboration	detect
+yeswiki	YesWiki	detect,advisory
+ymhome	Ymhome	detect
+yoast seo	yoast seo	advisory
+yopass	Yopass	detect
+youphptube encoder	youphptube encoder	advisory
+yourls	YOURLS	detect,advisory
+ypareo	YPAREO	detect
+ysoft safeq	YSoft SafeQ	detect
+yugabytedb	YugabyteDB	detect
+yunohost admin	YunoHost Admin	detect
+yzmcms	YzmCMS	detect,advisory
+z blogphp	Z-BlogPHP	detect
+z blogphp admin	Z-BlogPHP Admin	detect
+zabbix	Zabbix	detect,advisory
+zabbix server	zabbix server	advisory
+zammad	zammad	advisory
+zammad helpdesk	Zammad Helpdesk	detect
+zap rest api server running	ZAP Rest API Server Running	detect
+zedna ebook download	zedna ebook download	advisory
+zen cart	zen cart	advisory
+zenario admin	Zenario Admin	detect
+zend framework	zend framework	advisory
+zend server	zend server	advisory
+zend server test	Zend Server Test	detect
+zenko cloudserver	Zenko CloudServer	detect
+zenml	ZenML	detect,advisory
+zenphoto	zenphoto	advisory
+zentao	Zentao	detect
+zentral	Zentral	detect
+zerof web server	ZEROF Web Server	detect
+zeroshell	ZeroShell	detect,advisory
+zeta producer	zeta producer	advisory
+zh baidumap	zh baidumap	advisory
+zigbee2mqtt	Zigbee2MQTT	detect
+zimbra collaboration suite	Zimbra Collaboration Suite	detect
+zincsearch	ZincSearch	detect
+zip attachments	zip attachments	advisory
+zipkin	Zipkin	detect
+zitadel	ZITADEL	detect
+zk framework	ZK Framework	detect
+zoho manageengine adaudit admanager	ZOHO ManageEngine ADAudit/ADManager	detect
+zoho manageengine adselfservice plus	ZOHO ManageEngine ADSelfService Plus	detect
+zoho manageengine analytics plus	ZOHO ManageEngine Analytics Plus	detect
+zoho manageengine apex it help desk	ZOHO ManageEngine APEX IT Help-Desk	detect
+zoho manageengine applications manager	ZOHO ManageEngine Applications Manager	detect
+zoho manageengine assetexplorer	ZOHO ManageEngine AssetExplorer	detect
+zoho manageengine desktop	ZOHO ManageEngine Desktop	detect
+zoho manageengine exchange reporter plus	ZOHO ManageEngine Exchange Reporter Plus	detect
+zoho manageengine keymanagerplus	ZOHO ManageEngine KeyManagerPlus	detect
+zoho manageengine network configuration manager	Zoho ManageEngine Network Configuration Manager	detect
+zoho manageengine opmanager	ZOHO ManageEngine OpManager	detect
+zoho manageengine servicedesk	ZOHO ManageEngine ServiceDesk	detect
+zoho manageengine supportcenter	ZOHO ManageEngine SupportCenter	detect
+zoneminder	ZoneMinder	detect,advisory
+zope quick start	Zope Quick Start	detect
+zoraxy	Zoraxy	detect
+zulip	Zulip	detect
+zurb foundation framework	ZURB Foundation Framework	detect
+zuul	Zuul	detect
+zyxel firewall	Zyxel Firewall	detect
+zyxel router	ZyXel Router	detect
+zyxel vmg1312 b10d	Zyxel VMG1312-B10D	detect
+zyxel vsg1432 b101	Zyxel VSG1432-B101	detect
+zyxel zywall usg	ZyXEL ZyWALL USG	detect
+zzcms	zzcms	advisory
+zzzcms	zzzcms	advisory
