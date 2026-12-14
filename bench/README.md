@@ -75,6 +75,8 @@ The jobs fetch the reference tools and the `.deb` files of nmap (artifact `bench
 
 **The reference tools run in the same job as azhaq, every time.** azhaq runs live, so a reference answer measured on another runner hours earlier (other network, other resolver load) is no fair opponent: it showed as `azhaq 136, reference 349` on a day azhaq's resolvers were slow, with the reference's counts and time copied from the run before. `-reuse-ref` in the tag message (a word the workflow takes out of the flags; the bench does not know it) fetches the day's reference results of an earlier run (`bench-ref-DAY`) for a quick iteration where the comparison is not the point; the record then holds times measured elsewhere. `-fresh` runs the reference tools again even inside the job, and uploads nothing.
 
+The word `limit=DOMAIN[,DOMAIN...]` in the tag message (not a bench flag) runs only the `source-limit` job, which measures how many calls in a row the keyless passive source takes and how long it refuses after that; no bench job runs. See `.github/ci/bench/README.md`.
+
 ## Two profiles
 
 Every comparison section runs azhaq and its reference tool with the same inputs and settings, once per profile; a check and a measured run carry the profile's name.

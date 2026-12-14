@@ -49,13 +49,17 @@ func TestDependentSourcesAreTheHistoryAndSubdomainCenter(t *testing.T) {
 
 // The limits the docs state are the ones in force: 200,000 names kept in the
 // history and per domain, up to 12 samples of guesses, a 20 s budget for the
-// further ones, and 95% of the estimated pool.
+// lookups of the further ones, 95% of the estimated pool, and subdomain.center
+// asked 8 s apart and no more than 2 s after the other sources have ended.
 func TestDocumentedSamplingAndHistoryLimits(t *testing.T) {
 	if maxHistory != 200000 || DefaultMaxNames != 200000 {
 		t.Errorf("history keeps %d names, a domain %d", maxHistory, DefaultMaxNames)
 	}
 	if sampleRounds != 12 || sampleBudget != 20*time.Second || poolCoverage != 0.95 {
 		t.Errorf("%d samples, %s budget, %v of the pool", sampleRounds, sampleBudget, poolCoverage)
+	}
+	if centerPace.gap != 8*time.Second || centerPace.grace != 2*time.Second {
+		t.Errorf("subdomain.center's pace %v", centerPace)
 	}
 	if DefaultExtraWait != 5*time.Second {
 		t.Errorf("-extra-wait defaults to %s", DefaultExtraWait)
@@ -285,28 +289,28 @@ func TestSampledDoesNotCountALiveNameAnotherSourceGave(t *testing.T) {
 	}
 }
 
-// -source-timeout bounds each call of a sampled source and, with them, half
-// the time it spends asking; the lookups of its guesses are not bounded by it.
-func TestSampledAskingIsBoundedByHalfTheSourceTimeoutAndLookupsAreNot(t *testing.T) {
+// -source-timeout bounds each call of a sampled source and, with them, the
+// time it spends asking; the lookups of its guesses are not bounded by it.
+func TestSampledAskingIsBoundedByTheSourceTimeoutAndLookupsAreNot(t *testing.T) {
 	var round atomic.Int32
 	pad := sampled(verified(source{name: "pad", deflt: true, collect: func(ctx context.Context, _ string, _ []string, _ *subscraping.Session) ([]string, error) {
 		r := int(round.Add(1))
-		time.Sleep(600 * time.Millisecond)
+		time.Sleep(250 * time.Millisecond)
 		return []string{"live" + strings.Repeat("x", r) + ".example.org"}, nil
 	}}))
 	var deadline atomic.Bool
-	c := collector(Options{SourceTimeout: 2 * time.Second, NoHistory: true, GuessSamples: 10, Verify: func(ctx context.Context, _ string, names []string) ([]string, []string) {
+	c := collector(Options{SourceTimeout: 800 * time.Millisecond, NoHistory: true, GuessSamples: 10, Verify: func(ctx context.Context, _ string, names []string) ([]string, []string) {
 		if _, ok := ctx.Deadline(); ok {
 			deadline.Store(true)
 		}
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 		return names, nil
 	}}, pad)
 	payload, _ := run(t, c, context.Background())
 	row := payload["sources"].(map[string]any)["pad"].(map[string]any)
-	// 600 ms a call: the second call makes 1.2 s of asking, past half of 2 s.
-	if got := len(row["rounds"].([]any)); got != 2 || row["sampling_stopped"] != stopTime || row["sampling_bounded"] != true {
-		t.Errorf("%d samples, stopped %q: asking ends at half the source's time", got, row["sampling_stopped"])
+	// 250 ms a call: the fourth call makes 1 s of asking, past 800 ms.
+	if got := len(row["rounds"].([]any)); got != 4 || row["sampling_stopped"] != stopTime || row["sampling_bounded"] != true {
+		t.Errorf("%d samples, stopped %q: asking ends at the source's time", got, row["sampling_stopped"])
 	}
 	if deadline.Load() {
 		t.Error("the lookups of the guesses carry a deadline from -source-timeout")

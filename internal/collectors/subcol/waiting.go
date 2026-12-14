@@ -72,6 +72,18 @@ type holdKey struct{}
 type holdState struct {
 	pending atomic.Int32
 	gave    atomic.Int32
+	// others counts the sources that are not asked again by sampled() and
+	// still run; othersDone is closed when the last has ended. Nil when the
+	// run has none: a sampled source alone is not bound by them.
+	others     atomic.Int32
+	othersDone chan struct{}
+}
+
+// otherEnded records that a source other than a sampled one has ended.
+func (h *holdState) otherEnded() {
+	if h.othersDone != nil && h.others.Add(-1) == 0 {
+		close(h.othersDone)
+	}
 }
 
 // holdsRun says whether the source asking is the only one still running and

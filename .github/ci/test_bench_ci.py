@@ -25,6 +25,57 @@ bench: polite: domains/vulnweb.com took 223s
 """
 
 
+class LimitWordTest(unittest.TestCase):
+    """The bench workflow's limit= word: checked in the plan step, then only the probe job runs."""
+
+    WF = os.path.join(HERE, "..", "workflows", "bench.yml")
+
+    def text(self):
+        with open(self.WF) as f:
+            return f.read()
+
+    def snippet(self):
+        lines = self.text().splitlines()
+        a = next(i for i, l in enumerate(lines) if l.strip() == 'limit=""')
+        z = next(i for i in range(a, len(lines)) if lines[i].strip() == "exit 0") + 1
+        return "\n".join(l[10:] for l in lines[a : z + 1])
+
+    def plan(self, args):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "out")
+            r = subprocess.run(["bash", "-e", "-c", 'args=$ARGS\n' + self.snippet()],
+                               env={**os.environ, "ARGS": args, "GITHUB_OUTPUT": out},
+                               capture_output=True, text=True)
+            with open(out, "a+") as f:
+                f.seek(0)
+                return r, f.read()
+
+    def test_domains_start_the_probe_only(self):
+        r, out = self.plan("limit=example.com,example.org")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("limit=example.com,example.org\n", out)
+        self.assertIn("args=\n", out)
+
+    def test_no_word_changes_nothing(self):
+        for args in ("", "-profile polite", "-only dns -fresh"):
+            r, out = self.plan(args)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(out, "limit=\n")
+
+    def test_only_domain_shaped_values(self):
+        for bad in ("limit=", "limit=a.com;id", "limit=$(id)", "limit=-x", "limit=a.com,", "limit=a.com,,c", "limit=a/b"):
+            r, out = self.plan(bad)
+            self.assertNotEqual(r.returncode, 0, bad)
+            self.assertNotIn("limit=", out, bad)
+
+    def test_jobs(self):
+        t = self.text()
+        self.assertRegex(t, r"(?m)^  source-limit:\n    needs: plan\n    if: needs.plan.outputs.limit != ''\n    runs-on: ubuntu-latest\n    timeout-minutes: 30\n")
+        self.assertRegex(t, r"(?m)^  part:\n    needs: plan\n    if: needs.plan.outputs.limit == ''\n")
+        self.assertIn("    if: always() && needs.plan.outputs.limit == ''\n", t)
+        self.assertIn('source_limit.py -- "${domains[@]}"', t)
+
+
 class TimesTest(unittest.TestCase):
     def test_parse(self):
         self.assertEqual(

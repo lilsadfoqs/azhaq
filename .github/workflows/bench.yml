@@ -30,6 +30,11 @@ name: bench
 # which the domains units here already compare. The overlap of azhaq's
 # archived URLs with gau's is the `urls` unit; it asserts overlap, not time.
 #
+# The word limit=DOMAIN[,DOMAIN...] in the tag message runs only the job
+# source-limit: .github/ci/bench/source_limit.py asks the keyless passive
+# source for each domain back to back, then every few seconds once it
+# refuses, and prints what it saw to the job log. No bench job runs then.
+#
 # A tag gate-NAME (.github/ci/run.sh gate) starts this and hunt.yml on one
 # commit: the bench takes its default flags, whatever the message says (the
 # words are the hunt's), and writes bench/gate-NAME/.
@@ -51,6 +56,7 @@ jobs:
       day: ${{ steps.p.outputs.day }}
       fresh: ${{ steps.p.outputs.fresh }}
       reuse: ${{ steps.p.outputs.reuse }}
+      limit: ${{ steps.p.outputs.limit }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -65,6 +71,26 @@ jobs:
           args=""
           if [[ "$GITHUB_REF_NAME" != gate-* ]] && [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = tag ]; then
             args=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$GITHUB_REF_NAME")
+          fi
+          # limit=DOMAINS: only the source-limit job runs; the value is checked
+          # here and reaches the job as an argument list, never as shell text.
+          limit=""
+          read -ra words <<<"$args"
+          for w in "${words[@]}"; do
+            if [[ $w == limit=* ]]; then limit=${w#limit=}; fi
+          done
+          if [[ " $args " == *" limit="* ]]; then
+            re='^[A-Za-z0-9][A-Za-z0-9.-]*(,[A-Za-z0-9][A-Za-z0-9.-]*)*$'
+            if ! [[ $limit =~ $re ]]; then
+              echo "::error title=bench::limit= takes domains: letters, digits, dots and hyphens, comma-separated"
+              exit 1
+            fi
+          fi
+          echo "limit=$limit" >> "$GITHUB_OUTPUT"
+          if [ -n "$limit" ]; then
+            echo "args=" >> "$GITHUB_OUTPUT"
+            echo "parts=[{\"name\":\"none\",\"units\":\"\"}]" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           reuse=false
           if [[ " $args " == *" -reuse-ref "* ]]; then
@@ -85,8 +111,23 @@ jobs:
           parts=$(.github/ci/bench_plan.py --times .github/ci/bench-times.json --max-parts "$MAXPARTS" < units.txt)
           echo "parts=$parts" >> "$GITHUB_OUTPUT"
 
+  source-limit:
+    needs: plan
+    if: needs.plan.outputs.limit != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: probe
+        env:
+          LIMIT: ${{ needs.plan.outputs.limit }}
+        run: |
+          IFS=, read -ra domains <<<"$LIMIT"
+          python3 -I .github/ci/bench/source_limit.py -- "${domains[@]}"
+
   part:
     needs: plan
+    if: needs.plan.outputs.limit == ''
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -163,7 +204,7 @@ jobs:
 
   merge:
     needs: [plan, part]
-    if: always()
+    if: always() && needs.plan.outputs.limit == ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

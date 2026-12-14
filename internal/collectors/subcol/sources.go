@@ -91,6 +91,7 @@ type source struct {
 	perSec  float64 // request rate; 0 is unlimited
 	verify  bool    // a name only it gave is kept when it resolves
 	sampler bool    // asked again by sampled(): it keeps its own time
+	pace    pacing  // how sampled() spaces its calls and ends them with the others
 	recurse bool    // handles subdomains of a subdomain (-recursive)
 	extra   bool    // not in subfinder's default set: bounded by -extra-wait
 	collect func(ctx context.Context, domain string, keys []string, s *subscraping.Session) ([]string, error)
@@ -194,7 +195,7 @@ func allSources() []source {
 		pd(func() subscraping.Source { return &shodan.Source{} }, 1),
 		pd(func() subscraping.Source { return &shodanct.Source{} }, 0),
 		on(pd(func() subscraping.Source { return &sitedossier.Source{} }, 8*perMinute)),
-		sampled(verified(pd(func() subscraping.Source { return &subdomaincenter.Source{} }, 0))),
+		sampled(verified(limited(pd(func() subscraping.Source { return &subdomaincenter.Source{} }, 0), centerPace))),
 		off(pd(func() subscraping.Source { return &submd.Source{} }, 0)),
 		on(pd(func() subscraping.Source { return &thc.Source{} }, 0)),
 		pd(func() subscraping.Source { return &threatbook.Source{} }, 0),
@@ -245,6 +246,24 @@ func verified(s source) source {
 	return s
 }
 
+// pacing is what a service's limit asks of a sampled source: calls at least
+// gap apart (start to start), and, with other sources in the run, no asking
+// more than grace after the last of them ended. Zero: neither.
+type pacing struct{ gap, grace time.Duration }
+
+// centerPace is subdomain.center's. The service refused calls (HTTP 530)
+// after about seven in a short window; how short was not measured, so gap is
+// our choice: seven calls then span about a minute. grace is our choice too:
+// a call already on its way when the others end may finish, the run waits
+// no longer for it than this.
+var centerPace = pacing{gap: 8 * time.Second, grace: 2 * time.Second}
+
+// limited gives a source the pace its service's limit asks for.
+func limited(s source, p pacing) source {
+	s.pace = p
+	return s
+}
+
 // sampled asks a keyless source again while its answers keep adding names
 // that resolve: subdomain.center answers a different random 500 per call
 // (2026-10-29: five calls gave 2135 tesla.com names, 49 live hosts one call
@@ -255,9 +274,11 @@ func verified(s source) source {
 // call made ahead is dropped.
 // Without resolvers it stops when under a tenth of a round is new. The
 // source's bound (-source-timeout) is for asking: a request may take that
-// long and the asking half of it in all; resolving is paced by -dns-rate.
+// long and the time spent asking is bounded by it in all; resolving is paced
+// by -dns-rate. A refused or failed call ends the asking and the row says so.
 func sampled(s source) source {
 	collect := s.collect
+	pace := s.pace
 	s.sampler = true
 	s.collect = func(ctx context.Context, domain string, keys []string, sess *subscraping.Session) ([]string, error) {
 		timeout := sourceTimeoutOf(ctx)
@@ -272,38 +293,83 @@ func sampled(s source) source {
 		chk, _ := ctx.Value(checkerKey{}).(*checker)
 		n, _ := ctx.Value(samplesKey{}).(int)
 		ceiling := sampleCeiling(n)
-		var budgetFrom time.Time // the budget for further samples starts when the first is checked
+		var checking time.Duration // the lookups of further rounds, against the budget for them
 		var asking time.Duration
 		var names []string
 		var calls [][]string // each round's names, for the pool estimate
 		seen := map[string]bool{}
+		// The calls after the first end when the others have ended and the
+		// grace has passed. -guess-samples N asks for its rounds and does not
+		// wait on them.
+		later, endLater := context.WithCancel(ctx)
+		defer endLater()
+		var othersEnded atomic.Bool
+		if h, _ := ctx.Value(holdKey{}).(*holdState); h != nil && h.othersDone != nil && n == 0 && pace.grace > 0 {
+			go func() {
+				select {
+				case <-h.othersDone:
+				case <-later.Done():
+					return
+				}
+				t := time.NewTimer(pace.grace)
+				defer t.Stop()
+				select {
+				case <-t.C:
+					othersEnded.Store(true)
+					endLater()
+				case <-later.Done():
+				}
+			}()
+		}
+		var lastStart time.Time // calls are made one after another: no lock
 		// ask makes one call; the next one is made while the names of the
-		// last are looked up, so a round costs the longer of the two.
+		// last are looked up, so a round costs the longer of the two. A
+		// call waits for the pace, and is not made if the asking ended first.
 		type reply struct {
 			got  []string
 			err  error
 			took time.Duration
 		}
-		ask := func() (<-chan reply, context.CancelFunc) {
-			countCall(ctx)
-			fctx, cancel := context.WithTimeout(ctx, timeout)
+		ask := func(first bool) (<-chan reply, context.CancelFunc) {
+			parent := later
+			if first {
+				parent = ctx
+			}
+			actx, cancel := context.WithCancel(parent)
 			ch := make(chan reply, 1)
 			go func() {
 				defer guard.Recover(ctx)
-				t0 := time.Now()
+				if wait := pace.gap - time.Since(lastStart); !first && wait > 0 {
+					t := time.NewTimer(wait)
+					defer t.Stop()
+					select {
+					case <-t.C:
+					case <-actx.Done():
+					}
+				}
+				if err := actx.Err(); err != nil {
+					ch <- reply{err: err}
+					return
+				}
+				countCall(ctx)
+				lastStart = time.Now()
+				fctx, fcancel := context.WithTimeout(actx, timeout)
+				defer fcancel()
 				got, err := collect(fctx, domain, nil, sess)
-				ch <- reply{got, cutByTimeout(ctx, fctx, err, timeout), time.Since(t0)}
+				ch <- reply{got, cutByTimeout(ctx, fctx, err, timeout), time.Since(lastStart)}
 			}()
 			return ch, cancel
 		}
-		next, cancelNext := ask()
+		next, cancelNext := ask(true)
 		for call := 0; call < ceiling; call++ {
 			r := <-next
 			cancelNext()
 			got, err := r.got, r.err
 			asking += r.took
-			recordRound(ctx, got)
-			calls = append(calls, got)
+			if err == nil || len(got) > 0 {
+				recordRound(ctx, got)
+				calls = append(calls, got)
+			}
 			var fresh []string
 			for _, n := range got {
 				if !seen[n] {
@@ -317,8 +383,12 @@ func sampled(s source) source {
 			switch {
 			case err != nil && (len(names) == 0 || ctx.Err() != nil):
 				return names, err
+			case err != nil && othersEnded.Load():
+				recordStop(ctx, stopOthers) // the call was cut with the asking
+				return names, nil
 			case err != nil:
-				return names, nil // later rounds were refused: the row says so
+				endedByCall(ctx, s.name, call+1, err)
+				return names, nil
 			case len(fresh) == 0:
 				recordStop(ctx, stopSaturated)
 				return names, nil
@@ -333,7 +403,7 @@ func sampled(s source) source {
 			var pending <-chan reply
 			var cancelPending context.CancelFunc
 			if call+1 < ceiling && ctx.Err() == nil {
-				pending, cancelPending = ask()
+				pending, cancelPending = ask(false)
 			}
 			t1 := time.Now()
 			if chk != nil {
@@ -345,20 +415,23 @@ func sampled(s source) source {
 			took := time.Since(t1)
 			st.Seconds = round(took.Seconds())
 			recordStat(ctx, st)
-			if call == 0 {
-				budgetFrom = time.Now()
+			if call > 0 {
+				checking += took
 			}
 			stop := false
 			switch {
 			case st.Live == 0 && poolCovered(calls, len(seen)):
 				stop = true // nothing new resolves, and little is left unseen
 				recordStop(ctx, stopNoLive)
-			case n == 0 && time.Since(budgetFrom)+took > sampleBudget:
+			case n == 0 && checking+took > sampleBudget:
 				// Another sample costs about what this one did: it is taken
-				// only if it fits what is left of the budget.
+				// only if its lookups fit what is left of the budget.
 				stop = true
 				recordStop(ctx, stopBudget)
-			case asking >= timeout/2, ctx.Err() != nil:
+			case othersEnded.Load():
+				stop = true
+				recordStop(ctx, stopOthers)
+			case asking >= timeout, ctx.Err() != nil:
 				stop = true
 				recordStop(ctx, stopTime)
 			}
@@ -379,6 +452,26 @@ func sampled(s source) source {
 	return s
 }
 
+// refusedRE reads a refusal of the service's limit in a failed call: the
+// status 530 it answers past it, or a 429 that stayed.
+var refusedRE = lazyre.New(`(?:status code |answered |\s)(?:530|429)(?:\D|$)`)
+
+// endedByCall says why a call ended the asking: the service refused it, or
+// it failed. The names of the calls before it are kept.
+func endedByCall(ctx context.Context, source string, call int, err error) {
+	kept := fmt.Sprintf("the names of the %d calls before it are kept", call-1)
+	if call == 2 {
+		kept = "the names of the call before it are kept"
+	}
+	if refusedRE.MatchString(err.Error()) {
+		recordStop(ctx, stopRefused)
+		addNote(ctx, fmt.Sprintf("call %d was refused (%s); the service limits its calls, so the asking ended there and %s", call, shorten(err.Error()), kept))
+		return
+	}
+	recordStop(ctx, stopFailed)
+	addNote(ctx, fmt.Sprintf("call %d failed (%s); the asking ended there and %s", call, shorten(err.Error()), kept))
+}
+
 // cutByTimeout names a call that its own -source-timeout ended, as the run
 // names a plain source's, not by the context's words; the names it read stay.
 func cutByTimeout(run, call context.Context, err error, timeout time.Duration) error {
@@ -397,6 +490,9 @@ const (
 	stopTime      = "its time was used"
 	stopBudget    = "another sample would not fit the 20 s budget for further samples"
 	stopRounds    = "the most samples were taken"
+	stopOthers    = "the other sources had ended, and the run does not wait on more calls"
+	stopRefused   = "the service refused a call"
+	stopFailed    = "a call failed"
 )
 
 // poolCoverage is the share of the pool a sampled source's rounds estimate
@@ -412,7 +508,9 @@ func poolCovered(rounds [][]string, seen int) bool {
 }
 
 // boundedStop says whether a stop reason is a bound, not a finding.
-func boundedStop(why string) bool { return why == stopTime || why == stopBudget || why == stopRounds }
+func boundedStop(why string) bool {
+	return why == stopTime || why == stopBudget || why == stopRounds || why == stopOthers
+}
 
 // roundStat is one round of a sampled source, for its row: the names it
 // gave, how many were new, how many of those were looked up and how many
@@ -751,3 +849,6 @@ func getJSON(ctx context.Context, sess *subscraping.Session, name, u string, hea
 // SampleBudget and SampleRounds are the defaults -guess-samples goes beyond.
 func SampleBudget() time.Duration { return sampleBudget }
 func SampleRounds() int           { return sampleRounds }
+
+// SampleGap is the least time between two calls to subdomain.center.
+func SampleGap() time.Duration { return centerPace.gap }

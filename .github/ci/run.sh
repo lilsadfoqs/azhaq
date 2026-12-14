@@ -4,7 +4,9 @@
 # capability checklist as commands, under 20 minutes) takes no words; run it
 # on the commit to be tagged: the release workflow wants a passing run of it.
 # WORDS are the tag's first
-# line: the bench flags ("-only probe -profile polite"), "areas=web,net
+# line: the bench flags ("-only probe -profile polite"; the word
+# "limit=example.com,example.org" instead runs only the source-limit probe
+# on those domains, .github/ci/bench/README.md), "areas=web,net
 # model=…" for a hunt, "only=ID,ID" for a range-smoke, and for a trial its
 # kind: switch (the default, kept for now), gate, baseline or control (the
 # gate's review with a front end over the usual tools as the candidate, to
