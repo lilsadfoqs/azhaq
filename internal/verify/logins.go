@@ -315,6 +315,11 @@ func (lg DefaultLogin) Attempt(ctx context.Context, d HTTPDoer, origin string) (
 	shown := redact(excerpt(pair.body), lg.User, lg.Pass, lg.PassField)
 	out.Excerpt = out.Controls + "; answer: " + shown
 	out.Proof = &proof.Proof{
+		Control: &proof.Control{
+			Request:    fmt.Sprintf("%s %s with no credential, and with a random wrong pair", verb, origin+lg.Path),
+			Answer:     fmt.Sprintf("no credential: %s; wrong pair: %s", none.describe(), wrong.describe()),
+			Difference: fmt.Sprintf("the published pair (%s) answered %s", lg.User, pair.describe()),
+		},
 		ObservedAt: time.Now().UTC().Format(time.RFC3339), Method: verb, Target: origin + lg.Path,
 		Status: pair.status, ContentType: resp.Header.Get("Content-Type"),
 		Excerpt:     out.Controls + "; answer: " + redact(proof.Printable(pair.body, proof.MaxExcerpt), lg.User, lg.Pass, lg.PassField),

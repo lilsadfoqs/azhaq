@@ -311,7 +311,7 @@ func TestSecretsTakeoversHosts(t *testing.T) {
 			{Entity: types.Entity{Type: types.TypeHostname, Key: "www.t.test"}, Scope: "target", Role: "live"},
 			{Entity: types.Entity{Type: types.TypeHostname, Key: "dev.gone.test"}, Scope: "target", Role: "dead"},
 		},
-		Secrets:   []Secret{{Kind: "aws-key", Severity: "high", Where: "http://t.test/main.js"}, {Kind: "jwt", Severity: "info", Where: "http://t.test/main.js"}},
+		Secrets:   []Secret{{Kind: "aws-key", Severity: "high", Where: "http://t.test/main.js", Known: true}, {Kind: "jwt", Severity: "info", Where: "http://t.test/main.js"}},
 		Takeovers: []Takeover{{Host: "old.t.test", Strong: true, Detail: "s3 takeover"}, {Host: "x.t.test", Detail: "dangling"}}})
 	got := map[string]int{}
 	for _, r := range rows {
