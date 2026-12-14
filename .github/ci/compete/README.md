@@ -71,6 +71,11 @@ every tool through the system resolver too (split DNS for its domain only),
 and what each step sends to the range and to its resolver is counted
 (`targets.sh`: new TCP connections, UDP packets, bytes).
 
+`estates=NAME` in the tag's message builds the estates of the earlier tag
+`compete-NAME` instead of fresh ones (the seed is that tag's), so a later
+build of one group (`groups=azhaq`) is measured on the estates the earlier
+run's groups were: the two runs' counts are of the same hosts.
+
 | Group | What runs |
 | --- | --- |
 | `azhaq` | the documented flow, unchanged (`parity/replay.sh`: `run -domain -cidr -resolvers -ports default -verify`, `hunt`, `export`) |

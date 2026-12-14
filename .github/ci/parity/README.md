@@ -31,9 +31,12 @@ records are ones the user downloads (`START.md`, job 3) and azhaq ships none.
 is a row azhaq presents as an identification or a finding: a service with a
 product and version, a web service's root page with a technology or `Server`
 header, a takeover candidate, a `-verify` result or an advisory lead, a stack
-trace, and the rows `hunt` ranks for a finding-like signal (exposed file,
-listing, source map, secret, API description, GraphQL, admin, debug, config and
-env paths). A map row that only proves a URL exists is not a lead. Each lead's
+trace, `hunt`'s identification rows, and the rows `hunt` ranks for a
+finding-like signal (exposed file, listing, source map, secret, API
+description, GraphQL, admin, debug, config and env paths, a panel's own page)
+or for a signal that names a product or a published check (an icon's product,
+a root-page pattern): a scanner's row of that kind is a lead of the other
+tools, so it is one here. A map row that only proves a URL exists is not a lead. Each lead's
 time is a time azhaq stored (an observation's `observed_at`, else the entity's
 `first_seen`); nothing is polled. The phase starts when `replay.sh` starts and
 ends when `run` ends or the cap stops it.
