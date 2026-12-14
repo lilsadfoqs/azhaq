@@ -13,6 +13,13 @@
 // and DIR/http/misconfiguration that PACK/ids.tsv lists, in the order of their
 // severity, then their kind, then their id, into PACK/templates.json.gz.
 //
+//	go run ./scripts/detectgen -src DIR -rootpack internal/detect/exposures/root -tag TAG -commit SHA
+//
+// -rootpack compiles the root-page patterns: the templates of the same two
+// directories whose only request is a plain GET of the base URL, chosen by rule
+// from the tree (nothing is listed by hand), into the files of that directory.
+// -check-rootpack DIR compiles them again and fails on any difference.
+//
 // -check DIR compiles the release again and compares it with the files in DIR
 // (internal/detect), as CI does: the tag and commit come from DIR/SOURCE.md,
 // every difference is listed by template, and the exit status is 1 if there is one.
@@ -48,6 +55,8 @@ func main() {
 	commit := flag.String("commit", "", "release commit")
 	check := flag.String("check", "", "compile the release again and compare it with the files in this directory (its SOURCE.md names the tag and commit); nothing is written")
 	pack := flag.String("pack", "", "compile the exposure pack in this directory (its ids.tsv) instead of the detection templates")
+	rootPack := flag.String("rootpack", "", "compile the root-page patterns (the templates whose only request is a plain GET of the base URL) into this directory")
+	checkRoot := flag.String("check-rootpack", "", "compile the root-page patterns again and compare them with the files in this directory; nothing is written")
 	flag.Parse()
 	if *src == "" {
 		fmt.Fprintln(os.Stderr, "detectgen: -src is required")
@@ -59,6 +68,12 @@ func main() {
 	}
 	if *pack != "" {
 		do, *out = runPack, *pack
+	}
+	if *rootPack != "" {
+		do, *out = runRoot, *rootPack
+	}
+	if *checkRoot != "" {
+		do, *out = runRootCheck, *checkRoot
 	}
 	if err := do(*src, *out, *tag, *commit); err != nil {
 		fmt.Fprintln(os.Stderr, "detectgen:", err)

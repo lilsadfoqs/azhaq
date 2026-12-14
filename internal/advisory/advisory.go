@@ -368,6 +368,11 @@ type Lead struct {
 	KEV               bool     `json:"kev,omitempty"`       // CISA lists the advisory as exploited in the wild
 	CVSS              float64  `json:"cvss,omitempty"`      // the base score the record states
 	Source            string   `json:"source,omitempty"`    // the built-in index (with its date), when the record came from it
+	// CPE is the NVD vendor:product the record is of, said when the product's name is the name
+	// of more than one; Candidates are the products that answer to a name that was ambiguous. When
+	// no rule chose between them the label is product ambiguous, stored as conditional.
+	CPE        string   `json:"cpe,omitempty"`
+	Candidates []string `json:"candidates,omitempty"`
 	// A lead is one service: the fields above are those of its top advisory
 	// (the exploited and best scored of those that apply), and these hold
 	// the whole list, so nothing is lost by listing one line a service.
@@ -404,6 +409,12 @@ func (l Lead) Line() string {
 	if len(l.AlsoSeen) > 0 {
 		s += "; also seen as " + strings.Join(l.AlsoSeen, ", ")
 	}
+	if l.CPE != "" {
+		s += "; NVD product " + l.CPE
+		if others := without(l.Candidates, l.CPE); len(others) > 0 && !strings.HasPrefix(l.Precondition, ProductAmbiguous) {
+			s += " (the name also answers to " + strings.Join(others, ", ") + ")"
+		}
+	}
 	if l.KEV {
 		s += "; known exploited (CISA KEV)"
 	}
@@ -429,6 +440,16 @@ func (l Lead) Line() string {
 		s += "; read: " + l.Read
 	}
 	return s + l.foldText()
+}
+
+func without(l []string, x string) []string {
+	var out []string
+	for _, s := range l {
+		if s != x {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // foldText is the advisories after the top one, for a line: the next ones

@@ -42,13 +42,18 @@ type IndexSource struct {
 // IndexMeta is the first line of an index: what it was built from, when,
 // and how the product names azhaq reports find its products.
 type IndexMeta struct {
-	Generator string              `json:"generator"`
-	Built     string              `json:"built"` // the day it was built (YYYY-MM-DD)
-	Sources   []IndexSource       `json:"sources"`
-	Records   int                 `json:"records"`  // distinct advisory ids
-	Entries   int                 `json:"entries"`  // (product, advisory) pairs
-	Products  int                 `json:"products"` // CPE vendor:product keys
-	Scope     string              `json:"scope,omitempty"`
+	Generator string        `json:"generator"`
+	Built     string        `json:"built"` // the day it was built (YYYY-MM-DD)
+	Sources   []IndexSource `json:"sources"`
+	Records   int           `json:"records"`  // distinct advisory ids
+	Entries   int           `json:"entries"`  // (product, advisory) pairs
+	Products  int           `json:"products"` // CPE vendor:product keys
+	Scope     string        `json:"scope,omitempty"`
+	// Ambiguous holds the names that more than one product answers to at their best tier (ProductKey
+	// → vendor:product), each kept in Names with the one a better source reaches, else listed here
+	// alone: a match for those is listed with the candidates, never dropped. Before Names,
+	// which ReadIndexMeta stops at.
+	Ambiguous map[string][]string `json:"ambiguous,omitempty"`
 	Names     map[string][]string `json:"names"` // ProductKey of a name azhaq reports → CPE keys
 }
 
@@ -208,6 +213,8 @@ func ReadIndexMeta(raw []byte) (IndexMeta, error) {
 			dst = &meta.Products
 		case "scope":
 			dst = &meta.Scope
+		case "ambiguous":
+			dst = &meta.Ambiguous
 		case "names":
 			return meta, nil
 		default:
@@ -307,6 +314,34 @@ func (ix *Index) CPEs(product string) []string {
 	return nil
 }
 
+// Candidates are the products an index holds under a name azhaq reports when the name is
+// ambiguous: more than one product answers to it and no rule told them apart. CPEs has none
+// for such a name.
+func (ix *Index) Candidates(product string) []string {
+	for _, k := range productname.Keys(product) {
+		if c := ix.meta.Ambiguous[k]; len(c) > 0 {
+			return c
+		}
+	}
+	return nil
+}
+
+// ProductAmbiguous is the label of a match whose product name two NVD products answer to. The
+// match is stored as conditional, which every later stage already ranks and words as one, and
+// its precondition starts with this label and lists the candidates.
+const ProductAmbiguous = "product ambiguous"
+
+func joinNonEmpty(sep, s string) string {
+	if s == "" {
+		return ""
+	}
+	return sep + s
+}
+
+func ambiguousText(product string, cpes []string, cpe string) string {
+	return fmt.Sprintf("%s: %q is the name of more than one NVD product (%s) and nothing azhaq read tells them apart; this record is of %s", ProductAmbiguous, product, strings.Join(cpes, ", "), cpe)
+}
+
 // NVDURL is the NVD page of a CVE.
 func NVDURL(id string) string { return "https://nvd.nist.gov/vuln/detail/" + id }
 
@@ -385,7 +420,12 @@ func MatchIndex(services []Service, ix *Index) ([]Lead, error) {
 		// for the product (proftpd:proftpd and proftpd_project:proftpd) is one
 		// lead, the one that says most.
 		at := map[string]int{}
-		for _, cpe := range ix.CPEs(svc.Product) {
+		cpes, all := ix.CPEs(svc.Product), ix.Candidates(svc.Product)
+		ambiguous := len(cpes) == 0
+		if ambiguous {
+			cpes = all
+		}
+		for _, cpe := range cpes {
 			for _, v := range ix.productVulns(cpe) {
 				adv, aff, err := advisoryOf(cpe, v)
 				if err != nil {
@@ -393,6 +433,14 @@ func MatchIndex(services []Service, ix *Index) ([]Lead, error) {
 				}
 				lead := leadFor(svc, adv, aff)
 				lead.KEV, lead.CVSS, lead.Source = v.KEV, v.CVSS, label
+				if len(cpes) > 1 || len(all) > 0 {
+					// Several products answer to the name: each lead says which one it is of.
+					lead.CPE, lead.Candidates = cpe, all
+				}
+				if ambiguous && lead.Label != LabelNotAffected {
+					lead.Label = LabelConditional
+					lead.Precondition = ambiguousText(svc.Product, cpes, cpe) + joinNonEmpty("; ", lead.Precondition)
+				}
 				if i, dup := at[v.ID]; dup {
 					if stronger(lead, out[i]) {
 						out[i] = lead
@@ -411,7 +459,11 @@ func MatchIndex(services []Service, ix *Index) ([]Lead, error) {
 // Advisory is the index record id as the advisory of the product a
 // service named, for a confirmation read that needs its range.
 func (ix *Index) Advisory(product, id string) (Advisory, bool) {
-	for _, cpe := range ix.CPEs(product) {
+	cpes := ix.CPEs(product)
+	if len(cpes) == 0 {
+		cpes = ix.Candidates(product)
+	}
+	for _, cpe := range cpes {
 		for _, v := range ix.productVulns(cpe) {
 			if v.ID == id {
 				adv, aff, err := advisoryOf(product, v)

@@ -261,6 +261,18 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: compile again and compare
         run: go run ./scripts/detectgen -src "$RUNNER_TEMP/nuclei-templates" -check internal/detect
+      - name: the commit the root-page pack names
+        # The pack is compiled from another commit of the same repository: its own two directories.
+        run: |
+          commit=$(sed -n 's/^- Commit: //p' internal/detect/exposures/root/SOURCE.md)
+          [ -n "$commit" ] || { echo "the root pack's SOURCE.md names no commit"; exit 1; }
+          git init -q "$RUNNER_TEMP/nuclei-root"
+          cd "$RUNNER_TEMP/nuclei-root"
+          git sparse-checkout set http/exposures http/misconfiguration
+          git fetch -q --depth 1 --filter=blob:none https://github.com/projectdiscovery/nuclei-templates.git "$commit"
+          git checkout -q FETCH_HEAD
+      - name: compile the root-page pack again and compare
+        run: go run ./scripts/detectgen -src "$RUNNER_TEMP/nuclei-root" -check-rootpack internal/detect/exposures/root
 
   install-check:
     # The install script, checked against a build, not a real release: a

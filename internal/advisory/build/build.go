@@ -104,7 +104,13 @@ type Report struct {
 	NoRecords      []MapLine
 	AutoProducts   []string // KEV products no map line names, indexed under their CPE name
 	DroppedByScope int
-	AmbiguousNames []string // names left out because two products of a catalogue's guess answer to them
+	// Names two products answer to at their best tier, when a catalogue's guess (or a KEV
+	// product's own name) is all there is: Ambiguous counts them; the ones no better tier
+	// settled are in AmbiguousNames (the index lists them with their candidates), the others in
+	// AmbiguousResolved (the folded name to the product kept).
+	Ambiguous         int
+	AmbiguousNames    []string
+	AmbiguousResolved map[string]string
 	// What the indexed records state as their CVSS attack vector: how many
 	// for each letter (N, A, L, P), how many from each CVSS version, and how
 	// many state none.
@@ -115,6 +121,9 @@ type Report struct {
 	// a module, a configuration), and how many of them for each kind of need.
 	NeedRecords int
 	Needs       map[string]int
+	// Held counts, for each vendor:product, the records that name it as a vulnerable CPE with a
+	// version or a range, whether or not the map has a line for it.
+	Held map[string]int
 }
 
 // Result is a built index and its report.
@@ -606,9 +615,25 @@ func Build(o Options) (*Result, error) {
 			if n := autoName(p.CPE); n != "" {
 				addName(n, p.CPE, tier[sourceAuto])
 			}
+		} else if n := autoName(p.CPE); n != "" && onKEV(p) {
+			// A line for a KEV product must not take away the name it had before the line.
+			addName(n, p.CPE, tier[sourceAuto]+1)
 		}
 	}
 	sort.Strings(rep.AutoProducts)
+	// The best tier at which any name reaches a product: what tells two products of one tied
+	// name apart.
+	cpeTier := map[string]int{}
+	for _, byTier := range names {
+		for t, cpes := range byTier {
+			for c := range cpes {
+				if b, ok := cpeTier[c]; !ok || t < b {
+					cpeTier[c] = t
+				}
+			}
+		}
+	}
+	rep.AmbiguousResolved = map[string]string{}
 	for k, byTier := range names {
 		best := 99
 		for t := range byTier {
@@ -616,13 +641,26 @@ func Build(o Options) (*Result, error) {
 				best = t
 			}
 		}
-		// A name only a catalogue's guess or a KEV product's own name gives,
-		// and that two products answer to, is not told apart: it reaches none.
-		if best >= tier[SourceCPEDetect] && len(byTier[best]) > 1 {
+		cands := keys(byTier[best])
+		// A name only a catalogue's guess or a KEV product's own name gives, and that two
+		// products answer to: the product another name reaches at a strictly better tier when
+		// there is one, else the name is listed with its candidates. A name of a line a person
+		// wrote (tier 1, 2) keeps every product its lines name.
+		if best >= tier[SourceCPEDetect] && len(cands) > 1 {
+			rep.Ambiguous++
+			if meta.Ambiguous == nil {
+				meta.Ambiguous = map[string][]string{}
+			}
+			meta.Ambiguous[k] = cands
+			if c := strictlyBest(cands, cpeTier); c != "" {
+				rep.AmbiguousResolved[k] = c
+				meta.Names[k] = []string{c}
+				continue
+			}
 			rep.AmbiguousNames = append(rep.AmbiguousNames, k)
 			continue
 		}
-		meta.Names[k] = keys(byTier[best])
+		meta.Names[k] = cands
 	}
 	sort.Strings(rep.AmbiguousNames)
 	// A product no name reaches is still kept: its records were asked for
@@ -648,6 +686,24 @@ func Build(o Options) (*Result, error) {
 	return &Result{Meta: meta, Products: products, Report: rep}, nil
 }
 
+// strictlyBest is the one of the products that some name reaches at a better tier than it does
+// any other of them; "" when two share the best.
+func strictlyBest(cands []string, cpeTier map[string]int) string {
+	best, n, cpe := 99, 0, ""
+	for _, c := range cands {
+		switch t := cpeTier[c]; {
+		case t < best:
+			best, n, cpe = t, 1, c
+		case t == best:
+			n++
+		}
+	}
+	if n == 1 {
+		return cpe
+	}
+	return ""
+}
+
 // genericNames are CPE product names too general to be a name azhaq's
 // services reach on their own: a service called "HTTP Server" is not
 // every vendor's http_server.
@@ -667,6 +723,16 @@ func autoName(cpe string) string {
 		return ""
 	}
 	return product
+}
+
+// onKEV says a product holds a record of the KEV catalogue.
+func onKEV(p advisory.IndexProduct) bool {
+	for _, v := range p.Vulns {
+		if v.KEV {
+			return true
+		}
+	}
+	return false
 }
 
 func keys(m map[string]bool) []string {
@@ -753,6 +819,7 @@ func (a *acc) add(c nvdCVE, wanted map[string]bool, rep *Report) error {
 	}
 	kept := 0
 	cna := cnaProducts(c)
+	heldHere := map[string]bool{}
 	for _, cfg := range c.Configurations {
 		cond := cfg.Operator == "AND" && len(cfg.Nodes) > 1
 		for ni, n := range cfg.Nodes {
@@ -779,6 +846,15 @@ func (a *acc) add(c nvdCVE, wanted map[string]bool, rep *Report) error {
 					continue
 				}
 				key := vendor + ":" + product
+				if !heldHere[key] {
+					if _, _, na, err := versionOf(m, ver, upd); err == nil && !na {
+						heldHere[key] = true
+						if rep.Held == nil {
+							rep.Held = map[string]int{}
+						}
+						rep.Held[key]++
+					}
+				}
 				if !wanted[key] && !(isKEV && (part == "a" || part == "o")) { //nolint:staticcheck // Keep the negated group together as a single exclusion.
 					continue
 				}

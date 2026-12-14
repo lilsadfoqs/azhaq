@@ -694,6 +694,97 @@ func (h *hunter) secrets() {
 			c.addW("secret", w, secretDetail(s))
 		}
 	}
+	h.rootPatterns() // after the secrets: a token they name is not listed twice
+}
+
+// rootPatterns gives a site's root URL the patterns of the root pack that held
+// in the answer the run read for it (the http row's root_patterns). A match is
+// a lead: one reason lists the template, its name and the quoted match, and
+// weighs by the strongest template's severity. A token that a secret row of the
+// same URL already names (the same cut value) is that row's, not a second one,
+// and the same match from two templates is one entry.
+func (h *hunter) rootPatterns() {
+	known := map[string]bool{}
+	for _, s := range h.in.Secrets {
+		known[sameURL(s.Where)+"\x00"+s.Preview] = true
+	}
+	type match struct{ id, name, kind, severity, quote string }
+	byURL := map[string][]match{}
+	var order []string
+	seen := map[string]bool{}
+	for _, o := range h.in.Obs {
+		if o.Collector != "azhaq-http" || o.Kind != "application" {
+			continue
+		}
+		var p struct {
+			URL          string `json:"url"`
+			RootPatterns []struct {
+				Template, Name, Severity, Kind, Match string
+				Secret                                bool
+			} `json:"root_patterns"`
+		}
+		if json.Unmarshal(o.Payload, &p) != nil || p.URL == "" {
+			continue
+		}
+		for _, m := range p.RootPatterns {
+			if m.Template == "" || m.Secret && known[sameURL(p.URL)+"\x00"+m.Match] {
+				continue
+			}
+			if k := p.URL + "\x00" + m.Template; seen[k] {
+				continue
+			} else {
+				seen[k] = true
+			}
+			if _, ok := byURL[p.URL]; !ok {
+				order = append(order, p.URL)
+			}
+			byURL[p.URL] = append(byURL[p.URL], match{m.Template, m.Name, m.Kind, m.Severity, m.Match})
+		}
+	}
+	for _, raw := range order {
+		w := 0
+		var parts []string
+		shown := map[string]int{} // a quote already listed: its index in parts
+		for _, m := range byURL[raw] {
+			w = max(w, rootPatternWeight[m.severity])
+			if w == 0 {
+				w = rootPatternWeight["info"]
+			}
+			label := fmt.Sprintf("%s (%s, %s)", m.name, m.id, m.kind)
+			if m.quote == "" {
+				parts = append(parts, label)
+				continue
+			}
+			if i, ok := shown[m.quote]; ok { // the same text under another template
+				parts[i] = strings.Replace(parts[i], ": ", ", "+label+": ", 1)
+				continue
+			}
+			shown[m.quote] = len(parts)
+			parts = append(parts, fmt.Sprintf("%s: %q", label, m.quote))
+		}
+		detail := "the page holds " + strings.Join(parts[:min(len(parts), 3)], "; ")
+		if len(parts) > 3 {
+			detail += fmt.Sprintf("; and %d more", len(parts)-3)
+		}
+		c := h.get("URL", GroupKey(raw, false), "target")
+		if !slices.Contains(c.instances, raw) {
+			c.instances = append(c.instances, raw)
+		}
+		if u, err := url.Parse(raw); err == nil {
+			c.origin = u.Scheme + "://" + u.Host
+		}
+		if len(c.proved) > 0 {
+			w = 1 // a row already proved says so itself: a lead adds no rank to it
+		}
+		c.addW("root-pattern", w, detail)
+	}
+}
+
+// sameURL is a URL without its fragment or the slash that ends it, to tell
+// that two rows name one page.
+func sameURL(raw string) string {
+	raw, _, _ = strings.Cut(raw, "#")
+	return strings.TrimSuffix(raw, "/")
 }
 
 func (h *hunter) takeovers() {

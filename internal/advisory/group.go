@@ -22,6 +22,7 @@ type Ref struct {
 	Needs             []string `json:"needs,omitempty"`      // the protocols and features its text states that the run did not settle
 	Settled           string   `json:"settled,omitempty"`    // what the run observed that settles one of them
 	Component         string   `json:"component,omitempty"`  // what the record's own CNA names as affected, when it is not the product
+	CPE               string   `json:"cpe,omitempty"`        // the NVD product the record is of, when the product's name is the name of more than one
 	Confidence        string   `json:"confidence,omitempty"` // when a confirmation ran
 	ConfirmReq        string   `json:"confirm_request,omitempty"`
 	Read              string   `json:"read,omitempty"` // what the read said of this advisory, when it differs from the lead's
@@ -81,7 +82,7 @@ func Group(leads []Lead) []Lead {
 		g.KEVCount, g.MaxCVSS = 0, 0
 		for _, m := range ms {
 			g.Counts[m.Label]++
-			ref := Ref{ID: m.AdvisoryID, URL: m.URL, Label: m.Label, Range: m.AffectedRange, FixedIn: m.FixedIn, OpenPreconditions: m.OpenPreconditions, KEV: m.KEV, CVSS: m.CVSS, Precondition: m.Precondition, Needs: m.Needs, Settled: m.Settled, Component: m.Component}
+			ref := Ref{ID: m.AdvisoryID, URL: m.URL, Label: m.Label, Range: m.AffectedRange, FixedIn: m.FixedIn, OpenPreconditions: m.OpenPreconditions, KEV: m.KEV, CVSS: m.CVSS, Precondition: m.Precondition, Needs: m.Needs, Settled: m.Settled, Component: m.Component, CPE: m.CPE}
 			if m.Source != "" {
 				ref.Index = true
 				g.IndexLabel = m.Source
@@ -233,7 +234,7 @@ func (l Lead) Expand() []Lead {
 		e.Counts, e.Advisories, e.KEVCount, e.MaxCVSS, e.IndexLabel = nil, nil, 0, 0, ""
 		e.AdvisoryID, e.URL, e.Label, e.AffectedRange, e.KEV, e.CVSS = r.ID, r.URL, r.Label, r.Range, r.KEV, r.CVSS
 		e.Precondition, e.Confidence, e.ConfirmReq, e.Source, e.Component = r.Precondition, r.Confidence, r.ConfirmReq, "", r.Component
-		e.Needs, e.Settled = r.Needs, r.Settled
+		e.Needs, e.Settled, e.CPE = r.Needs, r.Settled, r.CPE
 		e.FixedIn, e.OpenPreconditions = r.FixedIn, r.OpenPreconditions
 		if r.Index {
 			e.Source = l.IndexLabel

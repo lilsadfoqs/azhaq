@@ -971,6 +971,13 @@ func describe(reqURL, final string, res fetch.Result, title string, noTech, ever
 			out["detected"] = rows
 		}
 	}
+	if !noTech && !everyAnswer && isRoot(reqURL) {
+		// The root answer the run holds, read for the root pack's patterns: a
+		// lead for each, no request of its own.
+		if pats := rootPatterns(reqURL, res); len(pats) > 0 {
+			out["root_patterns"] = pats
+		}
+	}
 	if egress.ProxyUnasked() {
 		// A header alone names these, and the proxy may have added it.
 		if serverHeader(last) != "" {
