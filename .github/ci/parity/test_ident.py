@@ -50,6 +50,21 @@ class Ident(unittest.TestCase):
         self.assertFalse(misses[0]["product_named"])
         self.assertIn("Zorbo Server Zorbo", misses[0]["shown"])
 
+    def test_an_identification_of_the_findings_report_states_the_product(self):
+        # The run names the product from the title when it reports; no stored row says it.
+        rows = [ob("x", "e", "azhaq-http", "application", web("http://app1.acme.test:28080/", "127.31.0.20", 1, "Zorbo Server", ""), 1)]
+        named = {"tier": "identification", "kind": "software-version", "host": "app1.acme.test", "port": 28080, "product": "Zorbo Server"}
+        key = only(KEY, "app1.acme.test")
+        res, _ = ident.sample(key, rows, [named])
+        self.assertEqual((res["found"], res["product"], res["title_only"]), (1, 1, 0))
+        # A lead or a finding of the report names nothing here, nor does another port's identification.
+        for other in (dict(named, tier="lead"), dict(named, port=28081), dict(named, product="")):
+            res, _ = ident.sample(key, rows, [other])
+            self.assertEqual((res["product"], res["title_only"]), (0, 1), other)
+        # Under another name of the listener.
+        res, _ = ident.sample(key, rows, [dict(named, host="127.31.0.99", also_named=["app1.acme.test"])])
+        self.assertEqual(res["product"], 1)
+
     def test_a_service_name_is_not_the_product(self):
         rows = [ob("x", "e", "azhaq-ports", "ports", {"host": "127.31.0.21", "ip": "127.31.0.21", "open": [26379],
                                                       "services": [{"port": 26379, "service": "redis"}]}, 1)]

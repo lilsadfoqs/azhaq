@@ -98,7 +98,7 @@ func namesProduct(f map[string]any) bool {
 		return true
 	}
 	if t, _ := f["title"].(string); t != "" {
-		if p, _ := portscan.TitleProduct(t); p != "" {
+		if p, _ := portscan.RuleTitleProduct(t); p != "" {
 			return true
 		}
 	}

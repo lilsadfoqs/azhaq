@@ -155,7 +155,7 @@ func pageAppsAndIcons(obs []types.StoredObservation) ([]pageApp, []iconCand) {
 				cands = append(cands, pageApp{Service: Service{Host: u.Hostname(), Port: port, Proto: "tcp", Service: u.Scheme, Product: product, Version: version,
 					Origin: u.Scheme + "://" + u.Host, Banner: said, Source: source, ObservedAt: o.ObservedAt, From: at}, Plain: class == plain})
 			}
-			if p, v := portscan.TitleProduct(row.Title); p != "" {
+			if p, v := portscan.RuleTitleProduct(row.Title); p != "" {
 				add(p, v, SourceTitle, "<title>"+row.Title+"</title>", false)
 			}
 			if p, v := portscan.GeneratorProduct(row.Generator); p != "" {
@@ -199,6 +199,11 @@ func pageAppsAndIcons(obs []types.StoredObservation) ([]pageApp, []iconCand) {
 				if d.Many == "" && len(cands) > before {
 					cands[before].Template, cands[before].NVD = d.Template, d.NVD
 				}
+			}
+			if p := portscan.DataTitleProduct(row.Title); root && p != "" {
+				// The front page only: another page's title may be about a product.
+				// Last, so any other source of the same product keeps the row.
+				add(p, "", SourceTitle, "<title>"+row.Title+"</title>", false)
 			}
 			if len(ic.Products) > 0 && (root || from != "") {
 				icons = append(icons, ic) // an icon is the front page's: another page's hash is no lead

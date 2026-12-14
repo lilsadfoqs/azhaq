@@ -128,8 +128,12 @@ def ident(key_path, out, steps):
         with open(rows_in, "w") as f:
             f.write(r.stdout)
     res = os.path.join(out, "ident.json")
-    subprocess.run([sys.executable, "-I", os.path.join(here, "..", "parity", "ident.py"), "sample", key_path, rows_in,
-                    "--out", res, "--misses", os.path.join(out, "ident-misses.jsonl")], capture_output=True, text=True)
+    cmd = [sys.executable, "-I", os.path.join(here, "..", "parity", "ident.py"), "sample", key_path, rows_in,
+           "--out", res, "--misses", os.path.join(out, "ident-misses.jsonl")]
+    named = os.path.join(out, "azhaq-run", "replay", "findings.jsonl")
+    if rows_in == exp and os.path.exists(named):
+        cmd += ["--findings", named]  # what azhaq's report names on a listener
+    subprocess.run(cmd, capture_output=True, text=True)
     try:
         with open(res) as f:
             return json.load(f)
