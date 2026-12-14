@@ -32,15 +32,14 @@ func closingServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	return srv, &n
 }
 
-// A request is in the ledger and the count when it is written to a live
-// connection: one written to a connection the server had closed is not sent,
-// and its replacement is the request.
-func TestRequestsOnConnectionsTheServerClosedAreCountedOnce(t *testing.T) {
+// A request written to a connection the server had closed is on the wire
+// though the server never read it: the ledger has a line for each write,
+// and none for a write that never was made.
+func TestRequestsOnConnectionsTheServerClosedAreOneLineForEachWrite(t *testing.T) {
 	Reset()
 	defer Reset()
-	entries := withLedger(t)
+	c, wrote, lines := countedClient(t, TargetOptions{})
 	srv, hits := closingServer(t)
-	c := TargetClient(TargetOptions{})
 	const workers, each = 8, 100
 	const n = workers * each
 	var wg sync.WaitGroup
@@ -69,7 +68,7 @@ func TestRequestsOnConnectionsTheServerClosedAreCountedOnce(t *testing.T) {
 	if int(hits.Load()) != n {
 		t.Fatalf("the server got %d requests, sent %d", hits.Load(), n)
 	}
-	if got := entries(); len(got) != n {
-		t.Fatalf("the ledger holds %d lines for %d requests the server got", len(got), n)
+	if got := lines(); len(got) != int(wrote.Load()) || len(got) < n {
+		t.Fatalf("the ledger holds %d lines for %d writes of %d requests", len(got), wrote.Load(), n)
 	}
 }

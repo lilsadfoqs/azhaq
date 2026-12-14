@@ -39,6 +39,8 @@ func wrapLedger(class Class, rt http.RoundTripper) http.RoundTripper {
 	out := ledger.WrapAs(string(class), rt)
 	if t, ok := out.(*ledger.Transport); ok && t.Dead == nil {
 		t.Dead = connDead
+		t.Resent = func(req *http.Request, writes int) { Current().resent(class, req, writes) }
+		t.NoReuse = func(req *http.Request) bool { return Current().noReuse(req) }
 	}
 	return out
 }
