@@ -1,2 +1,3 @@
 docs-migrating.urls-raw-urls	docs/MIGRATING.md	`-raw-urls` does the same, so use it where gau's strings are compared.	test:cmd/azhaq:TestURLsRawURLsPrintsEachStringTheArchiveGave
 docs-migrating.crawl-retry-default	docs/MIGRATING.md	`-retry` defaults to 1 in `crawl` and `run`	test:cmd/azhaq:TestCrawlAsksALateAnswerOnceMoreByDefault,TestRunAsksALateAnswerOnceMoreByDefault
+docs-migrating.run-budget-by-stage	docs/MIGRATING.md	`run` shares `-max-requests` by stage when it is smaller than what the pages and the whole sweep send: the built-in sweep sends at most three quarters of it, and a quarter is held for the pages and links the answers lead to.	test:cmd/azhaq:TestCappedSweepStillReadsTheAPIDescription

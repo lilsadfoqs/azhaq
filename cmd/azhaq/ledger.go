@@ -259,8 +259,17 @@ func (r *runLedger) close(rep *report) {
 	if r.from > 0 {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("ledger: %s holds %d lines in all, the lines of the runs before this one included", path, r.l.Count()))
 	}
-	if r.stages != "" && egress.MaxRequests() > 0 {
-		rep.Notes = append(rep.Notes, fmt.Sprintf("request budget %d, spent by stage: %s", egress.MaxRequests(), r.stages))
+	if c := egress.MaxRequests(); c > 0 {
+		var said []string
+		if r.stages != "" {
+			said = append(said, "spent by stage: "+r.stages)
+		}
+		if rep.Cost != nil && rep.Cost.shareNote != "" {
+			said = append(said, rep.Cost.shareNote) // how the sweep's share was spent: one note for the budget
+		}
+		if len(said) > 0 {
+			rep.Notes = append(rep.Notes, fmt.Sprintf("request budget %d, %s", c, strings.Join(said, "; ")))
+		}
 	}
 	// What the summary counts is what the ledger lists: a difference is an
 	// internal error (audit.go), not a note to read past.
