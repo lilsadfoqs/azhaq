@@ -58,6 +58,7 @@
 - **`params` lists a name that only changes the size when it repeats on three asks,** each differing from every control by more than the spread the controls show. A switch asked with a short value (`debug=1`) is compared with names no page reads that carry the same value, so a page that answers 500 to every long value no longer lists every switch. The page's note counts the names that changed the answer and did not hold.
 - **`run -h` gives the default request estimate per web service,** points to `azhaq plan` for a target-specific estimate and lists the checks that `-no-paths` skips.
 - **The `ui` keeps the selected run, its status and its counts together** and moves longer records into Details. The graph has a compact toolbar and a legend that works on a narrow screen, with touch panning and keyboard navigation.
+- **Every printed severity goes through one table of ceilings.** `export -format secrets` and the secrets table of the HTML report rate a secret as `hunt` and `report -findings` do: a guess from a name reads `info` (it read `medium` or `high`), and a secret of a known format keeps its severity. The `severity_guess` of a roles report never reads above `high`, the ceiling of a roles verdict, and a lowered guess says so in its `reason`.
 
 ### Fixed
 
@@ -70,6 +71,7 @@
   - The first summary line names cut answers and failed sources. The help for `run` and `subs` explains `-strict-exit` beside the exit codes.
   - A failed write of the output is reported at exit beside the command's own error.
 - `ports`: a `-timeout` stop or a signal keeps the UDP ports that had already answered, marked partial.
+- The ledger and `-max-requests` count a request each time it is written. The HTTP client writes a request again, by itself, when the server had closed the pooled connection it was written on; such a request was one line and one request, so the ledger read under the wire (by 9.66% on one map of several hosts, and by 0.04% to 0.09% on the same maps now). Each further write is a line with the next `attempt`. After the second such request to one origin, the run asks that origin on a connection of its own for each request.
 - `hunt`:
   - A listener and a product are one row. A detection template named a product by its own title, so a listener got "Jenkins 2.138" and "Jenkins API". The template's name is now evidence on the product's row (`detected_by`), with its version when the row has none.
   - One certificate at one address is one `tls-certificate` finding. A port row by address and a page row by name were two; the other spellings are listed under `also_at`.
@@ -78,6 +80,7 @@
   - A value whose letters read as words or names is left out and counted (`accessToken`, `signInWithPassword`, `loadFromRemoteURL`), a two-letter word or an end acronym included. Three bundled script files gave 9 such leads and give 0.
 - `detect` and advisories:
   - A `Server: Werkzeug/2.2.3` header names Werkzeug 2.2.3. It matched the Flask pattern, so the run listed Flask 2.2.3 and matched a Flask advisory to a version it never saw.
+  - A template's prefilter no longer turns down a page its own pattern matches. The literals a page must hold were joined across a repeat, a class or a choice, so some templates could not match whatever the page held. 9 detection templates and 2 root-page templates change, and `google-client-id` is in the root pack (369 templates, 368 before). Of the 570 patterns of the three packs none lost its prefilter. The technology matcher had the same fault and the same fix.
   - A MailEnable greeting of the form `Version: 0-3.13-` reads as 3.13, not 0.
   - The shipped template data is what the compiler writes from the release its source file names: `detectgen -check DIR` compares the two and CI runs it. Four product names that end in an acronym group change with it.
   - An advisory row shows the published fix for the matching interval and lists the conditions still open.
@@ -101,6 +104,11 @@
 - Run tests ask only the listeners they start: a test no longer scans a named port list of the machine it runs on.
 - The ledger test cuts the file before the next request is counted.
 - CI runs errcheck and staticcheck on the non-test packages.
+- The bench has an app of its own that serves 30 files of the kinds the exposure pack looks for and 12 decoys. A default run names 21 of the 30 and no decoy, with 1,971 requests; with `-no-paths` it names none.
+- The passive head-to-head group compares `subs -live` with `subfinder | dnsx` and bbot, and fails when a bar is missed.
+- The identification count of the head-to-head and parity runs also reads the products the findings report names.
+- CI compares the exposure pack with a fresh build, as it does the two other packs.
+- The CI comparison of two builds counts one listener and product once in the default list's precision, however many rows repeat it, and stops when the two runs did not read the same hosts.
 
 ## v0.30.0
 
