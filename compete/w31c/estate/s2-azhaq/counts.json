@@ -1,0 +1,19 @@
+{
+  "seconds": 99.8,
+  "peak_mb": 1204.8,
+  "tcp_connections": 924896,
+  "udp_packets": 110165,
+  "failed_steps": 0,
+  "identified": 10,
+  "of": 12,
+  "strong": 4,
+  "product": 8,
+  "version": 7,
+  "services": 10,
+  "hosts_found": 10,
+  "ports_found": 12,
+  "services_found": 12,
+  "kind": "estate",
+  "commit": "0058241a11e0a00b1047d77ed72c13454f5a39cd",
+  "started": 1797275921
+}
