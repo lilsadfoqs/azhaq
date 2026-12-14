@@ -24,7 +24,7 @@ func readGraphRuns(path, want string) (*graphView, error) {
 		return nil, err
 	}
 	runs, err := st.Runs()
-	st.Close()
+	st.Close() //nolint:errcheck // a read handle: nothing is lost if its close fails
 	if err != nil || len(runs) == 0 {
 		return readGraphRun(path, want)
 	}
@@ -85,8 +85,8 @@ func (g *graphView) runNote() string {
 // place, whatever run found it.
 func recordKey(r findingRecord) string {
 	k := []string{r.Tier, r.Kind, r.Host, strconv.Itoa(r.Port), r.URL, r.Product, r.Version, r.AdvisoryID, r.Template, r.Component}
-	if r.Proof != nil && r.Proof.Excerpt != "" {
-		k = append(k, r.Proof.Excerpt)
+	if r.Proof != nil && r.Excerpt != "" {
+		k = append(k, r.Excerpt)
 	} else {
 		k = append(k, r.Evidence)
 	}
