@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ident.py sample KEY.json EXPORT.jsonl [--misses FILE] [--out FILE]
+"""ident.py sample KEY.json EXPORT.jsonl [--findings FINDINGS.jsonl] [--misses FILE] [--out FILE]
 ident.py agg SUMMARY.json... [--json]
 
 How often azhaq names the product, and the version, of a service it finds.
@@ -12,7 +12,10 @@ beside its key. For each service of the key that was up, it asks:
            web answer's technology or detection-template product, a check's or
            an advisory's product (the
            drift grader's rule, where the maker's name and the words for a
-           part of the product are not required)
+           part of the product are not required); with --findings, an
+           identification of `azhaq report -findings` too: what the run names
+           on a listener from a page's title or a header is stated there and
+           in no stored row
   version  one of them states the version as well (counted only where the
            key's version is a version, not "latest")
   title    the product is only in a page title or a Server header, which
@@ -72,7 +75,7 @@ def low(s):
     return str(s or "").strip().lower().rstrip(".")
 
 
-def statements(rows):
+def statements(rows, findings=()):
     """(host, port) and (address, port) to the texts that state a product, and the texts that only show one."""
     said, shown = defaultdict(list), defaultdict(list)
 
@@ -120,6 +123,13 @@ def statements(rows):
                 continue
             text = " ".join(str(p.get(k) or "") for k in ("product", "version", "version_seen")).strip()
             add((p.get("host"), p.get("address"), p.get("ip")), port, text)
+    # What the findings report names on a listener: the run's own statement of
+    # the product, also where it is derived from rows that only show it.
+    for d in findings:
+        if d.get("tier") != "identification" or not d.get("product") or not d.get("port"):
+            continue
+        names = [d.get("host")] + [n for n in d.get("also_named") or [] if isinstance(n, str)]
+        add(names, d["port"], ("%s %s" % (d["product"], d.get("version") or "")).strip())
     return said, shown
 
 
@@ -130,8 +140,8 @@ def services(key):
                 yield h
 
 
-def sample(key, rows):
-    said, shown = statements(rows)
+def sample(key, rows, findings=()):
+    said, shown = statements(rows, findings)
     out = {"services": 0, "found": 0, "product": 0, "versioned": 0, "version": 0, "title_only": 0, "by_category": {}}
     misses = []
     for h in services(key):
@@ -199,12 +209,27 @@ def read_rows(path):
                 yield o
 
 
+def read_findings(path):
+    """The records of `azhaq report -findings -jsonl`; a missing file has none."""
+    if not path or not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(d, dict) and d.get("tier"):
+                yield d
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("sample")
     a.add_argument("key")
     a.add_argument("export")
+    a.add_argument("--findings")
     a.add_argument("--misses")
     a.add_argument("--out")
     b = sub.add_parser("agg")
@@ -214,7 +239,7 @@ def main(argv=None):
     if args.cmd == "sample":
         with open(args.key) as f:
             key = json.load(f)
-        res, misses = sample(key, read_rows(args.export))
+        res, misses = sample(key, read_rows(args.export), list(read_findings(args.findings)))
         sm.check_clean(res, key)
         text = json.dumps(res, indent=1, sort_keys=True)
         if args.out:

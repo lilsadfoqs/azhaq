@@ -210,7 +210,7 @@ jobs:
             --cap-seconds "$(jq -r .cap_seconds "$out/replay.json")" --out "$out/summary-worklist.json"
           # Product and version named per service; the misses name the key's products, so they go in the sample.
           python3 -I .github/ci/parity/ident.py sample "$HOME/parity/keep/key.json" "$out/export.jsonl" \
-            --out "$out/ident.json" --misses "$g/ident-misses.jsonl"
+            --findings "$out/findings.jsonl" --out "$out/ident.json" --misses "$g/ident-misses.jsonl"
           python3 -I .github/ci/parity/ident.py sample "$HOME/parity/keep/key.json" "$out/stack/stack-rows.jsonl" \
             --out "$out/ident-stack.json" --misses "$g/ident-stack-misses.jsonl"
           echo "graded"
