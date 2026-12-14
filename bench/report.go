@@ -138,6 +138,9 @@ func printSet(w *tabwriter.Writer, title string, ps *profileSet) {
 					reportWrite(fmt.Fprintf(w, "azhaq at %s\t%.1fs\t%d\n", b.Ref, b.Wall, b.Requests))
 				}
 			}
+			if d := a.Planted; d != nil && len(d.Runs) > 0 {
+				printPlanted(w, d)
+			}
 			if b := a.Browser; b != nil {
 				reportWrite(fmt.Fprintf(w, "\nwith a browser (%s)\troutes\tknown\tshell\ttime\tRSS\n", a.Name))
 				reportWrite(fmt.Fprintf(w, "azhaq -browser\t%d\t%s\t%d\t%.1fs\t%.0fMB\n", b.Azhaq.Routes, known(b.Azhaq), b.Azhaq.Shell, b.Azhaq.Seconds, b.Azhaq.RSSMB))
