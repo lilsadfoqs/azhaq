@@ -106,9 +106,12 @@ func (c *Control) Watch(ctx context.Context, path string) {
 		if st, err := f.Stat(); err == nil && st.Size() < off {
 			off = 0 // truncated: read it again
 		}
-		f.Seek(off, io.SeekStart)
+		if _, err := f.Seek(off, io.SeekStart); err != nil {
+			_ = f.Close()
+			continue
+		}
 		data, _ := io.ReadAll(bufio.NewReader(f))
-		f.Close()
+		f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 		off += int64(len(data))
 		text := partial + string(data)
 		lines := strings.Split(text, "\n")

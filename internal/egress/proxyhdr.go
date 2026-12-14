@@ -223,7 +223,7 @@ func askProxy(ctx context.Context, pu *url.URL) (http.Header, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	own := http.Header{}
 	for k, v := range resp.Header {
 		if IdentityHeader(k) {

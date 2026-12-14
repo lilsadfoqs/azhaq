@@ -834,27 +834,33 @@ func (c *Collector) write(urls []string, from map[string]Row, junk []Row) error 
 		return err
 	}
 	w := bufio.NewWriter(f)
-	line := func(r Row) {
-		w.WriteString(r.URL)
+	line := func(r Row) error {
+		fields := []string{r.URL}
 		if c.opts.OutFrom {
-			for _, f := range []string{r.Source, r.Archived, r.Junk, r.Reason, r.RawURL} {
-				w.WriteByte('\t')
-				w.WriteString(f)
-			}
+			fields = append(fields, r.Source, r.Archived, r.Junk, r.Reason, r.RawURL)
 		}
-		w.WriteByte('\n')
+		_, err := w.WriteString(strings.Join(fields, "\t") + "\n")
+		return err
 	}
 	for _, u := range urls {
 		r := from[u]
 		r.URL = u
-		line(r)
+		if err = line(r); err != nil {
+			break
+		}
 	}
-	for _, r := range junk {
-		line(r)
+	if err == nil {
+		for _, r := range junk {
+			if err = line(r); err != nil {
+				break
+			}
+		}
 	}
-	if err := w.Flush(); err != nil {
-		f.Close()
-		return err
+	if err == nil {
+		err = w.Flush()
+	}
+	if err != nil {
+		return errors.Join(err, f.Close())
 	}
 	return f.Close()
 }

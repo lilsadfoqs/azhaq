@@ -203,7 +203,7 @@ func (id *ident) converse(h *honeypot) ([]byte, bool) {
 	if err != nil {
 		return nil, false
 	}
-	defer c.Close()
+	defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 	defer id.guard(c)()
 	label(c, "honeypot")
 	wait := min(500*time.Millisecond, id.s.Timeout+id.s.Banner)

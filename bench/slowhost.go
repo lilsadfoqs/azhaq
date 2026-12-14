@@ -47,14 +47,14 @@ func slowApp(asked *atomic.Int64) http.Handler {
 		switch {
 		case r.URL.Path == "/main.js":
 			w.Header().Set("Content-Type", "application/javascript")
-			fmt.Fprint(w, js)
+			fmt.Fprint(w, js) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/rest/"):
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusUnauthorized)
-			fmt.Fprint(w, `{"error":"no token"}`)
+			fmt.Fprint(w, `{"error":"no token"}`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		default:
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			fmt.Fprint(w, index)
+			fmt.Fprint(w, index) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		}
 	})
 }
@@ -72,13 +72,13 @@ func benchSlowHost() *slowHost {
 	var asked atomic.Int64
 	srv := &http.Server{Handler: slowApp(&asked)}
 	go func() { _ = srv.Serve(ln) }()
-	defer srv.Close()
+	defer srv.Close() //nolint:errcheck // Best-effort resource teardown.
 	dir, err := os.MkdirTemp(work, "slowhost")
 	if err != nil {
 		addCheck(name, false, "%v", err)
 		return row
 	}
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 	url := "http://" + ln.Addr().String() + "/"
 	run := func(bin, tag string) (wall float64, requests int, err error) {
 		db := filepath.Join(dir, tag+".db")

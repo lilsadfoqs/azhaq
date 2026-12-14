@@ -230,7 +230,7 @@ func cmdPorts(args []string) error {
 	// -pu without a TCP list asks only those UDP ports, as nmap -sU does: the
 	// default set would be paced ahead of them and, at a low -rate under
 	// -timeout, use up the run before the first datagram.
-	if visited["p"] || !(visited["tp"] || visited["pf"]) {
+	if visited["p"] || (!visited["tp"] && !visited["pf"]) {
 		if visited["p"] || *udpSpec == "" {
 			add(*spec)
 		} else {
@@ -835,7 +835,7 @@ func resumePorts(db, id string, runArgs, rest []string) error {
 	}
 	st.UseRun(id)
 	obs, err := st.Observations()
-	st.Close()
+	st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if err != nil {
 		return err
 	}

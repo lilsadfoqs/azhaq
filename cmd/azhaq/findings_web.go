@@ -104,7 +104,7 @@ func webFindings(rows []engine.MapEntry, obs []types.StoredObservation, answers 
 		rec.Tier, rec.Label, rec.Command = proof.TierFinding, "proved", command
 		rec.Host, rec.Port = hostPort(rec.URL)
 		if rec.Request == "" {
-			rec.Request = rec.Proof.Method + " " + rec.URL
+			rec.Request = rec.Method + " " + rec.URL
 		}
 		out = append(out, rec)
 	}
@@ -112,7 +112,7 @@ func webFindings(rows []engine.MapEntry, obs []types.StoredObservation, answers 
 		rec.Tier, rec.Label, rec.Severity, rec.Command = proof.TierLead, "lead", "info", command
 		rec.Host, rec.Port = hostPort(rec.URL)
 		if rec.Request == "" && rec.Proof != nil {
-			rec.Request = rec.Proof.Method + " " + rec.URL
+			rec.Request = rec.Method + " " + rec.URL
 		}
 		out = append(out, rec)
 	}

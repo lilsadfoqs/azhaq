@@ -384,7 +384,7 @@ func (id *ident) askOwn() {
 		}
 		if c, err := id.dial(false); err == nil {
 			id.try(c, p)
-			c.Close()
+			c.Close() //nolint:errcheck // Best-effort resource teardown.
 		}
 		return
 	}
@@ -425,7 +425,7 @@ func (s *Scanner) identify(ctx context.Context, o *Open, conn net.Conn, host, ip
 		}
 		// What it was sent may have left it mid-message: a fresh connection.
 		if c, err := id.dial(false); err == nil {
-			defer c.Close()
+			defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 			conn = c
 		} else {
 			return
@@ -568,7 +568,7 @@ func (id *ident) getRoot() {
 	if err != nil {
 		return
 	}
-	defer c.Close()
+	defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 	defer id.guard(c)()
 	// First listen, as nmap's first probe does: a service that greets first
 	// may be late, and this connect is the one left to hear it on.
@@ -665,7 +665,7 @@ func (id *ident) ladderProbes() []probe {
 			if err != nil {
 				return false
 			}
-			defer c.Close()
+			defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 			return sub.try(c, p)
 		}})
 	}
@@ -918,7 +918,7 @@ func (id *ident) tls() bool {
 	if err != nil {
 		return false
 	}
-	defer c.Close()
+	defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 	defer id.guard(c)()
 	if id.shook != nil {
 		id.shook()
@@ -959,12 +959,12 @@ func (id *ident) tls() bool {
 			if id.try(c, p) {
 				return true
 			}
-			c.Close()
+			c.Close() //nolint:errcheck // Best-effort resource teardown.
 			c2, err := id.dialTLS()
 			if err != nil {
 				return true
 			}
-			defer c2.Close()
+			defer c2.Close() //nolint:errcheck // Best-effort resource teardown.
 			defer id.guard(c2)()
 			c = c2
 		}

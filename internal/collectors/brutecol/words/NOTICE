@@ -1,10 +1,10 @@
-subdomains-top1million-5000.txt: the built-in word list of `run`'s name guessing.
+subdomains-top1million-110000.txt.gz: the built-in word list of `run`'s name guessing.
 
 Source:   https://github.com/danielmiessler/SecLists
-File:     Discovery/DNS/subdomains-top1million-5000.txt
-Commit:   61060549893d61b428d2184bb719abf23b4b3f13 (the last commit that changed the file)
-Words:    5000, one per line, unchanged
-SHA-256:  e331367c140298cb179114fdeefa78f58f696219f0dec017a28bb79487cfcf19
+File:     Discovery/DNS/subdomains-top1million-110000.txt
+Commit:   61060549893d61b428d2184bb719abf23b4b3f13
+Words:    110000, one per line, unchanged; stored with gzip -9 -n
+SHA-256:  7b8359732bdee838ecdb9ef2cd3bb9a792347dab0457fd9b33a9b152d8dc238d (of the file before gzip)
 Licence:  MIT, as SecLists' LICENSE below.
 
 The list was taken whole from that public source. No word was picked or added by azhaq.

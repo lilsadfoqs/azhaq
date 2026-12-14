@@ -72,7 +72,7 @@ func newStreamLive(asJSON bool) (see func(types.Entity, types.Observation), end 
 			_ = enc.Encode(row)
 			return
 		}
-		fmt.Fprintln(os.Stdout, strings.TrimSpace(fmt.Sprintf("found  %-7s %s  %s", kind, key, more)))
+		cliOutput.wrote(fmt.Fprintln(os.Stdout, strings.TrimSpace(fmt.Sprintf("found  %-7s %s  %s", kind, key, more))))
 	}
 	emit := func(kind, key, more, collector string, fields map[string]any) {
 		if seen[key] {

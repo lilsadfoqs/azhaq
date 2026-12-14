@@ -64,7 +64,7 @@ func SubmitForm(ctx context.Context, c *http.Client, raw, query string) (Result,
 		return Result{}, err
 	}
 	body, trunc, err := readResponse(resp, MaxBody)
-	resp.Body.Close()
+	resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	if err != nil {
 		return Result{}, err
 	}

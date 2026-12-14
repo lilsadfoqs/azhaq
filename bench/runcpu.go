@@ -45,7 +45,7 @@ func benchRunCPU(app string) *runCPU {
 		addCheck(name, false, "%v", err)
 		return row
 	}
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 	azArgs := append([]string{"run", "-url", app, "-db", filepath.Join(dir, "cpu.db"), "-quiet"}, azPace(app)...)
 	kaArgs := append([]string{"-u", app, "-d", "3", "-jc", "-jsl", "-silent", "-nc", "-timeout", "10", "-c", "10"}, katanaPace(app)...)
 	var azCPU, kaCPU, azWall, kaWall []float64

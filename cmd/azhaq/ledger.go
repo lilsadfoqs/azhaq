@@ -259,8 +259,17 @@ func (r *runLedger) close(rep *report) {
 	if r.from > 0 {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("ledger: %s holds %d lines in all, the lines of the runs before this one included", path, r.l.Count()))
 	}
-	if r.stages != "" && egress.MaxRequests() > 0 {
-		rep.Notes = append(rep.Notes, fmt.Sprintf("request budget %d, spent by stage: %s", egress.MaxRequests(), r.stages))
+	if c := egress.MaxRequests(); c > 0 {
+		var said []string
+		if r.stages != "" {
+			said = append(said, "spent by stage: "+r.stages)
+		}
+		if rep.Cost != nil && rep.Cost.shareNote != "" {
+			said = append(said, rep.Cost.shareNote) // how the sweep's share was spent: one note for the budget
+		}
+		if len(said) > 0 {
+			rep.Notes = append(rep.Notes, fmt.Sprintf("request budget %d, %s", c, strings.Join(said, "; ")))
+		}
 	}
 	// What the summary counts is what the ledger lists: a difference is an
 	// internal error (audit.go), not a note to read past.
@@ -303,11 +312,12 @@ func (r *runLedger) recorded(path string) (what string, targets, dnsLines int) {
 				probes += n // bytes sent on a connection that has its own line: not a request or connection
 				return
 			}
-			if kind == "tcp" {
+			switch kind {
+			case "tcp":
 				conns += n
-			} else if kind == "udp" {
+			case "udp":
 				datagrams += n
-			} else {
+			default:
 				reqs += n
 			}
 			name := strings.TrimPrefix(collector, "azhaq-")
@@ -418,7 +428,7 @@ func sendSeal(dest, ledgerPath, seal string, entries int) error {
 		if err != nil {
 			return err
 		}
-		defer resp.Body.Close()
+		defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		if resp.StatusCode >= 300 {
 			return fmt.Errorf("%s", resp.Status)
 		}
@@ -428,7 +438,7 @@ func sendSeal(dest, ledgerPath, seal string, entries int) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	_, err = f.Write(append(raw, '\n'))
 	return err
 }

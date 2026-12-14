@@ -48,7 +48,7 @@ func appSettled(url string, limit time.Duration) (float64, bool) {
 		resp, err := client.Get(url)
 		if err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
-			resp.Body.Close()
+			resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		}
 		if err == nil && time.Since(t) < time.Second {
 			if quick++; quick == settleQuick {
@@ -90,7 +90,7 @@ func replayEach(urls []string) []oneAnswer {
 		t0 := time.Now()
 		if resp, err := client.Get(u); err == nil {
 			_, _ = io.Copy(io.Discard, resp.Body)
-			resp.Body.Close()
+			resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 			a.answered = true
 		}
 		a.seconds = time.Since(t0).Seconds()

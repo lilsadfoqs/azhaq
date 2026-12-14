@@ -838,6 +838,16 @@ class Grade(unittest.TestCase):
         self.assertEqual(p1["vulns"]["found"][0]["seconds"], 100)
         self.assertEqual(p1["leads"]["duplicates"], 1)
 
+    def test_private_grade_exposes_only_counts(self):
+        key = mkkey()
+        key["seed"] = "private-seed"
+        host = next(h for h in key["estates"][0]["hosts"] if h.get("vulnerable"))
+        host.update(held_out=True, category="private-category", host="private-host")
+        rep = grade.grade(key, self.d)
+        self.assertEqual(rep["phases"][0]["held_out"]["missed_by_category"], {"other": 1})
+        self.assertNotIn("private-", json.dumps(rep) + grade.markdown(rep))
+        self.assertIn("Public catalog only", grade.markdown(grade.grade(mkkey(), self.d)))
+
     def test_grades_a_run(self):
         t0 = 1_800_000_000
         iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))  # noqa: E731

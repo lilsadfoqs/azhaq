@@ -7,6 +7,7 @@ import unittest
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
+import counts  # noqa: E402
 import rows  # noqa: E402
 
 
@@ -40,6 +41,64 @@ class Rows(unittest.TestCase):
 
 
 class PassivePool(unittest.TestCase):
+    def test_names_comparison(self):
+        from passive_pool import compare_names
+        ref = dict(seconds=10, max_peak_mb=5, reported=250, confirmed=200, runs=2, failed_runs=0)
+        ours = dict(ref, seconds=19, max_peak_mb=9)
+        summary = dict(names={"azhaq-subs": ours, "subfinder": ref}, domains=2, unverified_domains=[])
+        self.assertTrue(all(compare_names(summary, [(95, 100), (105, 100)]).values()))
+        for row in (ours, ref):
+            for metric in ("seconds", "max_peak_mb"):
+                original = row.pop(metric)
+                self.assertEqual(compare_names(summary, [(100, 100)] * 2), {"complete": False})
+                for invalid in (0, None, -1, float("nan")):
+                    row[metric] = invalid
+                    self.assertEqual(compare_names(summary, [(100, 100)] * 2), {"complete": False})
+                row[metric] = original
+        ours.update(seconds=20, max_peak_mb=10, reported=251)
+        result = compare_names(summary, [(94, 100), (106, 100)])
+        self.assertTrue(result.pop("complete"))
+        self.assertFalse(any(result.values()))
+        summary["unverified_domains"].append("private")
+        self.assertEqual(compare_names(summary, [(200, 200)]), {"complete": False})
+
+
+    def test_required_comparison_uses_both_tools_and_every_sample(self):
+        with tempfile.TemporaryDirectory() as d:
+            domains = ["one.example", "two.example"]
+            path = os.path.join(d, "domains.txt")
+            write(path, "\n".join(domains))
+            tools = ("azhaq-subs", "subfinder")
+            data = {"names": {}, "urls": {}, "measure": {}}
+            for tool in tools:
+                data["names"][tool] = {domain: ["a." + domain, "b." + domain] for domain in domains}
+                data["measure"][tool] = {domain: dict(seconds=3, peak_mb=9, exit=0, timed_out=False)
+                                         for domain in domains}
+            for domain in domains:
+                write(os.path.join(d, "verified", domain + ".jsonl"),
+                      "".join(json.dumps(dict(host=h, a=["192.0.2.1"])) + "\n"
+                              for h in data["names"]["subfinder"][domain]))
+
+            def grade(code):
+                write(os.path.join(d, "sets.json"), json.dumps(data))
+                result = subprocess.run([sys.executable, "-I", os.path.join(here, "passive_pool.py"),
+                                         "grade", d, path, "--require-comparison"], capture_output=True, text=True)
+                self.assertEqual(result.returncode, code, result.stderr)
+                with open(os.path.join(d, "summary.json")) as f:
+                    return json.load(f)["comparison"]
+
+            self.assertTrue(grade(0)["confirmed"])
+            names = data["names"]["azhaq-subs"][domains[0]]
+            missing = names.pop()
+            self.assertFalse(grade(1)["confirmed"])
+            names.append(missing)
+            sample = data["measure"]["azhaq-subs"][domains[0]]
+            sample["peak_mb"] = 0
+            self.assertFalse(grade(1)["complete"])
+            sample["peak_mb"] = 9
+            del sample["seconds"]
+            self.assertFalse(grade(1)["complete"])
+
     def test_pool_and_grade(self):
         with tempfile.TemporaryDirectory() as d:
             res, out = os.path.join(d, "res"), os.path.join(d, "out")
@@ -63,11 +122,23 @@ class PassivePool(unittest.TestCase):
             self.assertIn("azhaq-subs", r.stdout)
             with open(os.path.join(out, "summary.json")) as f:
                 s = json.load(f)
+            public = counts.counts("passive", s)
+            self.assertNotIn("example.com", json.dumps(public))
+            self.assertEqual(public["names"]["azhaq-subs"]["per_domain"], [2])
             sf, az = s["names"]["subfinder"], s["names"]["azhaq-subs"]
             self.assertEqual((sf["reported"], sf["confirmed"], sf["recall"], sf["precision"]), (2, 1, 0.5, 0.5))
             self.assertEqual((az["confirmed"], az["recall"], az["unique_confirmed"], az["failed_runs"]), (2, 1.0, 1, 1))
             self.assertEqual(s["urls"]["azhaq-urls"]["pool_share"], 1.0)
             self.assertEqual(s["urls"]["gau"]["unique"], 0)
+            verified = os.path.join(out, "verified", "example.com.jsonl")
+            for path, data in ((verified + ".failed", "124"), (verified, "")):
+                write(path, data)
+                subprocess.run([sys.executable, "-I", script, "grade", out, doms], check=True, capture_output=True)
+                with open(os.path.join(out, "summary.json")) as f:
+                    public = counts.counts("passive", json.load(f))
+                for name in ("azhaq-subs", "subfinder"):
+                    self.assertEqual(public["names"][name]["per_domain"], [None])
+                os.remove(path)
 
 
 KEY = {"estates": [{"index": 1, "domain": "acme.test", "ns": [{"host": "ns1.acme.test", "address": "127.9.9.2"}], "wildcard": None,
@@ -162,7 +233,23 @@ class Sites(unittest.TestCase):
             with open(os.path.join(d, "summary.json")) as f:
                 s = json.load(f)
             self.assertEqual((s["tools"]["ffuf"]["recall"], s["tools"]["ffuf"]["precision"]), (1.0, 0.5))
+            public = counts.counts("sites", s)
+            self.assertEqual((public["matched_routes"], public["reference_routes"]), (1, 1))
+            self.assertNotIn("t.example", json.dumps(public))
             self.assertEqual(s["tools"]["katana"]["params"], 1)
+
+
+class PublicCounts(unittest.TestCase):
+    def test_whitelist(self):
+        summary = {"group_total": {"measure": {"seconds": 42}, "vulns": {"of": 3, "identified": 1},
+                                   "surface": {k: [2, 3] for k in ("hosts", "ports", "services")}},
+                   "ident": {"product": 2, "version": 1, "named": ["private"]}}
+        out = counts.counts("estate", summary)
+        self.assertEqual((out["product"], out["version"]), (2, 1))
+        self.assertNotIn("private", json.dumps(out))
+        summary["ident"]["product"] = "private"
+        with self.assertRaises(ValueError):
+            counts.counts("estate", summary)
 
 
 class Wildcards(unittest.TestCase):

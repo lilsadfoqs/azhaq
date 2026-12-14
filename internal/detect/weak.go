@@ -239,7 +239,7 @@ var genericName = map[string]bool{
 func namesProduct(product, text string) bool {
 	text = strings.ToLower(text)
 	words := func(s string) []string {
-		return strings.FieldsFunc(s, func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') })
+		return strings.FieldsFunc(s, func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') })
 	}
 	tw := words(text)
 	for _, w := range words(strings.ToLower(product)) {

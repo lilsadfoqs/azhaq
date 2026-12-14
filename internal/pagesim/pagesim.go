@@ -81,7 +81,7 @@ func tagName(t string) string {
 	for n < len(t) && (t[n] >= 'a' && t[n] <= 'z' || t[n] >= 'A' && t[n] <= 'Z' || t[n] >= '0' && t[n] <= '9' || t[n] == '-' || t[n] == ':') {
 		n++
 	}
-	if n == 0 || !(t[0] >= 'a' && t[0] <= 'z' || t[0] >= 'A' && t[0] <= 'Z') {
+	if n == 0 || ((t[0] < 'a' || t[0] > 'z') && (t[0] < 'A' || t[0] > 'Z')) {
 		return ""
 	}
 	return strings.ToLower(t[:n])

@@ -375,7 +375,7 @@ func (s *Scanner) udpProbe(ctx context.Context, host, ip string, port, pass int)
 	} else if conn, err = s.pd.UDP(ctx, host, raddr); err != nil {
 		return UDPPort{}, UDPOpenFiltered
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	_ = conn.SetDeadline(time.Now().Add(s.Timeout))
 	if req.anySource {
 		_, err = conn.WriteToUDP(req.payload, raddr)

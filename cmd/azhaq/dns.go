@@ -497,7 +497,7 @@ func fileExists(p string) bool {
 func lineSeq(r io.Reader) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		if c, ok := r.(io.Closer); ok && r != os.Stdin {
-			defer c.Close()
+			defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 		}
 		sc := bufio.NewScanner(r)
 		sc.Buffer(make([]byte, 64<<10), 1<<20)
@@ -1671,7 +1671,7 @@ func (r *dnsRun) keep(path string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if err := st.BeginRun(newRunID(), 0, 0); err != nil {
 		return err
 	}

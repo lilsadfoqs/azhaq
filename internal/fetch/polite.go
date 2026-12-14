@@ -331,7 +331,7 @@ func attempt(ctx, rctx context.Context, c *http.Client, method, raw string, sent
 		body, trunc = nil, false
 		if err == nil {
 			body, trunc, err = readResponseKeep(resp, bodyLimit(resp), true)
-			resp.Body.Close()
+			resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 			err = cutBody(resp, body, err)
 			if err != nil {
 				body, trunc = nil, false

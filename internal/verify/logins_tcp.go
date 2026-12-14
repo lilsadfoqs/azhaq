@@ -119,7 +119,7 @@ func (l TCPLogin) Attempt(ctx context.Context, svc advisory.Service, dial DialFu
 	if err != nil {
 		return TCPLoginOutcome{}, err
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	if c, ok := conn.(interface{ Label(proto string) }); ok {
 		c.Label(l.Service)

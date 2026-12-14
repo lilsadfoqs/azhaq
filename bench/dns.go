@@ -117,7 +117,7 @@ func listenPair() (net.PacketConn, net.Listener, error) {
 		if ln, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
 			return pc, ln, nil
 		}
-		pc.Close()
+		pc.Close() //nolint:errcheck // Best-effort resource teardown.
 	}
 	return nil, nil, err
 }

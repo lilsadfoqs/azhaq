@@ -71,6 +71,11 @@ every tool through the system resolver too (split DNS for its domain only),
 and what each step sends to the range and to its resolver is counted
 (`targets.sh`: new TCP connections, UDP packets, bytes).
 
+`estates=NAME` in the tag's message builds the estates of the earlier tag
+`compete-NAME` instead of fresh ones (the seed is that tag's), so a later
+build of one group (`groups=azhaq`) is measured on the estates the earlier
+run's groups were: the two runs' counts are of the same hosts.
+
 | Group | What runs |
 | --- | --- |
 | `azhaq` | the documented flow, unchanged (`parity/replay.sh`: `run -domain -cidr -resolvers -ports default -verify`, `hunt`, `export`) |
@@ -148,3 +153,11 @@ What the tools found, and the graded sets, are encrypted to the maintainer's
 age key and published under `compete/NAME/` on the `ci-results` branch. Between
 jobs of one run they travel as artifacts encrypted with a key derived from the
 run id (`seal.sh`). The log shows counts only.
+
+Each graded group also publishes a public `counts.json` beside its encrypted summary.
+It holds the commit, the run start time in Unix seconds and numeric measurements.
+Per-domain counts follow the input list order. Missing or failed verification and an empty answer for a nonempty pool are
+reported as null. If public count generation fails, the publish step emits
+a warning and still uploads the encrypted files.
+The sites table counts the union of confirmed reference routes and its overlap
+with the default map. [The release report](../gate/README.md) reads these files.

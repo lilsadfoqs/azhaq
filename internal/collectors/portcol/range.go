@@ -374,7 +374,7 @@ func (c *Collector) runPrefix(ctx context.Context, seed types.Seed, emit func(ty
 				listed := len(udp.OpenFiltered) > 0 && (single || len(s.open) > 0 || len(udp.Open) > 0 || udp.Closed > 0)
 				// An address that shows nothing has no row: the range's row counts
 				// them. The one asked has a row for the UDP ports it refused.
-				rowless := len(s.open) == 0 && len(udp.Open) == 0 && !listed && !(c.Discover == DiscoverOnly && s.up) && !(single && udp.Closed > 0)
+				rowless := len(s.open) == 0 && len(udp.Open) == 0 && !listed && (c.Discover != DiscoverOnly || !s.up) && (!single || udp.Closed <= 0)
 				// Counted and marked finished together, after the address's row is
 				// written: a checkpoint of the block (below) never names an address
 				// whose row or count is missing.

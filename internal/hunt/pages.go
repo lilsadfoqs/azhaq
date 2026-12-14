@@ -146,5 +146,5 @@ func holdsData(r httprow.Row) bool {
 	if r.JSONItems != nil && *r.JSONItems == 0 {
 		return false
 	}
-	return !(len(r.JSONKeys) == 1 && r.JSONKeys[0] == "[]")
+	return len(r.JSONKeys) != 1 || r.JSONKeys[0] != "[]"
 }

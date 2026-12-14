@@ -575,7 +575,7 @@ func Unreachable(seeds []types.Seed, ents []types.Entity, obs []types.StoredObse
 	for _, o := range obs {
 		// A sweep that found the service dead (dirs asks first words, not
 		// a page) says so as the page request does.
-		if o.Collector != "azhaq-http" && !(o.Collector == "azhaq-dirs" && o.Kind == "error") {
+		if o.Collector != "azhaq-http" && (o.Collector != "azhaq-dirs" || o.Kind != "error") {
 			continue
 		}
 		k := keys[o.EntityID]

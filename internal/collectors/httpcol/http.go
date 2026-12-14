@@ -372,7 +372,7 @@ const FallbackKey = "fallback"
 // scheme asked for.
 func (c *Collector) targets(seed types.Seed) [][]string {
 	groups := c.baseTargets(seed)
-	if c.Only != "" && !(seed.Type == types.TypeURL && seed.Keys[FallbackKey] == "") {
+	if c.Only != "" && (seed.Type != types.TypeURL || seed.Keys[FallbackKey] != "") {
 		// -no-http, -no-https: one scheme only.
 		var only [][]string
 		for _, g := range groups {
@@ -969,6 +969,13 @@ func describe(reqURL, final string, res fetch.Result, title string, noTech, ever
 		if rows := detectedAt(reqURL, final, res, last); len(rows) > 0 {
 			httprow.MarkViaProxy(rows, last, func(h http.Header) []map[string]string { return detectedAt(reqURL, final, res, h) })
 			out["detected"] = rows
+		}
+	}
+	if !noTech && !everyAnswer && isRoot(reqURL) {
+		// The root answer the run holds, read for the root pack's patterns: a
+		// lead for each, no request of its own.
+		if pats := rootPatterns(reqURL, res); len(pats) > 0 {
+			out["root_patterns"] = pats
 		}
 	}
 	if egress.ProxyUnasked() {

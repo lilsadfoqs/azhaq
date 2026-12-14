@@ -60,8 +60,8 @@ func newFuzzOut(c *common, of, od string, skipEmpty, ofGiven bool) (*fuzzOut, er
 			if err != nil {
 				return nil, usagef("-o %s: %v", o.file, err)
 			}
-			f.Close()
-			os.Remove(f.Name())
+			cliOutput.check(f.Close())
+			os.Remove(f.Name()) //nolint:errcheck // Best-effort cleanup of temporary data.
 		}
 	}
 	if od != "" {
@@ -274,10 +274,10 @@ func newDebugLog(path string) (*debugLogger, error) {
 func (d *debugLogger) request(req *fuzz.Request, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	fmt.Fprintf(d.f, "%s request failed: %s %s: %v\n", time.Now().Format(time.RFC3339), req.Method, req.URL, err)
+	cliOutput.wrote(fmt.Fprintf(d.f, "%s request failed: %s %s: %v\n", time.Now().Format(time.RFC3339), req.Method, req.URL, err))
 }
 
-func (d *debugLogger) close() { d.f.Close() }
+func (d *debugLogger) close() { cliOutput.check(d.f.Close()) }
 
 func stderrIsTerminal() bool {
 	st, err := os.Stderr.Stat()

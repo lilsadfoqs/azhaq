@@ -87,13 +87,13 @@ func benchTenants() *tenantsRow {
 		return ""
 	}
 	page := func(w http.ResponseWriter, title, body string) {
-		fmt.Fprintf(w, `<html><title>%s</title><body><a href="/">Home</a> <a href="/login">Sign in</a> <a href="/dashboard">Dashboard</a> <a href="/logout">Sign out</a>%s<script src="/app.js"></script></body></html>`, title, body)
+		fmt.Fprintf(w, `<html><title>%s</title><body><a href="/">Home</a> <a href="/login">Sign in</a> <a href="/dashboard">Dashboard</a> <a href="/logout">Sign out</a>%s<script src="/app.js"></script></body></html>`, title, body) //nolint:errcheck // The client can disconnect before reading the fixture response.
 	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	must(err)
-	defer ln.Close()
+	defer ln.Close() //nolint:errcheck // Best-effort resource teardown.
 	site := "http://" + ln.Addr().String() + "/"
-	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	go http.Serve(ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { //nolint:errcheck // Fixture server ends when the test closes its listener.
 		role := who(r)
 		need := func(ok ...string) bool {
 			if role == "" {
@@ -114,10 +114,10 @@ func benchTenants() *tenantsRow {
 		case "/dashboard":
 			page(w, "Dashboard", "<div id=app></div>")
 		case "/login":
-			fmt.Fprint(w, tenantsLogin)
+			fmt.Fprint(w, tenantsLogin) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/app.js":
 			w.Header().Set("Content-Type", "application/javascript")
-			fmt.Fprint(w, tenantsApp)
+			fmt.Fprint(w, tenantsApp) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/logout":
 			if role != "" {
 				logouts.Add(1)
@@ -145,20 +145,20 @@ func benchTenants() *tenantsRow {
 			sessions[sid], sessions[token] = users[body.Email], users[body.Email]
 			mu.Unlock()
 			http.SetCookie(w, &http.Cookie{Name: "sid", Value: sid, Path: "/", HttpOnly: true})
-			fmt.Fprintf(w, `{"token":%q}`, token)
+			fmt.Fprintf(w, `{"token":%q}`, token) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/api/public/status":
-			fmt.Fprint(w, `{"ok":true}`)
+			fmt.Fprint(w, `{"ok":true}`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/api/me":
 			if need("member", "owner") {
-				fmt.Fprintf(w, `{"role":%q}`, role)
+				fmt.Fprintf(w, `{"role":%q}`, role) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			}
 		case "/api/orgs/1/members":
 			if need("member", "owner") {
-				fmt.Fprint(w, `[{"email":"member@acme.test"},{"email":"owner@acme.test"}]`)
+				fmt.Fprint(w, `[{"email":"member@acme.test"},{"email":"owner@acme.test"}]`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			}
 		case "/api/orgs/1/settings", "/api/orgs/1/billing":
 			if need("owner") {
-				fmt.Fprint(w, `{"plan":"team"}`)
+				fmt.Fprint(w, `{"plan":"team"}`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			}
 		case "/api/orgs/2/settings", "/api/admin/users":
 			need("admin")

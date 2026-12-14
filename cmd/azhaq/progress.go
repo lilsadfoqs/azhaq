@@ -258,9 +258,9 @@ func startProgress(ctx context.Context, cfg progressCfg, w io.Writer, snap func(
 				cur.Sent = max(cur.Sent, prev.Sent) // one given back is not taken off what was said
 				if cfg.JSON {
 					raw, _ := json.Marshal(cfg.object(prev, cur))
-					fmt.Fprintf(w, "%s\n", raw)
+					cliOutput.wrote(fmt.Fprintf(w, "%s\n", raw))
 				} else {
-					fmt.Fprintln(w, cfg.line(prev, cur))
+					cliOutput.wrote(fmt.Fprintln(w, cfg.line(prev, cur)))
 				}
 				prev = cur
 			}

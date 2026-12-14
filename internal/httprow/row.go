@@ -79,6 +79,7 @@ type Row struct {
 	TraceOffset  *int                `json:"trace_offset,omitempty"`
 	Tech         []string            `json:"tech,omitempty"` // "Name" or "Name:version"
 	Detected     []Detected          `json:"detected,omitempty"`
+	RootPatterns []RootPattern       `json:"root_patterns,omitempty"`
 	Cookies      []Cookie            `json:"cookies,omitempty"`
 	Headers      map[string]string   `json:"headers,omitempty"` // the X- headers of an answer; of a cut one, all
 	JSONKeys     []string            `json:"json_keys,omitempty"`
@@ -158,6 +159,20 @@ type Trace struct {
 	Runtime   string `json:"runtime"`   // java, python, node, php, dotnet or ruby
 	Exception string `json:"exception"` // the line that names the exception
 	Frames    int    `json:"frames"`    // the frame lines of the runs of three or more
+}
+
+// RootPattern is a template of the root-page pack (internal/detect/exposures/root)
+// whose pattern holds in the answer to a site's root: a lead, never a finding on
+// its own. The answer is the one the run already held; nothing was asked for it.
+type RootPattern struct {
+	Template string `json:"template"`
+	Name     string `json:"name"`
+	Severity string `json:"severity,omitempty"` // the template's own
+	Kind     string `json:"kind"`               // token, credentials, config, debug, logs, api, listing or other
+	// Match is what matched, cut. Secret says it is the value of a token or a
+	// credential, which is cut as a secret row cuts it (webextract.Redact).
+	Match  string `json:"match,omitempty"`
+	Secret bool   `json:"secret,omitempty"`
 }
 
 // Detected is a product a detection template named on an answer.

@@ -76,8 +76,8 @@ func benchExposure() *exposureRow {
 }
 
 func printExposure(w interface{ Write([]byte) (int, error) }, d *exposureRow) {
-	fmt.Fprintf(w, "\nexposure paths, false hits\thits\tnot in the ground list\tanswer like a missing path\n")
+	fmt.Fprintf(w, "\nexposure paths, false hits\thits\tnot in the ground list\tanswer like a missing path\n") //nolint:errcheck // The client can disconnect before reading the fixture response.
 	for _, a := range d.Apps {
-		fmt.Fprintf(w, "%s\t%d\t%d\t%d\n", a.App, a.Hits, len(a.False), len(a.FalseSoft))
+		fmt.Fprintf(w, "%s\t%d\t%d\t%d\n", a.App, a.Hits, len(a.False), len(a.FalseSoft)) //nolint:errcheck // The client can disconnect before reading the fixture response.
 	}
 }

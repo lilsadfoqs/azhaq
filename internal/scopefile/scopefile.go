@@ -59,7 +59,7 @@ func Fetch(ctx context.Context, platform string) ([]byte, error) {
 		return nil, err
 	}
 	fetch.BoundNote(resp, "scope list "+req.URL.Host) // a stream that never ends is cut, and the run says so
-	defer resp.Body.Close()
+	defer resp.Body.Close()                           //nolint:errcheck // Response cleanup after the read.
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s: %s", u, resp.Status)
 	}

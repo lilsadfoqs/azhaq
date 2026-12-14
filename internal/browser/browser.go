@@ -47,7 +47,7 @@ var AllowNoSandbox bool
 var ErrNoChrome = errors.New("no Chrome or Chromium found (install one, or set AZHAQ_CHROME to its path)")
 
 // ErrNoSandbox means the system refused Chrome its sandbox.
-var ErrNoSandbox = errors.New("Chrome could not start its sandbox (a container, AppArmor or no user namespaces) and azhaq does not run it without one unless told to: the pages it loads are the targets' and untrusted. Give Chrome a sandbox, or add -chrome-no-sandbox to run it without, in a throwaway environment")
+var ErrNoSandbox = errors.New("Chrome could not start its sandbox (a container, AppArmor or no user namespaces) and azhaq does not run it without one unless told to: the pages it loads are the targets' and untrusted. Give Chrome a sandbox, or add -chrome-no-sandbox to run it without, in a throwaway environment") //nolint:staticcheck // Preserve the CLI diagnostic and spelling.
 
 // Start launches Chrome now rather than on the first page, so a run can
 // report a Chrome that cannot start before it begins.
@@ -312,7 +312,7 @@ func (b *Browser) start() error {
 			stop := func() {
 				cancel()
 				if hit {
-					<-started
+					<-started //nolint:errcheck // Startup completion is the synchronization signal.
 				}
 			}
 			if retry && refused != "" {
@@ -703,7 +703,7 @@ func (b *Browser) Load(ctx context.Context, rawURL string, shot bool) (Page, err
 		if r.frame == main && r.doc && !r.budget && !r.click && p.Left == "" {
 			p.Left = r.url
 		}
-		if !r.budget && !r.download && r.host != "" && !(r.frame == main && r.doc && !r.click) {
+		if !r.budget && !r.download && r.host != "" && (r.frame != main || !r.doc || r.click) {
 			p.OffScope++
 			hosts[r.host] = true
 		}
@@ -845,4 +845,4 @@ func (b *Browser) lostErr() error {
 	return errLost
 }
 
-var errLost = errors.New("Chrome no longer reports the requests it holds: its pages are not loaded")
+var errLost = errors.New("Chrome no longer reports the requests it holds: its pages are not loaded") //nolint:staticcheck // Preserve the CLI diagnostic and spelling.

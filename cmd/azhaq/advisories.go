@@ -80,7 +80,7 @@ func loadAdvisories(ctx context.Context, source string) ([]advisory.Advisory, er
 			return nil, fmt.Errorf("advisory source %s: %w", source, err)
 		}
 		fetch.BoundNote(resp, "advisory source "+req.URL.Host) // a stream that never ends is cut, and the run says so
-		defer resp.Body.Close()
+		defer resp.Body.Close()                                //nolint:errcheck // Response cleanup after the read.
 		if resp.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("advisory source %s answered %d", source, resp.StatusCode)
 		}

@@ -20,7 +20,7 @@ func Considered(r engine.MapEntry, verdicts map[string]proof.Verdict) bool {
 		return false
 	}
 	v, judged := verdicts[r.Entity.Key]
-	return !(judged && v.Dropped())
+	return !judged || !v.Dropped()
 }
 
 // Served says a row was fetched and answered 2xx.

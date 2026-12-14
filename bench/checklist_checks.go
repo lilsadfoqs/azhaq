@@ -398,20 +398,20 @@ func tierSite() (*httptest.Server, map[string]bool) {
 		switch r.URL.Path {
 		case "/.env":
 			w.Header().Set("Content-Type", "text/plain")
-			fmt.Fprint(w, "APP_ENV=production\nDB_PASSWORD=hunter2hunter2\n")
+			fmt.Fprint(w, "APP_ENV=production\nDB_PASSWORD=hunter2hunter2\n") //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/actuator":
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"_links":{"self":{"href":"/actuator"}}}`)
+			fmt.Fprint(w, `{"_links":{"self":{"href":"/actuator"}}}`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/admin", "/dashboard":
 			http.Redirect(w, r, "/login?next="+r.URL.Path, http.StatusFound)
 		case "/login":
-			fmt.Fprint(w, `<html><title>Sign in</title><form><input type="password" name="p"></form></html>`)
+			fmt.Fprint(w, `<html><title>Sign in</title><form><input type="password" name="p"></form></html>`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/swagger-ui.html":
-			fmt.Fprint(w, `<html><title>Page not found</title></html>`)
+			fmt.Fprint(w, `<html><title>Page not found</title></html>`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/backup":
-			fmt.Fprint(w, `<html><title>Backups - Acme</title></html>`)
+			fmt.Fprint(w, `<html><title>Backups - Acme</title></html>`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		default:
-			fmt.Fprint(w, `<html><title>Acme</title><body>app</body></html>`)
+			fmt.Fprint(w, `<html><title>Acme</title><body>app</body></html>`) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		}
 	})), real
 }
@@ -484,7 +484,7 @@ func (c *checklist) mcpLock() {
 	clCheck("mcp: a tool call cannot widen the scope fixed at start", probs, "result: %s", clip(text, 100))
 
 	l := startTCP("silent")
-	defer l.ln.Close()
+	defer l.ln.Close() //nolint:errcheck // Best-effort resource teardown.
 	u := startMCP(c.dir, "-unlocked", "-dir", c.file("mcp-unlocked.d"))
 	u.init()
 	pid := u.write("tools/call", map[string]any{"name": "azhaq_ports", "arguments": map[string]any{"hosts": []string{"127.0.0.1"}, "ports": fmt.Sprint(l.port())}}, false)
@@ -502,7 +502,7 @@ func (c *checklist) mcpLock() {
 // 11. A service says what it is.
 func (c *checklist) services() {
 	l := startTCP("ssh")
-	defer l.ln.Close()
+	defer l.ln.Close() //nolint:errcheck // Best-effort resource teardown.
 	r := azExec(c.dir, 5*time.Minute, "ports", "-host", "127.0.0.1", "-p", fmt.Sprint(l.port()), "-json")
 	var probs []string
 	var row struct {

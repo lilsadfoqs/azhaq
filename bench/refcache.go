@@ -43,7 +43,7 @@ func binaryHash(path string) string {
 	if f, err := os.Open(path); err == nil {
 		h := sha256.New()
 		_, _ = io.Copy(h, f)
-		f.Close()
+		f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 		sum = hex.EncodeToString(h.Sum(nil))
 	}
 	binHashes[path] = sum
@@ -54,19 +54,19 @@ func binaryHash(path string) string {
 // the arguments, files among them by their content.
 func refKey(target, dir, name string, args []string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s\x00%s\x00", time.Now().UTC().Format("2006-01-02"), filepath.Base(name), target)
-	fmt.Fprintf(h, "%s\x00", binaryHash(name))
+	fmt.Fprintf(h, "%s\x00%s\x00%s\x00", time.Now().UTC().Format("2006-01-02"), filepath.Base(name), target) //nolint:errcheck // Hash writes always succeed.
+	fmt.Fprintf(h, "%s\x00", binaryHash(name))                                                               //nolint:errcheck // Hash writes always succeed.
 	outs := outputs(args)
 	for i, a := range args {
 		if p := argPath(dir, a); p != "" && !outs[i] {
 			if f, err := os.Open(p); err == nil {
 				_, _ = io.Copy(h, f)
-				f.Close()
+				f.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 				h.Write([]byte{0})
 				continue
 			}
 		}
-		fmt.Fprintf(h, "%s\x00", a)
+		fmt.Fprintf(h, "%s\x00", a) //nolint:errcheck // Hash writes always succeed.
 	}
 	return hex.EncodeToString(h.Sum(nil))[:24]
 }

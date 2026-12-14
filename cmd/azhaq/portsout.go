@@ -202,8 +202,8 @@ func (w *writer) record(cols, rec []string) {
 	}
 	_ = cw.Write(rec)
 	cw.Flush()
-	w.w.Write(b.Bytes())
-	w.w.Flush()
+	w.recordWrite(w.w.Write(b.Bytes()))
+	w.recordError(w.w.Flush())
 	w.n++
 }
 

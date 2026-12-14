@@ -1,0 +1,10 @@
+docs-fit.subfinder	docs/FIT.md	| subfinder | Live names accounted for, including source failures | 47 |	file:bench/history/2026-12-09T134934-e03124cc.json
+docs-fit.dnsx	docs/FIT.md	| dnsx | DNS record values | 73 |	file:bench/history/2026-12-09T134934-e03124cc.json
+docs-fit.httpx	docs/FIT.md	| httpx | Status, title and technology on shared hosts | 94 |	file:bench/history/2026-12-09T134934-e03124cc.json
+docs-fit.katana	docs/FIT.md	| katana | Known routes across the lab apps | 20 |	file:bench/history/2026-12-09T134934-e03124cc.json
+docs-fit.ffuf	docs/FIT.md	| ffuf | JSON results excluding duration | 30 |	file:bench/history/2026-12-09T134934-e03124cc.json
+docs-fit.gau	docs/FIT.md	| gau | Archive URLs accounted for, including explained drops | 67 |	file:bench/history/2026-12-09T134934-e03124cc.json
+docs-fit.arjun	docs/FIT.md	| arjun | Parameter names checked against the lab server | 42 |	file:bench/history/2026-12-09T134934-e03124cc.json
+docs-fit.naabu	docs/FIT.md	| naabu | Listening TCP ports on the lab host | 79 |	file:bench/history/2026-12-09T134934-e03124cc.json
+docs-fit.gowitness	docs/FIT.md	| gowitness | Decodable, nonblank screenshots | 39 |	file:bench/history/2026-12-09T134934-e03124cc.json
+docs-fit.notify	docs/FIT.md	| notify | Message bodies and content types at the stub | 100 |	file:bench/history/2026-12-09T134934-e03124cc.json

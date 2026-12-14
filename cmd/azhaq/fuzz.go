@@ -311,7 +311,7 @@ func cmdFuzz(args []string) error {
 	if (*mmode != "and" && *mmode != "or") || (*fmode != "and" && *fmode != "or") {
 		return usagef("-mmode and -fmode take and or or")
 	}
-	if given["mc"] || !(given["ms"] || given["ml"] || given["mw"] || given["mr"] || given["mt"]) {
+	if given["mc"] || (!given["ms"] && !given["ml"] && !given["mw"] && !given["mr"] && !given["mt"]) {
 		if *mc == "" {
 			*mc = fuzz.DefaultStatus
 		}
@@ -981,7 +981,7 @@ func keepFuzzHitsWith(path string, hits []fuzz.Result, method string, argv []str
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if _, err := fuzzRun(st, argv); err != nil {
 		return err
 	}
@@ -1014,7 +1014,7 @@ func keepFuzzHeld(path string, held []fuzz.HeldInput, argv []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if _, err := fuzzRun(st, argv); err != nil {
 		return err
 	}
@@ -1106,7 +1106,7 @@ func beginFuzzWorkspace(path string, argv, args, dropped []string, resuming bool
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if _, err := fuzzRun(st, argv); err != nil {
 		return err
 	}
@@ -1139,7 +1139,7 @@ func holdKilledWrites(led *runLedger, path string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if _, err := fuzzRun(st, os.Args); err != nil {
 		return err
 	}
@@ -1205,7 +1205,7 @@ func setFuzzResume(path string, args []string, asked fuzzAsked) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	return setFuzzResumeIn(st, args, asked)
 }
 

@@ -66,7 +66,7 @@ var pairs = []pair{
 	{"Apache Tomcat", "8.0.52", "CVE-2020-1938", "not affected"}, // a branch the record does not name
 	{"Oracle WebLogic Server", "12.2.1.3.0", "CVE-2020-14882", "affected"},
 	{"Oracle WebLogic Server", "12.2.1.2.0", "CVE-2020-14882", "not affected"},
-	{"WebLogic Server", "14.1.1.0.0", "CVE-2020-14882", "not affected"}, // no map line for this name
+	{"WebLogic Server", "14.1.1.0.0", "CVE-2020-14882", "affected"}, // no line for this name: the KEV product's own name
 	// database
 	{"MongoDB", "7.0.27", "CVE-2025-14847", "affected"},
 	{"MongoDB", "7.0.28", "CVE-2025-14847", "not affected"},
@@ -130,10 +130,6 @@ func TestIndexMatchesProductAndVersionPairs(t *testing.T) {
 			}
 		}
 		if got == nil {
-			// A product with no map line for its name has no leads at all.
-			if p.label == "not affected" && len(leads) == 0 && p.product == "WebLogic Server" {
-				continue
-			}
 			t.Errorf("%s %s: no lead for %s (leads %d)", p.product, p.version, p.id, len(leads))
 			continue
 		}

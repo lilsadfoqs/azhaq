@@ -52,7 +52,7 @@ func (s *Store) SaveTasks(add []Task, done []string, stopped []Stopped) error {
 		if err != nil {
 			return err
 		}
-		defer ins.Close()
+		defer ins.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 		for _, t := range add {
 			raw, err := json.Marshal(t.Seed)
 			if err != nil {
@@ -68,7 +68,7 @@ func (s *Store) SaveTasks(add []Task, done []string, stopped []Stopped) error {
 		if err != nil {
 			return err
 		}
-		defer upd.Close()
+		defer upd.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 		for _, id := range done {
 			if _, err := upd.Exec(s.runID, id); err != nil {
 				return err
@@ -80,7 +80,7 @@ func (s *Store) SaveTasks(add []Task, done []string, stopped []Stopped) error {
 		if err != nil {
 			return err
 		}
-		defer upd.Close()
+		defer upd.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 		for _, t := range stopped {
 			if _, err := upd.Exec(t.Used+1, s.runID, t.ID); err != nil {
 				return err
@@ -101,7 +101,7 @@ func (s *Store) Tasks() ([]Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var out []Task
 	for rows.Next() {
 		var t Task
@@ -126,7 +126,7 @@ func (s *Store) TasksOf(collector string) ([]Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	var out []Task
 	for rows.Next() {
 		var t Task
@@ -226,7 +226,7 @@ func (s *Store) DropErrors(entityID, collector string) error {
 		marks[p.URL] = m
 	}
 	err = rows.Err()
-	rows.Close()
+	rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	if err != nil {
 		return err
 	}
@@ -418,7 +418,7 @@ func (s *Store) Reopen(collector string, targets []string) (int, error) {
 	for rows.Next() {
 		var id, raw string
 		if err := rows.Scan(&id, &raw); err != nil {
-			rows.Close()
+			rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 			return 0, err
 		}
 		var seed types.Seed
@@ -426,7 +426,7 @@ func (s *Store) Reopen(collector string, targets []string) (int, error) {
 			ids = append(ids, id)
 		}
 	}
-	rows.Close()
+	rows.Close() //nolint:errcheck // Release the query handle. Execution and transaction errors are checked separately.
 	for _, id := range ids {
 		if _, err := s.q().Exec(`UPDATE tasks SET done = 0 WHERE run_id = ? AND id = ?`, s.runID, id); err != nil {
 			return 0, err

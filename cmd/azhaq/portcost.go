@@ -78,7 +78,7 @@ func (m portModel) goesOn(host string, e edge) bool {
 	if _, own := m.own[host]; own || !m.escalate || m.threshold > 0 || m.discover == portcol.DiscoverOnly {
 		return false
 	}
-	return !(e == edgeYes && m.excludeCDN)
+	return e != edgeYes || !m.excludeCDN
 }
 
 // second is the connects of the second pass of host at ip that the scope allows.

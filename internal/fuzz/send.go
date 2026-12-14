@@ -215,7 +215,7 @@ func (s *httpSender) Send(ctx context.Context, req *Request, keepBody bool) (*Re
 		return nil, err
 	}
 	cut := fetch.Bound(resp) // a stream that never ends is cut, not read to its end
-	defer resp.Body.Close()
+	defer resp.Body.Close()  //nolint:errcheck // Response cleanup after the read.
 	r := &Response{Status: resp.StatusCode, Header: resp.Header, ContentType: resp.Header.Get("Content-Type"), Request: req}
 	if n, err := strconv.Atoi(resp.Header.Get("Content-Length")); err == nil {
 		r.Length = int64(n)
@@ -290,7 +290,7 @@ func (s *httpSender) Replay(ctx context.Context, req *Request) error {
 	if err != nil {
 		return err
 	}
-	fetch.ReadAnswer(resp, MaxBody) // the answer is dropped; a stream that never ends is cut
+	fetch.ReadAnswer(resp, MaxBody) //nolint:errcheck // Discarding the remaining response before closing it. the answer is dropped; a stream that never ends is cut
 	return resp.Body.Close()
 }
 

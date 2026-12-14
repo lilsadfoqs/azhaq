@@ -174,7 +174,7 @@ func cmdSubs(args []string) error {
 	if *guessSamples < 0 {
 		return usagef("-guess-samples is not negative")
 	}
-	if *oI && !(*live || *nW) {
+	if *oI && (!*live && !*nW) {
 		return usagef("-oI prints the address, so it needs -live (or -nW)")
 	}
 	*live = *live || *nW || *httpTier
@@ -478,7 +478,7 @@ func cmdSubs(args []string) error {
 	st, done, err := runPreset(&c, append(run, extra...), rep, observe)
 	subsMode.NoCheck, subsMode.Recursive, subsMode.GuessSamples, subsMode.NoGuessCheck = false, false, 0, false
 	if err != nil {
-		w.close()
+		cliOutput.check(w.close())
 		return err
 	}
 	defer done()
@@ -650,7 +650,7 @@ func cmdSubs(args []string) error {
 	set("guesses held back", heldBack)
 	set("left out by -m/-f", filtered+guessFiltered)
 	set("listed under another domain", dup)
-	if !*live && !active && rep.Results > 0 && !(hasFlag(args, "guesses") && *guesses) { // an explicit -guesses cannot go with -live
+	if !*live && !active && rep.Results > 0 && (!hasFlag(args, "guesses") || !*guesses) { // an explicit -guesses cannot go with -live
 		if why, _ := livePass(rep.Results); why != "" {
 			rep.hint(livePassCommand(args) + "   (next pass, not run: " + why + ")")
 		}
@@ -882,7 +882,7 @@ func liveRow(row map[string]any, alive, dangling map[string]map[string]any, name
 func privateOnly(ips []string) bool {
 	for _, s := range ips {
 		a, err := netip.ParseAddr(s)
-		if err != nil || !(a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast()) {
+		if err != nil || (!a.IsLoopback() && !a.IsPrivate() && !a.IsLinkLocalUnicast()) {
 			return false
 		}
 	}

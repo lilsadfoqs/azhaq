@@ -25,9 +25,10 @@ func canonical(raw string) string {
 		return raw // a user's name or password is kept as it was written
 	}
 	auth = strings.ToLower(auth)
-	if scheme == "http" {
+	switch scheme {
+	case "http":
 		auth = strings.TrimSuffix(auth, ":80")
-	} else if scheme == "https" {
+	case "https":
 		auth = strings.TrimSuffix(auth, ":443")
 	}
 	if auth == "" || strings.HasSuffix(auth, ":") {

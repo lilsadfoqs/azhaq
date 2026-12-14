@@ -55,7 +55,7 @@ func cmdGallery(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer l.Close()
+	defer l.Close() //nolint:errcheck // Best-effort resource teardown.
 	partial := 0
 	for _, w := range g.Warnings() {
 		fmt.Fprintf(os.Stderr, "azhaq: gallery: %s\n", strings.TrimPrefix(w.Workspace+": ", ": ")+w.Message)

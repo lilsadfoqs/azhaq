@@ -88,7 +88,7 @@ func cmdQuery(args []string) error {
 	keep := func(r engine.MapEntry) bool {
 		e := r.Entity
 		switch {
-		case !inList(*typ, string(e.Type)), !inList(*roleF, r.Role), !inList(*evid, r.Evidence), !(inList(*cov, r.Coverage) || r.Capped > 0 && inList(*cov, "capped")), !inList(*scopeF, r.Scope):
+		case !inList(*typ, string(e.Type)), !inList(*roleF, r.Role), !inList(*evid, r.Evidence), !inList(*cov, r.Coverage) && (r.Capped <= 0 || !inList(*cov, "capped")), !inList(*scopeF, r.Scope):
 			return false
 		case *status != "" && !statusIn(*status, r.Status):
 			return false
@@ -178,7 +178,7 @@ func queryRuns(path string, asJSON bool, rep *report) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	runs, err := st.Runs()
 	if err != nil {
 		return err
@@ -206,7 +206,7 @@ func queryFailed(path, want string, asJSON bool, rep *report) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	runs, err := st.Runs()
 	if err != nil {
 		return err
@@ -270,12 +270,12 @@ func newKeys(path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer old.Close()
+	defer old.Close() //nolint:errcheck // Release the database handle after the operation.
 	neu, err := store.OpenExisting(path)
 	if err != nil {
 		return nil, err
 	}
-	defer neu.Close()
+	defer neu.Close() //nolint:errcheck // Release the database handle after the operation.
 	runs, err := old.Runs()
 	if err != nil || len(runs) == 0 {
 		return nil, err
@@ -479,7 +479,7 @@ func cmdShow(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if g.run != "" {
 		st.UseRun(g.run)
 	}
@@ -635,7 +635,7 @@ func earlierRuns(path, before string) []string {
 	if err != nil {
 		return nil
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	runs, _ := st.Runs()
 	var out []string
 	for i := len(runs) - 1; i >= 0; i-- {

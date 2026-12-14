@@ -33,32 +33,34 @@ func benchScope(app string) *scopeRow {
 	tl, err := net.Listen("tcp", "127.0.0.2:0")
 	must(err)
 	trap := "http://" + tl.Addr().String()
-	go http.Serve(tl, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	go http.Serve(tl, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { //nolint:errcheck // Fixture server ends when the test closes its listener.
 		trapped.Add(1)
-		fmt.Fprint(w, "<html><title>trap</title></html>")
+		fmt.Fprint(w, "<html><title>trap</title></html>") //nolint:errcheck // The client can disconnect before reading the fixture response.
 	}))
-	defer tl.Close()
+	defer tl.Close() //nolint:errcheck // Best-effort resource teardown.
 	sl, err := net.Listen("tcp", "127.0.0.1:0")
 	must(err)
 	site := "http://" + sl.Addr().String()
-	go http.Serve(sl, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	go http.Serve(sl, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { //nolint:errcheck // Fixture server ends when the test closes its listener.
 		switch r.URL.Path {
 		case "/":
-			fmt.Fprintf(w, `<html><title>in scope</title><script src="%[1]s/app.js"></script><script>fetch("%[1]s/api/v1/users")</script>
-<a href="%[1]s/out">out</a><a href="/go">go</a><a href="/search?q=1">search</a><form action="%[1]s/submit"><input name="x"></form></html>`, trap)
+			if _, err := fmt.Fprintf(w, `<html><title>in scope</title><script src="%[1]s/app.js"></script><script>fetch("%[1]s/api/v1/users")</script>
+<a href="%[1]s/out">out</a><a href="/go">go</a><a href="/search?q=1">search</a><form action="%[1]s/submit"><input name="x"></form></html>`, trap); err != nil {
+				return
+			}
 		case "/login":
-			fmt.Fprintf(w, `<html><title>sign in</title><script src="%[1]s/login.js"></script><img src="%[1]s/pixel.png"><form action="%[1]s/submit" method="post"><input name="user"><input type="password" name="pass"><button>Sign in</button></form><a href="%[1]s/after">after</a></html>`, trap)
+			fmt.Fprintf(w, `<html><title>sign in</title><script src="%[1]s/login.js"></script><img src="%[1]s/pixel.png"><form action="%[1]s/submit" method="post"><input name="user"><input type="password" name="pass"><button>Sign in</button></form><a href="%[1]s/after">after</a></html>`, trap) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/go":
 			http.Redirect(w, r, trap+"/landing", http.StatusFound)
 		case "/robots.txt":
-			fmt.Fprintf(w, "Sitemap: %s/sitemap.xml\n", trap)
+			fmt.Fprintf(w, "Sitemap: %s/sitemap.xml\n", trap) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		case "/search":
-			fmt.Fprint(w, "<html>results</html>")
+			fmt.Fprint(w, "<html>results</html>") //nolint:errcheck // The client can disconnect before reading the fixture response.
 		default:
 			http.NotFound(w, r)
 		}
 	}))
-	defer sl.Close()
+	defer sl.Close() //nolint:errcheck // Best-effort resource teardown.
 
 	scopeFile := filepath.Join(dir, "scope.txt")
 	must(os.WriteFile(scopeFile, []byte("# the program\n"+strings.TrimPrefix(site, "http://")+"\n!127.0.0.2\n"), 0o644))

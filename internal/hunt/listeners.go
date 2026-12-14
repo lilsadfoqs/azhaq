@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/lilsadfoqs/azhaq/internal/advisory"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 )
 
@@ -16,6 +17,7 @@ import (
 // Ident is the part of a row that says what the run named on a listener. With
 // -json its fields are the row's own.
 type Ident struct {
+	*advisory.Remediation
 	Kind        string `json:"kind"`           // identification, or finding for a listener a read proved
 	What        string `json:"what,omitempty"` // the record's kind: software-version, advisory-precondition…
 	Host        string `json:"host"`
@@ -50,16 +52,20 @@ type Ident struct {
 	// another name on this listener (each with the version it stated, when that
 	// is not the row's): evidence on the row, not a row of its own.
 	DetectedBy []string `json:"detected_by,omitempty"`
+	// NotTested is what the one read behind a row left untested.
+	NotTested string `json:"not_tested,omitempty"`
 }
 
 // NextAdvisory is an advisory of a listener's product and version that follows
 // the row's top one.
 type NextAdvisory struct {
-	ID    string   `json:"id"`
-	Label string   `json:"label"`
-	Needs []string `json:"needs,omitempty"` // what a conditional one waits on: HTTP/2, mod_rewrite
-	KEV   bool     `json:"kev,omitempty"`
-	CVSS  float64  `json:"cvss,omitempty"`
+	*advisory.Remediation
+	Settled string   `json:"settled,omitempty"`
+	ID      string   `json:"id"`
+	Label   string   `json:"label"`
+	Needs   []string `json:"needs,omitempty"` // what a conditional one waits on: HTTP/2, mod_rewrite
+	KEV     bool     `json:"kev,omitempty"`
+	CVSS    float64  `json:"cvss,omitempty"`
 }
 
 // Tags are what the row says of it beside its id.
@@ -100,6 +106,8 @@ var listenerScore = map[string]int{"proved": 90, "version-read": 70, "version-on
 
 func (l Listener) row(db string) Row {
 	id := l.Ident
+	id.Severity = Cap(id.Label, id.What, id.Severity)
+	id.NotTested = NotTested(id.Label, id.What)
 	key := id.Host
 	if id.Port > 0 {
 		key = fmt.Sprintf("%s:%d", id.Host, id.Port)
@@ -129,7 +137,8 @@ func (l Listener) row(db string) Row {
 		if id.CVSS > 0 {
 			d += fmt.Sprintf(", CVSS %.1f", id.CVSS)
 		}
-		if id.Label == "conditional" && id.Precondition != "" {
+		d += id.Text()
+		if id.Remediation == nil && id.Label == "conditional" && id.Precondition != "" {
 			d += "; precondition: " + id.Precondition
 		}
 		if id.Settled != "" {
@@ -140,7 +149,11 @@ func (l Listener) row(db string) Row {
 			if len(id.Next) > 0 {
 				var next []string
 				for _, n := range id.Next {
-					next = append(next, n.ID+" ("+n.Tags()+")")
+					detail := n.ID + " (" + n.Tags() + ")" + n.Text()
+					if n.Settled != "" {
+						detail += "; settled: " + n.Settled
+					}
+					next = append(next, detail)
 				}
 				d += ", then " + strings.Join(next, ", ")
 				if more := id.Advisories - 1 - len(id.Next); more > 0 {
@@ -183,6 +196,9 @@ func (l Listener) row(db string) Row {
 	if id.Kind == proof.TierFinding {
 		row.Tier = proof.TierFinding
 	}
+	if id.NotTested != "" {
+		row.Reasons = append(row.Reasons, Reason{"not tested", id.NotTested})
+	}
 	return row
 }
 
@@ -195,7 +211,7 @@ func (r Row) tierRank() int {
 		return 0
 	case r.claimable:
 		return 1
-	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.Version != "":
+	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Version != "":
 		return 2
 	case r.Tier == proof.TierIdentification:
 		return 3

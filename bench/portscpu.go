@@ -81,7 +81,7 @@ func benchPortsCPU() *portsCPU {
 		addCheck("ports 127.0.0.1 1-65535: CPU ≤ 1.25× nmap -sT's", false, "%v", err)
 		return row
 	}
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 	// One pass each, no second look at a port that did not answer: the row
 	// measures the connect path, and a listener that is wedged on this machine
 	// would cost one tool its retry wait and not the other.

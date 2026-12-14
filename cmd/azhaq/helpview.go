@@ -284,13 +284,15 @@ func printFlags(w io.Writer, name string, infos []flagInfo, all bool) {
 			}
 		}
 	}
-	row := func(f flagInfo, line string) { fmt.Fprintf(w, "  %-*s  %s\n", width, flagCol(f), line) }
+	row := func(f flagInfo, line string) {
+		cliOutput.wrote(fmt.Fprintf(w, "  %-*s  %s\n", width, flagCol(f), line))
+	}
 	for _, s := range l.shown {
 		title := s.title
 		if title == "" {
 			title = "flags"
 		}
-		fmt.Fprintf(w, "\n%s:\n", title)
+		cliOutput.wrote(fmt.Fprintf(w, "\n%s:\n", title))
 		for _, f := range s.flags {
 			row(f, flagText(f))
 		}
@@ -301,12 +303,12 @@ func printFlags(w io.Writer, name string, infos []flagInfo, all bool) {
 			if n == 1 {
 				noun = "flag"
 			}
-			fmt.Fprintf(w, "\n%d more %s (%s): azhaq %s -h all\n", n, noun, l.moreSummary(), name)
+			cliOutput.wrote(fmt.Fprintf(w, "\n%d more %s (%s): azhaq %s -h all\n", n, noun, l.moreSummary(), name))
 		}
 		return
 	}
 	for _, h := range l.hidden {
-		fmt.Fprintf(w, "\n%s:\n", h.title)
+		cliOutput.wrote(fmt.Fprintf(w, "\n%s:\n", h.title))
 		for _, f := range h.flags {
 			line := flagText(f)
 			if h.why == whyAlias {

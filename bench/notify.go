@@ -50,9 +50,9 @@ func newStub() *stub {
 		s.mu.Lock()
 		s.reqs = append(s.reqs, stubReq{r.URL.Path, r.Header.Get("Content-Type"), string(b)})
 		s.mu.Unlock()
-		fmt.Fprint(w, "ok")
+		fmt.Fprint(w, "ok") //nolint:errcheck // The client can disconnect before reading the fixture response.
 	})}
-	go s.srv.Serve(ln)
+	go s.srv.Serve(ln) //nolint:errcheck // Fixture server ends when the test closes its listener.
 	return s
 }
 
@@ -93,7 +93,7 @@ custom:
 
 func benchNotify() *notifyRow {
 	st := newStub()
-	defer st.srv.Close()
+	defer st.srv.Close() //nolint:errcheck // Best-effort resource teardown.
 	dir, _ := filepath.Abs(filepath.Join(work, "notify"))
 	must(os.MkdirAll(dir, 0o755))
 	var msgs []string
@@ -115,7 +115,7 @@ func benchNotify() *notifyRow {
 	must(os.MkdirAll(home, 0o755))
 	old := os.Getenv("HOME")
 	must(os.Setenv("HOME", home))
-	defer os.Setenv("HOME", old)
+	defer func() { must(os.Setenv("HOME", old)) }()
 
 	count := func(path string) (int, []string) {
 		got := st.forPath(path)

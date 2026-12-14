@@ -248,7 +248,7 @@ func cmdWorker(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(dir) //nolint:errcheck // Best-effort cleanup of temporary data.
 	runArgs := append([]string(nil), cfg.Args...)
 	for name, raw := range cfg.Files {
 		p := filepath.Join(dir, name+".txt")
@@ -419,7 +419,7 @@ func call(ctx context.Context, method, url, token string, body, out any) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	switch resp.StatusCode {
 	case http.StatusOK:
 		if out == nil {

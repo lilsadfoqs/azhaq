@@ -177,7 +177,7 @@ func getBody(u string) (int, []byte) {
 	if err != nil {
 		return 0, nil
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	b, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	return resp.StatusCode, b
 }

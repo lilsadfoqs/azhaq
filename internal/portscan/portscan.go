@@ -868,7 +868,7 @@ func (s *Scanner) failed(ctx context.Context, err error) portState {
 // probeConn is probe once the port has accepted: what it says, and what it
 // answers, name its service. It closes conn.
 func (s *Scanner) probeConn(ctx context.Context, host, ip string, port int, conn net.Conn, rtt time.Duration) (Open, portState) {
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	if selfConnect(conn) {
 		return Open{}, portClosed
 	}
@@ -997,11 +997,11 @@ func (s *Scanner) greetAgain(ctx context.Context, host, ip string, o *Open) {
 	conn, err := s.pd.TCP(ctx, host, addr)
 	if err != nil || selfConnect(conn) {
 		if err == nil {
-			conn.Close()
+			conn.Close() //nolint:errcheck // Best-effort resource teardown.
 		}
 		return
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	_ = conn.SetReadDeadline(time.Now().Add(s.lateGreeting()))
 	buf := make([]byte, 256)
 	n, _ := conn.Read(buf)

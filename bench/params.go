@@ -84,15 +84,15 @@ func plantedParams() (base string, truth map[string]map[string]bool, stop func()
 			http.NotFound(w, r)
 			return
 		}
-		fmt.Fprintf(w, "<html><title>%s</title><body>results", r.URL.Path)
+		fmt.Fprintf(w, "<html><title>%s</title><body>results", r.URL.Path) //nolint:errcheck // The client can disconnect before reading the fixture response.
 		for _, n := range ns {
 			if v := r.URL.Query().Get(n); v != "" {
-				fmt.Fprintf(w, "\n<p>%s applied</p>", n)
+				fmt.Fprintf(w, "\n<p>%s applied</p>", n) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			}
 		}
-		fmt.Fprint(w, "</body></html>")
+		fmt.Fprint(w, "</body></html>") //nolint:errcheck // The client can disconnect before reading the fixture response.
 	})}
-	go srv.Serve(ln)
+	go srv.Serve(ln) //nolint:errcheck // Fixture server ends when the test closes its listener.
 	return "http://" + ln.Addr().String(), truth, func() { _ = srv.Close() }
 }
 

@@ -577,7 +577,7 @@ func askRaw(ctx context.Context, raw string, session bool, limit int64) (Print, 
 	if err != nil {
 		return Print{}, "", nil, err
 	}
-	defer resp.Body.Close()
+	defer resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 	p := Print{Status: resp.StatusCode}
 	loc := strings.TrimSpace(resp.Header.Get("Location"))
 	p.Loc = locPath(raw, loc)
@@ -608,8 +608,8 @@ func (g *sessionGuard) tick(ctx context.Context) error {
 	if g.remote || g.renewing.Load() && renewing(ctx) {
 		return nil
 	}
-	g.gate.RLock() // waits while a check or a new sign-in runs
-	g.gate.RUnlock()
+	g.gate.RLock()   // waits while a check or a new sign-in runs
+	g.gate.RUnlock() //nolint:staticcheck // Barrier waits for the active session change before checking state.
 	g.mu.Lock()
 	lost := g.lost
 	g.mu.Unlock()

@@ -69,7 +69,7 @@ func DialSourceTLS(ctx context.Context, addr string, cfg *tls.Config) (net.Conn,
 	defer cancel()
 	tc := tls.Client(c, cfg)
 	if err := tc.HandshakeContext(hctx); err != nil {
-		c.Close()
+		c.Close() //nolint:errcheck // Best-effort resource teardown.
 		return nil, err
 	}
 	return tc, nil
@@ -206,7 +206,7 @@ func dialEither(ctx context.Context, d *net.Dialer, network, port string, primar
 			go func(left int) {
 				for j := 0; j < left; j++ {
 					if r := <-results; r.c != nil {
-						r.c.Close()
+						r.c.Close() //nolint:errcheck // Best-effort resource teardown.
 					}
 				}
 			}(n - i - 1)
@@ -230,7 +230,7 @@ var ipv6Routable = sync.OnceValue(func() bool {
 	if err != nil {
 		return false
 	}
-	defer c.Close()
+	defer c.Close() //nolint:errcheck // Best-effort resource teardown.
 	ip := c.LocalAddr().(*net.UDPAddr).IP
 	return ip.IsGlobalUnicast() && !ip.IsPrivate()
 })
@@ -319,7 +319,7 @@ func ConnectTargetTLS(ctx context.Context, addr string, cfg *tls.Config) (net.Co
 	}
 	tc := tls.Client(c, cfg)
 	if err := tc.HandshakeContext(ctx); err != nil {
-		c.Close()
+		c.Close() //nolint:errcheck // Best-effort resource teardown.
 		if !LegacyTLSNeeded(err) || cfg == nil || !cfg.InsecureSkipVerify || Spend(ctx) != nil {
 			return nil, err
 		}
@@ -330,7 +330,7 @@ func ConnectTargetTLS(ctx context.Context, addr string, cfg *tls.Config) (net.Co
 		host, _, _ := net.SplitHostPort(addr)
 		lc, lerr := legacyClient(ctx, c2, cfg, host)
 		if lerr != nil {
-			c2.Close()
+			c2.Close() //nolint:errcheck // Best-effort resource teardown.
 			return nil, fmt.Errorf("%w; fallback TLS client: %v", err, lerr)
 		}
 		return lc, nil

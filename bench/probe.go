@@ -79,22 +79,22 @@ func fleet(n int) (hosts []string, stop func()) {
 			switch {
 			case r.URL.Path == "/favicon.ico":
 				w.Header().Set("Content-Type", "image/x-icon")
-				w.Write([]byte{0, 0, 1, 0, 1, 0, byte(i), 0})
+				w.Write([]byte{0, 0, 1, 0, 1, 0, byte(i), 0}) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			case i%10 == 1 && r.URL.Path == "/": // redirects to a page of the same host
 				http.Redirect(w, r, "/landing", http.StatusMovedPermanently)
 			case i%10 == 2: // no front page
 				http.NotFound(w, r)
 			case i%10 == 3: // slow
 				time.Sleep(600 * time.Millisecond)
-				fmt.Fprintf(w, "<title>Fleet %d</title>slow", i)
+				fmt.Fprintf(w, "<title>Fleet %d</title>slow", i) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			default:
 				if i%10 == 4 {
 					w.Header().Set("X-Powered-By", "Express")
 				}
-				fmt.Fprintf(w, "<html><title>Fleet %d %s</title><body>host %d</body></html>", i, r.URL.Path, i)
+				fmt.Fprintf(w, "<html><title>Fleet %d %s</title><body>host %d</body></html>", i, r.URL.Path, i) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			}
 		})}
-		go srv.Serve(ln)
+		go srv.Serve(ln) //nolint:errcheck // Fixture server ends when the test closes its listener.
 		srvs = append(srvs, srv)
 		hosts = append(hosts, ln.Addr().String())
 	}
@@ -120,7 +120,7 @@ func confirmHTTP(host, scheme, status string) bool {
 		if err != nil {
 			continue
 		}
-		resp.Body.Close()
+		resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 		if fmt.Sprint(resp.StatusCode) == status {
 			return true
 		}
@@ -283,11 +283,11 @@ func (r *probeRow) probeAccounting(dir string, fl []string) {
 			if err != nil {
 				return
 			}
-			c.Write([]byte("\x00\x01binary"))
-			c.Close()
+			c.Write([]byte("\x00\x01binary")) //nolint:errcheck // The client can disconnect before reading the fixture response.
+			c.Close()                         //nolint:errcheck // Best-effort resource teardown.
 		}
 	}()
-	defer raw.Close()
+	defer raw.Close() //nolint:errcheck // Best-effort resource teardown.
 	closed := fmt.Sprintf("127.0.0.1:%d", freePorts(1)[0])
 	inputs := []string{fl[0], strings.TrimPrefix(red.URL, "http://"), closed, raw.Addr().String(), "azhaq-bench-nx.invalid", fl[0], "http://" + fl[5] + "/landing"}
 	f := filepath.Join(dir, "accounting.txt")

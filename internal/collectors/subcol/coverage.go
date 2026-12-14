@@ -45,12 +45,12 @@ func Chao1Basis(foundBy map[string][]string, dependent map[string]bool, keep fun
 				srcs[s] = true
 			}
 		}
-		switch {
-		case n == 0:
+		switch n {
+		case 0:
 			continue
-		case n == 1:
+		case 1:
 			f1++
-		case n == 2:
+		case 2:
 			f2++
 		}
 		observed++

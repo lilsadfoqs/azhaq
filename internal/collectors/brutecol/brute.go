@@ -309,8 +309,7 @@ func (p *Permute) Outputs() []string { return []string{"subdomains"} }
 func (p *Permute) Run(ctx context.Context, seed types.Seed, emit func(types.Observation) error) (types.RunMeta, error) {
 	host := normalize.Hostname(seed.Keys["fqdn"])
 	domain := normalize.RegistrableDomain(host)
-	p.mu.Lock()
-	p.mu.Unlock()
+
 	if domain == "" || host == domain || seed.Keys[types.ViaKey] == types.ViaPermute {
 		// A name a variation found is not varied again: that would compound
 		// guesses on guesses. A name a source gave stays, even when some

@@ -39,7 +39,7 @@ type deployLab struct {
 func startDeployLab(dir string) (*deployLab, error) {
 	if cmd := filepath.Join(os.Getenv("HOME"), "lab", "deploy"); fileExists(cmd) {
 		if resp, err := (&http.Client{Timeout: 3 * time.Second}).Get(deployLabURL + "/"); err == nil {
-			resp.Body.Close()
+			resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 			return &deployLab{base: deployLabURL, stop: func() {},
 				deploy: func(v string) error { return exec.Command(cmd, v).Run() }}, nil
 		}
@@ -62,7 +62,7 @@ func startDeployLab(dir string) (*deployLab, error) {
 		stop: func() { _ = p.Process.Kill(); _, _ = p.Process.Wait() }}
 	for i := 0; i < 50; i++ {
 		if c, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 200*time.Millisecond); err == nil {
-			c.Close()
+			c.Close() //nolint:errcheck // Best-effort resource teardown.
 			return l, nil
 		}
 		time.Sleep(100 * time.Millisecond)

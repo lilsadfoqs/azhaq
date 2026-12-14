@@ -63,7 +63,7 @@ func UseTestSources(srcs ...TestSource) (restore func()) {
 					return nil, err
 				}
 				_, _ = io.Copy(io.Discard, resp.Body)
-				resp.Body.Close()
+				resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
 			}
 			if ts.Delay > 0 && (ts.DelayDomain == "" || ts.DelayDomain == domain) {
 				select {

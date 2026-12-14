@@ -195,7 +195,7 @@ func (g *getter) get(ctx context.Context, raw string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer body.Close()
+	defer body.Close() //nolint:errcheck // Response cleanup after the read.
 	return io.ReadAll(io.LimitReader(body, 64<<20))
 }
 
@@ -277,15 +277,15 @@ func (g *getter) open(ctx context.Context, raw string) (io.ReadCloser, error) {
 		if resp.StatusCode == http.StatusOK {
 			body, why := answer.Screen(resp.Body)
 			if why != "" {
-				body.Close()
+				body.Close() //nolint:errcheck // Response cleanup after the read.
 				return nil, errAnswer{host: hostOf(raw), why: why}
 			}
 			return body, nil
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-		resp.Body.Close()
-		switch {
-		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable:
+		resp.Body.Close() //nolint:errcheck // Response cleanup after the read.
+		switch resp.StatusCode {
+		case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 			why := statusReason(resp)
 			hinted := retryAfter(resp.Header.Get("Retry-After"))
 			if hinted > 0 {
@@ -488,7 +488,7 @@ func waybackPage(ctx context.Context, g *getter, q url.Values, add func([]rec)) 
 	if err != nil {
 		return 0, err
 	}
-	defer body.Close()
+	defer body.Close() //nolint:errcheck // Response cleanup after the read.
 	cb := &countReader{r: body}
 	if _, err := cdxRows(cb, add); err != nil {
 		return cb.n, err

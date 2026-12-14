@@ -432,7 +432,7 @@ func (c Check) Execute(ctx context.Context, svc advisory.Service, dial DialFunc)
 	if err != nil {
 		return r, err
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
 	if l, ok := conn.(interface{ Label(proto string) }); ok {
 		l.Label(c.Service) // the ledger's probe line names the protocol

@@ -182,7 +182,7 @@ func ParsePorts(raw string) ([]PortSpec, error) {
 			case "http", "https":
 				scheme, item = strings.ToLower(s), rest
 			default:
-				return nil, fmt.Errorf("bad port %q: a scheme is http: or https:", item)
+				return nil, fmt.Errorf("bad port %q: a scheme is http: or https:", item) //nolint:staticcheck // Preserve the CLI diagnostic and spelling.
 			}
 		}
 		lo, hi := item, item

@@ -1119,7 +1119,7 @@ func (s *mcpServer) call(ctx context.Context, name string, a map[string]any, pro
 			return nil, err
 		}
 		if list != "" {
-			defer os.Remove(list)
+			defer os.Remove(list) //nolint:errcheck // Best-effort cleanup of temporary data.
 		}
 		r, err := s.run(ctx, progress, true, args...)
 		if err != nil {
@@ -1138,7 +1138,7 @@ func (s *mcpServer) call(ctx context.Context, name string, a map[string]any, pro
 		}
 		r, err := s.run(ctx, progress, true, args...)
 		if list != "" && (err != nil || r.summary["resume"] == nil) {
-			os.Remove(list) // nothing will read it again
+			os.Remove(list) //nolint:errcheck // Best-effort cleanup of temporary data. nothing will read it again
 		}
 		if err != nil {
 			return nil, err
@@ -1158,7 +1158,7 @@ func (s *mcpServer) call(ctx context.Context, name string, a map[string]any, pro
 			return nil, err
 		}
 		if list != "" && r.summary["resume"] == nil {
-			os.Remove(list) // the run is complete
+			os.Remove(list) //nolint:errcheck // Best-effort cleanup of temporary data. the run is complete
 		}
 		return s.mapped(ctx, r, db, limit, result)
 	case "azhaq_subdomains":
@@ -1206,9 +1206,11 @@ func (s *mcpServer) call(ctx context.Context, name string, a map[string]any, pro
 		if err != nil {
 			return nil, err
 		}
-		_, _ = f.WriteString(strings.Join(ts, "\n") + "\n")
-		f.Close()
-		defer os.Remove(f.Name())
+		_, err = f.WriteString(strings.Join(ts, "\n") + "\n")
+		if err = errors.Join(err, f.Close()); err != nil {
+			return nil, errors.Join(err, os.Remove(f.Name()))
+		}
+		defer os.Remove(f.Name()) //nolint:errcheck // Best-effort cleanup of temporary data.
 		r, err := s.runLedgered(ctx, progress, true, "probe", "-json", "-silent", "-l", f.Name())
 		if err != nil {
 			return nil, err
@@ -1498,7 +1500,7 @@ func (s *mcpServer) call(ctx context.Context, name string, a map[string]any, pro
 			return nil, err
 		}
 		if list != "" {
-			defer os.Remove(list)
+			defer os.Remove(list) //nolint:errcheck // Best-effort cleanup of temporary data.
 		}
 		// The server's budget holds for roles too: what is left of it is the
 		// budget of the whole command (the runs, the history reads, the replay).
@@ -1607,8 +1609,10 @@ func (s *mcpServer) targetArgs(a map[string]any) (args []string, list string, er
 		if err != nil {
 			return nil, "", err
 		}
-		_, _ = f.WriteString(strings.Join(ts, "\n") + "\n")
-		f.Close()
+		_, err = f.WriteString(strings.Join(ts, "\n") + "\n")
+		if err = errors.Join(err, f.Close()); err != nil {
+			return nil, "", errors.Join(err, os.Remove(f.Name()))
+		}
 		args, list = append(args, "-list", f.Name()), f.Name()
 	}
 	if len(args) == 0 {
@@ -1712,9 +1716,11 @@ func (s *mcpServer) wordsFile(a map[string]any, key string) (string, func(), err
 	if err != nil {
 		return "", func() {}, err
 	}
-	_, _ = f.WriteString(strings.Join(words, "\n") + "\n")
-	f.Close()
-	return f.Name(), func() { os.Remove(f.Name()) }, nil
+	_, err = f.WriteString(strings.Join(words, "\n") + "\n")
+	if err = errors.Join(err, f.Close()); err != nil {
+		return "", func() {}, errors.Join(err, os.Remove(f.Name()))
+	}
+	return f.Name(), func() { os.Remove(f.Name()) }, nil //nolint:errcheck // Best-effort cleanup of temporary data.
 }
 
 // mapped is what azhaq_map and azhaq_resume return: the run's summary and
@@ -1811,7 +1817,7 @@ func (s *mcpServer) workspaceStatus(ws, path string, rec runRecord) map[string]a
 	}
 	p, err := st.Progress()
 	again := st.GetMeta(fuzzResumeKey) != ""
-	st.Close()
+	st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if err != nil {
 		row["state"], row["detail"] = "unknown", err.Error()
 		return row
@@ -1848,7 +1854,7 @@ func (s *mcpServer) resumable(db string) (string, error) {
 		return "", err
 	}
 	_, args, _, ok, err := st.Resumable()
-	st.Close()
+	st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if err != nil {
 		return "", err
 	}

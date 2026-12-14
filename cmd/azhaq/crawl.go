@@ -109,7 +109,7 @@ func cmdCrawl(args []string) error {
 	more := []string(urls)
 	sweeping := fs.Lookup("sweep").Value.String() == "true"
 	var targets []string
-	if !(sweeping && len(more) == 0 && *list == "") { // -sweep alone does not wait for stdin
+	if !(sweeping && len(more) == 0 && *list == "") { //nolint:staticcheck // Keep the negated group together as a single exclusion. -sweep alone does not wait for stdin
 		if targets, err = inputs(more, *list); err != nil {
 			return err
 		}
@@ -275,7 +275,7 @@ func cmdCrawl(args []string) error {
 		}
 		fc := folder.Class(r)
 		// A hint or a named URL is listed only because -hints asks for it.
-		if fc != "" && foldView && listedClass(r) && !(fc == engine.FoldBeyondDepth && (outOpts.showAssets || outOpts.assets)) && out.keep(r.Entity.Key) {
+		if fc != "" && foldView && listedClass(r) && !(fc == engine.FoldBeyondDepth && (outOpts.showAssets || outOpts.assets)) && out.keep(r.Entity.Key) { //nolint:staticcheck // Keep the negated group together as a single exclusion.
 			foldedRows = append(foldedRows, r)
 			classed = append(classed, r)
 			continue
@@ -857,7 +857,7 @@ func (c *crawlOutput) keep(raw string) bool {
 		if !o.match[ext] {
 			return false
 		}
-	case o.deny[ext], o.defDeny[ext] && !(c.json && !o.jsonl) && !(o.assets && assetExt(ext)):
+	case o.deny[ext], o.defDeny[ext] && !(c.json && !o.jsonl) && !(o.assets && assetExt(ext)): //nolint:staticcheck // Keep the negated group together as a single exclusion.
 		// -json lists the map's rows as they are: the default list is for the lines a crawler prints.
 		return false
 	}
@@ -1127,14 +1127,14 @@ func (c *crawlOutput) store(raw string, methods []string) {
 				}
 				c.files[file] = f
 			}
-			fmt.Fprintln(f, v)
+			cliOutput.wrote(fmt.Fprintln(f, v))
 		}
 	}
 }
 
 func (c *crawlOutput) close() error {
 	for _, f := range c.files {
-		f.Close()
+		cliOutput.check(f.Close())
 	}
 	return c.w.close()
 }
@@ -1219,7 +1219,7 @@ func (a *answerStore) tap(raw string, res fetch.Result) {
 	if err := os.MkdirAll(hostDir, 0o755); err == nil {
 		err = os.WriteFile(filepath.Join(hostDir, name), []byte(b.String()), 0o644)
 		if err == nil {
-			fmt.Fprintf(a.idx, "%s/%s %s (%d)\n", u.Hostname(), name, raw, res.Status)
+			cliOutput.wrote(fmt.Fprintf(a.idx, "%s/%s %s (%d)\n", u.Hostname(), name, raw, res.Status))
 			a.n++
 			return
 		}
@@ -1230,7 +1230,7 @@ func (a *answerStore) tap(raw string, res fetch.Result) {
 }
 
 func (a *answerStore) close() error {
-	a.idx.Close()
+	cliOutput.check(a.idx.Close())
 	return a.err
 }
 

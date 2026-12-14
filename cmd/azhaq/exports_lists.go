@@ -63,10 +63,10 @@ func checkCoverage(list string) error {
 func (o listOpts) line(w io.Writer, field, key, cov string, status int, source string) {
 	if o.json {
 		b, _ := json.Marshal(map[string]any{field: key, "coverage": cov, "status": status, "source": source})
-		fmt.Fprintf(w, "%s\n", b)
+		cliOutput.wrote(fmt.Fprintf(w, "%s\n", b))
 		return
 	}
-	fmt.Fprintln(w, key)
+	cliOutput.wrote(fmt.Fprintln(w, key))
 }
 
 // answeredLive says the run got an answer for the URL that was not gone: its

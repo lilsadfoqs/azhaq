@@ -57,7 +57,7 @@ func (f *shotFronts) front(target string) string {
 		f.total.Add(1)
 		up.ServeHTTP(w, r)
 	})}
-	go srv.Serve(ln)
+	go srv.Serve(ln) //nolint:errcheck // Fixture server ends when the test closes its listener.
 	f.stops = append(f.stops, func() { _ = srv.Close() })
 	u.Host = ln.Addr().String()
 	return u.String()
@@ -103,12 +103,12 @@ func shotPages() (base string, stop func()) {
 	}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p, ok := pages[r.URL.Path]; ok {
-			fmt.Fprint(w, p)
+			fmt.Fprint(w, p) //nolint:errcheck // The client can disconnect before reading the fixture response.
 			return
 		}
 		http.NotFound(w, r)
 	})}
-	go srv.Serve(ln)
+	go srv.Serve(ln) //nolint:errcheck // Fixture server ends when the test closes its listener.
 	return "http://" + ln.Addr().String(), func() { _ = srv.Close() }
 }
 
@@ -213,7 +213,7 @@ func countShots(dir string) int {
 			continue
 		}
 		img, _, err := image.Decode(fh)
-		fh.Close()
+		fh.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 		if err != nil {
 			continue
 		}

@@ -97,7 +97,7 @@ func proxyFailed(err error) bool {
 		return false // the proxy's reply about the target
 	}
 	var ne net.Error
-	return !(errors.As(oe.Err, &ne) && ne.Timeout()) && !errors.Is(oe.Err, context.DeadlineExceeded)
+	return (!errors.As(oe.Err, &ne) || !ne.Timeout()) && !errors.Is(oe.Err, context.DeadlineExceeded)
 }
 
 // CanBindSource says ip can be the source of a scan's connects: a socket binds
@@ -292,10 +292,10 @@ func (d *PortDialer) takeReservedMany(addrs []string, got []bool) {
 
 func (d *PortDialer) takeLocked(addr string) bool {
 	n := d.pre[addr]
-	switch {
-	case n == 0:
+	switch n {
+	case 0:
 		return false
-	case n == 1:
+	case 1:
 		delete(d.pre, addr) // a used entry is not kept: a full range left 65,535
 	default:
 		d.pre[addr] = n - 1
@@ -355,14 +355,14 @@ func (d *PortDialer) tls(ctx context.Context, host, addr string, cfg *tls.Config
 	if legacy {
 		lc, err := legacyClient(hctx, c, cfg, hostOfAddr(addr))
 		if err != nil {
-			c.Close()
+			c.Close() //nolint:errcheck // Best-effort resource teardown.
 			return nil, err
 		}
 		return d.listed(ctx, host, addr, true)(lc, nil)
 	}
 	tc := tls.Client(c, cfg)
 	if err := tc.HandshakeContext(hctx); err != nil {
-		c.Close()
+		c.Close() //nolint:errcheck // Best-effort resource teardown.
 		return nil, err
 	}
 	return d.listed(ctx, host, addr, true)(tc, nil)
@@ -393,7 +393,7 @@ func (d *PortDialer) UDP(ctx context.Context, host string, raddr *net.UDPAddr) (
 		return nil, err
 	}
 	if err := ledger.UDP(ctx, host, raddr.String()); err != nil {
-		c.Close()
+		c.Close() //nolint:errcheck // Best-effort resource teardown.
 		Refund()
 		return nil, err
 	}
@@ -417,7 +417,7 @@ func (d *PortDialer) UDPAnySource(ctx context.Context, host string, raddr *net.U
 		return nil, err
 	}
 	if err := ledger.UDP(ctx, host, raddr.String()); err != nil {
-		c.Close()
+		c.Close() //nolint:errcheck // Best-effort resource teardown.
 		Refund()
 		return nil, err
 	}

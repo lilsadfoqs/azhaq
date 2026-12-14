@@ -112,7 +112,7 @@ func queryCrtsh(ctx context.Context, domain string, via *url.URL, budget time.Du
 	if err != nil {
 		return nil, 0, err
 	}
-	defer db.Close()
+	defer db.Close() //nolint:errcheck // Release the database handle after the operation.
 	return namesFromDB(ctx, db, domain, budget, limit)
 }
 
@@ -124,7 +124,7 @@ func namesFromDB(ctx context.Context, db *sql.DB, domain string, budget time.Dur
 	if err != nil {
 		return nil, 0, err
 	}
-	defer conn.Close()
+	defer conn.Close() //nolint:errcheck // Best-effort resource teardown.
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf("SET statement_timeout = %d;", budget.Milliseconds())); err != nil {
 		return nil, 0, err
 	}
@@ -136,7 +136,7 @@ func namesFromDB(ctx context.Context, db *sql.DB, domain string, budget time.Dur
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	defer rows.Close() //nolint:errcheck // Best-effort resource teardown.
 	var names []string
 	n := 0
 	for rows.Next() {

@@ -374,9 +374,7 @@ func (h *sourceHealth) archivesNote() string {
 	note := "URLs by archive: " + strings.Join(parts, ", ")
 	if h.failures() > 0 {
 		var failed []string
-		for _, n := range slices.Sorted(maps.Keys(h.FailedSources)) {
-			failed = append(failed, n)
-		}
+		failed = append(failed, slices.Sorted(maps.Keys(h.FailedSources))...)
 		if h.Answered > 0 {
 			// "partial" is what complete:false means: an archive cut after it
 			// gave URLs. One that failed at once left nothing in doubt.

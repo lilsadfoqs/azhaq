@@ -283,7 +283,7 @@ func (p *parser) call(name string) (*node, error) {
 	}
 	p.next() // (
 	var args []*node
-	if t := p.peek(); !(t.kind == 'o' && t.text == ")") {
+	if t := p.peek(); t.kind != 'o' || t.text != ")" {
 		for {
 			a, err := p.expr(0)
 			if err != nil {

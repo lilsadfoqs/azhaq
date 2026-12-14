@@ -101,7 +101,7 @@ func keptBodyOf(hash string) (body []byte, ctype string, cut, ok bool) {
 	if err != nil {
 		return nil, "", false, false
 	}
-	defer r.Close()
+	defer r.Close() //nolint:errcheck // Read handle or cleanup after an earlier error.
 	body, err = io.ReadAll(r)
 	return body, kb.ctype, kb.cut, err == nil
 }
@@ -433,7 +433,7 @@ func saveEvidence(dir string, roles []role, rows []roleRow) error {
 	if err != nil {
 		return err
 	}
-	defer ev.Close()
+	defer ev.Close() //nolint:errcheck // Release the database handle after the operation.
 	rd := newRedactor(roles)
 	var out []store.EvidenceRow
 	names := make([]string, len(roles))
@@ -498,7 +498,7 @@ func cmdRolesShow(args []string) error {
 	if err != nil {
 		return usagef("%v: give the -dir of a roles run", err)
 	}
-	defer ev.Close()
+	defer ev.Close() //nolint:errcheck // Release the database handle after the operation.
 	m := strings.ToUpper(*method)
 	if m == http.MethodGet {
 		m = ""

@@ -267,12 +267,16 @@ func writeJSONFile(path string, v any) error {
 
 var csvStatic = []string{"url", "redirectlocation", "position", "status_code", "content_length", "content_words", "content_lines", "content_type", "duration", "resultfile", "Ffufhash"}
 
-func writeCSV(path string, r Report, encode bool) error {
+func writeCSV(path string, r Report, encode bool) (err error) {
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}()
 	w := csv.NewWriter(f)
 	if err := w.Write(append(append([]string{}, r.Keywords...), csvStatic...)); err != nil {
 		return err
@@ -367,12 +371,16 @@ func writeMarkdown(path string, r Report) error {
 	return writePage(path, "output.md", markdownTemplate, pageOf(r))
 }
 
-func writePage(path, name, text string, p page) error {
+func writePage(path, name, text string, p page) (err error) {
 	f, err := os.Create(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}()
 	t, err := template.New(name).Delims("{{", "}}").Parse(text)
 	if err != nil {
 		return err

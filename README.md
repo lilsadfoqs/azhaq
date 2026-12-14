@@ -19,6 +19,7 @@
 <p align="center">
   <a href="https://lilsadfoqs.github.io/azhaq/">Website</a> ·
   <a href="#install">Install</a> ·
+  <a href="docs/FIT.md">Who it's for</a> ·
   <a href="docs/START.md">Start here</a> ·
   <a href="docs/">Documentation</a> ·
   <a href="#benchmark">Benchmark</a> ·
@@ -32,7 +33,7 @@
   </picture>
 </p>
 
-azhaq is one Go binary for reconnaissance. It stands in for subfinder, dnsx, httpx, katana, ffuf, gau, arjun, naabu, gowitness, asnmap and notify, with their flags and JSON field names. It adds what that chain does not do. It maps the routes an app's JavaScript calls and compares what each of your accounts may read and write. It holds every request to a scope and a budget, and records what it sent. Everything lands in one SQLite workspace you can query, export and diff.
+azhaq is one Go binary for reconnaissance. For the [measured jobs](docs/FIT.md), it stands in for subfinder, dnsx, httpx, katana, ffuf, gau, arjun, naabu, gowitness and notify, with their flags and JSON field names. It adds what that chain does not do. It maps the routes an app's JavaScript calls and compares what each of your accounts may read and write. It holds every request to a scope and a budget, and records what it sent. Everything lands in one SQLite workspace you can query, export and diff.
 
 ## Try it
 
@@ -73,7 +74,7 @@ A command hands its targets to the engine. The engine runs the collectors of eig
 
 ## Capabilities
 
-| | Capability | What it does | Replaces |
+| | Capability | What it does | Related tools |
 | --- | --- | --- | --- |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/glyphs/sources-dark.svg"><img src="docs/media/glyphs/sources-light.svg" width="22" height="22" alt=""></picture> | **Sources** | Query public sources for names, archived URLs, ownership and search records. | subfinder, gau |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/glyphs/names-dark.svg"><img src="docs/media/glyphs/names-light.svg" width="22" height="22" alt=""></picture> | **Names** | Resolve names; expand subdomains; find ASN prefixes and reverse DNS names. | dnsx, asnmap |
@@ -111,7 +112,7 @@ Each has a recipe in [docs/RECIPES.md](docs/RECIPES.md).
 
 The drop-in commands take your tools' flags and print their JSON field names. [docs/MIGRATING.md](docs/MIGRATING.md) puts each tool's flags next to azhaq's, says what differs on purpose and gives three command lines for each. `azhaq docs migrating` prints it offline.
 
-### What each replaces
+### Related commands
 
 | If you use | Run | Also |
 | --- | --- | --- |
@@ -130,9 +131,9 @@ The drop-in commands take your tools' flags and print their JSON field names. [d
 ## What it adds
 
 - **Routes other crawlers miss.** On OWASP Juice Shop v20.3.0, started fresh, azhaq finds 70 of the 77 routes the server defines that its frontend calls. It lists their methods and body fields, and names the script line that calls each. katana with its jsluice parser (`-jc -jsl`) lists 1. Grepping the scripts it fetched for quoted paths gives 37, as bare strings. It also saves reading bundles by hand.
-- **Access control with evidence.** [`azhaq roles`](docs/commands/roles.md) signs in as each of your accounts, reuses each session against the others, and reports `[bob reads alice's object]` with why the object is alice's. It stands in for Autorize and for diffing Burp histories. `-replay-writes` extends this to writes.
+- **Access control with evidence.** [`azhaq roles`](docs/commands/roles.md) signs in as each of your accounts, reuses each session against the others, and reports `[bob reads alice's object]` with why the object is alice's. `-replay-writes` extends this to writes.
 - **Where to look first.** [`azhaq hunt`](docs/commands/hunt.md) ranks what the run named on each listener (product, version, advisory) and the mapped routes, hosts and files, each with the reasons for its score and the command to run next.
-- **The API routes a deploy added.** [`azhaq watch`](docs/commands/watch.md) compares the routes scripts call from one run to the next and ties each change to the script that calls it. It stands in for cron and diff.
+- **The API routes a deploy added.** [`azhaq watch`](docs/commands/watch.md) compares the routes scripts call from one run to the next and ties each change to the script that calls it.
 - **A finding as a submission.** [`azhaq report`](docs/commands/report.md) writes each cross-role finding as a Markdown report: steps with curl, evidence, control, impact and remediation, in place of a template filled by hand.
 - **Takeover candidates flagged.** A CNAME to a cloud name that no longer exists, a domain nobody holds, or a hosting service's page for an unclaimed name is listed with its evidence. Even a plain `subs -live` flags them.
 
@@ -400,6 +401,47 @@ The Juice Shop truth is the 77 routes its server defines that its frontend calls
 - katana runs as `katana -u URL -d 3 -jc -jsl -silent -nc -timeout 10 -c 10`.
 
 `go run ./bench -readme` writes the table above from the newest record in `bench/history`, so its numbers cannot drift from a run. The reference commands are pinned in `bench/tools.go`. The polite path and fuzz sweeps send a short list, not 4,747 words, because at 5 requests per second that is 16 minutes a tool and app.
+
+<!-- compete:begin -->
+### Head-to-head
+
+Latest successful run on file for each group. Tool links open the command lines at the measured commit. Counts and seconds are totals across samples, memory is the highest peak. **Behind** marks a lower count or higher cost than a reference in the same comparison. Route totals overlap across tools. A dash means unreported. Request totals were unavailable. The logs counted TCP connections separately.
+
+[passive p0b](https://github.com/lilsadfoqs/azhaq/actions/runs/48217260332) · 2026-12-09 · v0.29.0-27-g694c55a0 · [694c55a0](bench/compete/p0b.json)
+
+| Job | Command | Count | Seconds | Peak MB | Requests | Failed runs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Confirmed names | [azhaq-subs](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 6,392 | 368 **Behind** | 239 **Behind** | — | 0/12 |
+| Confirmed names | [amass](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 717 | 6,814 | 418 | — | 0/12 |
+| Confirmed names | [assetfinder](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 344 | 111 | 10 | — | 0/12 |
+| Confirmed names | [bbot](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 2,578 | 2,188 | 341 | — | 0/12 |
+| Confirmed names | [subfinder](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 5,733 | 491 | 59 | — | 0/12 |
+| Reported URLs | [azhaq-urls](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 3,378,489 | 1,597 **Behind** | 1,398 **Behind** | — | 8/12 |
+| Reported URLs | [gau](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 134,758 | 1,816 | 266 | — | 0/12 |
+| Reported URLs | [waybackurls](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 0 | 121 | 4 | — | 0/12 |
+
+[sites s0](https://github.com/lilsadfoqs/azhaq/actions/runs/48138623353) · 2026-12-08 · v0.29.0-27-g694c55a0 · [694c55a0](bench/compete/s0.json)
+
+| Job | Command | Count | Seconds | Peak MB | Requests | Failed runs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Confirmed routes | [azhaq-run](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 445 **Behind** | 2,356 **Behind** | 219.7 **Behind** | — | — |
+| Confirmed routes | [zap](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 492 | 459.6 | 12.4 | — | — |
+| Confirmed routes | [nuclei](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 23 | 6,323.6 | 522.2 | — | — |
+| Confirmed routes | [azhaq-crawl](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 395 | 120.6 | 179.3 **Behind** | — | — |
+| Confirmed routes | [katana](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 300 | 282.9 | 73.5 | — | — |
+| Confirmed routes | [azhaq-dirs](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 113 **Behind** | 5,199.3 | 44.2 **Behind** | — | — |
+| Confirmed routes | [ffuf](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 118 | 5,756.1 | 10.9 | — | — |
+| Parameters | [azhaq-params](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 14 | 454.8 | 31.4 | — | — |
+| Parameters | [arjun](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 7 | 6,289.2 | 35.4 | — | — |
+
+[estate e0b](https://github.com/lilsadfoqs/azhaq/actions/runs/48138611753) · 2026-12-08 · v0.29.0-27-g694c55a0 · [694c55a0](bench/compete/e0b.json)
+
+| Job | Command | Count | Seconds | Peak MB | Requests | Failed runs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Planted issues named | [azhaq](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/estate.sh) | 28/48 **Behind** | 368.7 | 1,082.4 | — | — |
+| Planted issues named | [stack](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/estate.sh) | 31/48 | 18,889.7 | 5,725.4 | — | — |
+
+<!-- compete:end -->
 
 ## Documentation
 

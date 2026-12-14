@@ -132,7 +132,7 @@ func keepFuzzFailures(path string, t *fuzzFailures, argv []string) error {
 	if err != nil {
 		return err
 	}
-	defer st.Close()
+	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
 	if _, err := fuzzRun(st, argv); err != nil {
 		return err
 	}

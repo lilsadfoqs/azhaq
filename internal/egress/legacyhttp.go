@@ -140,7 +140,7 @@ func (g *guarded) legacyDial(ctx context.Context, network, addr string) (net.Con
 	host, _, _ := net.SplitHostPort(addr)
 	lc, err := legacyClient(ctx, conn, g.base.TLSClientConfig, host)
 	if err != nil {
-		conn.Close()
+		conn.Close() //nolint:errcheck // Best-effort resource teardown.
 		return nil, err
 	}
 	return lc, nil

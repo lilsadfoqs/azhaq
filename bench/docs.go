@@ -62,7 +62,7 @@ func benchDocs() *docsRow {
 		text["plan -json"] = string(out)
 	}
 	mcpDir, _ := os.MkdirTemp("", "azhaq-bench-docs-")
-	defer os.RemoveAll(mcpDir)
+	defer os.RemoveAll(mcpDir) //nolint:errcheck // Best-effort cleanup of temporary data.
 	mcp := exec.Command(azhaq, "mcp", "-unlocked", "-dir", mcpDir)
 	mcp.Stdin = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"bench","version":"1"}}}` + "\n" +
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}` + "\n" + `{"jsonrpc":"2.0","id":2,"method":"tools/list"}` + "\n")

@@ -245,7 +245,7 @@ func (r *pageLog) logged(ev *runtime.EventConsoleAPICalled) {
 	var parts []string
 	for _, a := range ev.Args {
 		switch {
-		case a.Value != nil && len(a.Value) > 0:
+		case len(a.Value) > 0:
 			var s string
 			if json.Unmarshal(a.Value, &s) == nil {
 				parts = append(parts, s)

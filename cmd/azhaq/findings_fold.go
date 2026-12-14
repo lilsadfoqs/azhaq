@@ -44,7 +44,7 @@ func foldAnswers(rows []engine.MapEntry, addrs, hashes map[string]string, recs [
 		}
 		excerpt := ""
 		if r.Proof != nil {
-			excerpt = r.Proof.Excerpt
+			excerpt = r.Excerpt
 		}
 		// What else must be equal: the same kind of record about the same
 		// thing (two secrets of one script are two records).

@@ -1,0 +1,113 @@
+{
+  "tag": "e0b",
+  "date": "2026-12-08T19:08:59Z",
+  "commit": "694c55a02b4b69543a544c04cf8db212b3ce96b2",
+  "version": "v0.29.0-27-g694c55a0",
+  "run": 48138611753,
+  "samples": [
+    {
+      "job": 147827734186,
+      "kind": "estate",
+      "sample": "1",
+      "side": "azhaq",
+      "seconds": 159.5,
+      "peak_mb": 1082.4,
+      "tcp_connections": 925163,
+      "identified": 9,
+      "of": 12,
+      "product": 5,
+      "version": 2
+    },
+    {
+      "job": 147827735491,
+      "kind": "estate",
+      "sample": "1",
+      "side": "stack",
+      "seconds": 5159.5,
+      "peak_mb": 5725.4,
+      "tcp_connections": 3000370,
+      "identified": 7,
+      "of": 12,
+      "product": 6,
+      "version": 4
+    },
+    {
+      "job": 147827735647,
+      "kind": "estate",
+      "sample": "2",
+      "side": "stack",
+      "seconds": 6106.8,
+      "peak_mb": 5509.8,
+      "tcp_connections": 3077843,
+      "identified": 10,
+      "of": 12,
+      "product": 7,
+      "version": 4
+    },
+    {
+      "job": 147827736152,
+      "kind": "estate",
+      "sample": "2",
+      "side": "azhaq",
+      "seconds": 99.8,
+      "peak_mb": 981.0,
+      "tcp_connections": 928678,
+      "identified": 7,
+      "of": 12,
+      "product": 7,
+      "version": 5
+    },
+    {
+      "job": 147827736617,
+      "kind": "estate",
+      "sample": "3",
+      "side": "stack",
+      "seconds": 3390.8,
+      "peak_mb": 4210.2,
+      "tcp_connections": 2339754,
+      "identified": 5,
+      "of": 12,
+      "product": 4,
+      "version": 2
+    },
+    {
+      "job": 147827736708,
+      "kind": "estate",
+      "sample": "3",
+      "side": "azhaq",
+      "seconds": 33.4,
+      "peak_mb": 859.6,
+      "tcp_connections": 862263,
+      "identified": 4,
+      "of": 12,
+      "product": 6,
+      "version": 2
+    },
+    {
+      "job": 147827736992,
+      "kind": "estate",
+      "sample": "4",
+      "side": "azhaq",
+      "seconds": 76.0,
+      "peak_mb": 1006.1,
+      "tcp_connections": 924869,
+      "identified": 8,
+      "of": 12,
+      "product": 6,
+      "version": 4
+    },
+    {
+      "job": 147827737370,
+      "kind": "estate",
+      "sample": "4",
+      "side": "stack",
+      "seconds": 4232.6,
+      "peak_mb": 4408.2,
+      "tcp_connections": 2812695,
+      "identified": 9,
+      "of": 12,
+      "product": 5,
+      "version": 4
+    }
+  ]
+}
