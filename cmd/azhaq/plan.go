@@ -139,7 +139,10 @@ type planRequests struct {
 	MaxNames int      `json:"max_names,omitempty"` // names found under the domains looked up at most
 	Cap      int64    `json:"cap"`                 // requests to the targets at most; 0: no cap
 	CapBy    string   `json:"cap_by,omitempty"`
-	scoped   bool
+	// Stages is how the cap is shared by stage, when there is a cap and the
+	// built-in sweep runs.
+	Stages *budgetSplit `json:"budget_stages,omitempty"`
+	scoped bool
 }
 
 // sendLimits are the options that bound or change what a run sends to its
@@ -650,6 +653,11 @@ func planFor(cat *catalog.Catalog, seeds []types.Seed, b engine.Budgets, paths [
 		if !send.noFavicon {
 			p.Requests.PerService++
 		}
+	}
+	if send.max > 0 && runs("azhaq-paths") {
+		sh := splitBudget(send.max, webServices(seeds), !send.noFavicon, pathscol.DescriptionChecks(p.Paths), len(p.Paths), p.ProductChecks+p.ExposureChecks)
+		sh.by = strings.SplitN(p.Requests.CapBy, ";", 2)[0]
+		p.Requests.Stages, p.Estimate.split = &sh, &sh
 	}
 	return p
 }

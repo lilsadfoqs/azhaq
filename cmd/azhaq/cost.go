@@ -133,7 +133,8 @@ type costEstimate struct {
 	// Permute is the size of -permute's job, when it is planned.
 	Permute *permuteCost `json:"permute,omitempty"`
 	ceil    ceiling
-	cap     int64 // -max-requests: the most requests, connects and datagrams a run sends to its targets
+	cap     int64        // -max-requests: the most requests, connects and datagrams a run sends to its targets
+	split   *budgetSplit // how the cap is shared by stage, when the sweep is bound by it
 }
 
 // ceiling is the most a part of an estimate sends, from the flags that bound
@@ -901,7 +902,12 @@ const permuteOpen = "variations of the names the sources and lookups find (-perm
 // printEstimate says the estimate in plain text, one line a stage.
 func printEstimate(w io.Writer, lead string, est costEstimate) {
 	cliOutput.wrote(fmt.Fprintln(w, lead+atLeastPrefix(est.AtLeast)+est.Total.String()+atLeastWord(est.AtLeast)+ceilingWord(est.AtMost, est.AtMostBy, est.AtMostOwn, est.NoCeiling, "", est.cap)))
-	if est.cap > 0 {
+	switch {
+	case est.split != nil:
+		for _, l := range est.split.lines() {
+			cliOutput.wrote(fmt.Fprintln(w, l))
+		}
+	case est.cap > 0:
 		cliOutput.wrote(fmt.Fprintf(w, "  shared budget: %d across stages. Stage ceilings are not reservations.\n", est.cap))
 	}
 	for _, st := range est.Stages {
@@ -1121,9 +1127,13 @@ func stageOfKey(k ledger.SpentKey) string {
 // costReport is the summary's account of the cost: what each stage was
 // estimated to send, and what it sent.
 type costReport struct {
-	cap      int64
-	Estimate *amount `json:"estimate,omitempty"` // the total, when the command estimated
-	AtLeast  bool    `json:"estimate_at_least,omitempty"`
+	cap int64
+	// shareNote: how the sweep spent its share of the cap, for the budget note.
+	shareNote string
+	// shareSpent: the refusals were of the sweep's share, not of the whole budget.
+	shareSpent bool
+	Estimate   *amount `json:"estimate,omitempty"` // the total, when the command estimated
+	AtLeast    bool    `json:"estimate_at_least,omitempty"`
 	// AtMost: the most the command was bounded to send, as the estimate has it.
 	AtMost    *int64      `json:"at_most,omitempty"`
 	AtMostBy  string      `json:"at_most_by,omitempty"`
@@ -1265,7 +1275,7 @@ func (c *costReport) lines() []string {
 		}
 		line := fmt.Sprintf("%s: sent %s", st.Stage, act)
 		if st.BudgetRefused {
-			line += " (request budget exhausted)"
+			line += map[bool]string{false: " (request budget exhausted)", true: " (the sweep's share of the request budget is spent)"}[c.shareSpent]
 		}
 		if st.Estimate != nil {
 			line += fmt.Sprintf(" (estimated %s%s%s%s)", atLeastPrefix(st.AtLeast), st.Estimate, map[bool]string{true: " and what the answers lead to"}[st.AtLeast], ceilingWordIn(st.AtMost, st.AtMostBy, st.AtMostOwn, st.NoCeiling, st.NotCounted, c.cap, true)+expectedWord(st.Expected))

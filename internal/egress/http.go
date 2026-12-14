@@ -184,6 +184,9 @@ func (g *guarded) check(req *http.Request) error {
 	if err := admitGuess(req); err != nil {
 		return err
 	}
+	if err := admitSweep(req); err != nil {
+		return err
+	}
 	return p.checkRequest(req, g.sni)
 }
 
