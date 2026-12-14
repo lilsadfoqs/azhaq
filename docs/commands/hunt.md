@@ -49,15 +49,15 @@ rank  score  key  reason; reason  → check: WHAT WOULD PROVE IT  → next: COMM
 
 A `dangling-dns` lead whose target is under a zone of the takeover table is listed before the identifications, under `leads ranked ahead of the identifications (K of N)`; the header above then reads `leads (M of N)`.
 
-A reason is `signal: detail`. With `-json`, stdout holds one object per row. The summary goes to stderr, as JSON with `-json`, and counts `rows` and, apart, the `tiers` of the rows printed: `findings`, `identifications` and `leads`. When the list leaves rows out, a note says how many rows had a signal, counts them by tier, says how many are left out, counts those by label (an identification by its label, or as `identification, no advisory`; any other row by its heaviest signal) and gives the `-limit` that prints them all.
+A reason is `signal: detail`. With `-json`, stdout holds one object per row. The summary goes to stderr, as JSON with `-json`, and counts `rows` and, apart, the `tiers` of the rows printed: `findings`, `identifications` and `leads`. When the list leaves rows out, a note says how many rows had a signal, counts them by tier, says how many are left out, counts those by label (an identification as `identification, ` and its label; any other row by its heaviest signal) and gives the `-limit` that prints them all.
 
 The tier counts are `report -findings`' own function, run on hunt's rows, so a finding is one in both and a row both list has the same tier; every finding is a row of a record `report -findings` lists, one for each (a stack trace, SQL error text or a debug page in a 5xx, a directory listing, a GraphQL schema read, a dangling name the service's own answer showed unclaimed, a `-roles` verdict), so the run's summary, its `next` line, `hunt` and `report -findings` count the same findings on one workspace, each with the same severity, excerpt, `reproduce` command and tier. A `-roles` verdict is in the count when `report -findings -roles` is given the same file. The three counts are not of the same rows: `hunt` counts listeners (one for each product) and the routes and hosts with a signal, and `report -findings` counts issues (an advisory a read settled, a service's unchecked matches) and the hints and checks it lists, including scripts and routes that hunt never ranks. The summary says which in `identifications_of` and `leads_of`, and the text summary in a `counted:` line, so 889 leads in one and 671 in the other are not a disagreement. `hunt` prints one row for each listener it counts, so its counts have no second number; the headline of `report -findings` gives the issues and, in brackets, the records its JSONL lists where a tier has more (`2 identifications (17 records)`), and does not call a count a stored row.
 
 ```
 $ azhaq hunt -db app.db
-identifications (2): what the run named on each listener; the label says how far a read settled the advisory (version-only: the version is in range, nothing checked)
+identifications (2): what the run named on each listener; the label says how far a read settled the advisory (version-only: the version is in range, nothing checked; named: no advisory matched)
   1   79  192.0.2.12:8161  identified: ActiveMQ 5.15.0; advisory: CVE-2023-46604 version-only, known exploited (CISA KEV), CVSS 10.0; 14 advisories match this version, then CVE-2022-41678 (version-only, CVSS 8.8), CVE-2021-26117 (conditional, CVSS 7.5) and 11 more: 9 version-only, 2 conditional; azhaq report -findings -db app.db lists them; proof: Server: Jetty(9.4.z-SNAPSHOT)  → next: curl -sS -i --max-time 10 'http://192.0.2.12:8161/'
-  2   10  192.0.2.14:3000  identified: Express (no version seen); proof: HTTP/1.0 200 OK  → next: curl -sS -i --max-time 10 'http://192.0.2.14:3000/'
+  2   10  192.0.2.14:3000  identified: Express (no version seen); named: no advisory can be matched without a version; proof: HTTP/1.0 200 OK  → next: curl -sS -i --max-time 10 'http://192.0.2.14:3000/'
 leads (2): inferred from a name, a path or a guess; each names the check that would prove it
   3   57  http://app/api/orders/{id}  object-id: {id} in the path; path-data: "orders" in /api/orders/{id}, named, not requested; unauth-write: DELETE: nothing that names it asks for credentials (not tried)  → check: GET it with the sessions of two roles (azhaq roles): one's data must not come back to the other  → next: azhaq roles -role anon -role 'user=Authorization: Bearer …' -- -url http://app/
   4   33  http://app/api/v2/export  object-id: identifier parameter userId; unauth-write: POST: nothing that names it asks for credentials (not tried); input: takes format, userId  → check: GET it with the sessions of two roles (azhaq roles): one's data must not come back to the other  → next: azhaq roles -role anon -role 'user=Authorization: Bearer …' -- -url http://app/
@@ -84,7 +84,7 @@ leads (2): inferred from a name, a path or a guess; each names the check that wo
 | `source` | On a listener a page of a name gave: what named the product, `page title`, `generator`, `header X-Powered-By`, `header Server`, `header WWW-Authenticate realm` or `technology`. A title is not a version: `version` is only what one of them stated. |
 | `advisory_id`, `advisory_url`, `advisories`, `kev`, `cvss` | On a listener with an advisory match: the top advisory, how many advisories match the version, whether CISA lists the top one as exploited, and its score. |
 | `next_advisories`, `other_advisories` | With more than one advisory: the two that follow the top one (`id`, `label`, `kev`, `cvss`), and the count of all the others by label. The text row names these and counts the rest. |
-| `label`, `severity`, `evidence`, `command` | On a listener: the record's own `proved`, `version-read`, `version-only` or `conditional` label and severity, what the record says, and the command that produced it. |
+| `label`, `severity`, `evidence`, `command` | On a listener: the record's own `proved`, `handshake`, `version-read`, `version-only`, `conditional` or `named` label and severity, what the record says, and the command that produced it. |
 | `next` | The command to run next. [The next command](#the-next-command) says how it is chosen. |
 | `template` | Only on the row of an input the pages of an origin carry in common: `{"input", "pages", "of"}`, the input and how many of the origin's fetched pages carry it. |
 
@@ -144,6 +144,7 @@ A listener row is what the run named on one `host:port`. The rows come from the 
 
 - The product and the version a service stated, or `(no version seen)` when a stage named the product and nothing named its version.
 - The top advisory the version matches, with its label as `report -findings` says it (`proved`, `version-read`, `version-only`, `conditional`) and how many advisories match in all. The text row names the next two and counts the rest by label (`and 11 more: 9 version-only, 2 conditional`); every advisory is in `report -findings`. A `conditional` advisory says what it waits on, with the words of the record it was read from (`CVE-2023-44487 conditional; precondition: needs HTTP/2: "The HTTP/2 protocol allows…"`; in the next ones, `conditional: needs HTTP/2`), and ranks below the matches with nothing open; a row says `settled: HTTP/2 offered (ALPN h2)` where a probe saw the listener speak HTTP/2. A product with no version has no advisory: there is nothing to match.
+- A product no advisory was matched with, whatever its version, is labelled `named`, and its row says `named: no advisory matched`, or `named: no advisory can be matched without a version` when none was seen.
 - The proof: the banner or the header that stated it, and the command that shows it again, which is the row's `next`.
 - A name that shares its listener with others (name-based virtual hosts) has a row of its own, keyed `name:port`, for the application its root page names about itself: see [Applications of a name](#applications-of-a-name).
 - A listener reached under its address and under a name that resolves to it, with the same product and version, is one row, which lists the other host names in `also_named` and in its `identified` reason. Only a name whose own answer named that product and version is listed; a name on the same address whose answer named another product or version, or none, is not folded into the row, and a name whose root page answered differently is a row of its own, whatever the product.
@@ -151,6 +152,15 @@ A listener row is what the run named on one `host:port`. The rows come from the 
 - A read that proved something on a listener (`-verify`: a data store that answered without a password) is a finding row, one for each address, port and protocol: a listener reached by its address and by names that resolve to it is read once and is one row, which lists the other names in `also_named`. The first name keys the row, a name before an address. A read that depends on the name (a service read inside TLS) is a row for each name, folded into one only when the answers are the same.
 
 An identification is never softened: `version-only` says the version is in the advisory's range and nothing more was checked.
+
+The labels of an identification, as `report -findings` says them:
+
+- `proved`: a read answered with no credential sent, or a sign-in with a published default worked.
+- `handshake`: the service opened its protocol with no credential and no data was read.
+- `version-read`: a read restated a version inside the advisory's range and the advisory names no other precondition.
+- `version-only`: the version is in the advisory's range and nothing else was checked.
+- `conditional`: the advisory waits on a precondition the read did not show, which the row names.
+- `named`: the product is named, with its version when one was read; no advisory was matched.
 
 ### A workspace whose run is still going
 

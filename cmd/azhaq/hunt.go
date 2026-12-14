@@ -93,7 +93,7 @@ func cmdHunt(args []string) error {
 			case "claimable":
 				fmt.Printf("leads ranked ahead of the identifications (%d of %d): the target is under a zone where an outsider can register a name; each names the check that would prove it\n", claimable, tiers.Leads)
 			case "identification":
-				fmt.Printf("identifications (%d): what the run named on each listener; the label says how far a read settled the advisory (version-only: the version is in range, nothing checked)\n", tiers.Identifications)
+				fmt.Printf("identifications (%d): what the run named on each listener; the label says how far a read settled the advisory (version-only: the version is in range, nothing checked; named: no advisory matched)\n", tiers.Identifications)
 			default:
 				if claimable > 0 {
 					fmt.Printf("leads (%d of %d): inferred from a name, a path or a guess; each names the check that would prove it\n", tiers.Leads-claimable, tiers.Leads)

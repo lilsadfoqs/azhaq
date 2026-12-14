@@ -167,7 +167,8 @@ func TestHuntListsIdentificationsBesideRoutes(t *testing.T) {
 		"Apache httpd 2.4.49", "CVE-2021-41773 version-only", "known exploited (CISA KEV)",
 		"proof: Apache/2.4.49", "curl -sS",
 		"ProFTPD 1.3.5", "advisories match this version", "nc -w 3 127.0.0.1",
-		"Express (no version seen)",
+		"Express (no version seen)", "named: no advisory can be matched without a version",
+		"named: no advisory matched)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("hunt text lacks %q:\n%s", want, out)
@@ -209,6 +210,24 @@ func TestHuntListsIdentificationsBesideRoutes(t *testing.T) {
 	}
 	if express["version"] != "" || express["advisory_id"] != nil || !strings.Contains(fmt.Sprint(express["evidence"]), "no version seen") {
 		t.Errorf("Express row %v: want no version seen and no advisory", express)
+	}
+	// No version and no advisory: the row is named, never version-only, in
+	// hunt and in report -findings alike.
+	if express["label"] != "named" {
+		t.Errorf("Express row is labelled %v, want named", express["label"])
+	}
+	found, _, err := captureBoth(t, func() error { return cmdReport([]string{"-findings", "-db", db, "-format", "jsonl"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	labelled := false
+	for _, r := range jsonLines(t, found) {
+		if r["type"] == "identification" && r["product"] == "Express" {
+			labelled = r["label"] == "named"
+		}
+	}
+	if !labelled {
+		t.Errorf("report -findings does not label the Express record named:\n%s", found)
 	}
 	if tiers, _ := sum["tiers"].(map[string]any); tiers == nil || tiers["identifications"] != float64(3) {
 		t.Errorf("summary tiers %v", sum["tiers"])

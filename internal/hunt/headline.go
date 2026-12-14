@@ -18,13 +18,13 @@ const (
 // VersionOnlyAdvisory says the row is an identification whose top advisory
 // rests on the version alone: nothing else was checked.
 func (r Row) VersionOnlyAdvisory() bool {
-	return r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.Label == "version-only" && r.Ident.AdvisoryID != ""
+	return r.Tier == proof.TierIdentification && r.Ident != nil && r.Label == "version-only" && r.AdvisoryID != ""
 }
 
 // advised says the row is a listener the run named with an advisory for what
 // it named.
 func (r Row) advised() bool {
-	return r.Tier == proof.TierIdentification && r.Ident != nil && r.Ident.AdvisoryID != ""
+	return r.Tier == proof.TierIdentification && r.Ident != nil && r.AdvisoryID != ""
 }
 
 // headed says the row is in the headline whatever its weight: a finding, a
@@ -69,7 +69,7 @@ func Headline(rows []Row) (list, rest []Row) {
 		if n == HeadlineMax {
 			break
 		}
-		if keep[i] || r.Tier != proof.TierIdentification || r.advised() || r.Ident == nil || r.Ident.Product == "" || named.has(r) {
+		if keep[i] || r.Tier != proof.TierIdentification || r.advised() || r.Ident == nil || r.Product == "" || named.has(r) {
 			continue
 		}
 		keep[i] = true
@@ -96,14 +96,11 @@ func Headline(rows []Row) (list, rest []Row) {
 }
 
 // RestLabel names a row left out of a list by what it is: an identification
-// by its label, or as one with no advisory, any other row by its heaviest
-// signal.
+// by its label, any other row by its heaviest signal.
 func (r Row) RestLabel() string {
 	switch {
-	case r.Tier == proof.TierIdentification && !r.advised():
-		return "identification, no advisory"
-	case r.Tier == proof.TierIdentification && r.Ident.Label != "":
-		return "identification, " + r.Ident.Label
+	case r.Tier == proof.TierIdentification && r.Ident != nil && r.Label != "":
+		return "identification, " + r.Label
 	case r.Tier == proof.TierIdentification:
 		return "identification"
 	case len(r.Reasons) > 0:
@@ -117,12 +114,12 @@ func (r Row) RestLabel() string {
 type listeners map[string]bool
 
 func (l listeners) keys(r Row) []string {
-	if r.Ident == nil || r.Ident.Product == "" {
+	if r.Ident == nil || r.Product == "" {
 		return nil
 	}
-	port := ":" + strconv.Itoa(r.Ident.Port)
-	out := []string{strings.ToLower(r.Ident.Host) + port}
-	for _, h := range r.Ident.Also {
+	port := ":" + strconv.Itoa(r.Port)
+	out := []string{strings.ToLower(r.Host) + port}
+	for _, h := range r.Also {
 		out = append(out, strings.ToLower(h)+port)
 	}
 	return out

@@ -110,9 +110,9 @@ func TestRestLabel(t *testing.T) {
 	}{
 		{Row{Tier: proof.TierLead, Reasons: []Reason{{Signal: "object-id"}, {Signal: "input"}}}, "object-id"},
 		{Row{Tier: proof.TierIdentification, Ident: &Ident{Label: "version-only", AdvisoryID: "CVE-2020-0001"}}, "identification, version-only"},
-		{Row{Tier: proof.TierIdentification, Ident: &Ident{Label: "version-only"}}, "identification, no advisory"},
-		{Row{Tier: proof.TierIdentification, Ident: &Ident{}}, "identification, no advisory"},
-		{Row{Tier: proof.TierIdentification}, "identification, no advisory"},
+		{Row{Tier: proof.TierIdentification, Ident: &Ident{Label: "named"}}, "identification, named"},
+		{Row{Tier: proof.TierIdentification, Ident: &Ident{}}, "identification"},
+		{Row{Tier: proof.TierIdentification}, "identification"},
 		{Row{Tier: proof.TierFinding, Reasons: []Reason{{Signal: "listing"}}}, "listing"},
 	} {
 		if got := c.r.RestLabel(); got != c.want {
