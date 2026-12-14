@@ -125,5 +125,6 @@ hunt.fold-spellings	docs/commands/hunt.md	Two routes of one host whose paths dif
 hunt.fold-spellings-literal	docs/commands/hunt.md	A literal segment is no placeholder: `/users/me` stays a row of its own.	test:internal/hunt:TestRoutesThatDifferInAPlaceholderNameAreOneRow
 hunt.fold-note	docs/commands/hunt.md	When either fold joined rows, a note of the summary counts them	test:internal/hunt:TestJoinedNoteSaysHowManyRoutesTheFoldsJoined
 hunt.headline-names-each-listener	docs/commands/hunt.md	A service the list names no product of gets one row all the same, its best identification: every service the run named is in the list once.	test:internal/hunt:TestHeadlineNamesEachListenerOnce
+hunt.headline-icon-lead	docs/commands/hunt.md	A service only an icon names gets the lead of that icon, once.	test:internal/hunt:TestHeadlineHoldsTheIconLeadOfAListenerNothingElseNames
 hunt.also-at-listener	docs/commands/hunt.md	Also the URLs of a route listed under other names of one listener (see `same-listener` below).	test:internal/hunt:TestARouteUnderTwoNamesOfOneListenerIsOneRow
 hunt.also-written	docs/commands/hunt.md	On a route two sources write with different placeholder names (`/users/{id}`, `/users/{userId}`): the other spellings.	test:internal/hunt:TestRoutesThatDifferInAPlaceholderNameAreOneRow

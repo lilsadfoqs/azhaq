@@ -155,3 +155,34 @@ func TestHeadlineNamesEachListenerOnce(t *testing.T) {
 		t.Errorf("list %d, rest %d: the listeners' rows take the place of fill rows", len(list), len(rest))
 	}
 }
+
+// A listener only an icon names is in the list once, by its icon lead; a
+// listener the list names a product of keeps its icon lead with the rest.
+func TestHeadlineHoldsTheIconLeadOfAListenerNothingElseNames(t *testing.T) {
+	var rows []Row
+	add := func(r Row) {
+		r.Rank = len(rows) + 1
+		if r.Key == "" {
+			r.Key = fmt.Sprintf("row-%d", r.Rank)
+		}
+		rows = append(rows, r)
+	}
+	add(Row{Tier: proof.TierIdentification, Ident: &Ident{Host: "127.0.0.1", Port: 8080, Product: "Jenkins", AdvisoryID: "CVE-2024-0001", Label: "version-only"}}) // 1
+	for i := 0; i < 30; i++ {
+		add(Row{Tier: proof.TierLead, Reasons: []Reason{{Signal: "object-id"}}}) // 2..31
+	}
+	add(Lead{Host: "127.0.0.1", Port: 8080, Evidence: "favicon matches Jenkins"}.row()) // 32: a listener the list names
+	add(Lead{Host: "127.0.0.1", Port: 5000, Evidence: "favicon matches Grafana"}.row()) // 33: one nothing else names
+	add(Lead{Host: "127.0.0.1", Port: 5000, Evidence: "favicon matches Kibana"}.row())  // 34: its second icon
+	list, rest := Headline(rows)
+	in := map[int]bool{}
+	for _, r := range list {
+		in[r.Rank] = true
+	}
+	if !in[1] || in[32] || !in[33] || in[34] {
+		t.Errorf("list holds rows 1 %v, 32 %v, 33 %v, 34 %v: want the identification and the one icon lead of the other listener", in[1], in[32], in[33], in[34])
+	}
+	if len(list) != HeadlineLeads || len(rest) != len(rows)-HeadlineLeads {
+		t.Errorf("list %d, rest %d: the icon lead takes the place of a fill row", len(list), len(rest))
+	}
+}

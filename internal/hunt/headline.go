@@ -27,6 +27,12 @@ func (r Row) advised() bool {
 	return r.Tier == proof.TierIdentification && r.Ident != nil && r.AdvisoryID != ""
 }
 
+// iconLead says the row is a product only an icon named on a listener
+// (Lead.row).
+func (r Row) iconLead() bool {
+	return r.Tier == proof.TierLead && r.Ident == nil && r.Type == "Service" && len(r.Reasons) > 0 && r.Reasons[0].Signal == "favicon"
+}
+
 // headed says the row is in the headline whatever its weight: a finding, a
 // lead whose name an outsider can register, or a listener named with an
 // advisory. A product named with no advisory says what is there, not what
@@ -39,8 +45,9 @@ func (r Row) headed() bool {
 // rank order and with its ranks kept. The list holds every finding, every
 // lead whose name an outsider can register and every identification with an
 // advisory: HeadlineMax rows at most, HeadlineVersionOnly version-only
-// advisory candidates at most. When that is fewer than HeadlineLeads rows
-// the best other rows fill it up to there.
+// advisory candidates at most. A listener it names no product of then gets
+// one row: an identification, else the lead of its icon. When that is fewer
+// than HeadlineLeads rows the best other rows fill it up to there.
 func Headline(rows []Row) (list, rest []Row) {
 	keep := make([]bool, len(rows))
 	n, versionOnly := 0, 0
@@ -70,6 +77,19 @@ func Headline(rows []Row) (list, rest []Row) {
 			break
 		}
 		if keep[i] || r.Tier != proof.TierIdentification || r.advised() || r.Ident == nil || r.Product == "" || named.has(r) {
+			continue
+		}
+		keep[i] = true
+		n++
+		named.add(r)
+	}
+	// And one icon lead for each listener the list still names no product of:
+	// the icon is then the only name the run has for it.
+	for i, r := range rows {
+		if n == HeadlineMax {
+			break
+		}
+		if keep[i] || !r.iconLead() || named.has(r) {
 			continue
 		}
 		keep[i] = true
@@ -114,6 +134,9 @@ func (r Row) RestLabel() string {
 type listeners map[string]bool
 
 func (l listeners) keys(r Row) []string {
+	if r.iconLead() {
+		return []string{strings.ToLower(r.Key)} // Lead.row: the key is the listener
+	}
 	if r.Ident == nil || r.Product == "" {
 		return nil
 	}
