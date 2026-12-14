@@ -7,7 +7,9 @@ left out, then a second resolver set must agree), and a tool is credited with
 the confirmed names it reported.
 
   passive_pool.py pool RESULTS DOMAINS OUT    OUT/pool/<domain>.txt to verify, OUT/sets.json
-  passive_pool.py grade OUT DOMAINS           OUT/summary.json; prints counts only
+  passive_pool.py grade [--table-only] OUT DOMAINS
+                                              OUT/summary.json; prints counts only; exits 1 when a bar
+                                              against subfinder | dnsx is missed (or cannot be judged)
 
 RESULTS holds one folder per tool (passive.sh's OUT): <tool>/<domain>.raw and
 <tool>/<domain>.measure.json. OUT/verified/<domain>.jsonl is dnsx's second
@@ -24,6 +26,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rows  # noqa: E402
 
 NAME_TOOLS = ("subfinder", "assetfinder", "amass", "bbot", "azhaq-subs")
+# what the tool runs as: subfinder's names are confirmed by dnsx in the same measured unit
+LABEL = {"subfinder": "subfinder|dnsx", "azhaq-subs": "azhaq -live"}
 URL_TOOLS = ("gau", "waybackurls", "azhaq-urls")
 
 
@@ -172,21 +176,21 @@ def cmd_grade(a):
     summary["comparison"] = compare_names(summary, pairs)
     with open(os.path.join(a.out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
-    print("names: tool, reported, confirmed, recall, precision, unique confirmed, seconds, max MB, failed runs")
+    print("names: tool, live (own), verified, recall, precision, unverified share, unique verified, seconds, max MB, failed runs")
     for tool, t in sorted(summary["names"].items(), key=lambda kv: -(kv[1]["recall"] or 0)):
-        print("  %-12s %7d %7d %6s %6s %6d %8.0f %6.0f %d/%d" % (tool, t["reported"], t["confirmed"], t["recall"],
-              t["precision"], t["unique_confirmed"], t["seconds"], t["max_peak_mb"], t["failed_runs"], t["runs"]))
+        print("  %-14s %7d %7d %6s %6s %6s %6d %8.0f %6.0f %d/%d" % (LABEL.get(tool, tool), t["reported"], t["confirmed"],
+              t["recall"], t["precision"], t["unverified_share"], t["unique_confirmed"], t["seconds"], t["max_peak_mb"],
+              t["failed_runs"], t["runs"]))
     print("urls: tool, reported, pool share, unique, seconds, max MB, failed runs")
     for tool, t in sorted(summary["urls"].items(), key=lambda kv: -(kv[1]["pool_share"] or 0)):
         print("  %-12s %8d %6s %8d %8.0f %6.0f %d/%d" % (tool, t["reported"], t["pool_share"], t["unique"],
               t["seconds"], t["max_peak_mb"], t["failed_runs"], t["runs"]))
-    for tool in NAME_TOOLS:
-        if tool in summary["names"]:
-            print("unverified share %s: %s" % (tool, summary["names"][tool]["unverified_share"]))
     print("names comparison: " + json.dumps(summary["comparison"], sort_keys=True))
     if summary["unverified_domains"]:
         print("domains without a DNS check: %d" % len(summary["unverified_domains"]))
-    if a.require_comparison and not all(summary["comparison"].values()):
+    missed = sorted(k for k, v in summary["comparison"].items() if not v)
+    if missed and not a.table_only:
+        print("bars missed: " + ", ".join(missed))
         raise SystemExit(1)
 
 
@@ -198,7 +202,7 @@ def main(argv=None):
     p.add_argument("domains")
     p.add_argument("out")
     g = sub.add_parser("grade")
-    g.add_argument("--require-comparison", action="store_true", help="fail on incomplete or missed names comparisons")
+    g.add_argument("--table-only", action="store_true", help="print the table and exit 0 even when a bar is missed or cannot be judged")
     g.add_argument("out")
     g.add_argument("domains")
     a = ap.parse_args(argv)

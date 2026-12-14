@@ -29,11 +29,11 @@ scope. Only passive work is done on them: each tool asks third-party sources
 
 | Tool | Command (per domain, 15 minute cap) |
 | --- | --- |
-| subfinder | `subfinder -d D -all -silent -oJ` |
+| subfinder | `subfinder -d D -all -silent \| dnsx -silent -duc -a -aaaa -cname -resp -json` (one measured unit; dnsx 1.3.1, pinned in `../control/stack.tsv`) |
 | assetfinder | `assetfinder --subs-only D` |
 | amass | `amass enum -d D -config ~/.config/amass/config.yaml` (passive is its default; its own default config, no `-dir`: that folder is where enum looks for the config), then `amass subs -names -d D`; the engine and session logs are kept in `amass-D/` |
 | bbot | `bbot -t D -p subdomain-enum -rf passive -y` |
-| azhaq | `azhaq subs -d D -json` |
+| azhaq | `azhaq subs -d D -live -json` |
 | gau | `gau --subs --threads 5 D` |
 | waybackurls | `echo D \| waybackurls` |
 | azhaq | `azhaq urls -d D -subs` |
@@ -52,6 +52,22 @@ A tool is credited with the confirmed names it reported:
 - **recall**: confirmed names it reported / confirmed names in the pool
 - **precision**: confirmed names it reported / names it reported
 - **unique**: confirmed names no other tool reported
+- **unverified share**: names it reported that the check did not confirm, over names it reported (1 less precision)
+
+Each name tool is read for what it reports as live: azhaq's rows at tier `dns` or
+`http` (`subs -live` prints no other), and the rows of `subfinder | dnsx` that
+carry an answer. bbot is read as before. The table prints, per tool, those
+live names, how many the check confirmed, recall, precision, unverified share,
+time and peak memory.
+
+**Bars.** azhaq's `subs -live` against `subfinder | dnsx`, in `compare_names`:
+confirmed names at least 0.95 times its count on every domain; unverified
+share at most its; time under 2 times and peak memory under 2 times its. A
+missed bar, a failed or capped run, or a domain with no DNS check makes
+`grade` exit 1, so the grade step fails. The table, `summary.json` and the
+public counts are printed and published first (the notice and the publish
+step run whatever the grade's status). `grade --table-only` prints the table
+and exits 0, for a run that only wants the numbers.
 
 Archived URLs cannot be confirmed without requesting them, which would reach
 the programs' hosts, so they are compared by overlap only (share of the pooled

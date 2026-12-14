@@ -5,7 +5,9 @@ names(tool, path, domain)  the DNS names at or below DOMAIN a tool reported
 urls(tool, path, domain)   the URLs on DOMAIN or below it, normalized
 
 A tool without a parser of its own is read by the generic one: every name or
-URL that appears anywhere in its output.
+URL that appears anywhere in its output. The two name tools of the head-to-head
+are read for the names each confirmed itself: azhaq subs -live rows at tier dns
+or http, and the rows of subfinder | dnsx that carry an answer.
 """
 import json
 import re
@@ -48,11 +50,19 @@ def _generic_names(path):
             yield m.group(1)
 
 
+def _answered(o):
+    """a dnsx row with an answer (the same test as the shared resolver step)."""
+    return o.get("status_code", "NOERROR") == "NOERROR" and bool(o.get("a") or o.get("aaaa") or o.get("cname"))
+
+
 def names(tool, path, domain):
     domain = clean_name(domain)
     got = []
-    if tool in ("subfinder", "azhaq-subs"):
-        got = [o.get("host", "") for o in _json_lines(path) if isinstance(o, dict)]
+    if tool == "azhaq-subs":
+        # a row without a lookup (tier candidate, or unverified) is not a name azhaq confirmed
+        got = [o.get("host", "") for o in _json_lines(path) if isinstance(o, dict) and o.get("tier") in ("dns", "http")]
+    elif tool == "subfinder":
+        got = [o.get("host", "") for o in _json_lines(path) if isinstance(o, dict) and _answered(o)]
     elif tool in ("assetfinder", "amass"):
         got = [l.split()[0] for l in _lines(path)]
     elif tool == "bbot":
