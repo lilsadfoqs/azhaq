@@ -36,7 +36,7 @@ func (r Row) iconLead() bool {
 // headed says the row is in the headline whatever its weight: a finding, a
 // lead whose name an outsider can register, or a listener named with an
 // advisory. A product named with no advisory says what is there, not what
-// to read first: it fills the list as any other row does.
+// to read first: it comes after them, a listener's first one before the rest.
 func (r Row) headed() bool {
 	return r.Tier == proof.TierFinding || r.claimable || r.advised()
 }
@@ -46,8 +46,9 @@ func (r Row) headed() bool {
 // lead whose name an outsider can register and every identification with an
 // advisory: HeadlineMax rows at most, HeadlineVersionOnly version-only
 // advisory candidates at most. A listener it names no product of then gets
-// one row: an identification, else the lead of its icon. When that is fewer
-// than HeadlineLeads rows the best other rows fill it up to there.
+// one row: an identification, else the lead of its icon; the other products
+// the run named follow while there is room. When that is fewer than
+// HeadlineLeads rows the best other rows fill it up to there.
 func Headline(rows []Row) (list, rest []Row) {
 	keep := make([]bool, len(rows))
 	n, versionOnly := 0, 0
@@ -95,6 +96,18 @@ func Headline(rows []Row) (list, rest []Row) {
 		keep[i] = true
 		n++
 		named.add(r)
+	}
+	// Then the other products the run named, a listener's second one too: the
+	// list says what is on each listener while it has room.
+	for i, r := range rows {
+		if n == HeadlineMax {
+			break
+		}
+		if keep[i] || r.Tier != proof.TierIdentification || r.advised() || r.Ident == nil || r.Product == "" {
+			continue
+		}
+		keep[i] = true
+		n++
 	}
 	for i, r := range rows {
 		if n >= HeadlineLeads {
