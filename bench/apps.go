@@ -45,6 +45,7 @@ type appResult struct {
 	Browser     *browserRow `json:"browser,omitempty"`
 	RunCPU      *runCPU     `json:"run_cpu,omitempty"`
 	SlowHost    *slowHost   `json:"slow_host,omitempty"`
+	Planted     *plantedRow `json:"planted_exposure,omitempty"`
 }
 
 // browserRow is the crawl that runs the app's scripts: azhaq -browser
@@ -350,6 +351,7 @@ func benchApps() []appResult {
 	crawlCompare(&juice, truth, shell)
 	juice.RunCPU = benchRunCPU(juiceURL)
 	juice.SlowHost = benchSlowHost()
+	juice.Planted = benchPlanted()
 	juice.Roles = benchRoles(juiceURL, dir)
 	juice.Browser = compareBrowsers(juiceURL, db("juice-browser"), truth, shell)
 	addCheck("juice-shop: -browser finds the known routes katana -headless finds", juice.Browser.Azhaq.Truth >= juice.Browser.Katana.Truth,
