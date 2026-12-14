@@ -49,7 +49,7 @@ func TestVerifyRowsKeepProductFixAndReason(t *testing.T) {
 			t.Fatalf("%+v: %+v", r, r.Remediation)
 		}
 	}
-	for _, text := range []string{string(findingsMarkdown(set)), fmt.Sprint(hunt.ListenerRows(listenersOf(set), "w.db"))} {
+	for _, text := range []string{string(findingsMarkdown(set)), fmt.Sprint(hunt.ListenerRows(listenersOf(set, nil), "w.db"))} {
 		for product := range fixes {
 			if !strings.Contains(text, "reason for "+product) {
 				t.Errorf("missing %s: %s", product, text)
@@ -78,7 +78,7 @@ func TestAdvisoryRemediationInReports(t *testing.T) {
 		if len(set.Findings) != 0 || len(set.Identifications) != 1 {
 			t.Fatalf("%s: %+v", record.ID, set)
 		}
-		rows := hunt.ListenerRows(listenersOf(set), "w.db")
+		rows := hunt.ListenerRows(listenersOf(set, nil), "w.db")
 		rendered, err := json.Marshal(rows[0])
 		if err != nil {
 			t.Fatal(err)

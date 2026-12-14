@@ -41,6 +41,9 @@ const (
 const (
 	WordVersionOnly = "version-only"
 	WordVersionRead = "version-read"
+	// WordNamed labels an identification no advisory was matched with: the
+	// product is named, with its version when one was read, and nothing more.
+	WordNamed = "named"
 )
 
 // Word is the label of a match as a user reads it: the stored "affected" is

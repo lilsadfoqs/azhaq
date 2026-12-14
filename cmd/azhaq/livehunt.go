@@ -188,7 +188,7 @@ func namedRows(obs []types.StoredObservation, db, command string) []namedRow {
 	}
 	sort.SliceStable(set.Findings, less(set.Findings))
 	sort.SliceStable(set.Identifications, less(set.Identifications))
-	pairs := listenerPairs(set)
+	pairs := listenerPairs(set, rootTitles(obs))
 	ls := make([]hunt.Listener, len(pairs))
 	for i, p := range pairs {
 		ls[i] = p.l

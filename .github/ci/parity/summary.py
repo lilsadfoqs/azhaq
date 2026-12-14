@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""summary.py sample KEY.json GRADE.json LEADS.jsonl [--cap-seconds N] [--out FILE]
+"""summary.py sample KEY.json GRADE.json LEADS.jsonl [--cap-seconds N] [--worklist-rows HUNT.jsonl] [--out FILE]
+summary.py headline WIDE.json WORKLIST.json [--out FILE]
 summary.py agg SUMMARY.json... [--json]
 summary.py compare A B [--repeat R1 R2] [--file NAME] [--json]
 summary.py spread R1 R2 [--file NAME] [--json]
@@ -14,6 +15,13 @@ fetched results (fetch.sh DIR: DIR/sK/summary.json) side by side on the same
 ranges, per range and in total, with the difference; with `--repeat R1 R2`, two
 runs of one build on those ranges, it marks a difference no larger than the
 repeat spread. `spread R1 R2` prints only that spread.
+
+With `--worklist-rows`, `sample` also counts the rows of hunt's default list
+(`azhaq hunt -json`, no limit) and the version-only advisory candidates among
+them. `headline` reads the two summaries of one range, the wide view's and the
+worklist view's, and fails when the default list holds 50 rows or more, 20 or
+more version-only advisory candidates, or recognises fewer planted problems
+than the wide view.
 
 The output holds counts and shares only. No product, CVE, host, address, port
 or path of the key may appear in it: `sample` checks its own result against the
@@ -80,7 +88,24 @@ def check_clean(obj, key):
                 raise ValueError("the summary would repeat a string of the answer key")
 
 
-def sample(key, grade, leads, cap_s=None):
+def worklist_counts(path):
+    """The rows of hunt's default list (those that name an item) and the version-only advisory candidates among them."""
+    rows = cand = 0
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(d, dict) or not d.get("key"):
+                continue
+            rows += 1
+            if d.get("kind") == "identification" and d.get("label") == "version-only" and d.get("advisory_id"):
+                cand += 1
+    return {"rows": rows, "version_only_advisory": cand}
+
+
+def sample(key, grade, leads, cap_s=None, worklist=None):
     ph = grade["phases"][0]
     found = ph["vulns"]["found"]
     total = ph["vulns"]["of"]
@@ -116,6 +141,8 @@ def sample(key, grade, leads, cap_s=None):
         "by_kind": dict(sorted(by_kind.items())),
         "by_category": by_cat,
     }
+    if worklist is not None:
+        out["worklist"] = worklist
     check_clean(out, key)
     return out
 
@@ -136,6 +163,9 @@ METRICS = [
     ("surface_ports", "surface: ports recall", ("surface", "ports", "recall")),
     ("leads", "leads", ("precision", "leads")),
     ("key_vulns", "key vulnerabilities", ("key_vulns",)),
+    # --worklist-rows: what the default list holds (worklist view only).
+    ("worklist_rows", "worklist rows", ("worklist", "rows")),
+    ("worklist_version_only", "version-only advisory candidates", ("worklist", "version_only_advisory")),
     # wire.py: the ledger against the packet counters of the replay (a count, or a difference in percent).
     ("wire_ledger_connections", "wire: ledger connections", ("wire", "connections", "ledger")),
     ("wire_syns", "wire: counted SYNs", ("wire", "connections", "wire")),
@@ -368,12 +398,36 @@ def spread_table(sp):
     return "\n".join(o) + "\n"
 
 
+# `headline`: the default list is short and misses no planted problem the wide view recognises (issue 738).
+HEADLINE_MAX_ROWS = 50
+HEADLINE_MAX_VERSION_ONLY = 20
+
+
+def headline(wide, work):
+    """[(text, ok)] for the three conditions on one range's two summaries; counts only."""
+    w = work.get("worklist")
+    if not isinstance(w, dict) or not all(isinstance(w.get(k), int) for k in ("rows", "version_only_advisory")):
+        return [("headline: the worklist summary has no row counts (an old summary, or no hunt output): FAIL", False)]
+    rows, cand = w["rows"], w["version_only_advisory"]
+    out = []
+    for n, what, limit in ((rows, "rows", HEADLINE_MAX_ROWS), (cand, "version-only advisory candidates", HEADLINE_MAX_VERSION_ONLY)):
+        ok = n < limit
+        out.append(("headline: %d %s (fewer than %d): %s" % (n, what, limit, "ok" if ok else "FAIL"), ok))
+    a, b = dig(wide, ("identified", "end", "count")), dig(work, ("identified", "end", "count"))
+    if not isinstance(a, int) or not isinstance(b, int):
+        out.append(("headline: a summary has no count of planted problems recognised: FAIL", False))
+    else:
+        ok = b >= a
+        out.append(("headline: recognised %d of the %d the wide view recognised: %s" % (b, a, "ok" if ok else "FAIL"), ok))
+    return out
+
+
 def table(a):
     num = lambda v: "-" if v is None else ("%.3g" % v)
     o = ["%d sample%s; mean and minimum over the samples that have each number" % (a["samples"], "" if a["samples"] == 1 else "s"),
-         "%-30s %9s %9s %3s" % ("", "mean", "min", "n")]
+         "%-34s %9s %9s %3s" % ("", "mean", "min", "n")]
     for r in a["metrics"].values():
-        o.append("%-30s %9s %9s %3d" % (r["label"], num(r["mean"]), num(r["min"]), r["n"]))
+        o.append("%-34s %9s %9s %3d" % (r["label"], num(r["mean"]), num(r["min"]), r["n"]))
     if a["by_kind"]:
         o += ["", "leads by kind, all samples: leads / matched"]
         o += ["  %-24s %5d / %d" % (k, v["leads"], v["matched"]) for k, v in a["by_kind"].items()]
@@ -388,7 +442,12 @@ def main(argv=None):
     s.add_argument("grade")
     s.add_argument("leads")
     s.add_argument("--cap-seconds", type=int)
+    s.add_argument("--worklist-rows", help="azhaq hunt -json of it with the default limit: counts its rows into the summary")
     s.add_argument("--out")
+    h = sub.add_parser("headline")
+    h.add_argument("wide")
+    h.add_argument("worklist")
+    h.add_argument("--out")
     g = sub.add_parser("agg")
     g.add_argument("files", nargs="+")
     g.add_argument("--json", action="store_true")
@@ -418,6 +477,23 @@ def main(argv=None):
             return 1
         sys.stdout.write(json.dumps(r, indent=1) + "\n" if a.json else text)
         return 0
+    if a.cmd == "headline":
+        try:
+            sums = []
+            for p in (a.wide, a.worklist):
+                with open(p, encoding="utf-8") as f:
+                    sums.append(json.load(f))
+        except (ValueError, OSError):
+            print("headline: a summary is missing or is not JSON: FAIL")
+            return 1
+        res = headline(*sums)
+        for text, _ in res:
+            print(text)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as f:
+                json.dump({"ok": all(ok for _, ok in res), "checks": [{"text": t, "ok": ok} for t, ok in res]}, f, indent=1)
+                f.write("\n")
+        return 0 if all(ok for _, ok in res) else 1
     if a.cmd == "sample":
         with open(a.key, encoding="utf-8") as f:
             key = json.load(f)
@@ -429,8 +505,14 @@ def main(argv=None):
                 leads = [json.loads(l) for l in f if l.strip()]
         except OSError:
             pass
+        counts = None
+        if a.worklist_rows:
+            try:
+                counts = worklist_counts(a.worklist_rows)
+            except OSError:
+                pass  # no hunt output: the summary has no counts and `headline` says so
         try:
-            out = sample(key, grade, leads, a.cap_seconds)
+            out = sample(key, grade, leads, a.cap_seconds, counts)
         except ValueError as e:
             print("summary.py: %s" % e, file=sys.stderr)
             return 1

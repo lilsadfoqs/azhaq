@@ -304,7 +304,10 @@ def ident_lead(d, t, evidence):
         return None
     pv = product_text(d.get("product", ""), d.get("version", ""))
     adv = d.get("advisory_id") or ""
+    page = " ".join(str(d.get("page_title") or "").split())[:80]
     title = "%s: %s" % (d.get("label") or "identified", pv or d.get("key", "")) + (" (%s)" % adv if adv else "")
+    if page:  # the row prints it, as the wide view's web lead does
+        title += ' on a page titled "%s"' % page
     return lead(t, VERIFY_KINDS.get(d.get("what"), "vulnerable-software"), d.get("severity") or "info", host,
                 d.get("port"), title[:140], product=pv, cve=adv if CVE.fullmatch(adv) else "",
                 evidence=evidence, how="azhaq hunt")

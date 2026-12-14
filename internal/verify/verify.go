@@ -62,6 +62,7 @@ const (
 	VersionRead = advisory.WordVersionRead
 	VersionOnly = advisory.WordVersionOnly
 	Conditional = "conditional"
+	Named       = advisory.WordNamed // an identification with no advisory matched
 )
 
 // Kinds of result.

@@ -19,7 +19,7 @@ func TestListenersRankByTierBesideRoutes(t *testing.T) {
 	const o = "http://t.test"
 	rows := []engine.MapEntry{urlRow(o+"/admin/login", "page", "visited", 200, nil)}
 	got := Build(Input{DB: "w.db", Rows: rows, Now: now, Since: 7 * 24 * 3600e9, Listeners: []Listener{
-		listener("identification", "10.0.0.5", 80, "Express", "", "", "version-only"),
+		listener("identification", "10.0.0.5", 80, "Express", "", "", "named"),
 		listener("identification", "10.0.0.5", 8161, "ActiveMQ", "5.15.0", "CVE-1", "version-only"),
 		listener("finding", "10.0.0.5", 6379, "Redis", "", "", "proved"),
 		listener("identification", "10.0.0.5", 21, "ProFTPD", "1.3.5", "CVE-2", "proved"),
@@ -38,6 +38,14 @@ func TestListenersRankByTierBesideRoutes(t *testing.T) {
 	}
 	if r := got[4]; r.Reasons[0].Detail != "Express (no version seen)" {
 		t.Errorf("no-version row says %q", r.Reasons[0].Detail)
+	}
+	// A row no advisory was matched with says so, and why when no version was seen.
+	if r := got[4]; len(r.Reasons) < 2 || r.Reasons[1] != (Reason{"named", "no advisory can be matched without a version"}) || r.Ident.Label != "named" {
+		t.Errorf("no-version row: reasons %v label %q", r.Reasons, r.Ident.Label)
+	}
+	versioned := Listener{Ident: Ident{Kind: "identification", Host: "10.0.0.5", Port: 81, Product: "Express", Version: "4.17.1", Label: "named"}}.row("w.db")
+	if len(versioned.Reasons) < 2 || versioned.Reasons[1] != (Reason{"named", "no advisory matched"}) {
+		t.Errorf("a version with no advisory: reasons %v", versioned.Reasons)
 	}
 	raw, _ := json.Marshal(got[2])
 	var m map[string]any
@@ -94,5 +102,30 @@ func TestListenerRowSaysWhatElseNamedItsProduct(t *testing.T) {
 	}
 	if by, _ := m["detected_by"].([]any); len(by) != 1 {
 		t.Errorf("JSON row %v lacks detected_by", m)
+	}
+}
+
+// A listener row says what its root page calls itself, after what named the
+// product, in the reason and as a field; a long title is cut.
+func TestListenerRowSaysItsRootPageTitle(t *testing.T) {
+	l := listener("identification", "10.0.0.5", 8080, "PHP", "7.4.33", "", "version-only")
+	l.Source, l.PageTitle = "header X-Powered-By", "Team Console"
+	rows := ListenerRows([]Listener{l}, "w.db")
+	if want := `PHP 7.4.33, named by header X-Powered-By; its root page is titled "Team Console"`; len(rows) != 1 || rows[0].Reasons[0].Detail != want {
+		t.Fatalf("rows %+v, want the reason %s", rows, want)
+	}
+	raw, _ := json.Marshal(rows[0])
+	if !strings.Contains(string(raw), `"page_title":"Team Console"`) {
+		t.Errorf("JSON row %s lacks page_title", raw)
+	}
+	l.PageTitle = strings.Repeat("a", 200)
+	if d := ListenerRows([]Listener{l}, "w.db")[0].Reasons[0].Detail; !strings.HasSuffix(d, strings.Repeat("a", 80)+"…\"") {
+		t.Errorf("a long title is not cut at 80: %s", d)
+	}
+	// No title: the reason and the JSON say nothing of one.
+	l.PageTitle = ""
+	raw, _ = json.Marshal(ListenerRows([]Listener{l}, "w.db")[0])
+	if strings.Contains(string(raw), "page_title") || strings.Contains(string(raw), "is titled") {
+		t.Errorf("a row with no title names one: %s", raw)
 	}
 }

@@ -32,7 +32,13 @@ func TestRunNamesAWerkzeugServerHeaderAsWerkzeugAndPython(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(h, "identified: Werkzeug 2.2.3, named by header Server; advisory: ") || !strings.Contains(text, "advisory: Werkzeug 2.2.3 on 127.0.0.1:") {
+	row := ""
+	for _, l := range strings.Split(h, "\n") {
+		if strings.Contains(l, "identified: Werkzeug 2.2.3, named by header Server; ") {
+			row = l // the row also says the page's title, before the advisory
+		}
+	}
+	if !strings.Contains(row, "; advisory: ") || !strings.Contains(text, "advisory: Werkzeug 2.2.3 on 127.0.0.1:") {
 		t.Errorf("hunt and the run do not name Werkzeug 2.2.3 with its advisories:\n%s\n%s", text, h)
 	}
 	if !strings.Contains(h, "identified: Python 3.10.12, named by technology") {
