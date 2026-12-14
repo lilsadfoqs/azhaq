@@ -60,7 +60,7 @@ One row per line, with the columns `seq`, `time`, `class`, `kind`, `method`, `ta
 | `purpose` | What the request was for: `pages`, `scripts`, `controls`, `description checks`, and the like. |
 | `vhost` | The `Host` header sent, when it is not the URL's. |
 | `body` | The start of the sha256 of the request body, when it has one. |
-| `attempt` | On an `http` line that was sent: 1 for the first try, 2, 3, … for a request sent again. Empty on the other kinds and on a `not_sent` line. A ledger written before the field read 1 on every `http` line, since it did not mark retries. |
+| `attempt` | On an `http` line that was sent: 1 for the first try, 2, 3, … for a request sent again, by the run or by the HTTP client on a new connection. Empty on the other kinds and on a `not_sent` line. A ledger written before the field read 1 on every `http` line, since it did not mark retries. |
 | `conn` | On an `http` line: `new` or `reused`, see [connections](#connections-and-requests-sent-again). Empty when a line does not say, and in a ledger written before the field. |
 
 To compare a run with the log of the proxy it went through, join the two on method and URL. The proxy's log here is one `METHOD URL`, a tab and the status per line:
@@ -112,13 +112,15 @@ Every request Chrome sends to a target is a `chrome` line, and Chrome sends none
 ### Connections and requests sent again
 
 - Each `http` line says in `conn` whether its request opened a connection (`new`) or went on one an earlier request opened (`reused`). The line count stays the number of requests, and the `new` lines are the connections the HTTP transport opened for them: 20 requests on one kept-alive connection and 5 that each open their own are 25 lines, 6 of them `new`. The count is exact except at these edges:
-  - A request that went on a kept-alive connection the server had dropped, and that the transport sent again on a new connection, has one line and says `reused`; the new connection has no `new` line.
+  - A request that went on a kept-alive connection the server had dropped, and that the HTTP client wrote again on a new connection, has a line for each write: the first says `reused`, the second `new`.
   - A connection the transport dials and no request ends up using (it does so when a request waits for a pooled connection that frees up first) is on no line.
   - A request that went through the fallback client for an old TLS server is one line, and the fallback's connection is not marked.
   - A connect that is refused opened no connection: the line, which says the request was tried, has no `conn`. A connect that got through but whose TLS handshake failed says `new`.
 - Through a `-proxy` the connection is the one to the proxy: `new` when the request opened a connection to the proxy, `reused` when it went on one already open, whatever the target is. For an `https` target through a proxy, a `new` line is a new tunnel.
 - A `CONNECT` a forward proxy of the run was asked for is its own line with no `conn`: it is not counted a second time.
-- `attempt` is 2, 3, … on the line of a request that the run sent again (`-retry`, `-retries`, after a `429` or `503` with `-backoff`, and the retries of a subdomain, URL-archive or parameter-search source, a crt.sh query or a notification); a first try has none in the file. The request that Go's transport replays on a new connection after a pooled one turned out closed is the same request: it keeps one line and no `attempt`.
+- `attempt` is 2, 3, … on the line of a request that the run sent again (`-retry`, `-retries`, after a `429` or `503` with `-backoff`, and the retries of a subdomain, URL-archive or parameter-search source, a crt.sh query or a notification); a first try has none in the file. A request the HTTP client writes again on its own, on a new connection, after the pooled one it was written on turned out closed, is a line of its own with the next `attempt`: the first write is `attempt` 1 (no `attempt` in the file) and the write again is 2. A connection found closed before anything was written to it is no write and has no line.
+- A request written again is charged as a request: it counts in `-max-requests`, in the summary's `requests` and in the counts of its stage and purpose, and in `http_connections` when its connection is `new`. It is on the wire before it is counted, so it is never refused: when it spends the last of the budget its answer is kept and the next request is the one refused.
+- A listener that keeps closing the connections it leaves open is asked on a new connection each time. The rule is this choice: after the second request to one origin (scheme, host and port) that the HTTP client had to write again, the run sends every later request to that origin on a connection of its own, until the run ends. One request written again alone, after an idle timeout for example, changes nothing. The choice costs a connection for each request to that origin and puts each request on the wire once.
 - `conn` and `attempt` are fields on the line, inside the hash like the others: `-verify` still checks the chain and the seal. A ledger written before them has neither and verifies; an azhaq from before them cannot verify a ledger that has them.
 
 ### Sending a probe again
