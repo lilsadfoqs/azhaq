@@ -9,7 +9,6 @@ expect-ct-misconfigured	reads only the response headers: a check of the host's p
 fastly-backend-info-disclosure	reads only the response headers: a check of the host's posture, not a pattern in the page
 generic-tokens	dsl function replace
 github-app	a pattern with no literal to prefilter it or to start from: it would read the whole page on every answer
-google-client-id	its literal prefilter rejects a string its own pattern matches
 http-missing-security-headers	reads only the response headers: a check of the host's posture, not a pattern in the page
 https-to-http-redirect	dsl function startswith
 loqate-api-key	a pattern with no literal to prefilter it or to start from: it would read the whole page on every answer

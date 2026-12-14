@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/lilsadfoqs/azhaq/internal/detect"
 )
 
 // rootTree writes a tree of the exposure directories with one template of each
@@ -37,7 +39,7 @@ func rootTree(t *testing.T) string {
 		get("{{BaseURL}}", "    extractors:\n      - type: regex\n        internal: true\n        name: t\n        regex:\n          - \"t=([a-z]+)\"\n"))
 	writeTemplate(t, src, "misconfiguration", "kval-only", "Kval Only", "info",
 		get("{{BaseURL}}", "    extractors:\n      - type: kval\n        kval:\n          - server\n"))
-	// A prefilter that rejects what the pattern matches: "-.id" glued across a class.
+	// Literals either side of a class that the prefilter must not glue: "-" and the suffix stay apart.
 	writeTemplate(t, src, "exposures/tokens/gap", "gap-token", "Gap Token", "info",
 		get("{{BaseURL}}", "    extractors:\n      - type: regex\n        regex:\n          - \"([0-9]+-[a-z0-9_]{12})\\\\.apps\\\\.example\\\\.com\"\n"))
 	// Not HTTP at all.
@@ -55,7 +57,7 @@ func TestCompileRootChoosesTemplatesByRule(t *testing.T) {
 		got = append(got, e.id+":"+e.kind)
 	}
 	// Order: severity (high, low, info), then kind.
-	if want := "needle-page:other root-url:other acme-token:token"; strings.Join(got, " ") != want {
+	if want := "needle-page:other root-url:other acme-token:token gap-token:token"; strings.Join(got, " ") != want {
 		t.Errorf("compiled %q, want %q", strings.Join(got, " "), want)
 	}
 	left := map[string]string{}
@@ -68,7 +70,6 @@ func TestCompileRootChoosesTemplatesByRule(t *testing.T) {
 		"status-only":  "a status or negative matcher alone",
 		"chained":      "internal extractor",
 		"kval-only":    "extractor type kval",
-		"gap-token":    "literal prefilter",
 	} {
 		if !strings.Contains(left[id], why) {
 			t.Errorf("%s left out for %q, want %q", id, left[id], why)
@@ -109,17 +110,16 @@ func TestCompileRootReadsAnExtractorAsAMatcher(t *testing.T) {
 	}
 }
 
-// The prefilter search finds a pattern that its own literal glue breaks, and
-// none in one that is sound.
+// The prefilter search finds a prefilter that rejects a text its pattern
+// matches, and none in the ones the compiler derives.
 func TestUnsoundPrefilterIsFound(t *testing.T) {
+	broken := detect.Unit{ID: "broken", Matchers: []detect.Matcher{{Type: "regex", Vals: []string{`ab[cd]ef`}, Lits: [][]string{{"abcef"}}}}}
+	if unsoundPrefilter(&broken) == "" {
+		t.Error("a prefilter that asks for one text of a class was not found out")
+	}
 	res, err := compileRoot(rootTree(t))
 	if err != nil {
 		t.Fatal(err)
-	}
-	for _, e := range res.compiled {
-		if e.id == "gap-token" {
-			t.Error("the pattern with a broken prefilter compiled")
-		}
 	}
 	for _, u := range res.data.Units {
 		if c := unsoundPrefilter(&u); c != "" {
@@ -143,7 +143,7 @@ func TestRootPackFilesAreRepeatable(t *testing.T) {
 		t.Fatalf("a fresh run does not pass its own check: %v", err)
 	}
 	doc, _ := os.ReadFile(filepath.Join(dir, "SOURCE.md"))
-	for _, want := range []string{"- Release tag: v1.2.3", "- Commit: abc", "- Root-only templates: 9", "- Compiled: 3 requests from 3 templates", "- Left out: 6 templates"} {
+	for _, want := range []string{"- Release tag: v1.2.3", "- Commit: abc", "- Root-only templates: 9", "- Compiled: 4 requests from 4 templates", "- Left out: 5 templates"} {
 		if !strings.Contains(string(doc), want) {
 			t.Errorf("SOURCE.md lacks %q:\n%s", want, doc)
 		}

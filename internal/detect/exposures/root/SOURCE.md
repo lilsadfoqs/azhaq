@@ -8,12 +8,12 @@ words, a listing's title) in the page the run already holds for `/`.
 - Release tag: (not given)
 - Commit: 24dda237414169e75c8065c16c89431c7ebd4f31
 - Root-only templates: 394
-- Compiled: 368 requests from 368 templates
-- Left out: 26 templates (left-out.tsv)
+- Compiled: 369 requests from 369 templates
+- Left out: 25 templates (left-out.tsv)
 
 ## Kinds
 
-- token: 188
+- token: 189
 - config: 105
 - debug: 48
 - logs: 15
