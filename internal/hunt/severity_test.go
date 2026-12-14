@@ -1,6 +1,13 @@
 package hunt
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -9,17 +16,163 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/verify"
 )
 
-// Every label and kind the verify package writes, and every label an advisory
-// record has, has a ceiling.
+// sourceValues are the values a package's source writes where a row's kind,
+// label or confidence is set (an assignment, a field of a literal, a
+// comparison) and the constants named like a kind or a label, read from the
+// source so that a value added there is walked here without an edit.
+type sourceValues struct{ kinds, labels, confidences map[string]bool }
+
+func readSource(t *testing.T) sourceValues {
+	t.Helper()
+	consts := map[string]map[string]string{"verify": {}, "advisory": {}}
+	type file struct {
+		pkg string
+		f   *ast.File
+	}
+	var files []file
+	fset := token.NewFileSet()
+	for _, pkg := range []string{"verify", "advisory"} {
+		ents, err := os.ReadDir(filepath.Join("..", pkg))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range ents {
+			if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+				continue
+			}
+			f, err := parser.ParseFile(fset, filepath.Join("..", pkg, e.Name()), nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, file{pkg, f})
+		}
+	}
+	resolve := func(pkg string, x ast.Expr) string {
+		switch x := x.(type) {
+		case *ast.BasicLit:
+			v, _ := strconv.Unquote(x.Value)
+			return v
+		case *ast.Ident:
+			return consts[pkg][x.Name]
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok {
+				return consts[id.Name][x.Sel.Name]
+			}
+		}
+		return ""
+	}
+	// Constants first, advisory's before verify's (which names them).
+	for _, pkg := range []string{"advisory", "verify"} {
+		for _, fl := range files {
+			if fl.pkg != pkg {
+				continue
+			}
+			for _, d := range fl.f.Decls {
+				if gd, ok := d.(*ast.GenDecl); ok && gd.Tok == token.CONST {
+					for _, sp := range gd.Specs {
+						vs := sp.(*ast.ValueSpec)
+						for i, n := range vs.Names {
+							if i < len(vs.Values) {
+								consts[pkg][n.Name] = resolve(pkg, vs.Values[i])
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	out := sourceValues{kinds: map[string]bool{}, labels: map[string]bool{}, confidences: map[string]bool{}}
+	put := func(field string, v string) {
+		if v == "" {
+			return
+		}
+		switch field {
+		case "Kind":
+			out.kinds[v] = true
+		case "Label":
+			out.labels[v] = true
+		}
+	}
+	for _, fl := range files {
+		for name, v := range consts[fl.pkg] {
+			switch {
+			case fl.pkg == "verify" && strings.HasPrefix(name, "Kind"):
+				put("Kind", v)
+			case fl.pkg == "advisory" && (strings.HasPrefix(name, "Label") || strings.HasPrefix(name, "Word")):
+				put("Label", v)
+			}
+		}
+		ast.Inspect(fl.f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				for i, l := range n.Lhs {
+					if sel, ok := l.(*ast.SelectorExpr); ok && i < len(n.Rhs) && fl.pkg == "verify" {
+						put(sel.Sel.Name, resolve(fl.pkg, n.Rhs[i]))
+					}
+				}
+			case *ast.KeyValueExpr:
+				if id, ok := n.Key.(*ast.Ident); ok && fl.pkg == "verify" {
+					put(id.Name, resolve(fl.pkg, n.Value))
+				}
+			case *ast.BinaryExpr:
+				for _, side := range [][2]ast.Expr{{n.X, n.Y}, {n.Y, n.X}} {
+					name := ""
+					switch x := side[0].(type) {
+					case *ast.Ident:
+						name = x.Name
+					case *ast.SelectorExpr:
+						name = x.Sel.Name
+					}
+					if strings.EqualFold(name, "confidence") {
+						if v := resolve(fl.pkg, side[1]); v != "" {
+							out.confidences[v] = true
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	if !out.kinds[verify.KindUnauthenticatedRead] || !out.labels[verify.Proved] || !out.confidences[advisory.Observed] {
+		t.Fatalf("the source read found kinds %v, labels %v, confidences %v: the reader is broken", out.kinds, out.labels, out.confidences)
+	}
+	return out
+}
+
+func sorted(m map[string]bool) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Every kind and label the verify package writes, and every label an advisory
+// record has, is read from the source; each has a ceiling, a kind has a row of
+// its own (so a new kind is rated on purpose, not by the label's fallback), and
+// no severity the code ranks one with, an advisory match or a login is above it.
 func TestEveryVerifyKindAndLabelHasACeiling(t *testing.T) {
-	labels := []string{verify.Proved, verify.Handshake, verify.VersionRead, verify.VersionOnly, verify.Conditional,
-		advisory.WordVersionRead, advisory.WordVersionOnly, "observed", "observed-dangling", "observed-certificate", "lead", "candidate"}
-	kinds := []string{verify.KindUnauthenticatedRead, verify.KindUnauthenticatedHandshake, verify.KindAdvisoryPrecond,
-		verify.KindDefaultLogin, verify.KindUnauthenticatedBypass, "software-version"}
+	src := readSource(t)
+	kinds, labels := sorted(src.kinds), sorted(src.labels)
+	for _, k := range kinds {
+		if _, ok := ceilings["proved"][k]; !ok {
+			t.Errorf("kind %q has no row of its own in the table: list it in internal/hunt/severity.go", k)
+		}
+	}
 	for _, l := range labels {
+		if l == advisory.LabelNotAffected || l == advisory.LabelAffected {
+			continue // stored names: Word gives the label a user reads; not affected is no row
+		}
+		if _, ok := ceilings[l]; !ok {
+			t.Errorf("label %q has no row in the table", l)
+		}
 		for _, k := range kinds {
 			if _, ok := Ceiling(l, k); !ok {
 				t.Errorf("no ceiling for label %q, kind %q", l, k)
+			}
+			if sev := verify.SeverityOf(verify.Result{Kind: k, Label: l}); Above(l, k, sev) {
+				t.Errorf("verify ranks %s %s at %s, above its ceiling", l, k, sev)
 			}
 		}
 	}
@@ -28,27 +181,45 @@ func TestEveryVerifyKindAndLabelHasACeiling(t *testing.T) {
 			t.Errorf("label %q has no ceiling for an unlisted kind", l)
 		}
 	}
+	for _, lg := range verify.TCPLogins() {
+		if lg.Severity != "" && Above(verify.Proved, verify.KindDefaultLogin, lg.Severity) {
+			t.Errorf("login %s ranks %s, above its ceiling", lg.ID, lg.Severity)
+		}
+	}
+	// An advisory lead of every stored label and confidence the code tells apart.
+	for _, l := range labels {
+		for _, c := range append(sorted(src.confidences), "") {
+			for _, req := range []string{"", "GET /version"} {
+				lead := advisory.Lead{Label: l, Confidence: c, Advisories: make([]advisory.Ref, 2)}
+				r, ok := verify.AdvisoryResult(lead, req)
+				if !ok {
+					if l != advisory.LabelNotAffected {
+						t.Errorf("advisory label %q, confidence %q gives no row", l, c)
+					}
+					continue
+				}
+				if _, known := Ceiling(r.Label, r.Kind); !known || Above(r.Label, r.Kind, r.Severity) {
+					t.Errorf("advisory label %q, confidence %q prints %s %s at %s: no ceiling, or above it", l, c, r.Label, r.Kind, r.Severity)
+				}
+			}
+		}
+	}
 }
 
 // The ceilings the issue states, and that a result's own severity never
 // exceeds its ceiling.
 func TestCeilingsHoldTheStatedRules(t *testing.T) {
-	for _, kind := range []string{"software-version", verify.KindAdvisoryPrecond, verify.KindUnauthenticatedRead, "no such kind"} {
+	src := readSource(t)
+	kinds := append(sorted(src.kinds), "software-version", "no such kind")
+	for _, kind := range kinds {
 		for _, l := range []string{verify.VersionOnly, verify.Conditional} {
 			if c, _ := Ceiling(l, kind); severityOrder[c] > severityOrder["medium"] {
 				t.Errorf("%s %s may carry %s, above medium", l, kind, c)
 			}
 		}
-		if c, _ := Ceiling("observed", kind); severityOrder[c] > severityOrder["low"] {
-			t.Errorf("observed %s may carry %s, above low", kind, c)
-		}
-	}
-	for _, kind := range []string{verify.KindUnauthenticatedRead, verify.KindAdvisoryPrecond, verify.KindUnauthenticatedHandshake,
-		verify.KindDefaultLogin, verify.KindUnauthenticatedBypass} {
-		for _, l := range []string{verify.Proved, verify.Handshake, verify.VersionRead, verify.VersionOnly, verify.Conditional} {
-			r := verify.Result{Kind: kind, Label: l}
-			if sev := verify.SeverityOf(r); Above(l, kind, sev) {
-				t.Errorf("verify ranks %s %s %s, above its ceiling", l, kind, sev)
+		for _, l := range []string{"observed", "observed-dangling", "observed-certificate"} {
+			if c, _ := Ceiling(l, kind); severityOrder[c] > severityOrder["low"] {
+				t.Errorf("%s %s may carry %s, above low", l, kind, c)
 			}
 		}
 	}
