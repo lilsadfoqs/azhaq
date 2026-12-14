@@ -45,6 +45,22 @@ type Proof struct {
 	ExcerptOffset *int   `json:"excerpt_offset,omitempty"`
 	How           string `json:"how"`
 	Reproduce     string `json:"reproduce"`
+	// Control is what the answer was compared with, on a result the label
+	// proved stands on: a single answer has none and is never proved.
+	Control *Control `json:"control,omitempty"`
+}
+
+// Control is the comparison a proved result rests on: the request sent to
+// measure the baseline, what it answered, and how the checked answer differs.
+type Control struct {
+	Request    string `json:"request"`
+	Answer     string `json:"answer"`
+	Difference string `json:"difference"`
+}
+
+// Complete says the control names all three parts.
+func (c *Control) Complete() bool {
+	return c != nil && c.Request != "" && c.Answer != "" && c.Difference != ""
 }
 
 // Complete says every field a finding must have is set.

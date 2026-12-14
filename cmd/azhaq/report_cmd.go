@@ -198,6 +198,7 @@ func cmdReport(args []string) error {
 	fs := newFlags("report")
 	findings := fs.Bool("findings", false, "write the findings records of a workspace instead of roles reports, in three tiers counted apart: findings (rows whose own answer shows the thing named, each with its request, the excerpt of the answer, the stage that found it and a command that reproduces it), identifications (a product and version, with the advisory match where there is one) and leads (inferred from a name, a path or a guess, each with the check that would prove it); a workspace with no qualifying rows writes an explicit empty record set and exits 0")
 	db := fs.String("db", "", "with -findings: the workspace database the records are read from")
+	runID := fs.String("run", "", "with -findings: the one run to read, by the run_id of its summary (default: every run of the workspace, each row naming the run that found it)")
 	var rolesFiles stringsFlag
 	fs.Var(&rolesFiles, "roles", "with -findings: the JSONL `azhaq roles -json` printed, so that a proved verdict is a record, as hunt -roles counts it")
 	dir := fs.String("dir", "", "the -dir of the roles run (it holds "+evidenceFile+")")
@@ -213,14 +214,17 @@ func cmdReport(args []string) error {
 	if len(rolesFiles) > 0 && !*findings {
 		return usagef("-roles is for -findings")
 	}
+	if *runID != "" && !*findings {
+		return usagef("-run is for -findings")
+	}
 	if *findings {
 		if *db == "" || fs.NArg() != 0 {
-			return usagef("usage: azhaq report -findings -db WORKSPACE.db [-format jsonl|md] [-o FILE]")
+			return usagef("usage: azhaq report -findings -db WORKSPACE.db [-run ID] [-format jsonl|md] [-o FILE]")
 		}
 		if *format != "md" && *format != "jsonl" && *format != "json" {
 			return usagef("-format with -findings is jsonl or md, not %q", *format)
 		}
-		g, err := readGraph(*db)
+		g, err := readGraphRuns(*db, *runID)
 		if err != nil {
 			return err
 		}
@@ -239,10 +243,16 @@ func cmdReport(args []string) error {
 				return err
 			}
 			fmt.Fprintf(os.Stderr, "azhaq report: %s%s in %s\n", set.headline(), foldedNote(set.Folds), *out)
+			if n := g.runNote(); n != "" {
+				fmt.Fprintf(os.Stderr, "azhaq report: %s\n", n)
+			}
 			return nil
 		}
 		if len(set.Folds) > 0 {
 			fmt.Fprintf(os.Stderr, "azhaq report: %s%s\n", set.headline(), foldedNote(set.Folds))
+		}
+		if n := g.runNote(); n != "" {
+			fmt.Fprintf(os.Stderr, "azhaq report: %s\n", n)
 		}
 		_, err = os.Stdout.Write(body)
 		return err

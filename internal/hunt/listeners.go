@@ -56,6 +56,8 @@ type Ident struct {
 	// PageTitle is the title of the listener's root page, when it answered: what
 	// the page calls itself, beside the product a rule named.
 	PageTitle string `json:"page_title,omitempty"`
+	// NotTested is what the one read behind a row left untested.
+	NotTested string `json:"not_tested,omitempty"`
 }
 
 // NextAdvisory is an advisory of a listener's product and version that follows
@@ -112,6 +114,8 @@ var listenerScore = map[string]int{"proved": 90, "version-read": 70, "version-on
 
 func (l Listener) row(db string) Row {
 	id := l.Ident
+	id.Severity = Cap(id.Label, id.What, id.Severity)
+	id.NotTested = NotTested(id.Label, id.What)
 	key := id.Host
 	if id.Port > 0 {
 		key = fmt.Sprintf("%s:%d", id.Host, id.Port)
@@ -208,6 +212,9 @@ func (l Listener) row(db string) Row {
 	row := Row{Score: score, Key: key, Type: "Service", Reasons: rs, Next: next, Tier: proof.TierIdentification, Proof: l.Proof, Ident: &id, scope: "target", signals: len(rs)}
 	if id.Kind == proof.TierFinding {
 		row.Tier = proof.TierFinding
+	}
+	if id.NotTested != "" {
+		row.Reasons = append(row.Reasons, Reason{"not tested", id.NotTested})
 	}
 	return row
 }

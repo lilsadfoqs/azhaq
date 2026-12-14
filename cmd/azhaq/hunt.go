@@ -31,6 +31,7 @@ func cmdHunt(args []string) error {
 	since := fs.Duration("since", 7*24*time.Hour, "first seen within this long is new: a bonus, never the reason a row ranks")
 	limit := fs.Int("limit", 0, "rows at most, best first (default: every finding, name an outsider can register and identification with an advisory, 49 rows at most, one identification for each service not named yet, then the best other rows up to 25 rows)")
 	asJSON := fs.Bool("json", false, "one JSON object per row, and the summary as JSON on stderr")
+	runID := fs.String("run", "", "the one run to rank, by the run_id of its summary (default: every run of the workspace, each row naming the run that found it)")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -49,11 +50,14 @@ func cmdHunt(args []string) error {
 	if err != nil {
 		return err
 	}
-	g, err := readGraph(path)
+	g, err := readGraphRuns(path, *runID)
 	if err != nil {
 		return err
 	}
+	g.roles = rows
 	all := huntRows(g, path, rows, *since)
+	runs := huntRowRuns(g, buildFindings(g))
+	multi := len(g.parts) > 1
 	// Without -limit the list is the headline; with it, the best rows.
 	list, rest := hunt.Headline(all)
 	if limitSet {
@@ -75,7 +79,10 @@ func cmdHunt(args []string) error {
 	group := ""
 	for _, r := range list {
 		if *asJSON {
-			if err := enc.Encode(r); err != nil {
+			if err := enc.Encode(struct {
+				hunt.Row
+				Run string `json:"run,omitempty"`
+			}{r, runs[r.Key]}); err != nil {
 				return err
 			}
 			continue
@@ -106,7 +113,11 @@ func cmdHunt(args []string) error {
 		for i, x := range r.Reasons {
 			parts[i] = x.Signal + ": " + x.Detail
 		}
-		line := fmt.Sprintf("%3d  %3d  %s  %s", r.Rank, r.Score, r.Key, strings.Join(parts, "; "))
+		key := r.Key
+		if multi && runs[r.Key] != "" {
+			key += " [run " + runs[r.Key] + "]"
+		}
+		line := fmt.Sprintf("%3d  %3d  %s  %s", r.Rank, r.Score, key, strings.Join(parts, "; "))
 		if r.Tier == "lead" {
 			line += "  → check: " + r.Check
 		}
@@ -128,7 +139,10 @@ func cmdHunt(args []string) error {
 	if line := hunt.JoinedNote(all); line != "" {
 		rep.Notes = append(rep.Notes, line)
 	}
-	if line := secretsLeftOut(g.obs); line != "" {
+	if n := g.runNote(); n != "" {
+		rep.Notes = append(rep.Notes, n)
+	}
+	if line := secretsLeftOutRuns(g); line != "" {
 		rep.Notes = append(rep.Notes, line)
 	}
 	if len(roles) == 0 && signedWorkspace(path) {

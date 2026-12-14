@@ -8,7 +8,7 @@ Each report is ready to paste into HackerOne or Bugcrowd, or into a red team's c
 
 ```
 azhaq report -dir DIR [-url URL [-method M] [-owner NAME]] [-format md|json] [-o FILE|DIR] [-redact]
-azhaq report -findings -db WORKSPACE.db [-format jsonl|md] [-o FILE]
+azhaq report -findings -db WORKSPACE.db [-run ID] [-format jsonl|md] [-o FILE]
 ```
 
 ## Examples
@@ -55,6 +55,8 @@ With `-findings -db WORKSPACE.db`, `report` writes the findings records of a run
 
 A row with no proof is never a finding. A `-verify` read stored by an earlier azhaq, without the request and the answer, is a lead for that reason.
 
+The records come from every run of the workspace, so a follow-up run into the same `-db` adds to the list, and each record names the run that found it in `run`. A record two runs both made is one row, under the first run that found it. An advisory of a service that one run only matched by version and a later run read is one row, under the run whose label is stronger. `-run ID` writes one run's records alone. Without it, stderr says how many runs were read.
+
 #### What a finding carries
 
 A finding, and an identification that has the answer it was read from, carries its proof in fixed fields, added to the fields every record has:
@@ -69,6 +71,9 @@ A finding, and an identification that has the answer it was read from, carries i
 | `excerpt_part`, `excerpt_offset` | Where it is from (`body`, `header`, `banner`, `response`, `dns`, `certificate`, or `verdict` for a roles verdict whose answers were not at hand) and its byte offset in the body where the bytes were at hand to count it. |
 | `how` | The stage that found it (`azhaq-paths`, `azhaq-dirs`, `azhaq-http`, `azhaq-js`, `azhaq-ports`, `azhaq-verify`, `azhaq-graphql-schema`, `azhaq-roles`). |
 | `reproduce` | One shell command, `curl …`, `printf … \| nc …` or `openssl s_client …`, that shows the same thing with no azhaq. |
+| `control` | On a row a comparison proved: what it was compared with, as `request`, `answer` and `difference`. A default login is compared with a request with no credential and one with a random wrong pair; a role's read of another role's object, with a made-up identifier on the same route (when the roles run kept it). |
+
+A record never carries a severity above the ceiling of its label and kind: `version-only` and `conditional` at most `medium`, `observed` at most `low`, a `proved` read with no credential at most `medium`, a `proved` default login at most `critical`. `hunt` and the run's `verify` lines take theirs from the same table. A record whose proof is one read (a `proved` unauthenticated read or advisory precondition, a `handshake`, or an `observed`, `version-read`, `version-only` or `conditional` label) has `not_tested`, what that read left untested; a record whose answer shows the thing itself, such as an error text, a debug page, a listing, a schema, an exposed file or a secret, has none.
 
 Each record also carries the `tier`, the kind (`unauthenticated-read` and `advisory-precondition` as stored, `unauthenticated-handshake`, `software-version`, `error-disclosure`, `sql-error`, `debug-page`, `directory-listing`, `graphql-schema`, `graphql-ide`, `cross-role-access`, `exposed-file`, `exposed-panel`, `secret`, `takeover`, `dangling-dns`, `tls-certificate`, `favicon-match`, `hint`), the severity, the host, port and URL, the `template` (the id of the published template that read an exposed file, see [Exposure checks](run.md#exposure-checks)), the product and version where confirmed, the `source` of a product a page named, `detected_by` (the detection templates that named the same product under another name, as evidence on its record: see [hunt](hunt.md#listeners)), the advisory id and URL where matched, the precondition where one is open, the request, an excerpt of the evidence, the command that produced it and the collector of the stored row it is read from. A secret's value is never in its record: the excerpt holds the text before it and the value redacted.
 
@@ -103,7 +108,7 @@ The labels are kept distinct, never merged: `proved` identifications come first,
 
 Before this version the JSONL held only the `-verify` results, the advisory leads and the stack traces as `finding`, and had no time or proof fields; the advisory and version rows are now `identification` lines, and `finding` lines are the proven rows only. The Markdown headings changed with them.
 
-The counts come from the function `hunt` counts its rows with, so the findings are the same rows in both and a row both list has the same tier. `hunt` ranks the records of the findings themselves, one row for each, so the findings count is the same in `report -findings`, `export -format findings`, `hunt` and the run's `tiers` for one workspace, each with the same severity, label, excerpt, `reproduce` command and tier. The identifications and leads are counted from different rows, and the text says which (`counted:`, and `identifications_of` and `leads_of` in the JSON summary of `run`): `report -findings` counts issues and the hints and checks it lists, `hunt` counts listeners and the routes and hosts with a signal, so its lead count is not this one: see [hunt](hunt.md#output).
+The counts come from the function `hunt` counts its rows with, so the findings are the same rows in both and a row both list has the same tier. `hunt` ranks the records of the findings themselves, one row for each, so the findings count is the same in `report -findings`, `export -format findings`, `hunt` and the run's `tiers` for one workspace of one run (in a workspace of several runs the first three read every run, the run's `tiers` count that run alone, and its first `next` line counts every run), each with the same severity, label, excerpt, `reproduce` command and tier. The identifications and leads are counted from different rows, and the text says which (`counted:`, and `identifications_of` and `leads_of` in the JSON summary of `run`): `report -findings` counts issues and the hints and checks it lists, `hunt` counts listeners and the routes and hosts with a signal, so its lead count is not this one: see [hunt](hunt.md#output).
 
 The headline of the Markdown report and the line on stderr give the issues first, and, for a tier that lists more records than it has issues, the records in brackets: `1 finding, 2 identifications (17 records), 0 leads`. The JSONL holds one row for each record, so that run's file has 17 rows of tier `identification`; the advisory records of one service lead that no read settled are one identification. The records are listed rows, not a count of stored rows.
 
@@ -220,6 +225,7 @@ Read a redacted report once before sharing it. An identifier that no kept body n
 | --- | --- | --- | --- |
 | `-findings` | bool |  | write the findings records of a workspace instead of roles reports, in three tiers counted apart: findings (rows whose own answer shows the thing named, each with its request, the excerpt of the answer, the stage that found it and a command that reproduces it), identifications (a product and version, with the advisory match where there is one) and leads (inferred from a name, a path or a guess, each with the check that would prove it); a workspace with no qualifying rows writes an explicit empty record set and exits 0 |
 | `-db` | string |  | with -findings: the workspace database the records are read from |
+| `-run` | string |  | with -findings: the one run to read, by the run_id of its summary (default: every run of the workspace, each row naming the run that found it) |
 | `-roles` | string, repeatable |  | with -findings: the JSONL azhaq roles -json printed, so that a proved verdict is a record, as hunt -roles counts it |
 | `-dir` | string |  | the -dir of the roles run (it holds roles.db) |
 | `-url` | string |  | write up this one row (its URL as roles lists it); every cross-role finding by default |
