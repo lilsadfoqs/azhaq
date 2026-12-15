@@ -1,10 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/lilsadfoqs/azhaq/internal/detect"
 )
 
 func writeTemplate(t *testing.T, root, dir, id, name, sev, body string) {
@@ -108,5 +114,107 @@ func TestReadLeftOut(t *testing.T) {
 		if _, err := readLeftOut(p, ids); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}
+	}
+}
+
+// packTemplate is a plain GET read of path that holds word.
+func packTemplate(path, word string) string {
+	return "http:\n  - method: GET\n    path:\n      - \"{{BaseURL}}/" + path + "\"\n    matchers:\n      - type: word\n        words:\n          - \"" + word + "\"\n"
+}
+
+// packDir writes a small release and the pack compiled from it.
+func packDir(t *testing.T) (src, dir string) {
+	t.Helper()
+	src, dir = t.TempDir(), t.TempDir()
+	writeTemplate(t, src, "exposures/files", "env-file", "Env File", "high", packTemplate(".env", "db_password"))
+	writeTemplate(t, src, "exposures/files", "cfg-file", "Cfg File", "low", packTemplate("app.cfg", "secret_key"))
+	writeTemplate(t, src, "misconfiguration", "unlisted", "Unlisted", "low", packTemplate("u.txt", "unlisted"))
+	if err := os.WriteFile(filepath.Join(dir, "ids.tsv"), []byte("env-file\tdev\ncfg-file\tconfig\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runPack(src, dir, "", "abc123"); err != nil {
+		t.Fatal(err)
+	}
+	return src, dir
+}
+
+// capture returns what f prints to standard output.
+func capture(t *testing.T, f func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = w
+	done := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+	f()
+	os.Stdout = old
+	w.Close()
+	return <-done
+}
+
+func TestPackCheckPassesOnWhatPackWrote(t *testing.T) {
+	src, dir := packDir(t)
+	if err := runPackCheck(src, dir, "", ""); err != nil {
+		t.Fatalf("a fresh pack does not pass its own check: %v", err)
+	}
+	// The check writes nothing.
+	before, _ := os.ReadFile(filepath.Join(dir, "templates.json.gz"))
+	_ = runPackCheck(src, dir, "", "")
+	after, _ := os.ReadFile(filepath.Join(dir, "templates.json.gz"))
+	if !bytes.Equal(before, after) {
+		t.Error("the check rewrote the pack")
+	}
+}
+
+func TestPackCheckNamesTheTemplateThatDiffers(t *testing.T) {
+	src, dir := packDir(t)
+	p := filepath.Join(dir, "templates.json.gz")
+	gz, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d detect.Data
+	if err := unpack(gz, &d); err != nil {
+		t.Fatal(err)
+	}
+	for i := range d.Units {
+		if d.Units[i].ID == "cfg-file" {
+			d.Units[i].Severity = "high"
+		}
+	}
+	var buf bytes.Buffer
+	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	enc := json.NewEncoder(zw)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(d); err != nil {
+		t.Fatal(err)
+	}
+	zw.Close()
+	if err := os.WriteFile(p, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var err2 error
+	out := capture(t, func() { err2 = runPackCheck(src, dir, "", "") })
+	if err2 == nil {
+		t.Fatal("a changed unit passes the check")
+	}
+	if !strings.Contains(out, "cfg-file: severity differ") || strings.Contains(out, "env-file:") {
+		t.Errorf("the check names %q", out)
+	}
+}
+
+func TestPackCheckFailsWhenTheReleaseCompilesToAnotherPack(t *testing.T) {
+	src, dir := packDir(t)
+	writeTemplate(t, src, "exposures/files", "cfg-file", "Cfg File Renamed", "low", packTemplate("app.cfg", "secret_key"))
+	var err error
+	out := capture(t, func() { err = runPackCheck(src, dir, "", "") })
+	if err == nil || !strings.Contains(out, "cfg-file: product") {
+		t.Errorf("a release that compiles to another pack: %v, %q", err, out)
 	}
 }

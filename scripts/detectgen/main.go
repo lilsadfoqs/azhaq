@@ -12,6 +12,10 @@
 // -pack compiles the exposure pack instead: the templates of DIR/http/exposures
 // and DIR/http/misconfiguration that PACK/ids.tsv lists, in the order of their
 // severity, then their kind, then their id, into PACK/templates.json.gz.
+// -check-pack PACK compiles it again and compares it with the files in PACK,
+// the way -check does; nothing is written.
+//
+//	go run ./scripts/detectgen -src DIR -check-pack internal/detect/exposures
 //
 //	go run ./scripts/detectgen -src DIR -rootpack internal/detect/exposures/root -tag TAG -commit SHA
 //
@@ -55,6 +59,7 @@ func main() {
 	commit := flag.String("commit", "", "release commit")
 	check := flag.String("check", "", "compile the release again and compare it with the files in this directory (its SOURCE.md names the tag and commit); nothing is written")
 	pack := flag.String("pack", "", "compile the exposure pack in this directory (its ids.tsv) instead of the detection templates")
+	checkPack := flag.String("check-pack", "", "compile the exposure pack again and compare it with the files in this directory (its SOURCE.md names the tag and commit); nothing is written")
 	rootPack := flag.String("rootpack", "", "compile the root-page patterns (the templates whose only request is a plain GET of the base URL) into this directory")
 	checkRoot := flag.String("check-rootpack", "", "compile the root-page patterns again and compare them with the files in this directory; nothing is written")
 	flag.Parse()
@@ -68,6 +73,9 @@ func main() {
 	}
 	if *pack != "" {
 		do, *out = runPack, *pack
+	}
+	if *checkPack != "" {
+		do, *out = runPackCheck, *checkPack
 	}
 	if *rootPack != "" {
 		do, *out = runRoot, *rootPack

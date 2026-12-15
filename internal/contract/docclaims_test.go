@@ -102,7 +102,7 @@ func claims() []claim {
 		}},
 		{id: "every request goes in the ledger", on: pages("docs/CONCEPTS.md", "Every request, connection and query goes in the", "README.md", "Every request and connection of a run with a workspace is recorded", "README.md", "scope, budget and ledger on every request"), test: "TestWireIsLedgerIsSummary"},
 		{id: "the proxy sees each request", on: pages("docs/CONCEPTS.md", "The proxy sees each one, and the ledger counts the same."), test: "TestWireIsLedgerIsSummary"},
-		{id: "ledger lines equal the proxy's count", on: pages("docs/OUTPUT.md", "equal the requests a proxy in front of them counts"), test: "TestWireIsLedgerIsSummary"},
+		{id: "ledger lines equal the requests written", on: pages("docs/OUTPUT.md", "So the lines to targets equal the requests written to them"), test: "TestWireIsLedgerIsSummary"},
 		{id: "a GET unless a flag says write", on: pages("docs/CONCEPTS.md", "Without a flag, every request azhaq sends to a target on purpose is a GET", "README.md", "Without a flag, every request azhaq sends to a target on purpose is a GET"), test: "TestWireIsLedgerIsSummary"},
 		{id: "a -deny-path rule keeps a path out", on: pages("docs/CONCEPTS.md", "`-deny-path REGEX` keeps a path out of every request"), test: "TestExitCodeFollowsTheOutcome"},
 		{id: "roles requests are the ledger's lines", on: pages("docs/commands/roles.md", "It equals the target lines of `roles.ledger.jsonl`"), test: "TestWireIsLedgerIsSummary"},

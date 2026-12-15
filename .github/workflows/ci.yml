@@ -273,6 +273,22 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: compile the root-page pack again and compare
         run: go run ./scripts/detectgen -src "$RUNNER_TEMP/nuclei-root" -check-rootpack internal/detect/exposures/root
+      - name: the commit the exposure pack names
+        # The same two directories as the root-page pack: its folder is reused when the commit is the same.
+        run: |
+          commit=$(sed -n 's/^- Commit: //p' internal/detect/exposures/SOURCE.md)
+          [ -n "$commit" ] || { echo "the exposure pack's SOURCE.md names no commit"; exit 1; }
+          if [ "$commit" = "$(sed -n 's/^- Commit: //p' internal/detect/exposures/root/SOURCE.md)" ]; then
+            ln -s "$RUNNER_TEMP/nuclei-root" "$RUNNER_TEMP/nuclei-exposures"
+            exit 0
+          fi
+          git init -q "$RUNNER_TEMP/nuclei-exposures"
+          cd "$RUNNER_TEMP/nuclei-exposures"
+          git sparse-checkout set http/exposures http/misconfiguration
+          git fetch -q --depth 1 --filter=blob:none https://github.com/projectdiscovery/nuclei-templates.git "$commit"
+          git checkout -q FETCH_HEAD
+      - name: compile the exposure pack again and compare
+        run: go run ./scripts/detectgen -src "$RUNNER_TEMP/nuclei-exposures" -check-pack internal/detect/exposures
 
   install-check:
     # The install script, checked against a build, not a real release: a

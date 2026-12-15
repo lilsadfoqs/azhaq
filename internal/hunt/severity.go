@@ -73,6 +73,16 @@ func Cap(label, kind, sev string) string {
 	return sev
 }
 
+// CapSecret is the severity of a secret a script carried, through the table:
+// a secret of a known format is a proved finding, a guess from a name a lead.
+func CapSecret(known bool, sev string) string {
+	label := "lead"
+	if known {
+		label = "proved"
+	}
+	return Cap(label, "secret", sev)
+}
+
 // Above says sev is higher than the ceiling of its label and kind.
 func Above(label, kind, sev string) bool {
 	max, ok := Ceiling(label, kind)

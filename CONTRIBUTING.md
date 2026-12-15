@@ -62,6 +62,8 @@ azhaq docs -flags NAME  # prints one table, to look at it
 
 A test in `cmd/azhaq` fails when a table differs from what the binary makes, when a command has no page, and when a link in the docs leads to a heading that is not there.
 
+A change a user sees (a flag, a default, an output, a fix of a wrong result) adds its line to `CHANGELOG.md` under `## Unreleased`, in the same pull request: what the command does now, what it did before, and the numbers the change measured. The release notes are headed by that section, so a change with no line there is not in them.
+
 ### Claims
 
 What a page says about azhaq's behaviour is a claim, and a claim has a proof: a test, or a row of the bench. The files of `docs/claims/` tie each claim to its proof, one file per page: its name is the page's path without `docs/` and `.md`, with `-` for each `/` (`docs/commands/ports.md` is `docs/claims/commands-ports.tsv`, `docs/CONCEPTS.md` is `docs/claims/CONCEPTS.tsv`, `README.md` is `docs/claims/README.tsv`), so a change to one page's claims touches one file and two pages never conflict. Each row is `id`, `page`, `text`, `proof` separated by tabs; a line that starts with `#` is a comment. A row is in the file of the page it names, and an id is in the ledger once. An id that starts with the page (`readme.kill-switch`, `plan.cap`), a piece of the claim's own text, and the proof (`test:DIR:TestName`, `bench:TEXT of a check`, `file:PATH`, or `note:WHY` for a line that is advice or a pointer and holds no behaviour). A line that reads as a claim is one outside Synopsis, Examples and Flags that says never, always, every, only, nothing, exactly, at most, at least, without, any, all, cannot, not or an exit code.

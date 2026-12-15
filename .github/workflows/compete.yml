@@ -130,6 +130,7 @@ jobs:
           install -m 755 _bin/azhaq "$HOME/bin/azhaq"
           case "${{ matrix.tool }}" in
           azhaq-*) "$HOME/bin/azhaq" version ;;
+          subfinder) .github/ci/compete/install.sh "$HOME/bin" subfinder dnsx ;; # its names go through dnsx
           *) .github/ci/compete/install.sh "$HOME/bin" "${{ matrix.tool }}" ;;
           esac
       - name: run
@@ -171,7 +172,9 @@ jobs:
         run: |
           for f in _sealed/*.sealed; do .github/ci/compete/seal.sh unpack "$f" "$HOME/results"; done
           ls "$HOME/results"
-      # a deadline of its own, under the job's, so that what the tools found is published anyway
+      # a deadline of its own, under the job's, so that what the tools found is published anyway.
+      # grade exits 1 when a bar against subfinder | dnsx is missed: the table is noticed first, and
+      # the publish step (always) still sends the results and counts.
       - name: grade
         timeout-minutes: 200
         run: |
@@ -181,7 +184,9 @@ jobs:
           PATH="$HOME/bin:$PATH" .github/ci/compete/verify-names.sh "$g" "$d" | tee "$RUNNER_TEMP/verify.txt"
           .github/ci/compete/notice.sh "passive verify" "$RUNNER_TEMP/verify.txt"
           python3 -I .github/ci/compete/passive_pool.py grade "$g" "$d" | tee "$RUNNER_TEMP/grade.txt"
+          rc=${PIPESTATUS[0]}
           .github/ci/compete/notice.sh "passive grade" "$RUNNER_TEMP/grade.txt"
+          exit "$rc"
       - name: publish
         if: always()
         env:

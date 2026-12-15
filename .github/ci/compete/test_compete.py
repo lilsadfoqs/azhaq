@@ -21,8 +21,18 @@ class Rows(unittest.TestCase):
     def test_names_by_tool(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "x")
-            write(p, '{"host":"A.example.com","source":"crtsh"}\n{"host":"example.com"}\nnot json\n{"host":"other.org"}\n')
-            self.assertEqual(rows.names("subfinder", p, "example.com"), {"a.example.com"})
+            # subfinder | dnsx: only a name with an answer, as dnsx prints it
+            write(p, '{"host":"A.example.com","status_code":"NOERROR","a":["192.0.2.1"]}\n'
+                     '{"host":"c.example.com","status_code":"NOERROR","cname":["x.example.net"]}\n'
+                     '{"host":"empty.example.com","status_code":"NOERROR"}\n'
+                     '{"host":"gone.example.com","status_code":"NXDOMAIN","a":["192.0.2.2"]}\n'
+                     '{"host":"example.com","a":["192.0.2.3"]}\nnot json\n{"host":"other.org","a":["192.0.2.4"]}\n')
+            self.assertEqual(rows.names("subfinder", p, "example.com"), {"a.example.com", "c.example.com"})
+            # azhaq subs -live: only the rows a lookup confirmed
+            write(p, '{"host":"a.example.com","tier":"dns","a":["192.0.2.1"]}\n{"host":"b.example.com","tier":"http"}\n'
+                     '{"host":"c.example.com","tier":"candidate"}\n{"host":"d.example.com","unverified":true}\n'
+                     '{"host":"e.example.com"}\n')
+            self.assertEqual(rows.names("azhaq-subs", p, "example.com"), {"a.example.com", "b.example.com"})
             write(p, "*.b.example.com\nc.example.com.\nexample.com\n")
             self.assertEqual(rows.names("assetfinder", p, "example.com"), {"b.example.com", "c.example.com"})
             write(p, '{"type":"DNS_NAME","data":"d.example.com"}\n{"type":"URL","data":"http://e.example.com/"}\n'
@@ -62,8 +72,30 @@ class PassivePool(unittest.TestCase):
         summary["unverified_domains"].append("private")
         self.assertEqual(compare_names(summary, [(200, 200)]), {"complete": False})
 
+    def test_each_bar_fails_alone(self):
+        from passive_pool import compare_names
+        ref = dict(seconds=10, max_peak_mb=5, reported=250, confirmed=200, runs=2, failed_runs=0)
+        ours = dict(ref)
+        summary = dict(names={"azhaq-subs": ours, "subfinder": ref}, domains=2, unverified_domains=[])
+        pairs = [(95, 100), (100, 100)]
+        self.assertEqual(compare_names(summary, pairs), dict(complete=True, confirmed=True, unverified_share=True,
+                                                             time=True, memory=True))
+        # one domain under 0.95 of the reference's count
+        self.assertEqual([k for k, v in compare_names(summary, [(94, 100), (100, 100)]).items() if not v], ["confirmed"])
+        # a larger unverified share: 190 of 250 confirmed against 200 of 250
+        ours["confirmed"] = 190
+        self.assertEqual([k for k, v in compare_names(summary, pairs).items() if not v], ["unverified_share"])
+        ours["confirmed"] = 200
+        # 2 times the reference's time or memory is a miss, a hair under is not
+        ours["seconds"] = 20
+        self.assertEqual([k for k, v in compare_names(summary, pairs).items() if not v], ["time"])
+        ours["seconds"] = 19.9
+        ours["max_peak_mb"] = 10
+        self.assertEqual([k for k, v in compare_names(summary, pairs).items() if not v], ["memory"])
+        ours["max_peak_mb"] = 9.9
+        self.assertTrue(all(compare_names(summary, pairs).values()))
 
-    def test_required_comparison_uses_both_tools_and_every_sample(self):
+    def test_comparison_is_required_by_default(self):
         with tempfile.TemporaryDirectory() as d:
             domains = ["one.example", "two.example"]
             path = os.path.join(d, "domains.txt")
@@ -79,11 +111,12 @@ class PassivePool(unittest.TestCase):
                       "".join(json.dumps(dict(host=h, a=["192.0.2.1"])) + "\n"
                               for h in data["names"]["subfinder"][domain]))
 
-            def grade(code):
+            def grade(code, *flags):
                 write(os.path.join(d, "sets.json"), json.dumps(data))
                 result = subprocess.run([sys.executable, "-I", os.path.join(here, "passive_pool.py"),
-                                         "grade", d, path, "--require-comparison"], capture_output=True, text=True)
+                                         "grade", *flags, d, path], capture_output=True, text=True)
                 self.assertEqual(result.returncode, code, result.stderr)
+                self.last = result.stdout
                 with open(os.path.join(d, "summary.json")) as f:
                     return json.load(f)["comparison"]
 
@@ -91,6 +124,12 @@ class PassivePool(unittest.TestCase):
             names = data["names"]["azhaq-subs"][domains[0]]
             missing = names.pop()
             self.assertFalse(grade(1)["confirmed"])
+            # the table, the missed bar and the summary are there before the failure
+            self.assertIn("subfinder|dnsx", self.last)
+            self.assertIn("azhaq -live", self.last)
+            self.assertIn("bars missed: confirmed", self.last)
+            self.assertFalse(grade(0, "--table-only")["confirmed"])
+            self.assertNotIn("bars missed", self.last)
             names.append(missing)
             sample = data["measure"]["azhaq-subs"][domains[0]]
             sample["peak_mb"] = 0
@@ -106,25 +145,31 @@ class PassivePool(unittest.TestCase):
             write(doms, "# comment\nexample.com\n")
             m = {"exit": 0, "timed_out": False, "seconds": 3.0, "peak_mb": 10.0}
             write(os.path.join(res, "subfinder", "example.com.raw"),
-                  '{"host":"a.example.com"}\n{"host":"dead.example.com"}\n')
+                  '{"host":"a.example.com","status_code":"NOERROR","a":["1.2.3.4"]}\n'
+                  '{"host":"stale.example.com","status_code":"NOERROR","a":["5.6.7.8"]}\n'
+                  '{"host":"dead.example.com","status_code":"NXDOMAIN"}\n')
             write(os.path.join(res, "subfinder", "example.com.measure.json"), json.dumps(m))
-            write(os.path.join(res, "azhaq-subs", "example.com.raw"), '{"host":"a.example.com"}\n{"host":"b.example.com"}\n')
+            write(os.path.join(res, "azhaq-subs", "example.com.raw"),
+                  '{"host":"a.example.com","tier":"dns"}\n{"host":"b.example.com","tier":"dns"}\n{"host":"c.example.com","tier":"candidate"}\n')
             write(os.path.join(res, "azhaq-subs", "example.com.measure.json"), json.dumps(dict(m, exit=3)))
             write(os.path.join(res, "gau", "example.com.raw"), "https://a.example.com/x\n")
             write(os.path.join(res, "azhaq-urls", "example.com.raw"), "https://a.example.com/x\nhttps://a.example.com/y\n")
             script = os.path.join(here, "passive_pool.py")
             subprocess.run([sys.executable, "-I", script, "pool", res, doms, out], check=True)
             with open(os.path.join(out, "pool", "example.com.txt")) as f:
-                self.assertEqual(f.read().split(), ["a.example.com", "b.example.com", "dead.example.com"])
+                self.assertEqual(f.read().split(), ["a.example.com", "b.example.com", "stale.example.com"])
             write(os.path.join(out, "verified", "example.com.jsonl"),
                   '{"host":"a.example.com","a":["1.2.3.4"]}\n{"host":"b.example.com","cname":["x.net"]}\n')
-            r = subprocess.run([sys.executable, "-I", script, "grade", out, doms], check=True, capture_output=True, text=True)
-            self.assertIn("azhaq-subs", r.stdout)
+            r = subprocess.run([sys.executable, "-I", script, "grade", out, doms], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1)  # azhaq's run failed (exit 3): the bars cannot be judged
+            self.assertIn("azhaq -live", r.stdout)
+            subprocess.run([sys.executable, "-I", script, "grade", "--table-only", out, doms], check=True, capture_output=True)
             with open(os.path.join(out, "summary.json")) as f:
                 s = json.load(f)
             public = counts.counts("passive", s)
             self.assertNotIn("example.com", json.dumps(public))
             self.assertEqual(public["names"]["azhaq-subs"]["per_domain"], [2])
+            self.assertEqual((public["names"]["subfinder"]["unverified_share"], public["names"]["azhaq-subs"]["unverified_share"]), (0.5, 0.0))
             sf, az = s["names"]["subfinder"], s["names"]["azhaq-subs"]
             self.assertEqual((sf["reported"], sf["confirmed"], sf["recall"], sf["precision"]), (2, 1, 0.5, 0.5))
             self.assertEqual((az["confirmed"], az["recall"], az["unique_confirmed"], az["failed_runs"]), (2, 1.0, 1, 1))
@@ -133,7 +178,7 @@ class PassivePool(unittest.TestCase):
             verified = os.path.join(out, "verified", "example.com.jsonl")
             for path, data in ((verified + ".failed", "124"), (verified, "")):
                 write(path, data)
-                subprocess.run([sys.executable, "-I", script, "grade", out, doms], check=True, capture_output=True)
+                subprocess.run([sys.executable, "-I", script, "grade", "--table-only", out, doms], check=True, capture_output=True)
                 with open(os.path.join(out, "summary.json")) as f:
                     public = counts.counts("passive", json.load(f))
                 for name in ("azhaq-subs", "subfinder"):

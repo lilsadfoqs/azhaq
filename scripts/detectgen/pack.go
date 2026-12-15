@@ -223,37 +223,121 @@ func compilePack(src string, ids []packID) (*packResult, error) {
 	return res, nil
 }
 
-func runPack(src, out, tag, commit string) error {
-	ids, err := readIDs(filepath.Join(out, "ids.tsv"))
+// packOutputs are the files runPack writes and a check compares; ids.tsv and
+// left-out.tsv are its inputs.
+var packOutputs = []string{"templates.json.gz", "SOURCE.md"}
+
+// packFiles compiles the exposure pack in dir (its ids.tsv) from src into the
+// bytes of its output files.
+func packFiles(src, dir, tag, commit string) (files map[string][]byte, res *packResult, listed int, err error) {
+	ids, err := readIDs(filepath.Join(dir, "ids.tsv"))
 	if err != nil {
-		return err
+		return nil, nil, 0, err
 	}
-	res, err := compilePack(src, ids)
+	res, err = compilePack(src, ids)
 	if err != nil {
-		return err
+		return nil, nil, 0, err
 	}
-	left, err := readLeftOut(filepath.Join(out, "left-out.tsv"), ids)
+	left, err := readLeftOut(filepath.Join(dir, "left-out.tsv"), ids)
 	if err != nil {
-		return err
+		return nil, nil, 0, err
 	}
 	var buf bytes.Buffer
 	zw, _ := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 	enc := json.NewEncoder(zw)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(res.data); err != nil {
-		return err
+		return nil, nil, 0, err
 	}
 	if err := zw.Close(); err != nil {
+		return nil, nil, 0, err
+	}
+	return map[string][]byte{
+		"templates.json.gz": buf.Bytes(),
+		"SOURCE.md":         []byte(packDoc(res, len(ids), left, tag, commit)),
+	}, res, len(ids), nil
+}
+
+func runPack(src, out, tag, commit string) error {
+	files, res, listed, err := packFiles(src, out, tag, commit)
+	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(out, "templates.json.gz"), buf.Bytes(), 0o644); err != nil {
-		return err
+	for _, name := range packOutputs {
+		if err := os.WriteFile(filepath.Join(out, name), files[name], 0o644); err != nil {
+			return err
+		}
 	}
-	if err := os.WriteFile(filepath.Join(out, "SOURCE.md"), []byte(packDoc(res, len(ids), left, tag, commit)), 0o644); err != nil {
-		return err
-	}
-	fmt.Printf("compiled %d units from %d of %d templates, %d bytes\n", len(res.data.Units), res.templates, len(ids), buf.Len())
+	fmt.Printf("compiled %d units from %d of %d templates, %d bytes\n", len(res.data.Units), res.templates, listed, len(files["templates.json.gz"]))
 	return nil
+}
+
+// runPackCheck compiles the exposure pack again and compares it with the files
+// in dir, writing nothing. Its tag and commit are the ones dir/SOURCE.md names.
+func runPackCheck(src, dir, tag, commit string) error {
+	have := map[string][]byte{}
+	for _, name := range packOutputs {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return err
+		}
+		have[name] = b
+	}
+	if tag == "" {
+		tag = sourceField(have["SOURCE.md"], "Release tag")
+	}
+	if commit == "" {
+		commit = sourceField(have["SOURCE.md"], "Commit")
+	}
+	want, _, _, err := packFiles(src, dir, tag, commit)
+	if err != nil {
+		return err
+	}
+	var bad []string
+	for _, name := range packOutputs {
+		if bytes.Equal(have[name], want[name]) {
+			continue
+		}
+		// The data inside is what a run has to reproduce, not the bytes
+		// the Go release that compressed it wrote.
+		if a, b, ok := inflated(have[name], want[name]); ok && bytes.Equal(a, b) {
+			continue
+		}
+		bad = append(bad, name)
+	}
+	if len(bad) == 0 {
+		fmt.Printf("%s is what detectgen compiles from %s (%s)\n", dir, commit, tag)
+		return nil
+	}
+	fmt.Printf("%s differs from what detectgen compiles from %s (%s): %s\n", dir, commit, tag, strings.Join(bad, ", "))
+	if slicesHas(bad, "templates.json.gz") {
+		var a, b detect.Data
+		if err := unpack(have["templates.json.gz"], &a); err != nil {
+			return fmt.Errorf("committed templates.json.gz: %w", err)
+		}
+		if err := unpack(want["templates.json.gz"], &b); err != nil {
+			return err
+		}
+		lines := diffData(&a, &b)
+		for i, l := range lines {
+			if i == maxLines {
+				fmt.Printf("  and %d more\n", len(lines)-i)
+				break
+			}
+			fmt.Println(" ", l)
+		}
+		if len(lines) == 0 {
+			fmt.Println("  the units are the same; the JSON bytes differ (field order or spacing)")
+		}
+	}
+	if slicesHas(bad, "SOURCE.md") {
+		fmt.Println("  SOURCE.md differs:")
+		for _, l := range lineDiff(string(have["SOURCE.md"]), string(want["SOURCE.md"])) {
+			fmt.Println("   ", l)
+		}
+	}
+	return fmt.Errorf("%d file(s) differ from the compiled release: regenerate with `go run ./scripts/detectgen -src DIR -pack %s -tag %s -commit %s`",
+		len(bad), dir, tag, commit)
 }
 
 func packDoc(res *packResult, listed int, left [][2]string, tag, commit string) string {
@@ -302,6 +386,7 @@ func packDoc(res *packResult, listed int, left [][2]string, tag, commit string) 
 	b.WriteString("  word, could match alone is not compiled.\n")
 	b.WriteString("- Only GET requests with no body and no custom headers are compiled: a template with payloads, a POST, a raw\n")
 	b.WriteString("  request or a chained request is listed under Not compiled.\n\n")
-	b.WriteString("## Regenerate\n\n```\ngo run ./scripts/detectgen -src DIR -pack internal/detect/exposures -tag TAG -commit SHA\n```\n")
+	b.WriteString("## Regenerate\n\n```\ngo run ./scripts/detectgen -src DIR -pack internal/detect/exposures -tag TAG -commit SHA\n")
+	b.WriteString("go run ./scripts/detectgen -src DIR -check-pack internal/detect/exposures\n```\n")
 	return b.String()
 }

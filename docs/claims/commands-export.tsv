@@ -43,3 +43,4 @@ export.urls-debris-reasons	docs/commands/export.md	The reasons are those of the 
 export.urls-explicit-coverage	docs/commands/export.md	An explicit `-coverage visited,hint,…` is your own choice of rows and is not narrowed to the live ones; it drops the archive's debris all the same.	test:cmd/azhaq:TestExportURLsAllAddsArchivedAndGone
 export.coverage-all-value	docs/commands/export.md	`-coverage visited,hint,…` keeps the entries of those coverages, as [query](query.md) `-coverage` does: `visited`, `catchall`, `error`, `gone`, `hint`, `skipped`, `capped`; `all` lists every entry.	test:cmd/azhaq:TestExportURLsCoverage
 export.urls-debris-answered	docs/commands/export.md	A debris URL that the run asked and that answered is not dropped.	test:cmd/azhaq:TestExportURLsLiveByDefault
+export.secrets-severity	docs/commands/export.md	a guess from a name is `info`	test:cmd/azhaq:TestSecretsExportTakesSeverityThroughTheCeilingTable

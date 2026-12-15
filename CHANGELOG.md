@@ -2,12 +2,93 @@
 
 ## Unreleased
 
+### Added
+
+- **Each `crawl` row says where its URL came from,** one word from a fixed list: `given` (the URL given), `answered` (a request of the crawl got an answer that is not a 404, a 410 or the catch-all page), `linked` (a page, a form or a stylesheet holds it), `named-by-script` (a script or an API description names it) and `archived` (an archive holds it). When several hold, the first in that order is the word.
+  - `-json` has the word as `provenance` on every row. For `named-by-script`, `provenance_from` lists the scripts and the API descriptions that name the route; for `archived`, the archives.
+  - On a terminal the text list prints the word after each URL, tab-separated. Piped, or with `-silent`, `-f`, `-ot` or `-o`, stdout stays one bare URL per line.
+  - The summary counts the rows by word in `from_given`, `from_answered`, `from_linked`, `from_script` and `from_archive` (and `from_none` when above 0). They add up to `stored`.
+- **15 more takeover providers, each checked beside the CNAME:** AfterShip, Big Cartel, Clever Cloud, Frontify, GoHire, HelpDocs, Intercom, Meteor, PageWiz, redirect.pizza, Simplebooklet, Sprintful, Teamwork, Better Stack Uptime and Wasabi. The table checks 55 providers (40 before), 45 of them with the CNAME target their own documentation names.
+  - A page match can require a status code (8 providers) and a response header (4 providers) beside the page text, so Wasabi's page is told apart from the S3 page it copies.
+  - The web sweep stores the provider's page it saw (`takeover_page`), and the summary checks it beside the name's CNAME: the provider's own page beside a CNAME to it is verified. Before, a page that counts only beside a CNAME was reported by no run, so 15 of the 38 rows with a page could never report. All 53 can now.
+- **More products reach an advisory.**
+  - Every product the port scan names has a line in the product map or a stated reason in its header: 52 lines for 23 names, then Apache Hadoop, Erlang epmd, Minecraft, Oracle TNS Listener and Pure-FTPd, each a vendor and product that NVD's own records hold. A Pure-FTPd service got no advisory at any version before.
+  - 240 more lines for the products a run names from web answers: 419 of 433 names reach records where 295 did.
+  - A name two products answer to keeps the better-sourced product (2 names) or is listed with its candidates as a conditional lead that says so (25 names). A lead for such a name says which vendor and product its record is of.
+  - The index holds 55,529 records of 3,873 products (52,995 and 3,716 in v0.30.0).
+- **The root page a run already holds is read for 368 root-only exposure templates,** with no request added. A match is a `root-pattern` lead in `hunt`, and its quote names no host but the page's own.
+- **More products are named from their own pages,** none with a request added to a default run.
+  - 1Panel, from the page its panel answers a plain GET of `/` with. No page states a version, so none is given.
+  - Tiki Wiki, with its version, from the `/README` a run with `-dirs` finds.
+  - ThinkPHP, from its welcome page and its error page footer. A version is given only where the page prints the installed one. Before, a host that sent `PHP/7.2.31` alone was named PHP.
+  - YApi, from the markup its client mounts on, so a copy with another title is named too.
+  - Apache Struts, from the devMode problem report and the 404 text of an unmapped action. Neither states a version.
+- **A product is named from its front page's title.** A front page whose title is the name of a product the detection pack or the advisory index knows (2,935 names) is named as that product, as the page writes it, with no version: the whole title, or the one part a separator leaves. A title two products answer to, a name under four characters and a title that only starts with a name name none.
+  - It is the weakest source: a header, a technology, a generator tag or a detection template that names the same product keeps the row.
+  - Another page of the site is read by the written title rules only, since its title may be about a product.
+- **Six task pages, one for each workflow:** passive subdomains, archive URLs, one app's map, ports of a range, a roles comparison and a watch. Each gives the job, the safest command, the requests it sends, what to look at and its exit codes. `azhaq docs` lists them and prints each by name (`task-map` and the others).
+
+### Changed
+
+- **`hunt`, `report -findings` and the findings exports read every run of a workspace.** Before, they read the newest run only, so a second run hid what the first had found. `-run` limits them to one, and stderr says how many runs were read.
+  - A finding, a script or an advisory two runs hold is listed once, under the run with the stronger label. A row names the run that mapped it.
+  - A table caps the severity each proof label can carry, secret rows included, and a row says what was not tested. A proved row stores the control it was compared with.
+  - The `next` line of a run counts what `hunt` counts.
+- **Names are guessed from the 110,000-word list by default.** The built-in list was the first 5,000 words of the same public list, so a name past word 5,000 was never asked. `plan` counts 109,998 queries for a domain (two of the words cannot be a label). `-dns-brute FILE` gives another list and `-dns-brute none` guesses no name; `-max-names` and `-max-time` bound the guesses as before.
+- **A sweep keeps 25 checks in flight on a host,** where it kept 10, the cap of every other request. `-host-parallel N` sets one cap for both, and a pace, a session guard or a request limit keeps the sweep at the host's cap. On a local app that takes 100 ms to answer, the whole map takes 10.1 s where it took 24.4 s, for the same 2,063 requests. An app that answers one request at a time does not change.
+- **`-max-requests` is shared by stage** when it is smaller than what the pages and the whole sweep send. A quarter is held for the pages and links, and the sweep spends the rest, the guesses of an API description first. Before, a capped run spent its budget on the long exposure and product checks before the description its path checks found was read. The estimate lists each stage's share, the summary says how each spent it, and a stage left with 0 is named in `stopped`, with exit 4.
+- **A dangling CNAME is a lead labelled `candidate` until the takeover is verified.** A chain that ends at NXDOMAIN does not show the name is free: the row keeps the chain, the resolver and the `dig` command, and is a finding only when the service's own answer shows the name unclaimed.
+  - A candidate whose target is under a zone of the takeover table ranks straight after the findings, under a header of its own. Any other dangling CNAME is last among the leads.
+  - 12 more Azure suffixes are named as dangling candidates (20 in all), each with the list entry or the other source it rests on.
+- **An API description page stays a lead until data shows.** A Swagger UI or GraphQL IDE title, a GraphQL schema read and a served API description are leads, each with the check that would prove it. A description is a finding (`api-description`, low) only when a route it lists, asked with no credential, answered 2xx with JSON that holds a field or an item.
+- **An advisory match is called by its row's label:** `version-only`, `conditional`, `not affected`, where the run note and the lead lines said "affected". The stored label, the JSON field names and the count names stay `affected`, so scripts keep working.
+- **The text map lists routes first.** `run` counts the scripts and stylesheets that answered in one line with each kind and lists the routes and the rows a finding is about: a page with 201 such files gives 7 map rows where it gave 206. `crawl` lists routes and finding rows before the assets. `-all-rows` lists every row, and `-json` keeps every row.
+- **`export -format urls` lists the URLs the run got a live answer for.** `-coverage all` lists every URL as before. Archive debris is dropped with a counted reason, and one stderr line says how many URLs were left out and how to list them. `jsonl`, `query` and `targets` are unchanged.
+- **`params` asks one half a level when narrowing a name,** not both: 43 requests where it took 50 for one name read on a page of 6,453 names, 72 where it took 92 for three. The names found are the same.
+- **`params` lists a name that only changes the size when it repeats on three asks,** each differing from every control by more than the spread the controls show. A switch asked with a short value (`debug=1`) is compared with names no page reads that carry the same value, so a page that answers 500 to every long value no longer lists every switch. The page's note counts the names that changed the answer and did not hold.
+- **`run -h` gives the default request estimate per web service,** points to `azhaq plan` for a target-specific estimate and lists the checks that `-no-paths` skips.
+- **The `ui` keeps the selected run, its status and its counts together** and moves longer records into Details. The graph has a compact toolbar and a legend that works on a narrow screen, with touch panning and keyboard navigation.
+
 ### Fixed
 
-- The first summary line names cut answers and failed sources. The help for `run` and `subs` explains `-strict-exit` beside the exit codes.
-- Advisory reports include the published fix for the matching interval and list outstanding conditions.
+- `run`:
+  - A text file served as `application/octet-stream` or `binary/octet-stream` is read when its first 512 bytes are text, and `text/markdown` is read as a page. Behind nginx a README or a CHANGELOG came with that type and named nothing.
+  - The outcome of a request is counted for its origin before the host slot is freed. A request waiting for the slot could pass its check just before the fifth timeout in a row was counted, so a dead origin could end with exit 0.
+  - A verification read on a TCP connection that got no answer is asked once more after one second, through the same budget, pace, stop file and ledger. The summary says how many were sent again and how many then answered.
+  - A port that answers a plain request with a page saying it speaks TLS is asked again over TLS, as the port scan already did. Before, the cleartext page was stored as the service's page, and its login page, certificate and product were never seen.
+  - The first summary line names cut answers and failed sources. The help for `run` and `subs` explains `-strict-exit` beside the exit codes.
+  - A failed write of the output is reported at exit beside the command's own error.
+- `ports`: a `-timeout` stop or a signal keeps the UDP ports that had already answered, marked partial.
+- `hunt`:
+  - A listener and a product are one row. A detection template named a product by its own title, so a listener got "Jenkins 2.138" and "Jenkins API". The template's name is now evidence on the product's row (`detected_by`), with its version when the row has none.
+  - One certificate at one address is one `tls-certificate` finding. A port row by address and a page row by name were two; the other spellings are listed under `also_at`.
+  - The generic secret rule leaves out placeholders (filler words, parser words, runs of characters) and counts each by its reason in one line. A secret of a known format is not touched.
+  - The same rule keeps random hex and base64: of 90 random values, 32 were listed before and all 90 are now. The entropy floor follows the value's alphabet and length.
+  - A value whose letters read as words or names is left out and counted (`accessToken`, `signInWithPassword`, `loadFromRemoteURL`), a two-letter word or an end acronym included. Three bundled script files gave 9 such leads and give 0.
+- `detect` and advisories:
+  - A `Server: Werkzeug/2.2.3` header names Werkzeug 2.2.3. It matched the Flask pattern, so the run listed Flask 2.2.3 and matched a Flask advisory to a version it never saw.
+  - A MailEnable greeting of the form `Version: 0-3.13-` reads as 3.13, not 0.
+  - The shipped template data is what the compiler writes from the release its source file names: `detectgen -check DIR` compares the two and CI runs it. Four product names that end in an acronym group change with it.
+  - An advisory row shows the published fix for the matching interval and lists the conditions still open.
+- `urls`: a URL with a second URL glued into its path after a comma or a space is dropped as debris, and so are more scanner payloads kept in an encoded query (`PG_SLEEP`, `EXTRACTVALUE`, a stacked `SELECT`, `shell_exec`). The query is decoded twice and past a stray `%`.
+- `dirs`: an error page that echoes the asked path is folded whatever form the echo has: HTML numeric escapes, lower-case percent escapes, `%20` spaces and JSON escapes.
+- `fuzz`: a `-preflight-var` or `-postflight-var` named like a field of the request (`user_token=user_token`) is said before the first request, on stderr and in the summary's notes, with the places it clashes in. Before, every login missed and the run ended empty and quiet.
+- `report`: a roles report says on stderr how many rows it left out and why, grouped by verdict; with `-format json` it is one JSON line.
+- Dependencies: `golang.org/x/net` v0.64.0, for GO-2026-7051 (CPU use in IDNA processing).
+- Docs:
+  - `README.md`, `ARCHITECTURE.md`, `CONCEPTS.md` and `TROUBLESHOOTING.md` state one rule for state-changing requests, and a test keeps them on it.
+  - `CONCEPTS.md` and `OUTPUT.md` follow the lead tiers and the 20 Azure suffixes, and say what the advisory table leaves out and why.
+  - The fit page and the README use the same passing bench checks.
 
-- `run -h` gives the default request estimate per web service, points to `azhaq plan` for a target-specific estimate and lists the checks that `-no-paths` skips.
+### Bench and tests
+
+- The bench times azhaq built at other refs in the same turns as this build (`-also-ref REF,REF`), and checks that the whole map of the shop app takes at most 1.05 times the release before's on the same machine (`-before REF`).
+- The whole-map row says where the time goes: the requests of each collector, how long the app alone takes to answer them again 1, 10 and 25 at a time, and what the path and product checks add (`-no-tech`, `-no-paths`) in requests, seconds, results, findings, identifications and leads.
+- The `dirs` and `params` timings wait until the app has settled, and a failed `params` timing says when each request left and how long the page itself took.
+- Tests that run the built binary read the source tree, so a kept result is not served after the code changed.
+- Run tests ask only the listeners they start: a test no longer scans a named port list of the machine it runs on.
+- The ledger test cuts the file before the next request is counted.
+- CI runs errcheck and staticcheck on the non-test packages.
 
 ## v0.30.0
 

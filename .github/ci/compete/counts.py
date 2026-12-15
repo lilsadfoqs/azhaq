@@ -46,7 +46,7 @@ def counts(kind, summary):
         out[group] = {}
         for tool in sorted(PASSIVE & summary[group].keys()):
             row = summary[group][tool]
-            fields = numbers(row, "reported confirmed unique_confirmed recall precision unique seconds requests max_peak_mb failed_runs runs")
+            fields = numbers(row, "reported confirmed unique_confirmed recall precision unverified_share unique seconds requests max_peak_mb failed_runs runs")
             if group == "names":
                 fields["per_domain"] = [numbers({"n": n}, "n").get("n") for n in row["per_domain"]]
             out[group][tool] = fields

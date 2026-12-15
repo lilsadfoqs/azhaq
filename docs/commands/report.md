@@ -169,7 +169,7 @@ azhaq report: 3 reports in azhaq-roles-20261028-101500/reports
 | `verdict` | The row's roles verdict. |
 | `confidence` | `proved`, `likely` or `guess`; `unrated` when roles gave none. |
 | `summary` | The two-sentence summary. |
-| `severity_guess` | `level` and `reason`. |
+| `severity_guess` | `level` and `reason`. The guess never goes above what the table of [`report -findings`](#findings-records--findings) gives a roles verdict (`high`); a lowered guess says so in its `reason`. |
 | `variables` | The shell variables the curl steps use. |
 | `steps` | Each step: `n`, `text`, `curl`, `expect`. |
 | `evidence` | One entry per answer; the keys are listed below. |

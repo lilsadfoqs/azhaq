@@ -81,6 +81,11 @@ func TestSameAsUpstream(t *testing.T) {
 			delete(want, "Flask:1.4.2")
 			delete(want, "Flask")
 		}
+		if name == "Offline.js" {
+			// The page is built from the rule's /bundles/ branch, whose text
+			// its own pattern matches and upstream's loader does not.
+			delete(got, "Offline.js")
+		}
 		hits += len(want)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: fork only %q, upstream only %q", name, minus(got, want), minus(want, got))

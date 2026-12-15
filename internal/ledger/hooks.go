@@ -101,6 +101,11 @@ func HTTPAs(class string, req *http.Request) { httpAs(class, req, "") }
 // httpAs records req with conn (ConnNew, ConnReused or "": the transport did
 // not say).
 func httpAs(class string, req *http.Request, conn string) {
+	httpTry(class, req, conn, attemptOf(req.Context()))
+}
+
+// httpTry is httpAs for the n-th send of a request (0: the line says none).
+func httpTry(class string, req *http.Request, conn string, attempt int) {
 	if req == nil || req.URL == nil {
 		return
 	}
@@ -134,7 +139,7 @@ func httpAs(class string, req *http.Request, conn string) {
 		target = req.URL.Scheme + "://" + req.URL.Host + "/…"
 	}
 	e := Entry{Kind: "http", Class: class, Method: method, Target: target, Host: host, VHost: vhost,
-		Body: bodySum(req), Collector: collectorOf(req.Context()), Conn: conn, Attempt: attemptOf(req.Context())}
+		Body: bodySum(req), Collector: collectorOf(req.Context()), Conn: conn, Attempt: attempt}
 	switch class {
 	case ClassTarget:
 		e.Rule, e.Purpose = l.rule(host), purpose
@@ -365,6 +370,14 @@ type Transport struct {
 	// the request is not written to it, and is not recorded for it. The
 	// transport takes another connection.
 	Dead func(net.Conn) bool
+	// Resent, when set, hears of each write of a request after its first
+	// (writes is how many it has had): the HTTP client sends a request again,
+	// by itself, when the pooled connection it used turned out closed. Each
+	// is a line of its own; this is where the budget is charged for it.
+	Resent func(req *http.Request, writes int)
+	// NoReuse, when set, says req goes to an origin whose connections are
+	// not reused: it is sent on a connection of its own.
+	NoReuse func(req *http.Request) bool
 
 	freshOnce sync.Once
 	freshRT   http.RoundTripper
@@ -377,6 +390,7 @@ type leaving struct {
 	mu       sync.Mutex
 	recorded bool
 	done     bool
+	lines    int // writes with a line: the first one and each one after it
 }
 
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -431,8 +445,30 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		lv.mu.Lock()
 		defer lv.mu.Unlock()
 		if !lv.recorded && !lv.done {
-			lv.recorded = true
+			lv.recorded, lv.lines = true, 1
 			httpAs(class, req, conn)
+		}
+	}
+	// wrote is a write the transport made. The first is the request's line; one
+	// after it that went out whole is the request sent again, a line of its own.
+	wrote := func(conn string, whole bool) {
+		lv.mu.Lock()
+		defer lv.mu.Unlock()
+		if lv.done {
+			return
+		}
+		if !lv.recorded {
+			lv.recorded, lv.lines = true, 1
+			httpAs(class, req, conn)
+			return
+		}
+		if !whole {
+			return
+		}
+		lv.lines++
+		httpTry(class, req, conn, max(attemptOf(req.Context()), 1)+lv.lines-1)
+		if t.Resent != nil {
+			t.Resent(req, lv.lines)
 		}
 	}
 	// finish ends the call: a request nothing says left is given back.
@@ -462,6 +498,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			GotConn: func(info httptrace.GotConnInfo) {
 				gotConn.Store(true)
 				reused.Store(info.Reused)
+				skipped.Store(false) // each connection the client takes is judged on its own
 				if info.Reused && t.Dead != nil && info.Conn != nil && t.Dead(info.Conn) {
 					// Closed under the pool: nothing is written to it.
 					skipped.Store(true)
@@ -481,7 +518,7 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 				// connection was still tried; one that failed because a stop closed
 				// the connection may have left nothing at all.
 				if (info.Err == nil || req.Context().Err() == nil) && !skipped.Load() {
-					record(conn()) // the first live connection: later ones are a replay of it
+					wrote(conn(), info.Err == nil)
 				}
 			},
 			GotFirstResponseByte: func() { answered.Store(true) },
@@ -500,17 +537,19 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			sent.Body = body
 		}
 		rt := t.base()
-		if try > 0 {
+		if try > 0 || t.NoReuse != nil && t.NoReuse(req) {
 			rt = t.fresh()
+			sent.Close = true // a transport that is not net/http's has no other way to be told
 		}
 		resp, err := rt.RoundTrip(sent)
-		// A pooled connection the server closed and nobody saw close: the request
-		// went nowhere (the transport replays only a read, and fails a write it
-		// cannot tell from one that was answered). It is made again, on another
-		// connection, and is one request: the server read it once, the ledger and
-		// the count hold it once. The transport's own retry of it may have met the
-		// kill file at its dial: the request was listed when it was written, so it
-		// is made again too.
+		// A pooled connection the server closed and nobody saw close: nothing of
+		// the request was answered (the transport replays only a read, and fails a
+		// write it cannot tell from one that was answered). It is made again on a
+		// connection of its own. A write that was made to the closed one went out,
+		// so the replay is a send of its own (see wrote); one skipped before any
+		// write is not. The transport's own retry of it may have met the kill file
+		// at its dial: the request was listed when it was written, so it is made
+		// again too.
 		if err != nil && try < maxReplays && reused.Load() && (skipped.Load() || !answered.Load() && (closedByPeer(err) || errors.Is(err, neterr.ErrKilled))) && req.Context().Err() == nil &&
 			(req.Body == nil || req.Body == http.NoBody || req.GetBody != nil) {
 			continue
