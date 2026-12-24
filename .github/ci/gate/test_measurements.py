@@ -13,7 +13,11 @@ class Claims(unittest.TestCase):
             self.assertEqual(bool(claims), bool(expected))
             self.assertEqual("naabu" in str(rows), bool(expected))
 
-    def test_missing_requests_are_not_connections(self):
-        data = {"confirmed": 3, "seconds": 2, "peak_mb": 5, "tcp_connections": 8}
-        self.assertEqual(measurements.totals([data, dict(data, requests=2)], "confirmed"), (6, 4, 5, None))
-        self.assertEqual(measurements.totals([dict(data, requests=12)], "confirmed")[-1], 12)
+    def test_connections_are_a_total_only_when_each_sample_has_them(self):
+        data = {"confirmed": 3, "seconds": 2, "peak_mb": 5, "requests": 9}
+        self.assertEqual(measurements.totals([data, dict(data, tcp_connections=8)], "confirmed"), (6, 4, 5, None))
+        self.assertEqual(measurements.totals([dict(data, tcp_connections=8)] * 2, "confirmed")[-1], 16)
+
+    def test_a_peak_not_measured_is_no_peak(self):
+        data = {"confirmed": 3, "seconds": 2, "peak_mb": 5}
+        self.assertEqual(measurements.totals([data, {"confirmed": 1, "seconds": 1}], "confirmed"), (4, 3, None, None))

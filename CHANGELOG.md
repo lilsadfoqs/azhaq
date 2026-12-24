@@ -82,6 +82,7 @@
 
 ### Bench and tests
 
+- The README's head-to-head table gives the TCP connections each tool opened, where its last column was a dash in every row. ZAP's peak memory is read inside its container: the 12.4 MB listed was the `docker` command's own.
 - The bench times azhaq built at other refs in the same turns as this build (`-also-ref REF,REF`), and checks that the whole map of the shop app takes at most 1.05 times the release before's on the same machine (`-before REF`).
 - The whole-map row says where the time goes: the requests of each collector, how long the app alone takes to answer them again 1, 10 and 25 at a time, and what the path and product checks add (`-no-tech`, `-no-paths`) in requests, seconds, results, findings, identifications and leads.
 - The `dirs` and `params` timings wait until the app has settled, and a failed `params` timing says when each request left and how long the page itself took.

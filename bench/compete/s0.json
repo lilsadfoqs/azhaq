@@ -35,7 +35,6 @@
           "confirmed": 2,
           "params": 0,
           "seconds": 15.2,
-          "peak_mb": 12.1,
           "tcp_connections": 1
         },
         "azhaq-crawl": {
@@ -126,7 +125,6 @@
           "confirmed": 3,
           "params": 1,
           "seconds": 16.0,
-          "peak_mb": 11.9,
           "tcp_connections": 1
         },
         "arjun": {
@@ -154,7 +152,6 @@
           "confirmed": 16,
           "params": 0,
           "seconds": 16.0,
-          "peak_mb": 11.7,
           "tcp_connections": 1
         },
         "azhaq-run": {
@@ -238,7 +235,6 @@
           "confirmed": 6,
           "params": 0,
           "seconds": 23.3,
-          "peak_mb": 11.8,
           "tcp_connections": 2
         },
         "azhaq-run": {
@@ -308,7 +304,6 @@
           "confirmed": 17,
           "params": 11,
           "seconds": 32.6,
-          "peak_mb": 12.0,
           "tcp_connections": 29
         },
         "katana": {
@@ -420,7 +415,6 @@
           "confirmed": 0,
           "params": 0,
           "seconds": 94.6,
-          "peak_mb": 12.3,
           "tcp_connections": 36
         }
       }
@@ -455,7 +449,6 @@
           "confirmed": 2,
           "params": 0,
           "seconds": 15.6,
-          "peak_mb": 11.9,
           "tcp_connections": 1
         },
         "azhaq-crawl": {
@@ -511,7 +504,6 @@
           "confirmed": 12,
           "params": 0,
           "seconds": 20.9,
-          "peak_mb": 12.0,
           "tcp_connections": 1
         },
         "azhaq-crawl": {
@@ -609,7 +601,6 @@
           "confirmed": 8,
           "params": 0,
           "seconds": 22.4,
-          "peak_mb": 11.8,
           "tcp_connections": 1
         },
         "azhaq-params": {
@@ -644,7 +635,6 @@
           "confirmed": 363,
           "params": 145,
           "seconds": 60.2,
-          "peak_mb": 12.0,
           "tcp_connections": 0
         },
         "azhaq-crawl": {
@@ -714,7 +704,6 @@
           "confirmed": 54,
           "params": 2,
           "seconds": 23.3,
-          "peak_mb": 12.4,
           "tcp_connections": 6
         },
         "azhaq-run": {
@@ -819,7 +808,6 @@
           "confirmed": 9,
           "params": 2,
           "seconds": 25.2,
-          "peak_mb": 12.2,
           "tcp_connections": 1
         },
         "azhaq-params": {
@@ -910,7 +898,6 @@
           "confirmed": 0,
           "params": 0,
           "seconds": 94.3,
-          "peak_mb": 12.3,
           "tcp_connections": 36
         }
       }
