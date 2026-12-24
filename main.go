@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"sync"
@@ -39,6 +40,9 @@ func (h headers) Set(s string) error {
 }
 
 func main() {
+	if to := os.Getenv("AZHAQ_HEAP"); to != "" {
+		go heap(to)
+	}
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "azhaq:", err)
 		os.Exit(1)
@@ -272,6 +276,21 @@ func inside(t *url.URL) func(*url.URL) bool {
 func listened(all []string) []string {
 	slices.Sort(all)
 	return slices.Compact(all)
+}
+
+// heap writes who holds the memory each time it has doubled, from 1 GB on.
+func heap(to string) {
+	for at := 1 << 30; ; time.Sleep(time.Second) {
+		var m runtime.MemStats
+		if runtime.ReadMemStats(&m); m.HeapInuse < uint64(at) {
+			continue
+		}
+		if f, err := os.Create(fmt.Sprintf("%s.%d", to, at>>30)); err == nil {
+			_ = pprof.WriteHeapProfile(f)
+			_ = f.Close()
+		}
+		at *= 2
+	}
 }
 
 // memory is what the run took from the system at its most, in MB.

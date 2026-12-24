@@ -132,8 +132,9 @@ jobs:
           url=$(python3 -I ruler/apps.py up ${{ matrix.slot }} "$RUNNER_TEMP/vulhub")
           (while sleep 30; do ruler/memory.sh; done) &
           watch=$!
-          ./azhaq "$url" -time 20m > out/facts.jsonl 2> out/err || true
+          AZHAQ_HEAP=heap ./azhaq "$url" -time 20m > out/facts.jsonl 2> out/err || true
           kill $watch
+          ruler/heap.sh
           RULER_RATE=100 python3 -I ruler/web.py verify "$url" out/facts.jsonl out/verified.json panel.json > /dev/null
           n=app-${{ matrix.slot }}
           python3 -I ruler/web.py count panel.json out/facts.jsonl out/verified.json "$n" | tee "$n.json"
@@ -223,8 +224,9 @@ jobs:
           chmod +x azhaq && mkdir -p out && cp truth.json out/
           (while sleep 15; do ruler/memory.sh; done) &
           watch=$!
-          ./azhaq 10.77.0.0/24 -probe -time 20m > out/facts.jsonl 2> out/err || true
+          AZHAQ_HEAP=heap ./azhaq 10.77.0.0/24 -probe -time 20m > out/facts.jsonl 2> out/err || true
           kill $watch
+          ruler/heap.sh
           n=hosts-${{ matrix.group }}
           python3 -I ruler/hosts.py count panel.json out/facts.jsonl truth.json "$n" | tee "$n.json"
           files=("$n.json")
@@ -266,8 +268,9 @@ jobs:
           url=$(python3 -I ruler/apps.py up ${{ matrix.slot }} "$RUNNER_TEMP/vulhub")
           (while sleep 30; do ruler/memory.sh; done) &
           watch=$!
-          ./azhaq "$url" -post -time 20m > out/facts.jsonl 2> out/err || true
+          AZHAQ_HEAP=heap ./azhaq "$url" -post -time 20m > out/facts.jsonl 2> out/err || true
           kill $watch
+          ruler/heap.sh
           RULER_RATE=100 python3 ruler/params.py verify "$url" out/facts.jsonl panel.json out/verified.json
           python3 ruler/params.py count out/verified.json out/facts.jsonl panel.json "$n" | tee "$n.json"
           files=("$n.json")
