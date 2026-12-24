@@ -48,8 +48,12 @@ def norm(route):
 
 
 def of_url(url):
-    s = urlsplit(url)
-    return norm("%s:%d%s" % (s.hostname, s.port or (443 if s.scheme == "https" else 80), s.path or "/"))
+    """The route of an address, None when it is none."""
+    try:
+        s = urlsplit(url)
+        return norm("%s:%d%s" % (s.hostname, s.port or (443 if s.scheme == "https" else 80), s.path or "/"))
+    except ValueError:
+        return None
 
 
 def raw(src, dst):

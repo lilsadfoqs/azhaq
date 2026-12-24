@@ -637,3 +637,30 @@ func TestSecondLook(t *testing.T) {
 		t.Errorf("%d asks", n)
 	}
 }
+
+// A version tells its known holes, once.
+func TestHole(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		w.Header().Set("Server", "Apache/2.4.49 (Unix)")
+		if q.URL.Path != "/" {
+			http.NotFound(w, q)
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	var out bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&out), Prints: prints.Load(), Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	var f Fact
+	for _, l := range strings.Split(out.String(), "\n") {
+		if strings.Contains(l, `"kind":"hole"`) {
+			if f.Kind != "" {
+				t.Errorf("told twice: %s", l)
+			}
+			_ = json.Unmarshal([]byte(l), &f)
+		}
+	}
+	if f.Product != "Apache HTTP Server" || f.Version != "2.4.49" || !slices.Contains(f.CVE, "CVE-2021-41773") || !slices.Contains(f.Used, "CVE-2021-41773") {
+		t.Errorf("%+v in\n%s", f, out.String())
+	}
+}

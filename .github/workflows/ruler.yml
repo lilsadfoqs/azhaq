@@ -216,7 +216,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x azhaq && mkdir -p out && cp truth.json out/
+          (while sleep 15; do free -m | awk 'NR == 2 {print "MB free:", $7}'; done) &
+          watch=$!
           ./azhaq 10.77.0.0/24 -time 20m > out/facts.jsonl 2> out/err || true
+          kill $watch
           n=hosts-${{ matrix.group }}
           python3 -I ruler/hosts.py count panel.json out/facts.jsonl truth.json "$n" | tee "$n.json"
           files=("$n.json")

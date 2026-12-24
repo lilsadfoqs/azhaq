@@ -80,6 +80,17 @@ func (s *Set) Holes(product, version string) (out []Hole) {
 	return out
 }
 
+// CVEs are the numbers of Holes, and of those the ones that were used.
+func (s *Set) CVEs(product, version string) (all, used []string) {
+	for _, h := range s.Holes(product, version) {
+		all = append(all, h.CVE)
+		if h.Exploited {
+			used = append(used, h.CVE)
+		}
+	}
+	return all, used
+}
+
 var (
 	reVersion = regexp.MustCompile(`(?i)\d+(?:\.\d+)*(?:[-_.]?(?:p|rc|beta|alpha|b|m|r|sp|u|update)[-_.]?\d+|[a-z]\b)?`)
 	rePiece   = regexp.MustCompile(`\d+|[a-z]+`)

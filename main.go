@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -108,7 +109,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	for _, t := range rules {
 		left += t.Left
 	}
-	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard}
+	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "memory_mb": memory(), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard}
 	if r.Stopped != "" {
 		sum["stopped"] = r.Stopped
 		fmt.Fprintln(stderr, "stopped early:", r.Stopped)
@@ -138,7 +139,7 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 		}
 		return "", ""
 	}
-	r := &hosts.Run{Scan: hosts.NewScan(2000, c.Rate), Teller: teller, Webs: 8,
+	r := &hosts.Run{Scan: hosts.NewScan(2000, c.Rate), Teller: teller, Webs: 8, Holes: prints.Load().CVEs,
 		Emit: func(f hosts.Fact) { _ = enc.Encode(f); count(f.Kind, 1) },
 		Web: func(ctx context.Context, u *url.URL) {
 			sink := web.NewSink(w)
@@ -154,7 +155,7 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 		}}
 	sum := r.Do(ctx, all)
 	secs := int(time.Since(begin).Seconds())
-	if err := enc.Encode(map[string]any{"kind": "run", "target": target, "machines": sum.Machines, "quiet": sum.Quiet, "calls": sum.Calls, "requests": c.Asked, "seconds": secs, "found": found, "ports_not_called": sum.NotAsked, "not_asked": left}); err != nil {
+	if err := enc.Encode(map[string]any{"kind": "run", "target": target, "machines": sum.Machines, "quiet": sum.Quiet, "calls": sum.Calls, "requests": c.Asked, "seconds": secs, "memory_mb": memory(), "found": found, "ports_not_called": sum.NotAsked, "not_asked": left}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stderr, "%s: %d machines (%d addresses quiet), %d open ports, %d products, %d routes; %d calls and %d requests in %ds; not called: %d, not asked: %d\n", target, sum.Machines, sum.Quiet, found["port"], found["product"], found["route"], sum.Calls, c.Asked, secs, sum.NotAsked, left)
@@ -202,7 +203,7 @@ func under(ctx context.Context, domain string, stdout, stderr io.Writer) error {
 	}}
 	rules := r.Do(ctx)
 	secs := int(time.Since(begin).Seconds())
-	line(map[string]any{"kind": "run", "target": "*." + domain, "questions": d.Asked, "seconds": secs, "found": map[string]int{"name": n, "lead": leads}, "rules": rules, "not_finished": r.Bad, "not_answered": r.Silent, "servers": d.Load()})
+	line(map[string]any{"kind": "run", "target": "*." + domain, "questions": d.Asked, "seconds": secs, "memory_mb": memory(), "found": map[string]int{"name": n, "lead": leads}, "rules": rules, "not_finished": r.Bad, "not_answered": r.Silent, "servers": d.Load()})
 	fmt.Fprintf(stderr, "*.%s: %d names, %d leads; %d questions in %ds; names without an answer: %d; sources that did not finish: %d\n", domain, n, leads, d.Asked, secs, r.Silent, len(r.Bad))
 	return ctx.Err()
 }
@@ -256,4 +257,11 @@ func inside(t *url.URL) func(*url.URL) bool {
 		}
 		return port(u) == "80" || port(u) == "443"
 	}
+}
+
+// memory is what the run took from the system at its most, in MB.
+func memory() int {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return int(m.Sys >> 20)
 }

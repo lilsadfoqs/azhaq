@@ -27,8 +27,17 @@ type Answer struct {
 	Location string
 
 	sum  [32]byte
+	size int
+	bin  bool
 	once sync.Once
 	set  map[string]bool
+}
+
+// slim lets go of the body of an answer that is only compared with others:
+// there may be thousands of them.
+func (a *Answer) slim() {
+	a.words()
+	a.Body, a.Header = nil, nil
 }
 
 // Client asks at a pace, and slows down when the target says so.
@@ -134,7 +143,7 @@ func (c *Client) get(ctx context.Context, method string, u *url.URL, body string
 	a.Body, _ = io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	a.Status, a.Header, a.Location = resp.StatusCode, resp.Header, resp.Header.Get("Location")
 	a.Type, _, _ = strings.Cut(strings.ToLower(resp.Header.Get("Content-Type")), ";")
-	a.sum = sha256.Sum256(a.Body)
+	a.sum, a.size, a.bin = sha256.Sum256(a.Body), len(a.Body), bytes.IndexByte(a.Body[:min(len(a.Body), 512)], 0) >= 0
 	return a
 }
 
@@ -186,8 +195,6 @@ func (a *Answer) goes() string {
 	return loc
 }
 
-func (a *Answer) binary() bool { return bytes.IndexByte(a.Body[:min(len(a.Body), 512)], 0) >= 0 }
-
 // apart counts the words that one of two answers has and the other has not.
 // Many pages repeat the address asked for, so the words of both addresses
 // count in neither.
@@ -212,8 +219,8 @@ func (a *Answer) like(b *Answer, drift int) bool {
 	if a.sum == b.sum {
 		return true
 	}
-	if a.binary() || b.binary() {
-		return a.binary() == b.binary() && len(a.Body) == len(b.Body)
+	if a.bin || b.bin {
+		return a.bin == b.bin && a.size == b.size
 	}
 	// One word in twenty may differ by chance, but no more than two: a choice.
 	// Two short pages differ by a word or not at all.

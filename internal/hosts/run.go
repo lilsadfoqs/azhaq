@@ -10,9 +10,9 @@ import (
 	"sync"
 )
 
-// Fact is an open port, or the product behind one.
+// Fact is an open port, the product behind one, or its known holes.
 type Fact struct {
-	Kind    string   `json:"kind"` // port, product
+	Kind    string   `json:"kind"` // port, product, hole
 	Host    string   `json:"host"`
 	Port    int      `json:"port"`
 	Service string   `json:"service,omitempty"`
@@ -21,6 +21,8 @@ type Fact struct {
 	Said    string   `json:"said,omitempty"`
 	Product string   `json:"product,omitempty"`
 	Version string   `json:"version,omitempty"`
+	CVE     []string `json:"cve,omitempty"`
+	Used    []string `json:"exploited,omitempty"`
 	Rule    string   `json:"rule"`
 	Check   string   `json:"check"`
 }
@@ -30,8 +32,9 @@ type Run struct {
 	Scan   *Scan
 	Teller *Teller
 	Emit   func(Fact)
-	Web    func(ctx context.Context, u *url.URL) // called for each web server; nil: nothing more
-	Webs   int                                   // of those, at the same time
+	Web    func(ctx context.Context, u *url.URL)              // called for each web server; nil: nothing more
+	Holes  func(product, version string) (all, used []string) // nil: do not say
+	Webs   int                                                // of those, at the same time
 }
 
 // Sum says what was done.
@@ -81,6 +84,11 @@ func (r *Run) Do(ctx context.Context, all []netip.Addr) (sum Sum) {
 			r.Emit(Fact{Kind: "port", Host: name, Port: port, Service: s.Name, TLS: s.TLS, Names: s.Names, Said: s.Said, Rule: "scan", Check: check})
 			if s.Product != "" {
 				r.Emit(Fact{Kind: "product", Host: name, Port: port, Product: s.Product, Version: s.Version, Rule: "says " + s.Name, Check: check})
+				if r.Holes != nil {
+					if all, used := r.Holes(s.Product, s.Version); len(all) > 0 {
+						r.Emit(Fact{Kind: "hole", Host: name, Port: port, Product: s.Product, Version: s.Version, CVE: all, Used: used, Rule: "version", Check: check})
+					}
+				}
 			}
 			if s.Name == "http" && r.Web != nil {
 				u := &url.URL{Scheme: "http", Host: net.JoinHostPort(name, strconv.Itoa(port)), Path: "/"}

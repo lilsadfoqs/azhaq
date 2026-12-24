@@ -630,6 +630,9 @@ func (r *Run) products(a *Answer, at string) {
 		r.mu.Unlock()
 		if news {
 			r.Sink.Add(p.Product+" "+p.Version, Fact{Kind: "product", URL: a.URL.String(), Product: p.Product, Version: p.Version, Rule: p.By, Check: "curl -ski '" + strings.ReplaceAll(a.URL.String(), "'", "%27") + "'"})
+			if all, used := r.Prints.CVEs(p.Product, p.Version); len(all) > 0 {
+				r.Sink.Add(p.Product+" "+p.Version, Fact{Kind: "hole", URL: a.URL.String(), Product: p.Product, Version: p.Version, CVE: all, Used: used, Rule: "version", Check: "curl -ski '" + strings.ReplaceAll(a.URL.String(), "'", "%27") + "'"})
+			}
 		}
 	}
 }
@@ -829,6 +832,8 @@ func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answ
 			s.a, s.b = made(), made()
 		}
 		s.drift = apart(s.a, s.b)
+		s.a.slim()
+		s.b.slim()
 	})
 	return a.like(s.a, s.drift) || a.like(s.b, s.drift)
 }
