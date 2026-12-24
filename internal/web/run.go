@@ -670,7 +670,7 @@ func (r *Run) params(u *url.URL, l Lead, from string) {
 			names = append(names, k)
 		}
 	}
-	if len(names) == 0 {
+	if len(names) == 0 || reStatic.MatchString(u.Path) { // a file minds none: it is the number of a version
 		return
 	}
 	for _, n := range names {

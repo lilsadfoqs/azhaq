@@ -110,8 +110,11 @@ def hears(ask, method, url, name, how=None):
     return False
 
 
+STATIC = re.compile(r"(?i)\.(?:js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|eot|otf|mp[34]|webm|pdf|txt|xml)$")
+
+
 def declared(url, body):
-    """What the forms of a page send, and where."""
+    """What the forms and links of a page send, and where."""
     text = body.decode("utf-8", "replace")
     for m in re.finditer(r"(?is)<form\b([^>]*)>(.*?)(?=</form|<form\b|\Z)", text):
         at = {k.lower(): html.unescape(v.strip("\"'")) for k, v in re.findall(r"([\w-]+)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", m[1])}
@@ -119,6 +122,12 @@ def declared(url, body):
         for x in re.findall(r"(?is)<(?:input|select|textarea|button)\b[^>]*?\sname\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", m[2]):
             if x.strip("\"'"):
                 yield at.get("method", "get").upper(), to, html.unescape(x.strip("\"'"))
+    # A link of the page sends its names too. A file that is only served minds none.
+    for m in re.finditer(r"(?is)\b(?:href|src)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>\"']+))", text):
+        to, _, q = urllib.parse.urljoin(url, html.unescape(m[1] or m[2] or m[3] or "").strip()).split("#")[0].partition("?")
+        if q and not STATIC.search(to):
+            for n in urllib.parse.parse_qs(q, keep_blank_values=True):
+                yield "GET", to, n
 
 
 def key(method, url, name):
@@ -199,7 +208,7 @@ def ask_rate():
 def verify(url, facts, panel_file, out):
     with open(panel_file) as f:
         p = json.load(f)
-    mine, real, rule, was = set(), {}, {}, {}
+    mine, real, rule, was, source = set(), {}, {}, {}, set()
     with open(facts) as f:
         for line in f:
             j = json.loads(line)
@@ -210,19 +219,21 @@ def verify(url, facts, panel_file, out):
                         mine.add(k)
                         real[k] = j["url"].split("?")[0]
                         rule.setdefault(k, j["rule"])
+                        if j.get("from"):
+                            source.add(j["from"])
             elif j["kind"] == "route" and web.of_url(j["url"]):
                 was[web.of_url(j["url"])] = (j["rule"], j.get("length") or 0, "?" in j["url"], j["url"].split("?")[0], j["status"])
     theirs = {k for x in p["tools"].values() for k in x}
     base = url.split("://")[0] + "://"
     at = {k: real.get(k) or base + k.split(" ", 2)[1] for k in mine | theirs}
     ask = Asker(ask_rate())
-    told, page, status = set(), {}, {}
+    told, page, status, home = set(), {}, {}, web.of_url(url).partition("/")[0]
 
     def read(u):
         got = ask.send("GET", u, [])
         return u, got
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
-        for u, got in ex.map(read, sorted(set(p["pages"]) | set(at.values()))):
+        for u, got in ex.map(read, sorted(set(p["pages"]) | set(at.values()) | {u for u in source if web.of_url(u) and web.of_url(u).partition("/")[0] == home})):
             status[u] = got[0] if got else 0
             if got:
                 n = urllib.parse.urlsplit(u).path.rstrip("/").rpartition("/")[2] or "/"
