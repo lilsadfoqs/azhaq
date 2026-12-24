@@ -169,12 +169,21 @@ def judge(ask, url):
         s = urlsplit(url.split("?")[0])
         c = ask("%s://%s/%s/%s" % (s.scheme, s.netloc, "".join(random.choices(string.ascii_lowercase, k=12)), re.search(r"[^/]+/*$", s.path).group(0)))
         if same(first, c, near(a, b)):
-            return {"status": first[0], "confirmed": False, "location": first[1]}
+            return {"status": first[0], "confirmed": False, "location": first[1], "not": "as in a directory that is not there"}
     usual = near(a, b)
     ok = first[0] not in (0, 404, 410) and same(first, second, min(usual, 0.9)) and (root or not same(first, a, usual) and not same(first, b, usual))
     # Which answer this is: many routes with one answer are one handler.
     page = hashlib.sha256(repr((first[0], first[1], sorted(first[3] - first[4]))).encode()).hexdigest()[:12]
-    return {"status": first[0], "confirmed": ok, "location": first[1], "page": page}
+    out = {"status": first[0], "confirmed": ok, "location": first[1], "page": page}
+    if not ok:
+        # Told without a name or an address: this may be read of a check slot.
+        out["not"] = ("not there" if first[0] in (0, 404, 410) else "not the same twice" if not same(first, second, min(usual, 0.9))
+                      else "as a made-up name" + ("" if same(first, a, usual) and same(first, b, usual) else ", one of two")
+                      + (", made-up names differ" if usual < 0.9 else "") + (", few words" if len(first[3]) < 5 else ""))
+        own = (first[3] & second[3]) - a[3] - b[3] - first[4]
+        lost = (a[3] & b[3]) - first[3] - second[3]
+        out["not"] += "".join("; %s %s" % (n, "1-2" if k < 3 else "3-9" if k < 10 else "10+") for n, k in (("words of its own", len(own)), ("words it lacks", len(lost))) if k)
+    return out
 
 
 def verify(url, facts, out, panel=None, rate=RATE):
@@ -263,7 +272,7 @@ def count(panel, facts, verified, name):
         r = of_url(j["url"]) if j.get("kind") in ("route", "file") else None
         if r and not v["routes"][r]["confirmed"]:
             size = v["routes"][r]["status"]
-            wrong["%s; %s, asked again %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size)] += 1
+            wrong["%s; %s, asked again %s; %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size, v["routes"][r].get("not", ""))] += 1
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
     print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
