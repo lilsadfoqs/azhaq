@@ -77,7 +77,7 @@ class Asker:
                 return None
         self.opener = urllib.request.build_opener(Stay, urllib.request.HTTPSHandler(context=ctx))
 
-    def __call__(self, url):
+    def __call__(self, url, read=None):
         with self.lock:
             at = max(self.next, time.monotonic())
             self.next = at + self.gap
@@ -85,7 +85,10 @@ class Asker:
         req = urllib.request.Request(url, headers={"User-Agent": UA})
         try:
             with self.opener.open(req, timeout=15) as r:
-                return self.shape(url, r.status, r.headers, r.read(1 << 21))
+                body = r.read(1 << 21)
+                if read:
+                    read(body)
+                return self.shape(url, r.status, r.headers, body)
         except urllib.error.HTTPError as e:
             return self.shape(url, e.code, e.headers, e.read(1 << 21))
         except Exception:  # noqa: BLE001 - no answer is an answer here
@@ -179,8 +182,10 @@ def verify(url, facts, out, panel=None, rate=RATE):
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         res = dict(zip(urls, ex.map(lambda u: judge(ask, u), urls.values())))
         lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, u), fake))
+    left = {r for r in theirs if res[r]["confirmed"]} - {r for r in mine if res[r]["confirmed"]} if panel else set()
+    pages = [urls[r] for r in sorted(mine) if res[r]["confirmed"] and res[r]["status"] == 200][:300]
     with open(out, "w") as h:
-        json.dump({"routes": {r: res[r] for r in mine}, "panel": {r: res[r] for r in theirs} if panel else None, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
+        json.dump({"written": written(ask, left, pages, urls) if left else {}, "routes": {r: res[r] for r in mine}, "panel": {r: res[r] for r in theirs} if panel else None, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
     print("reported %d, confirmed %d, made-up routes confirmed %d of %d" % (len(mine), sum(res[r]["confirmed"] for r in mine), lies, len(fake)))
 
 
@@ -235,10 +240,34 @@ def count(panel, facts, verified, name):
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
     print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
-                      "why": why(ref - mine, mine, v["panel"]), "by_tool": {t: sum(r in x for r in ref - mine) for t, x in p["tools"].items()},
+                      "why": why(ref - mine, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: sum(r in x for r in ref - mine) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
                       "wrong": len(v["routes"]) - len(mine), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
                       "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
+
+
+def written(ask, left, pages, urls):
+    """Where the pages azhaq did read write the routes it did not report, and
+    where the other pages that are missing do, in counts that name none."""
+    c, texts = collections.Counter(), {"azhaq's pages": [], "missing pages": []}
+    for k, us in (("azhaq's pages", pages), ("missing pages", [urls[r] for r in sorted(left)][:100])):
+        for u in us:
+            ask(u, lambda body, k=k: texts[k].append(body[:1 << 20].decode("latin-1")))
+    for r in left:
+        path = "/" + r.partition("/")[2]
+        last = path.rstrip("/").rpartition("/")[2]
+        found = "nowhere"
+        for k, ts in texts.items():
+            for how, x in (("whole", path.strip("/")), ("end", last)):
+                m = next((m for t in ts for m in [re.search(r"(.{0,200})(?<![\w.-])" + re.escape(x) + r"(?![\w-])", t, re.S)] if m), None) if len(x) > 1 else None
+                if m and found == "nowhere":
+                    b = m[1]
+                    q = re.search(r"([\w:-]+)\s*=\s*[\"']?[^\"'<>]*$", b)
+                    place = "a comment" if b.rfind("<!--") > b.rfind("-->") else "attribute " + q[1].lower() if q and b.rfind("<") > b.rfind(">") else "a quoted string" if re.search(r"[\"'`][^\"'`\s<>]*$", b) else "text"
+                    found = "%s, %s, in %s" % (k, how, place)
+        shape = "%d deep%s%s" % (path.strip("/").count("/") + 1, ", digits" if re.search(r"\d", last) else "", ", with an ending" if "." in last else "")
+        c[found + "; " + shape] += 1
+    return dict(c.most_common(12))
 
 
 def why(left, have, seen):
