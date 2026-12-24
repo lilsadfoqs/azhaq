@@ -1,0 +1,1 @@
+{"name": "app-57", "others": 12, "has": 11, "missing": 1, "adds": 965, "why": {"at the root; name in long; status 2xx": 1}, "by_tool": {"feroxbuster": 1, "ffuf": 1, "ffuf-common": 0, "katana": 0, "nuclei": 0, "zap": 0}, "others_answers": 7, "adds_answers": 52, "wrong": 0, "lies": 0, "seconds": 1199, "requests": 739185, "not_asked": 8280130, "others_seconds": 408}
