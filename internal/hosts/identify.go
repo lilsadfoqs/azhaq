@@ -204,10 +204,15 @@ func (t *Teller) Tell(ctx context.Context, at netip.AddrPort) Service {
 	}
 	const get = "GET / HTTP/1.0\r\n\r\n"
 	got := t.say(ctx, to, get, false)
-	if bytes.HasPrefix(got, []byte("HTTP/")) && !wantsTLS(got) {
+	web, body := bytes.HasPrefix(got, []byte("HTTP/")), got
+	if _, b, ok := bytes.Cut(got, []byte("\r\n\r\n")); web && ok {
+		body = b
+	}
+	s, _, other := hear(body, mistaken) // some say it as a web page
+	if web && !other && !wantsTLS(got) {
 		return Service{Name: "http"}
 	}
-	if s, _, ok := hear(got, mistaken); ok {
+	if other {
 		if v := t.ask(ctx, to, s.Name); v.Version != "" {
 			return v
 		}

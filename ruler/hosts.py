@@ -259,6 +259,9 @@ def count(src, facts, truth, name=""):
                 mine["said"].append((j["host"], j["port"], j["product"] + " " + j.get("version", "")))
             elif j["kind"] == "run":
                 secs = j["seconds"]
+            elif j.get("title"):  # as those of the other tools
+                u = urllib.parse.urlsplit(j["url"])
+                mine["said"].append((u.hostname, u.port or {"http": 80, "https": 443}[u.scheme], j["title"]))
     heard = listen_all(truth)
     us, others = judge(mine, truth, heard), {t: judge(j, truth, heard) for t, j in tools.items()}
     real = {(ip, p) for ip, x in truth.items() for p in x["ports"]}

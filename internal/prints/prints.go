@@ -310,6 +310,7 @@ var (
 	reMeta   = regexp.MustCompile(`(?is)<meta\s[^>]*>`)
 	reAttr   = regexp.MustCompile(`(?is)([a-z-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
 	reScript = regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script>`)
+	reNamed  = regexp.MustCompile(`([A-Za-z][\w.+-]*)[/(](\d[\w.+-]*)`)
 	reNumber = regexp.MustCompile(`\d+(?:\.\d+)+[\w.+-]*`)
 )
 
@@ -415,6 +416,20 @@ func (s *Set) Read(a Answer) []Found {
 					if v, ok := p.match(x); ok {
 						add(t.name, v, in.by)
 					}
+				}
+			}
+		}
+	}
+	// What a server says of itself as Name/1.2, when nothing above knows it.
+	for _, k := range []string{"Server", "X-Powered-By", "X-Generator", "Via"} {
+		for _, x := range a.Header.Values(k) {
+			for _, m := range reNamed.FindAllStringSubmatch(x, -1) {
+				known := false
+				for _, f := range got {
+					known = known || f.Version != "" && (strings.HasPrefix(m[2], f.Version) || strings.HasPrefix(f.Version, m[2]))
+				}
+				if !known && !strings.EqualFold(m[1], "HTTP") {
+					add(m[1], m[2], "header "+strings.ToLower(k))
 				}
 			}
 		}
