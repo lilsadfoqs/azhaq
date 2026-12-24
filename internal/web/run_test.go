@@ -293,3 +293,32 @@ func TestAnswersThatFollowTheShapeOfAName(t *testing.T) {
 		t.Errorf("%v", got["route"])
 	}
 }
+
+// A program that shows its page under any address below it, with links
+// relative to it and a fresh key in each, must not lead to ever deeper
+// addresses, nor to names tried in directories that are not there.
+func TestAPageUnderAnyAddressBelowIt(t *testing.T) {
+	var n atomic.Int64
+	got, rules, asked := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		p := q.URL.Path
+		switch {
+		case n.Add(1) > 5000:
+			w.WriteHeader(404)
+		case p == "/":
+			fmt.Fprint(w, `<a href="index.php">in</a>`)
+		case strings.HasPrefix(p, "/index.php"):
+			fmt.Fprintf(w, `<title>Sign in</title><form action="%s"><input name=user></form>key %s
+				<a href="js/one/x?key=%s">one</a> <a href="view/two/?key=%s">two</a> <a href="help/three">three</a>`, p, letters(20), letters(20), letters(20))
+		default:
+			w.WriteHeader(404)
+		}
+	}), []string{"w1", "w2", "w3", "w4", "w5"})
+	if asked > 100 {
+		t.Errorf("%d asked: %v", asked, rules)
+	}
+	for _, u := range got["route"] {
+		if strings.Count(u, "/") > 2 {
+			t.Errorf("%s is not there", u)
+		}
+	}
+}

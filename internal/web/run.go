@@ -1,7 +1,9 @@
 package web
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"math/rand/v2"
 	"net"
@@ -108,7 +110,9 @@ type Run struct {
 	seen   map[string]bool // addresses queued
 	shapes map[string]bool
 	nested []string
-	bodies map[[32]byte]bool // pages read; the same page elsewhere only misplaces its links
+	pages  map[[32]byte]bool // sets of links read; the same set elsewhere is only misplaced
+	hot    []*group          // the groups most likely to pay, best first, as of late
+	stale  int               // asks until hot is made again
 	busy   int
 	over   bool
 	beside map[string]*sibling
@@ -124,7 +128,7 @@ type sibling struct {
 // rule asked, what it gave and what it left.
 func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	r.cond = sync.NewCond(&r.mu)
-	r.groups, r.rules, r.seen, r.shapes, r.beside, r.bodies = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]bool{}
+	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]bool{}
 	r.mu.Lock()
 	for _, u := range start {
 		for _, p := range []string{"", "/", "/robots.txt", "/sitemap.xml"} {
@@ -134,7 +138,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 			}
 			r.push(ask{&v, "start", ""})
 		}
-		r.dirs(u)
+		r.dirs(u, true)
 	}
 	r.mu.Unlock()
 	stop := context.AfterFunc(ctx, func() { r.mu.Lock(); r.over = true; r.cond.Broadcast(); r.mu.Unlock() })
@@ -199,25 +203,54 @@ func (r *Run) work(ctx context.Context) {
 	}
 }
 
-// best is the group whose next ask is the most likely to pay, judged by its
-// own record on top of one hit at the rate of its rule.
+// score is how likely the next ask of a group is to pay, judged by its own
+// record on top of one hit at the rate of its rule. Below 0: nothing to ask.
+func (r *Run) score(x *group) float64 {
+	if x.dir == nil && (len(x.asks) == 0 || x.dry >= dryLimit) || x.dir != nil && x.next >= len(x.names) {
+		return -1
+	}
+	t, b := r.rules[x.rule], before[x.rule]
+	rate := (float64(t.Paid) + trust) / (float64(t.Asked) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
+	s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
+	if x.dir != nil && x.dir.Path != "/" && s < floor {
+		return -1
+	}
+	return s
+}
+
+// best is the group with the best score. There may be thousands: all are
+// looked at now and then, the best of them at every ask.
 func (r *Run) best() (g *group) {
-	top := -1.0
-	for _, x := range r.order {
-		if x.dir == nil && (len(x.asks) == 0 || x.dry >= dryLimit) || x.dir != nil && x.next >= len(x.names) {
-			continue
+	for again := false; ; again = true {
+		if r.stale <= 0 || again {
+			type scored struct {
+				g *group
+				s float64
+			}
+			var all []scored
+			for _, x := range r.order {
+				if s := r.score(x); s >= 0 {
+					all = append(all, scored{x, s})
+				}
+			}
+			slices.SortStableFunc(all, func(a, b scored) int { return cmp.Compare(b.s, a.s) })
+			r.hot = r.hot[:0]
+			for _, x := range all[:min(len(all), 32)] {
+				r.hot = append(r.hot, x.g)
+			}
+			r.stale = min(len(r.order), 1000)
 		}
-		t, b := r.rules[x.rule], before[x.rule]
-		rate := (float64(t.Paid) + trust) / (float64(t.Asked) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
-		s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
-		if x.dir != nil && x.dir.Path != "/" && s < floor {
-			continue
+		top := -1.0
+		for _, x := range r.hot {
+			if s := r.score(x); s > top {
+				top, g = s, x
+			}
 		}
-		if s > top {
-			top, g = s, x
+		if g != nil || again {
+			r.stale--
+			return g
 		}
 	}
-	return g
 }
 
 func (r *Run) take(g *group) (a ask) {
@@ -256,17 +289,23 @@ func (r *Run) push(a ask) bool {
 	}
 	r.seen[k] = true
 	g := r.group(a.rule, shape(a.u))
-	g.asks = append(g.asks, a)
+	if g.asks = append(g.asks, a); len(g.asks) == 1 && len(r.hot) < 200 {
+		r.hot = append(r.hot, g)
+	}
 	r.cond.Signal()
 	return true
 }
 
-// dirs queues every directory an address is in, and the guesses in each.
-func (r *Run) dirs(u *url.URL) {
+// dirs queues every directory an address is in and, when the address is
+// real, the guesses in each. A link alone says little: a page shown under a
+// wrong address has links to directories that are not there.
+func (r *Run) dirs(u *url.URL, real bool) {
 	static := reStatic.MatchString(u.Path)
 	for p := u.Path; p != ""; {
 		p = p[:strings.LastIndexByte(p, '/')+1]
-		r.guess(&url.URL{Scheme: u.Scheme, Host: u.Host, Path: p}, static)
+		if real {
+			r.guess(&url.URL{Scheme: u.Scheme, Host: u.Host, Path: p}, static)
+		}
 		if p == "/" || p == "" {
 			return
 		}
@@ -361,16 +400,17 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if real {
-		r.dirs(a.URL)
+		r.dirs(a.URL, true)
 	}
 	fresh := false
-	if len(a.Body) > 0 && r.bodies[a.sum] {
+	k := links(a, leads)
+	if len(leads) > 0 && r.pages[k] {
 		leads = nil
 		if a.Location != "" {
 			leads = []Lead{{Ref: a.Location, Rule: "redirect"}}
 		}
 	}
-	r.bodies[a.sum] = true
+	r.pages[k] = true
 	for _, l := range leads {
 		u := resolve(a.URL, l)
 		if u == nil {
@@ -385,7 +425,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 			r.shapes[s], fresh = true, true
 		}
 		r.push(ask{u, l.Rule, f.URL})
-		r.dirs(u)
+		r.dirs(u, false)
 	}
 	if guess {
 		return paid
@@ -393,6 +433,27 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	// A page pays when it shows a kind of address not seen before; one more
 	// number in a known shape is not that.
 	return fresh || paid && !reNumber.MatchString(a.URL.Path)
+}
+
+// links is what a page leads to as it is written there, without what changes
+// from one showing to the next: the values of parameters, its own address.
+func links(a *Answer, leads []Lead) [32]byte {
+	var all []string
+	for _, l := range leads {
+		ref, query, _ := strings.Cut(l.Ref, "?")
+		if len(a.URL.Path) > 1 {
+			ref = strings.ReplaceAll(ref, a.URL.Path, "")
+		}
+		names := append([]string(nil), l.Params...)
+		for _, kv := range strings.Split(query, "&") {
+			k, _, _ := strings.Cut(kv, "=")
+			names = append(names, k)
+		}
+		sort.Strings(names)
+		all = append(all, l.Method+" "+ref+"?"+strings.Join(names, "&"))
+	}
+	sort.Strings(all)
+	return sha256.Sum256([]byte(strings.Join(slices.Compact(all), "\n")))
 }
 
 func (r *Run) params(u *url.URL, l Lead, from string) {
