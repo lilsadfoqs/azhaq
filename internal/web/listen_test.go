@@ -1,0 +1,82 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestListen(t *testing.T) {
+	names := Names()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		q.ParseForm()
+		v := q.Form
+		w.Header().Set("Content-Type", "text/html")
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<a href="/find">a</a><a href="/echo">b</a><a href="/two">c</a><a href="/busy">d</a><a href="/short">e</a><a href="/body">f</a><a href="/own">g</a>`)
+		case "/find": // shows what it is given, and a number of its own
+			fmt.Fprintf(w, "<p>results for %s</p> %d", v.Get("search"), rand.Int())
+		case "/echo": // repeats all it is asked, and listens to nothing
+			fmt.Fprintf(w, "<p>echo page</p> you asked %s %s", q.URL.RawQuery, v.Encode())
+		case "/two": // two names, one of which hides the other
+			switch {
+			case v.Get("admin") != "":
+				w.WriteHeader(403)
+			case v.Get("debug") == "1":
+				fmt.Fprint(w, "<p>second page</p> trace")
+			default:
+				fmt.Fprint(w, "<p>second page</p>")
+			}
+		case "/busy": // changes by itself
+			fmt.Fprintf(w, "<p>busy page</p> %s", []string{"red", "green", "blue"}[rand.IntN(3)])
+			if v.Has("lang") {
+				fmt.Fprint(w, " bonjour tout le monde encore une fois ici")
+			}
+		case "/short":
+			if len(q.URL.RawQuery) > 900 {
+				w.WriteHeader(414)
+				return
+			}
+			fmt.Fprint(w, "<p>short page</p> ", v.Get("page"))
+		case "/body":
+			fmt.Fprint(w, "<p>body page</p> ", q.PostForm.Get("comment"))
+		case "/own":
+			fmt.Fprint(w, `<p>own page</p> <script>var zorgToken = 1</script>`, v.Get("zorgToken"))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	var out bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&out), Names: names, Post: true, Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	ctx, stop := context.WithTimeout(context.Background(), 60*time.Second)
+	defer stop()
+	r.Do(ctx, u)
+	var got []string
+	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var f Fact
+		json.Unmarshal([]byte(l), &f)
+		if f.Kind == "param" {
+			p, _ := url.Parse(f.URL)
+			got = append(got, f.Method+" "+p.Path+" "+strings.Join(f.Params, ","))
+		}
+	}
+	slices.Sort(got)
+	want := []string{"GET /busy lang", "GET /find search", "GET /own zorgToken", "GET /short page", "GET /two admin", "GET /two debug",
+		"POST /body comment", "POST /busy lang", "POST /find search", "POST /own zorgToken", "POST /short page", "POST /two admin", "POST /two debug"}
+	if !slices.Equal(got, want) || r.Unheard != 0 {
+		t.Errorf("got  %v\nwant %v; unheard %d; %d requests", got, want, r.Unheard, r.Client.Asked)
+	}
+	t.Logf("%d requests", r.Client.Asked)
+}

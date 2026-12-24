@@ -1,0 +1,281 @@
+package web
+
+import (
+	"context"
+	"crypto/sha256"
+	_ "embed"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+)
+
+//go:embed params.txt
+var paramsList string
+
+// Names are the names of parameters most often seen in web applications.
+func Names() []string { return strings.Fields(paramsList) }
+
+const (
+	together = 250 // names in one ask, a choice: some 4 kB of address
+	fewest   = 8
+	alike    = 5 // addresses with one page that are listened to: an error may hide what is behind it
+)
+
+// hearing is what a page answers to names it does not know.
+type hearing struct {
+	method string
+	u      *url.URL
+	pool   []sent // what made-up names got, each kind once
+	still  bool   // the same to the byte, whatever is sent
+	drift  int    // words that change by themselves
+	size   int    // names it takes at once
+	echo   bool   // it repeats the values of names it does not know
+}
+
+// sent keeps an answer with the words of the question: of the names, and of
+// the values.
+type sent struct {
+	*Answer
+	names, values map[string]bool
+}
+
+var reIdent = regexp.MustCompile(`(?:\bname|\bid)\s*=\s*["']([\w.\[\]-]{1,40})["']|["']([A-Za-z_]\w{0,39})["']\s*:|\b(?:var|let|const)\s+([A-Za-z_]\w{0,39})`)
+
+// spoken are the words of a page that may well be names it listens to.
+func spoken(a *Answer) (out []string) {
+	seen := map[string]bool{}
+	for _, m := range reIdent.FindAllSubmatch(a.Body[:min(len(a.Body), 1<<18)], 2000) {
+		for _, x := range m[1:] {
+			if n := string(x); n != "" && !seen[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+func (r *Run) send(ctx context.Context, h *hearing, names []string, value func(string) string) sent {
+	q, s := url.Values{}, sent{names: map[string]bool{}, values: map[string]bool{}}
+	add := func(to map[string]bool, text string) {
+		for _, w := range reWord.FindAllString(text, -1) {
+			to[strings.ToLower(w)] = true
+		}
+	}
+	for _, n := range names {
+		v := value(n)
+		q.Set(n, v)
+		add(s.names, n)
+		add(s.values, v)
+	}
+	u, body := *h.u, ""
+	if h.method == "GET" {
+		if u.RawQuery != "" {
+			u.RawQuery += "&"
+		}
+		u.RawQuery += q.Encode()
+	} else {
+		body = q.Encode()
+	}
+	s.Answer = r.Client.Ask(ctx, h.method, &u, body)
+	return s
+}
+
+// other counts what sets two answers apart, but for the names sent, and for
+// the values where any value is repeated.
+func (h *hearing) other(a, b sent) (n int) {
+	for _, x := range [][2]map[string]bool{{a.words(), b.words()}, {b.words(), a.words()}} {
+		for w := range x[0] {
+			if !x[1][w] && !a.names[w] && !b.names[w] && !(h.echo && (a.values[w] || b.values[w])) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// place is where an answer sends, without its query, which often repeats ours.
+func place(a sent) string {
+	p, _, _ := strings.Cut(a.Location, "?")
+	return p
+}
+
+// heard: the answer is none of those that made-up names got.
+func (h *hearing) heard(got sent) bool {
+	for _, x := range h.pool {
+		if got.Status == x.Status && place(got) == place(x) && (got.sum == x.sum || !h.still && h.other(got, x) <= 2*h.drift) {
+			return false
+		}
+	}
+	return true
+}
+
+// learn adds what a made-up name got.
+func (h *hearing) learn(x sent) {
+	for _, y := range h.pool {
+		if x.sum == y.sum && x.Status == y.Status && place(x) == place(y) {
+			return
+		}
+	}
+	for _, y := range h.pool {
+		if h.still = false; x.Status == y.Status && place(x) == place(y) {
+			h.drift = max(h.drift, h.other(x, y))
+		}
+	}
+	h.pool = append(h.pool, x)
+}
+
+func madeUpNames(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = letters(4 + i%9)
+	}
+	return out
+}
+
+func one(string) string    { return "1" }
+func word(n string) string { return letters(7) }
+
+// listen finds the names a page answers to: many at once, then the half that
+// made a difference, and in the end each by itself, twice, beside a made-up
+// name of the same length with the same value.
+func (r *Run) listen(ctx context.Context, u *url.URL, method string, own []string) (paid bool) {
+	names, seen := []string{}, map[string]bool{}
+	for _, l := range [][]string{own, r.Names} {
+		for _, n := range l {
+			if !seen[n] {
+				seen[n] = true
+				names = append(names, n)
+			}
+		}
+	}
+	found := map[string]bool{}
+	for _, value := range []func(string) string{word, one} {
+		h := &hearing{method: method, u: u, size: together, still: true}
+		var a, b, c sent
+		for {
+			plain := r.send(ctx, h, madeUpNames(1), value)
+			a, b, c = r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value)
+			if a.Status == 0 || b.Status == 0 || c.Status == 0 || plain.Status == 0 {
+				r.unheard(len(names))
+				return paid
+			}
+			if method == "POST" && (plain.Status == 405 || plain.Status == 404 || plain.Status == 501) {
+				return paid
+			}
+			if a.Status == plain.Status && b.Status == plain.Status && c.Status == plain.Status {
+				break
+			}
+			if h.size /= 2; h.size < fewest { // it minds how many there are, or changes by itself
+				r.unheard(len(names))
+				return paid
+			}
+		}
+		for w := range a.values {
+			h.echo = h.echo || a.words()[w]
+		}
+		for _, x := range []sent{a, b, c} {
+			h.learn(x)
+		}
+		var halve func(some []string)
+		halve = func(some []string) {
+			if ctx.Err() != nil || len(some) == 0 {
+				return
+			}
+			got := r.send(ctx, h, some, value)
+			if got.Status == 0 {
+				r.unheard(len(some))
+				return
+			}
+			if !h.heard(got) {
+				return
+			}
+			if len(some) > 1 {
+				halve(some[:len(some)/2])
+				halve(some[len(some)/2:])
+				return
+			}
+			if n := some[0]; !found[n] && r.sure(ctx, h, n, value(n)) {
+				found[n] = true
+				v := *u
+				v.RawQuery = ""
+				check := "curl -sk '" + strings.ReplaceAll(u.String(), "'", "%27") + "'"
+				if method == "GET" {
+					check += " -G"
+				}
+				if r.Sink.Add(method+" "+Route(u)+" listens "+n, Fact{Kind: "param", URL: v.String(), Method: method, Params: []string{n}, Rule: "listen", Check: check + " --data-urlencode '" + n + "=" + value(n) + "'"}) {
+					paid = true
+				}
+			}
+		}
+		for i := 0; i < len(names); i += h.size {
+			halve(names[i:min(i+h.size, len(names))])
+		}
+	}
+	return paid
+}
+
+// sure asks a name three times, each time after a made-up one of the same
+// length with the same value: never may it get what those got.
+func (r *Run) sure(ctx context.Context, h *hearing, name, v string) bool {
+	same := func(string) string { return v }
+	var is []sent
+	for range 3 {
+		not := r.send(ctx, h, []string{letters(max(4, len(name)))}, same)
+		x := r.send(ctx, h, []string{name}, same)
+		if not.Status == 0 || x.Status == 0 {
+			return false
+		}
+		h.learn(not)
+		is = append(is, x)
+		for _, y := range is {
+			if y.Status != x.Status || !h.heard(y) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (r *Run) unheard(n int) {
+	r.mu.Lock()
+	r.Unheard += n
+	r.mu.Unlock()
+}
+
+// hear queues a page to be listened to, once for each page and each shape of
+// address.
+func (r *Run) hear(a *Answer) {
+	k, s := face(a), sha256.Sum256([]byte(shape(a.URL)))
+	if r.faces[k] >= alike || r.faces[s] > 0 {
+		return
+	}
+	r.faces[k]++
+	r.faces[s]++
+	own := spoken(a)
+	for n := range r.forms {
+		own = append(own, n)
+	}
+	for _, m := range []string{"GET", "POST"} {
+		if m == "GET" || r.Post {
+			g := r.group("listen", m+" "+address(a.URL))
+			g.asks = append(g.asks, ask{u: a.URL, rule: "listen", name: m, own: own})
+			r.stale = 0
+			r.cond.Signal()
+		}
+	}
+}
+
+// face is a page by its words, but for those of its address.
+func face(a *Answer) [32]byte {
+	var ws []string
+	own := strings.ToLower(a.URL.Path)
+	for w := range a.words() {
+		if !strings.Contains(own, w) {
+			ws = append(ws, w)
+		}
+	}
+	sort.Strings(ws)
+	return sha256.Sum256([]byte(a.Header.Get("Content-Type") + strings.Join(ws, " ")))
+}

@@ -47,6 +47,7 @@ func Guesses() map[string][]string {
 var before = map[string]tally{
 	"known":              {Asked: 3987, Paid: 40},
 	"product":            {Asked: 4000, Paid: 1}, // chosen: after the common names
+	"listen":             {Asked: 100, Paid: 1},  // chosen: one is some fifty requests
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
 	"long":               {Asked: 26450, Paid: 1},
@@ -81,7 +82,8 @@ var (
 )
 
 type ask struct {
-	name  string // the guess, as its list writes it
+	name  string   // the guess, as its list writes it; to listen: the method
+	own   []string // to listen: names the page itself has
 	u     *url.URL
 	rule  string
 	from  string
@@ -114,6 +116,9 @@ type Run struct {
 	Threads int
 	In      func(*url.URL) bool // what belongs to the target
 	Prints  *prints.Set         // tells products by answers; nil: do not
+	Names   []string            // of parameters, tried on each page; nil: do not
+	Post    bool                // try them in the body of a POST as well
+	Unheard int                 // of those, without an answer
 	Full    time.Duration       // 0: full
 	Pause   time.Duration       // before a target that is unwell is asked again; 0: a second
 	Stopped string              // why the run ended before its time
@@ -138,6 +143,8 @@ type Run struct {
 	beside map[string]*sibling
 	first  sibling           // made-up names at the root, before anything else
 	known  map[string]string // products: version
+	faces  map[[32]byte]int  // pages listened to
+	forms  map[string]bool   // names seen in links and forms
 }
 
 type sibling struct {
@@ -157,7 +164,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
-	r.known = map[string]string{}
+	r.known, r.faces, r.forms = map[string]string{}, map[[32]byte]int{}, map[string]bool{}
 	r.products(r.first.a, "*")
 	r.mu.Lock()
 	for _, u := range start {
@@ -408,6 +415,9 @@ func (r *Run) guess(d *url.URL, static bool) {
 
 // one asks one address, records what it shows and queues what it leads to.
 func (r *Run) one(ctx context.Context, q ask) (paid bool) {
+	if q.rule == "listen" {
+		return r.listen(ctx, q.u, q.name, q.own)
+	}
 	a := r.Client.Get(ctx, q.u)
 	real := r.real(ctx, a)
 	guess := q.rule == "parent" || before[q.rule].Asked > 0
@@ -461,6 +471,9 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if f.Kind == "route" && a.Status/100 != 3 && len(r.Names) > 0 {
+		r.hear(a)
+	}
 	if real {
 		r.dirs(a.URL, true)
 		// One that leads to itself with a slash is a directory, whatever the
@@ -552,6 +565,9 @@ func (r *Run) params(u *url.URL, l Lead, from string) {
 	}
 	if len(names) == 0 {
 		return
+	}
+	for _, n := range names {
+		r.forms[n] = true
 	}
 	sort.Strings(names)
 	m := l.Method

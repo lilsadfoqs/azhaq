@@ -87,14 +87,16 @@ func (c *Client) hold(d time.Duration) {
 	c.mu.Unlock()
 }
 
-// Get asks once, and again after a failure or a request to slow down.
-func (c *Client) Get(ctx context.Context, u *url.URL) *Answer {
+func (c *Client) Get(ctx context.Context, u *url.URL) *Answer { return c.Ask(ctx, "GET", u, "") }
+
+// Ask asks once, and again after a failure or a request to slow down.
+func (c *Client) Ask(ctx context.Context, method string, u *url.URL, body string) *Answer {
 	var a *Answer
 	for try := 0; try < 3; try++ {
 		if c.turn(ctx) != nil {
 			return &Answer{URL: u}
 		}
-		a = c.get(ctx, u)
+		a = c.get(ctx, method, u, body)
 		switch {
 		case a.Status == 429 || a.Status == 503 && a.Header.Get("Retry-After") != "":
 			wait := time.Duration(1<<try) * time.Second
@@ -109,14 +111,17 @@ func (c *Client) Get(ctx context.Context, u *url.URL) *Answer {
 	return a
 }
 
-func (c *Client) get(ctx context.Context, u *url.URL) *Answer {
+func (c *Client) get(ctx context.Context, method string, u *url.URL, body string) *Answer {
 	a := &Answer{URL: u, Header: http.Header{}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), strings.NewReader(body))
 	if err != nil {
 		return a
 	}
 	for k, v := range c.Header {
 		req.Header[k] = v
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	if h := c.Header.Get("Host"); h != "" {
 		req.Host = h

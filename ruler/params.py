@@ -117,10 +117,10 @@ def pages(panel, url, out):
     ask = web.Asker(float(os.environ.get("RULER_RATE", "5")))
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         res = list(zip(urls, ex.map(lambda u: web.judge(ask, u), urls)))
-    seen, keep = set(), [url]
+    seen, keep = collections.Counter(), [url]
     for u, x in sorted(res, key=lambda t: (t[1]["status"] != 200, len(t[0]), t[0])):
-        if x["confirmed"] and x["status"] not in (301, 302, 303, 307, 308) and x["page"] not in seen:
-            seen.add(x["page"])
+        if x["confirmed"] and x["status"] not in (301, 302, 303, 307, 308) and seen[x["page"]] < 5:  # one error may hide what is behind it
+            seen[x["page"]] += 1
             keep.append(u)
     keep = list(dict.fromkeys(keep))[:PAGES]
     with open(out, "w") as f:

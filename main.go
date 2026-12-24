@@ -49,6 +49,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	h := headers{"User-Agent": {"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"}}
 	rate := fs.Float64("rate", 0, "requests a second (0: as fast as the target answers)")
 	limit := fs.Duration("time", 30*time.Minute, "stop after this long and say what was not asked")
+	post := fs.Bool("post", false, "try names of parameters in POST bodies as well; this may leave data behind")
 	threads := fs.Int("threads", 40, "requests in flight")
 	ua := fs.String("ua", "", "User-Agent")
 	fs.Var(h, "H", "header `Name: value`, for every request; may be repeated")
@@ -101,13 +102,13 @@ func run(args []string, stdout, stderr io.Writer) error {
 	w := bufio.NewWriter(stdout)
 	sink := web.NewSink(flushing{w})
 	begin := time.Now()
-	r := &web.Run{Client: c, Sink: sink, Guesses: web.Guesses(), Prints: prints.Load(), Threads: *threads, In: inside(u)}
+	r := &web.Run{Client: c, Sink: sink, Guesses: web.Guesses(), Prints: prints.Load(), Names: web.Names(), Post: *post, Threads: *threads, In: inside(u)}
 	rules := r.Do(ctx, u)
 	left := 0
 	for _, t := range rules {
 		left += t.Left
 	}
-	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "found": sink.N, "rules": rules, "not_asked": left}
+	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard}
 	if r.Stopped != "" {
 		sum["stopped"] = r.Stopped
 		fmt.Fprintln(stderr, "stopped early:", r.Stopped)
