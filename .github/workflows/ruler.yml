@@ -1,7 +1,7 @@
 name: ruler
 
 # A push to this branch runs the tests. A tag ruler-NAME also measures; its
-# message says what: "web", "apps", "names", "hosts", "params" or several. "web" runs azhaq once on
+# message says what: "web", "apps", "names", "hosts", "params", "roles" or several. "web" runs azhaq once on
 # each site of ruler/sites.txt, at 10 requests a second for at most 20 minutes,
 # asks what it reported again, and publishes both, encrypted, under
 # ruler/NAME/ on the ruler-results branch. The log shows counts only.
@@ -23,6 +23,7 @@ jobs:
       slots: ${{ steps.s.outputs.slots }}
       listed: ${{ steps.s.outputs.listed }}
       groups: ${{ steps.s.outputs.groups }}
+      signed: ${{ steps.s.outputs.signed }}
       what: ${{ steps.s.outputs.what }}
     steps:
       - uses: actions/checkout@v7
@@ -42,6 +43,8 @@ jobs:
           list=$(gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel?ref=ruler-results" --jq '[.[].name | capture("^params-(?<n>[0-9]+)[.]enc$").n | tonumber] | sort' 2> /dev/null) || list='[]'
           echo "listed=$list" >> "$GITHUB_OUTPUT"
           echo "groups=[0,1,2,3,4,5,6,7,8,9,10,11]" >> "$GITHUB_OUTPUT"
+          list=$(gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel?ref=ruler-results" --jq '[.[].name | capture("^roles-(?<n>[a-z-]+)[.]enc$").n] | sort' 2> /dev/null) || list='[]'
+          echo "signed=$list" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             git fetch -q --force origin "$GITHUB_REF:$GITHUB_REF"
             what=" $(git for-each-ref --format='%(contents:subject)' "$GITHUB_REF") "
@@ -235,6 +238,44 @@ jobs:
             files+=("holes-${{ matrix.group }}.json")
           fi
           if python3 -I ruler/hosts.py open ${{ matrix.group }}; then
+            sudo apt-get update -q > /dev/null && sudo apt-get install -y -q age > /dev/null
+            tar -C out -czf - . | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "$n.tgz.age"
+            files+=("$n.tgz.age")
+          fi
+          ruler/publish.sh "ruler/${GITHUB_REF_NAME#ruler-}" "${files[@]}"
+  # Who is given what in applications with two accounts (ruler/roles.py).
+  roles:
+    needs: test
+    if: contains(needs.test.outputs.what, ' roles ') && needs.test.outputs.signed != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        app: ${{ fromJSON(needs.test.outputs.signed) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: azhaq
+      - name: run
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          app=${{ matrix.app }} n=roles-${{ matrix.app }}
+          ruler/fetch.sh "$n.enc" | ruler/seal.sh open > panel.json
+          chmod +x azhaq && mkdir -p out
+          url=$(python3 -I ruler/roles.py up "$app")
+          python3 -I ruler/roles.py sign "$app" "$RUNNER_TEMP/roles.json"
+          mapfile -t as < <(python3 -I ruler/roles.py args "$RUNNER_TEMP/roles.json" azhaq)
+          ./azhaq "$url" "${as[@]}" -time 20m > out/facts.jsonl 2> out/err || true
+          python3 -I ruler/roles.py verify "$app" "$url" out/facts.jsonl panel.json out/verified.json
+          python3 -I ruler/roles.py count panel.json out/facts.jsonl out/verified.json "$n" | tee "$n.json"
+          files=("$n.json")
+          if python3 -I ruler/roles.py open "$app"; then
             sudo apt-get update -q > /dev/null && sudo apt-get install -y -q age > /dev/null
             tar -C out -czf - . | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "$n.tgz.age"
             files+=("$n.tgz.age")

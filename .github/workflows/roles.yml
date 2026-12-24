@@ -1,0 +1,71 @@
+name: roles
+
+# A tag roles-NAME starts the applications of ruler/roles.py, signs two accounts
+# in, reads each with the usual tools (ruler/roletools.sh) and replays what they
+# found as the other account and as nobody. The message is the list of
+# applications as JSON. What came of it is kept on the ruler-results branch under
+# ruler-panel/, readable by this CI only; the open ones are also encrypted to
+# the maintainer. The log shows counts only.
+on:
+  push:
+    tags: ["roles-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.s.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: s
+        run: |
+          git fetch -q --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          echo "list=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$GITHUB_REF_NAME" | jq -c .)" >> "$GITHUB_OUTPUT"
+  app:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        app: ${{ fromJSON(needs.list.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q age
+          mkdir -p "$HOME/bin" "$HOME/words"
+          get() { curl -fsSL --retry 3 -o x "$1" && echo "$2  x" | sha256sum -c --quiet && case $1 in *.zip) unzip -oq x -d "$HOME/bin" ;; *) tar -xzf x -C "$HOME/bin" ;; esac; }
+          get https://github.com/projectdiscovery/katana/releases/download/v1.8.0/katana_1.8.0_linux_amd64.zip cb027ae99d0757061b70c07a15c7a80f62c5a535ab52c4a329f80c4b0a7309d2
+          get https://github.com/ffuf/ffuf/releases/download/v2.3.0/ffuf_2.3.0_linux_amd64.tar.gz b2a3c725fcb9da175159682f54d6e9149f2905b00d84d155e7efc5d599975ceb
+          chmod +x "$HOME"/bin/{katana,ffuf}
+          curl -fsSL --retry 3 -o "$HOME/words/common.txt" https://raw.githubusercontent.com/danielmiessler/SecLists/61060549893d61b428d2184bb719abf23b4b3f13/Discovery/Web-Content/common.txt
+          docker pull -q ghcr.io/zaproxy/zaproxy:stable > /dev/null
+      - name: start
+        run: python3 -I ruler/roles.py up ${{ matrix.app }}
+      - name: read
+        run: BIN="$HOME/bin" WORDS="$HOME/words" ruler/roletools.sh ${{ matrix.app }} http://127.0.0.1:8080/ out > /dev/null 2>&1
+      - name: replay
+        run: python3 -I ruler/roles.py panel ${{ matrix.app }} http://127.0.0.1:8080/ out panel.json
+      - name: keep
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+        run: |
+          n=roles-${{ matrix.app }}
+          files=()
+          if [ -s panel.json ]; then
+            ruler/seal.sh shut < panel.json > "$n.enc"
+            files+=("$n.enc")
+          fi
+          if python3 -I ruler/roles.py open ${{ matrix.app }} && [ -d out ]; then
+            rm -f out/roles.json
+            tar -czf - out $([ -s panel.json ] && echo panel.json) | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "$n.tgz.age"
+            files+=("$n.tgz.age")
+          fi
+          [ ${#files[@]} -eq 0 ] || ruler/publish.sh ruler-panel "${files[@]}"
