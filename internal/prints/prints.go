@@ -438,10 +438,12 @@ var (
 	reWhole  = regexp.MustCompile(`^v?\d+(?:\.\d+){1,3}(?:[-_.+]?[A-Za-z]+[\w.-]*)?$`)
 	reTitled = regexp.MustCompile(`^\s*([A-Za-z][\w.+&'-]*(?: [A-Za-z][\w.+&'-]*){0,4}?)(?: -)?[ /]+(?:[Vv]ersion |[Vv]\.? ?)?(\d+(?:\.\d+)+[\w.-]*)\s*(?:$|[-|–—:(\[])`)
 	// Headers that say what a message is, and words that name no product.
-	reOfAll  = regexp.MustCompile(`(?i)^(?:x-)?(?:mime|http|api|app|application|build|release|protocol|content|request|response|runtime|schema|client|min|max|latest|current|service|site|web|ua|sec|tls|ssl|cache|asset|frontend|backend|server|real|forwarded|remote|frame|xss|total|page|per)(?:-.*)?$|^(?:accept|access|content|cache|date|etag|expires|last|link|location|vary|set|strict|alt|report|nel|p3p|age|connection|keep|permissions|referrer|feature|cross|origin|retry|allow|dav|public|timing|cf|cdn|pragma|refresh|transfer|upgrade|trailer|warning|digest|www|proxy)(?:-.*)?$`)
-	reNamed  = regexp.MustCompile(`([A-Za-z][\w.+-]*)[/(](\d[\w.+-]*)`)
-	reMaker  = regexp.MustCompile(`([A-Za-z][\w.+-]*)/[A-Z][\w ]*/(\d)`) // Java/Oracle Corporation/1.8
-	reNumber = regexp.MustCompile(`\d+(?:\.\d+)+[\w.+-]*`)
+	reOfAll   = regexp.MustCompile(`(?i)^(?:x-)?(?:version|mime|http|api|app|application|build|release|protocol|content|request|response|runtime|schema|client|min|max|latest|current|service|site|web|ua|sec|tls|ssl|cache|asset|frontend|backend|server|real|forwarded|remote|frame|xss|total|page|per)(?:-.*)?$|^(?:accept|access|content|cache|date|etag|expires|last|link|location|vary|set|strict|alt|report|nel|p3p|age|connection|keep|permissions|referrer|feature|cross|origin|retry|allow|dav|public|timing|cf|cdn|pragma|refresh|transfer|upgrade|trailer|warning|digest|www|proxy)(?:-.*)?$`)
+	reSpaced  = regexp.MustCompile(`([A-Z][\w+&]*(?: [A-Z][\w+&]*){0,5})(?: {1,2}[vV]?|-)(\d+(?:\.\d+)+[\w.+-]*)`) // Some Server  4.1, JBoss-4.0.3SP1
+	reEdition = regexp.MustCompile(`(?i)(?: server)?(?: (?:open source|community|enterprise|standard))? edition$`)
+	reNamed   = regexp.MustCompile(`([A-Za-z][\w.+-]*)[/(](\d[\w.+-]*)`)
+	reMaker   = regexp.MustCompile(`([A-Za-z][\w.+-]*)/[A-Z][\w ]*/(\d)`) // Java/Oracle Corporation/1.8
+	reNumber  = regexp.MustCompile(`\d+(?:\.\d+)+[\w.+-]*`)
 )
 
 // Read tells the products one answer shows.
@@ -634,7 +636,7 @@ func (s *Set) Read(a Answer) []Found {
 	for _, k := range named {
 		for _, x := range a.Header.Values(k) {
 			x = reMaker.ReplaceAllString(x, "$1/$2")
-			for _, m := range reNamed.FindAllStringSubmatch(x, -1) {
+			for _, m := range append(reNamed.FindAllStringSubmatch(x, -1), reSpaced.FindAllStringSubmatch(x, -1)...) {
 				known := false
 				for name, f := range got {
 					if f.Version != "" && (strings.HasPrefix(m[2], f.Version) || strings.HasPrefix(f.Version, m[2])) {
@@ -646,7 +648,7 @@ func (s *Set) Read(a Answer) []Found {
 					}
 				}
 				if !known && !strings.EqualFold(m[1], "HTTP") {
-					add(m[1], m[2], "header "+strings.ToLower(k))
+					add(reEdition.ReplaceAllString(m[1], ""), m[2], "header "+strings.ToLower(k))
 				}
 			}
 		}
