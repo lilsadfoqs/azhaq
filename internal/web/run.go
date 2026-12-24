@@ -193,17 +193,18 @@ type Run struct {
 	over     bool
 	sick     bool // it gives every name one refusal, or no answer
 	beside   map[string]*sibling
-	kept     []string            // keys of beside, the oldest first
-	words    int                 // that they hold
-	waiting  int                 // asks in groups
-	swept    int                 // what was asked at the last sweep
-	first    sibling             // made-up names at the root, before anything else
-	known    map[string]string   // products: version
-	faces    map[[32]byte]int    // pages listened to
-	strict   int                 // of those, pages that refuse unknown names
-	forms    map[string]bool     // names seen in links and forms
-	there    map[string]bool     // routes that are there
-	told     map[string][]Fact   // parameters of routes that may not be
+	kept     []string          // keys of beside, the oldest first
+	words    int               // that they hold
+	waiting  int               // asks in groups
+	swept    int               // what was asked at the last sweep
+	first    sibling           // made-up names at the root, before anything else
+	known    map[string]string // products: version
+	faces    map[[32]byte]int  // pages listened to
+	strict   int               // of those, pages that refuse unknown names
+	forms    map[string]bool   // names seen in links and forms
+	there    map[string]bool   // routes that are there
+	told     map[string][]Fact // parameters of routes that may not be
+	start    *url.URL
 	places   map[string]*url.URL // routes that are there, as they were asked first
 	denied   map[bool]*denial    // to names of the first lists, and of the last
 	watching sync.WaitGroup      // of the session
@@ -240,7 +241,12 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*Tally{}, map[uint64]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]*reading{}
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
+	r.start = start[0]
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
+	if r.first.a.Status == 0 && !r.well(ctx) {
+		r.rest(ctx) // one that answered another role may have died since
+		r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
+	}
 	r.known, r.faces, r.forms, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
 	r.there, r.told = map[string]bool{}, map[string][]Fact{}
 	if r.places == nil {
@@ -473,11 +479,16 @@ func (r *Run) group(rule, key string) *group {
 		g = &group{rule: rule, key: rule + " " + key}
 		r.groups[g.key] = g
 		r.order = append(r.order, g)
-		if r.rules[rule] == nil {
-			r.rules[rule] = &Tally{}
-		}
+		r.tally(rule)
 	}
 	return g
+}
+
+func (r *Run) tally(rule string) *Tally {
+	if r.rules[rule] == nil {
+		r.rules[rule] = &Tally{}
+	}
+	return r.rules[rule]
 }
 
 // own: asks that are queued once, and not for what pages lead to.
@@ -517,10 +528,7 @@ func (r *Run) push(a ask) bool {
 	}
 	// A site may lead to new addresses without end.
 	if r.waiting >= room && (strings.Count(a.u.Path, "/") > 3 || r.waiting >= 2*room) {
-		if r.rules[a.rule] == nil {
-			r.rules[a.rule] = &Tally{}
-		}
-		r.rules[a.rule].Left++
+		r.tally(a.rule).Left++
 		return false
 	}
 	r.seen[k] = true
@@ -859,12 +867,14 @@ func (r *Run) unwell(ctx context.Context, q ask, sure bool) bool {
 	} else {
 		r.rest(ctx)
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if q.tries < 4 {
-		r.mu.Lock()
 		g := r.group("again", "")
 		g.asks = append(g.asks, q)
 		r.stale = 0
-		r.mu.Unlock()
+	} else {
+		r.tally(q.rule).Left++ // it never got an answer
 	}
 	return true
 }
@@ -875,9 +885,13 @@ func refuses(a *Answer) bool {
 	return a.Status == 0 || a.Status == 403 || a.Status == 429 || a.Status >= 500
 }
 
-// well: a made-up name is not refused, or it always was.
+// well: a made-up name is not refused, or it always was. No answer is never
+// the usual one: then the page the run starts with has to answer.
 func (r *Run) well(ctx context.Context) bool {
 	now := r.Client.Get(ctx, r.madeUp(r.first.a.URL))
+	if now.Status == 0 {
+		return r.Client.Get(ctx, r.start).Status != 0
+	}
 	return !refuses(now) || now.Status == r.first.a.Status || now.Status == r.first.b.Status
 }
 

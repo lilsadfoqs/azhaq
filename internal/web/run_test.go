@@ -1159,3 +1159,41 @@ func TestTimeOver(t *testing.T) {
 		t.Errorf("%d asked and %d left of %d", w.Asked, w.Left, len(names))
 	}
 }
+
+// A target that is dead when the run starts has no usual answer: nothing was
+// asked of it, and that is told.
+func TestDeadFromTheStart(t *testing.T) {
+	s := httptest.NewServer(http.NotFoundHandler())
+	u, _ := url.Parse(s.URL + "/")
+	s.Close()
+	names := strings.Fields(strings.Repeat("w ", 200))
+	for i := range names {
+		names[i] += letters(8)
+	}
+	r := &Run{Client: NewClient(4, 0, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"word": names}, Threads: 4, Pause: time.Millisecond, In: func(*url.URL) bool { return true }}
+	left := 0
+	for _, n := range r.Do(context.Background(), u) {
+		left += n.Left
+	}
+	if r.Stopped == "" || left < len(names) {
+		t.Errorf("stopped %q, %d left", r.Stopped, left)
+	}
+}
+
+// What never got an answer from a target that is well counts as not asked.
+func TestNeverAnswered(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if strings.HasPrefix(q.URL.Path, "/mute") {
+			panic(http.ErrAbortHandler)
+		}
+		if q.URL.Path != "/" {
+			w.WriteHeader(404)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	r := &Run{Client: NewClient(4, 0, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"word": {"mute1", "mute2", "other"}}, Threads: 4, Pause: time.Millisecond, In: func(*url.URL) bool { return true }}
+	if got := r.Do(context.Background(), u); got["word"].Left != 2 || r.Stopped != "" {
+		t.Errorf("%+v, stopped %q", got, r.Stopped)
+	}
+}

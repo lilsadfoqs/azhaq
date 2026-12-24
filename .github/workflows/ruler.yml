@@ -277,7 +277,10 @@ jobs:
           python3 -I ruler/roles.py sign "$app" "$RUNNER_TEMP/roles.json"
           mapfile -t as < <(python3 -I ruler/roles.py args "$RUNNER_TEMP/roles.json" azhaq)
           python3 -I ruler/alive.py before "$RUNNER_TEMP/before.json"
+          (while sleep 2; do echo "$(date +%s) $(docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' | head -1)"; done > out/app-memory.log 2> /dev/null) & watch=$!
+          date +%s > out/began
           ./azhaq "$url" "${as[@]}" -time 20m > out/facts.jsonl 2> out/err || true
+          kill "$watch" || true
           python3 -I ruler/alive.py after "$RUNNER_TEMP/before.json" out "$url"
           python3 -I ruler/roles.py verify "$app" "$url" out/facts.jsonl panel.json out/verified.json
           python3 -I ruler/roles.py count panel.json out/facts.jsonl out/verified.json "$n" | tee "$n.json"
