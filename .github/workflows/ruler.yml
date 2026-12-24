@@ -1,6 +1,7 @@
 name: ruler
 
-# A push to this branch runs the tests. A tag ruler-NAME also runs azhaq once on
+# A push to this branch runs the tests. A tag ruler-NAME also measures; its
+# message says what: "web", "apps" or both. "web" runs azhaq once on
 # each site of ruler/sites.txt, at 10 requests a second for at most 20 minutes,
 # asks what it reported again, and publishes both, encrypted, under
 # ruler/NAME/ on the ruler-results branch. The log shows counts only.
@@ -19,6 +20,7 @@ jobs:
     outputs:
       sites: ${{ steps.s.outputs.sites }}
       slots: ${{ steps.s.outputs.slots }}
+      what: ${{ steps.s.outputs.what }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -33,6 +35,10 @@ jobs:
           echo "sites=$(grep -v '^#' ruler/sites.txt | jq -Rsc 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
           list=$(gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel?ref=ruler-results" --jq '[.[].name | capture("^app-(?<n>[0-9]+)[.]enc$").n | tonumber] | sort' 2> /dev/null) || list='[]'
           echo "slots=$list" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            git fetch -q --force origin "$GITHUB_REF:$GITHUB_REF"
+            echo "what= $(git for-each-ref --format='%(contents:subject)' "$GITHUB_REF") " >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: azhaq
@@ -40,7 +46,7 @@ jobs:
           retention-days: 2
   web:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/ruler-')
+    if: contains(needs.test.outputs.what, ' web ')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -73,7 +79,7 @@ jobs:
   # counts leave this job for the check set (ruler/apps.py).
   app:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/ruler-') && needs.test.outputs.slots != '[]'
+    if: contains(needs.test.outputs.what, ' apps ') && needs.test.outputs.slots != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
