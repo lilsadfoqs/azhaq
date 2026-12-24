@@ -26,6 +26,7 @@ type Lead struct {
 }
 
 var (
+	reWhole   = regexp.MustCompile(`(?:\w+:)?//[^\s<>"'` + "`" + `]+`) // an address with its host: after a port "8080/a" is no path
 	reMention = regexp.MustCompile(`[\w./~%-]*[\w~%-]/[\w./~%-]*[\w/]|[\w~%-]+\.\w{2,5}\b`)
 	reURL     = regexp.MustCompile(`https?://[^\s"'<>()\\` + "`" + `]+`)
 	reAttr    = regexp.MustCompile(`(?i)\b(?:href|src|action)\s*=\s*["']?([^"'\s>]+)`)
@@ -173,7 +174,7 @@ func readScript(b []byte) (leads []Lead) {
 // mentions reads the paths that plain words name, as a manual does. A name
 // without a directory counts only with the ending of a page.
 func mentions(s string) (leads []Lead) {
-	for _, m := range reMention.FindAllString(s, -1) {
+	for _, m := range reMention.FindAllString(reWhole.ReplaceAllString(s, " "), -1) {
 		if strings.Contains(m, "//") || reMIME.MatchString(m) || !strings.Contains(m, "/") && !rePage.MatchString(m) {
 			continue
 		}

@@ -254,7 +254,7 @@ func TestReadScriptFillsNamesIn(t *testing.T) {
 }
 
 func TestMentions(t *testing.T) {
-	got := refs(mentions("Copy `./config/config.inc.php.dist` to config/app.php, open /hackable/uploads/ and/or index.php. See e.g. version 1.2 at 10:30, https://example.com/a"))
+	got := refs(mentions("Copy `./config/config.inc.php.dist` to config/app.php, open /hackable/uploads/ and/or index.php. See e.g. version 1.2 at 10:30, https://example.com/a or http://127.0.0.1:8080/feed/atom/, //127.0.0.1:81/x/y"))
 	if got != "./config/config.inc.php.dist config/app.php /hackable/uploads/ and/or index.php" {
 		t.Errorf("%s", got)
 	}
