@@ -120,6 +120,9 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 			notes = append(notes, r.Stopped)
 		}
 		p.links = r.linked
+		if n := r.alike[""]; n > 0 {
+			notes = append(notes, strconv.Itoa(n)+" addresses that "+p.Name+" was given differ from others only in values and were not compared")
+		}
 		for k, u := range r.places {
 			if places[k] == nil {
 				places[k] = u
@@ -155,6 +158,50 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 	return first, notes
 }
 
+const (
+	// Of addresses that differ only in numbers this many are compared, and of
+	// those that differ only in the values of a query so many. Both are choices.
+	alikeNumbers = 3
+	alikeValues  = 300
+)
+
+// place keeps an address for the comparison of roles. Its query counts: many
+// applications have all of their pages at one path. The lock is held.
+func (r *Run) place(u *url.URL, linked bool) {
+	k := spot(u)
+	if r.places[k] == nil {
+		n, v := reNumber.ReplaceAllString(k, "N"), shape(u)
+		if u.RawQuery != "" || n != k {
+			if r.alike[n] >= alikeNumbers || r.alike[v] >= alikeValues {
+				r.alike[""]++
+				return
+			}
+			r.alike[n]++
+			if v != n {
+				r.alike[v]++
+			}
+		}
+		r.places[k] = u
+	}
+	r.linked[k] = r.linked[k] || linked
+}
+
+// spot is a route with its query, without what is new for each session.
+func spot(u *url.URL) string {
+	q := u.Query()
+	for k := range q {
+		if reToken.MatchString(k) {
+			delete(q, k)
+		}
+	}
+	if len(q) == 0 {
+		return Route(u)
+	}
+	return Route(u) + "?" + q.Encode()
+}
+
+var reToken = regexp.MustCompile(`(?i)csrf|xsrf|nonce|token|^_$`)
+
 // refused: the answer keeps somebody out, by itself or by sending them to
 // where one signs in.
 func refused(a *Answer) bool {
@@ -170,7 +217,8 @@ func compare(ctx context.Context, sink *Sink, all []*Role, key string, u *url.UR
 	for i, p := range all {
 		got[i] = [2]*Answer{p.Client.Get(ctx, u), p.Client.Get(ctx, u)}
 		if got[i][0].Status == 0 || got[i][0].Status != got[i][1].Status {
-			return // it does not answer the same way twice
+			sink.Add(key, Fact{Kind: "access", URL: u.String(), Rule: "not the same twice"})
+			return
 		}
 	}
 	as, linked := map[string]string{}, []string{}
@@ -211,8 +259,10 @@ func compare(ctx context.Context, sink *Sink, all []*Role, key string, u *url.UR
 		rule = "a page of one's own"
 	case len(given) > 0 && kept > 0:
 		rule = "refused to some"
+	case len(given) == 0:
+		rule = "kept from all"
 	default:
-		return
+		rule = "the same for all"
 	}
 	sink.Add(key, Fact{Kind: "access", URL: u.String(), As: as, Same: same, Linked: linked, Rule: rule, Check: "curl -ski '" + strings.ReplaceAll(u.String(), "'", "%27") + "'"})
 }

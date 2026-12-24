@@ -198,6 +198,7 @@ type Run struct {
 	told    map[string][]Fact   // parameters of routes that may not be
 	places  map[string]*url.URL // routes that are there, as they were asked first
 	linked  map[string]bool     // those that a page leads to
+	alike   map[string]int      // of those, how many differ only in numbers, or only in values
 	role    *Role               // whose session to watch
 	read    map[string]page     // pages with links, and the start, as they were
 	looks   int                 // times they were looked at again
@@ -232,7 +233,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	r.known, r.faces, r.forms, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
 	r.there, r.told = map[string]bool{}, map[string][]Fact{}
-	r.places, r.linked = map[string]*url.URL{}, map[string]bool{}
+	r.places, r.linked, r.alike = map[string]*url.URL{}, map[string]bool{}, map[string]int{}
 	if r.role != nil {
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
@@ -663,10 +664,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		k := Route(a.URL)
 		r.there[k] = true
 		if f.Kind == "route" {
-			if r.places[k] == nil {
-				r.places[k] = a.URL
-			}
-			r.linked[k] = r.linked[k] || !guess
+			r.place(a.URL, !guess)
 		}
 		for _, p := range r.told[k] {
 			r.Sink.Add(p.Method+" "+k+" "+p.In+" "+strings.Join(p.Params, ","), p)

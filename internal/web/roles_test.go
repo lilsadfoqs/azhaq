@@ -29,13 +29,17 @@ func shop(over *atomic.Bool, asked *atomic.Value) http.Handler {
 				asked.Store(q.URL.String())
 			}
 		case p == "/" && who == "admin":
-			fmt.Fprint(w, `Good day admin <a href="/admin/users">u</a> <a href="/admin/report">r</a> <a href="/profile">p</a> <a href="/logout">out</a> <a href="/users/delete?id=3">x</a>`)
+			fmt.Fprint(w, `Good day admin <a href="/admin/users">u</a> <a href="/admin/report">r</a> <a href="/profile">p</a> <a href="/logout">out</a> <a href="/users/delete?id=3">x</a> <a href="/main?view=users&amp;csrf=1">m</a> <a href="/main?view=export">e</a> <a href="/main?view=item&amp;id=1">1</a> <a href="/main?view=item&amp;id=2">2</a> <a href="/main?view=item&amp;id=3">3</a> <a href="/main?view=item&amp;id=4">4</a>`)
 		case p == "/" && who == "customer":
 			fmt.Fprint(w, `Good day customer <a href="/profile">p</a> <a href="/logout">out</a>`)
 		case p == "/":
 			fmt.Fprint(w, `Please <a href="/login">sign in</a>`)
 		case p == "/login":
 			fmt.Fprint(w, `<form method="post"><input name="user"></form>`)
+		case p == "/main" && q.URL.Query().Get("view") == "users" && who != "admin":
+			w.WriteHeader(403)
+		case p == "/main":
+			fmt.Fprintf(w, "the view %s", q.URL.Query().Get("view"))
 		case p != "/admin/users" && p != "/admin/report" && p != "/profile":
 			w.WriteHeader(404)
 		case who == "":
@@ -79,13 +83,22 @@ func TestRoles(t *testing.T) {
 		}
 	}
 	got, notes, over, asked := run(false)
-	if over.Load() || len(notes) > 0 {
+	if over.Load() || len(notes) != 1 || !strings.HasPrefix(notes[0], "1 addresses that admin") {
 		t.Fatalf("the run ended its own session with %v; %v", asked.Load(), notes)
 	}
-	for at, want := range map[string]string{"/admin/users": "refused to some", "/admin/report": "given without a link", "/profile": "a page of one's own", "/": "a page of one's own", "/login": ""} {
+	for at, want := range map[string]string{"/admin/users": "refused to some", "/admin/report": "given without a link", "/profile": "a page of one's own", "/": "a page of one's own", "/login": "the same for all", "/main?view=users&csrf=1": "refused to some", "/main?view=export": "given without a link"} {
 		if got[at].Rule != want {
 			t.Errorf("%s: %+v, not %q", at, got[at], want)
 		}
+	}
+	items := 0
+	for at, f := range got {
+		if strings.HasPrefix(at, "/main?view=item") && f.Rule == "given without a link" {
+			items++
+		}
+	}
+	if items != alikeNumbers {
+		t.Errorf("%d of 4 addresses that differ in a number were compared, not %d", items, alikeNumbers)
 	}
 	if f := got["/admin/report"]; !slices.Equal(f.Linked, []string{"admin"}) || len(f.Same) != 2 || !slices.Equal(f.Same[0], []string{"admin", "customer"}) || f.As[Nobody] != "302 /login" {
 		t.Errorf("%+v", f)
