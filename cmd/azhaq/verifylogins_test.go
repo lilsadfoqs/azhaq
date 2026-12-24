@@ -291,8 +291,8 @@ func TestVerifyUnauthenticatedReadShowsContentVsLogin(t *testing.T) {
 		if found == nil {
 			t.Fatalf("no unauthenticated-read row:\n%s", out)
 		}
-		if found["label"] != "proved" || found["severity"] != "info" {
-			t.Errorf("row %v, want proved, info", found)
+		if found["label"] != "observed" || found["severity"] != "info" {
+			t.Errorf("row %v, want observed, info", found)
 		}
 		var hits int
 		for _, r := range fx.requests() {

@@ -29,8 +29,11 @@ type shopMap struct {
 }
 
 var (
-	shopTime  = regexp.MustCompile(`"(first_seen|last_seen|observed_at|asked_at|time|elapsed|elapsed_ms|duration|duration_ms|ms|rtt|latency)":("[^"]*"|[0-9.]+)`)
-	shopStamp = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z`)
+	shopTime = regexp.MustCompile(`"(first_seen|last_seen|observed_at|asked_at|time|elapsed|elapsed_ms|duration|duration_ms|ms|rtt|latency)":("[^"]*"|[0-9.]+)`)
+	// The first stage to need a directory's control asks it, so how many the
+	// sweep asked itself is not the same in every run.
+	shopControls = regexp.MustCompile(`"controls":\d+`)
+	shopStamp    = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z`)
 )
 
 func shopNorm(s, base string) string {
@@ -98,12 +101,20 @@ func takeShopMap(t *testing.T, base string, extra ...string) (shopMap, string) {
 	}
 	for _, o := range obs {
 		m.ByKind[o.Collector+" "+o.Kind]++
-		m.Obs = append(m.Obs, norm(fmt.Sprintf("%s|%s|%s|%s|%s", o.Source, o.Collector, o.Kind, o.Payload, fmt.Sprint(o.Confidence))))
+		payload := string(o.Payload)
+		if o.Kind == "guard" {
+			payload = shopControls.ReplaceAllString(payload, `"controls":0`)
+		}
+		m.Obs = append(m.Obs, norm(fmt.Sprintf("%s|%s|%s|%s|%s", o.Source, o.Collector, o.Kind, payload, fmt.Sprint(o.Confidence))))
 	}
 	sort.Strings(m.Obs)
 
 	for _, e := range ledgerLines {
-		m.Requests = append(m.Requests, norm(fmt.Sprintf("%s %s %s %s", e.Method, e.Target, e.Collector, e.Purpose)))
+		who := e.Collector
+		if e.Purpose == "controls" {
+			who = "any stage" // see shopControls
+		}
+		m.Requests = append(m.Requests, norm(fmt.Sprintf("%s %s %s %s", e.Method, e.Target, who, e.Purpose)))
 	}
 	sort.Strings(m.Requests)
 	return m, db

@@ -431,6 +431,12 @@ func (c *Collector) Run(ctx context.Context, seed types.Seed, emit func(types.Ob
 		for k, v := range proof.Fields("/"+path, ct, own.Body) {
 			row[k] = v
 		}
+		if proof.Wants("/" + path) {
+			// What the answer differs from, for the path checks: the guard asked it.
+			if made := fetch.Compared(ctx, client, res); made != nil {
+				row["answer_control"] = made
+			}
+		}
 		if known {
 			row[types.ExposedByKey] = raw
 		}

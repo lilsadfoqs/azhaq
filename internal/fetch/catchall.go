@@ -369,6 +369,21 @@ func CatchAllControl(ctx context.Context, c *http.Client, res Result) (bool, *Co
 	return shell, ctl
 }
 
+// Compared is the control res was compared with and differs from: the path
+// that cannot exist that CatchAll asked in its directory. Nil when res is the
+// catch-all page or was not judged. Call it after CatchAll, so that it reads
+// the control the run already holds and asks nothing.
+func Compared(ctx context.Context, c *http.Client, res Result) *Control {
+	if res.Status == 0 {
+		return nil
+	}
+	shell, judged, ctl := catchAllVerdict(ctx, c, res)
+	if shell || !judged {
+		return nil
+	}
+	return ctl
+}
+
 // Reference asks origin for a path that cannot exist, once per run, and
 // returns what it answered: the origin's reference answer, the one every
 // guess is compared with before it counts. asked says this call sent the

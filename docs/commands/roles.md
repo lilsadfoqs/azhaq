@@ -87,6 +87,7 @@ The text table names the roles and fields in brackets after the verdict. With `-
 | `confidence` | `proved`, `likely` or `guess`: how surely the object is the owner's. See [Confidence](#confidence). |
 | `evidence` | Why, in one line. See [evidence and control](#evidence-and-control). |
 | `control` | What its readers got for a made-up identifier on the same route. |
+| `compared_with` | What the verdict was compared with, as `request`, `answer` and `difference`: the owner's or another role's answer to the same request, or for a write the object read before it. |
 | `failed` | On a write row: the requests that got no answer, and why. See [Summary and exit codes](#summary-and-exit-codes). |
 | `truncated` | The roles whose answer body was cut: a route that streams for ever (server-sent events, `multipart/x-mixed-replace`) is read for 64 KiB or 2 seconds and then closed, as `probe` does, and a body past the read limit is cut there. The answer has `truncated` too, and its size and hash are of what was read. The text table marks the answer `:cut` and the row `· body cut: bob`. |
 | `both_ways` | The owner reads one of its reader's objects on the same route too. |

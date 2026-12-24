@@ -35,7 +35,7 @@ import (
 //     check that would prove it.
 //
 // A row with no proof is never a finding. The labels of internal/verify
-// (proved, handshake, version-read, version-only, conditional, named, and observed-dangling or
+// (proved, observed, handshake, version-read, version-only, conditional, named, and observed-dangling or
 // observed-certificate for a measured name or certificate; candidate, a lead, for a CNAME to a name
 // that answered NXDOMAIN while nothing shows the name is free) stay on the rows
 // that have one. A map hint is a lead, listed separately, unless the map's own view folds it (see
@@ -43,7 +43,7 @@ import (
 type findingRecord struct {
 	Tier     string `json:"tier"` // finding, identification or lead
 	Kind     string `json:"kind"`
-	Label    string `json:"label"` // proved, handshake, observed-dangling, observed-certificate, version-read, version-only, conditional, named; lead for a lead, candidate for a dangling CNAME not shown claimable
+	Label    string `json:"label"` // proved, observed, handshake, observed-dangling, observed-certificate, version-read, version-only, conditional, named; lead for a lead, candidate for a dangling CNAME not shown claimable
 	Severity string `json:"severity"`
 	Host     string `json:"host"`
 	Port     int    `json:"port,omitempty"`
@@ -79,7 +79,7 @@ type findingRecord struct {
 	Command      string   `json:"command"`
 	Collector    string   `json:"collector,omitempty"` // the collector of the stored row this record is read from
 	Run          string   `json:"run,omitempty"`       // the run of the workspace that found it
-	// NotTested is, on a row one read proved, what that read left untested.
+	// NotTested is, on a row of one read, what that read left untested.
 	NotTested string `json:"not_tested,omitempty"`
 	// Check is, for a lead, what would prove it.
 	Check string `json:"check,omitempty"`
@@ -109,7 +109,7 @@ func runCommand(g *graphView) string {
 	return "azhaq " + strings.Join(g.args, " ")
 }
 
-var labelRank = map[string]int{verify.Proved: 0, verify.Handshake: 1, observedDangling: 1, observedCertificate: 1, verify.VersionRead: 2, verify.VersionOnly: 3, verify.Conditional: 4, verify.Named: 5}
+var labelRank = map[string]int{verify.Proved: 0, verify.Observed: 0, verify.Handshake: 1, observedDangling: 1, observedCertificate: 1, verify.VersionRead: 2, verify.VersionOnly: 3, verify.Conditional: 4, verify.Named: 5}
 
 // findingSet is a workspace's rows in their three tiers, and the hints the
 // map's view folds. Every stored row that has a record is in exactly one tier.
@@ -190,7 +190,7 @@ func leadName(target, product string) string { return target + " " + product }
 // rendering are the lengths of the tiers and the folds' counts: derivable by
 // counting the stored rows (leads + the folds' counts = query -type URL
 // -coverage hint, for the hints).
-// proves says a proved verify result of kind shows the thing named: a read
+// proves says an answered verify result of kind shows the thing named: a read
 // with no credential, or a sign-in with a published default.
 func proves(kind string) bool {
 	switch kind {
@@ -198,6 +198,19 @@ func proves(kind string) bool {
 		return true
 	}
 	return false
+}
+
+// showsIt says the label is of an answer that shows the thing named: compared
+// with a control, or seen once.
+func showsIt(label string) bool { return label == verify.Proved || label == verify.Observed }
+
+// provedIf is the label of a finding by what its proof holds: proved only
+// with a stored control.
+func provedIf(p *proof.Proof) string {
+	if p != nil && p.Control.Complete() {
+		return verify.Proved
+	}
+	return verify.Observed
 }
 
 func buildFindings(g *graphView) findingSet {
@@ -416,7 +429,7 @@ func findingsMarkdown(set findingSet) []byte {
 	if rows == 0 {
 		b.WriteString("No qualifying rows: the workspace holds nothing a tier lists, and no unproved hint the map lists. 0 findings, 0 identifications, 0 leads.\n\n")
 	} else {
-		fmt.Fprintf(&b, "%s. A finding is what its own answer shows, as measured: the thing named, and nothing the row says was not checked. An identification is a product and version a service stated, with the advisory match where there is one (version-read names a version a read stated inside the advisory's range, version-only the product and version alone, conditional a precondition the read did not show, named a product no advisory was matched with; proved is a read that answered with no credential or a sign-in with a published default; handshake is a service that opened its protocol with no credential, which read no data). A lead is inferred from a name, a path or a guess, and names the check that would prove it. Counted: %s.\n\n", set.headline(), set.counts().Counted())
+		fmt.Fprintf(&b, "%s. A finding is what its own answer shows, as measured: the thing named, and nothing the row says was not checked. An identification is a product and version a service stated, with the advisory match where there is one (version-read names a version a read stated inside the advisory's range, version-only the product and version alone, conditional a precondition the read did not show, named a product no advisory was matched with; proved is a result compared with a control; observed is what one answer showed, such as a read that answered with no credential; handshake is a service that opened its protocol with no credential, which read no data). A lead is inferred from a name, a path or a guess, and names the check that would prove it. Counted: %s.\n\n", set.headline(), set.counts().Counted())
 	}
 	if len(set.Findings) > 0 {
 		fmt.Fprintf(&b, "## Findings (%d)\n\n", len(set.Findings))
@@ -437,7 +450,7 @@ func findingsMarkdown(set findingSet) []byte {
 				}
 			}
 		}
-		for _, label := range []string{verify.Proved, verify.Handshake, verify.VersionRead, verify.VersionOnly, verify.Conditional, verify.Named} {
+		for _, label := range []string{verify.Proved, verify.Observed, verify.Handshake, verify.VersionRead, verify.VersionOnly, verify.Conditional, verify.Named} {
 			var rs []findingRecord
 			for _, f := range set.Identifications {
 				if (foldedAdvisory(f) && home[serviceOf(f)] == label) || (!foldedAdvisory(f) && f.Label == label) {
@@ -447,7 +460,7 @@ func findingsMarkdown(set findingSet) []byte {
 			if len(rs) == 0 {
 				continue
 			}
-			title := map[string]string{verify.Proved: "Proved", verify.Handshake: "Handshake", verify.VersionRead: "Version-read", verify.VersionOnly: "Version-only", verify.Conditional: "Conditional", verify.Named: "Named"}[label]
+			title := map[string]string{verify.Proved: "Proved", verify.Observed: "Observed", verify.Handshake: "Handshake", verify.VersionRead: "Version-read", verify.VersionOnly: "Version-only", verify.Conditional: "Conditional", verify.Named: "Named"}[label]
 			fmt.Fprintf(&b, "### %s (%d)\n\n", title, issueCount(rs))
 			for _, r := range groupAdvisoryFindings(rs) {
 				b.WriteString(findingMarkdown(r.rec, r.group...))
@@ -565,7 +578,7 @@ func findingMarkdown(r findingRecord, group ...findingRecord) string {
 }
 
 // findingLabels are the labels of the advisory records, in the order they are told.
-var findingLabels = []string{verify.Proved, verify.VersionRead, verify.VersionOnly, verify.Conditional}
+var findingLabels = []string{verify.Proved, verify.Observed, verify.VersionRead, verify.VersionOnly, verify.Conditional}
 
 // advisoryFold tells the advisories of one service as one bullet: the first
 // advisory.TopAdvisories (the order the records are in: label, the product's
@@ -744,7 +757,7 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 		}
 		if r.AdvisoryID != "" {
 			rec.Lead = leadName(r.Target, r.Product)
-			rec.checked = r.Label == verify.Proved || r.Label == verify.VersionRead
+			rec.checked = showsIt(r.Label) || r.Label == verify.VersionRead
 		}
 		if rec.Command == "" {
 			rec.Command = command
@@ -761,10 +774,10 @@ func listenerRecords(obs []types.StoredObservation, command string) (set finding
 		}
 		identified[targetOf(rec)+"\x00"+advisory.ProductKey(rec.Product)] = true
 		switch {
-		case proves(r.Kind) && r.Label == verify.Proved && r.Proof.Complete():
+		case proves(r.Kind) && showsIt(r.Label) && r.Proof.Complete():
 			rec.Tier = proof.TierFinding
 			add(rec)
-		case proves(r.Kind) && r.Label == verify.Proved:
+		case proves(r.Kind) && showsIt(r.Label):
 			// Stored without its request and answer (an older azhaq): no proof, no finding.
 			rec.Tier, rec.Label, rec.Check = proof.TierLead, "lead", "run the read again: "+r.Request+" on "+r.Target
 			rec.Evidence = "unauthenticated read recorded without the answer that proves it; " + r.Evidence

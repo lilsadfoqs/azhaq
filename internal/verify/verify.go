@@ -11,16 +11,19 @@
 // handshake: the service answers its protocol's opening with no
 // credential, and the answer reads no data. Each check names its own.
 //
-// Every result is labelled exactly one of proved, handshake, version-read,
-// version-only or conditional, and carries the exact request sent and an
-// excerpt of the response as its evidence:
+// Every result is labelled exactly one of proved, observed, handshake,
+// version-read, version-only or conditional, and carries the exact request
+// sent and an excerpt of the response as its evidence:
 //
-//   - proved: the read answered with no credential, or a sign-in with a
-//     published default worked: the answer shows the thing named.
-//     Proved names that read, not exploitability, which is never tested.
+//   - proved: a sign-in with a published default worked and its two controls
+//     did not; the proof holds them. Only a result compared with a control is
+//     proved, and it names what was compared, never exploitability, which is
+//     not tested.
+//   - observed: one answer shows the thing named (a read with no credential,
+//     an accepted sign-in with nothing to compare it with).
 //   - handshake: the answer of a check of kind unauthenticated-handshake:
 //     the service opened its protocol with no credential and no data was
-//     read. It is never proved, which is a read.
+//     read. It is never observed, which is a read.
 //   - version-read: a service stated a version inside an advisory's range
 //     and the advisory names no other precondition. The read only re-stated
 //     the version; whether the flaw is there or can be reached is not shown.
@@ -58,6 +61,7 @@ import (
 // Labels of a verification result.
 const (
 	Proved      = "proved"
+	Observed    = "observed"
 	Handshake   = "handshake"
 	VersionRead = advisory.WordVersionRead
 	VersionOnly = advisory.WordVersionOnly
@@ -80,7 +84,7 @@ const (
 // observation and printed as one row.
 type Result struct {
 	Kind         string `json:"kind"`
-	Label        string `json:"label"` // proved, handshake, version-read, version-only or conditional
+	Label        string `json:"label"` // proved, observed, handshake, version-read, version-only or conditional
 	Severity     string `json:"severity"`
 	Host         string `json:"host"`
 	Port         int    `json:"port,omitempty"`
@@ -154,7 +158,7 @@ type Check struct {
 
 	// Then, when set, is the second request of the check, printed as it is
 	// sent: it goes on the same connection and only when the first answer was
-	// proved, so a service that asked for a credential gets no second one.
+	// read, so a service that asked for a credential gets no second one.
 	Then string `json:"then,omitempty"`
 
 	// Wait says the service speaks first: its greeting is read before the
@@ -255,7 +259,7 @@ func probeCheck(id, service, kind, request, what string, refused func(resp []byt
 				case refused != nil && refused(resp):
 					r.Label = VersionOnly
 				default:
-					r.Label = Proved
+					r.Label = Observed
 					if svc.Product == "" && a.Product != "" {
 						r.Product = a.Product
 					}
@@ -470,11 +474,11 @@ func (c Check) Execute(ctx context.Context, svc advisory.Service, dial DialFunc)
 		r.Proof.Reproduce = proof.OpenSSL(host, svc.Port, req)
 	}
 	parse(answer, &r)
-	if r.Label == Proved && c.then != nil {
+	if r.Label == Observed && c.then != nil {
 		c.second(conn, host, svc, req, &r)
 	}
-	if r.Label == Proved && r.Kind == KindUnauthenticatedHandshake {
-		// An opening that read no data is not a read that proved something.
+	if r.Label == Observed && r.Kind == KindUnauthenticatedHandshake {
+		// An opening that read no data is not a read.
 		r.Label = Handshake
 	}
 	if r.Label == VersionOnly && r.Version == "" {
@@ -487,7 +491,7 @@ func (c Check) Execute(ctx context.Context, svc advisory.Service, dial DialFunc)
 }
 
 // second sends the check's second request on the connection of the first,
-// whose answer was proved, and reads what it answers. The result names the
+// whose answer was read, and reads what it answers. The result names the
 // second request only when its answer was read: Request is what the evidence
 // comes from.
 func (c Check) second(conn net.Conn, host string, svc advisory.Service, first []byte, r *Result) {
@@ -540,7 +544,7 @@ func parseRedis(resp []byte, svc advisory.Service, r *Result) {
 		}
 	case strings.HasPrefix(s, "$") || strings.HasPrefix(s, "+"):
 		if v := redisVersion(s); v != "" || strings.Contains(s, "# Server") || strings.Contains(s, "redis_version:") {
-			r.Label = Proved
+			r.Label = Observed
 			if v := redisVersion(s); v != "" {
 				r.Version = v
 			}
@@ -571,7 +575,7 @@ func parseMongo(resp []byte, svc advisory.Service, r *Result) {
 		r.Label = VersionOnly
 	case len(resp) > 21 && binary.LittleEndian.Uint32(resp[12:]) == 2013 &&
 		(strings.Contains(s, "ismaster") || strings.Contains(s, "isWritablePrimary") || strings.Contains(s, "maxWireVersion")):
-		r.Label = Proved
+		r.Label = Observed
 		if v := bsonString(resp[21:], "version"); v != "" {
 			r.Version = v
 		}
@@ -585,7 +589,7 @@ func parseMemcached(resp []byte, svc advisory.Service, r *Result) {
 	s := strings.TrimSpace(string(resp))
 	switch {
 	case strings.HasPrefix(s, "VERSION "):
-		r.Label = Proved
+		r.Label = Observed
 		if f := strings.Fields(s); len(f) > 1 {
 			r.Version = f[1]
 		}
@@ -654,9 +658,9 @@ func AdvisoryResult(lead advisory.Lead, request string) (Result, bool) {
 // version or a banner, and what more access might allow is a lead, not a rank.
 func severityOf(r Result) string {
 	switch {
-	case r.Kind == KindDefaultLogin && r.Label == Proved:
+	case r.Kind == KindDefaultLogin && (r.Label == Proved || r.Label == Observed):
 		return "critical" // a published default credential pair signed in
-	case r.Kind == KindUnauthenticatedBypass && r.Label == Proved:
+	case r.Kind == KindUnauthenticatedBypass && (r.Label == Proved || r.Label == Observed):
 		return "high" // a sign-in-gated resource answered with no credential
 	case r.Label == Conditional:
 		return "low"

@@ -19,7 +19,7 @@ import (
 // -json its fields are the row's own.
 type Ident struct {
 	*advisory.Remediation
-	Kind        string `json:"kind"`           // identification, or finding for a listener a read proved
+	Kind        string `json:"kind"`           // identification, or finding for a listener a read showed
 	What        string `json:"what,omitempty"` // the record's kind: software-version, advisory-precondition…
 	Host        string `json:"host"`
 	Port        int    `json:"port,omitempty"`
@@ -34,7 +34,7 @@ type Ident struct {
 	// these and counts the rest, and report -findings lists every one.
 	Next   []NextAdvisory `json:"next_advisories,omitempty"`
 	Others map[string]int `json:"other_advisories,omitempty"`
-	Label  string         `json:"label"` // proved, version-read, version-only, conditional or named: as report -findings says it
+	Label  string         `json:"label"` // proved, observed, handshake, version-read, version-only, conditional or named: as report -findings says it
 	// Precondition is what a conditional top advisory waits on, with the
 	// words of the record it was read from; Settled what the run saw that
 	// answers one of the record's preconditions.
@@ -110,7 +110,7 @@ func ListenerRows(ls []Listener, db string) []Row {
 const labelNamed = "named"
 
 // label scores, before the exploited and the score the advisory states.
-var listenerScore = map[string]int{"proved": 90, "version-read": 70, "version-only": 60, "conditional": 50}
+var listenerScore = map[string]int{"proved": 90, "observed": 90, "version-read": 70, "version-only": 60, "conditional": 50}
 
 func (l Listener) row(db string) Row {
 	id := l.Ident
@@ -307,7 +307,7 @@ func (m Measured) row(db string) Row {
 // names them ("30 version-only, 8 conditional").
 func othersText(m map[string]int) string {
 	var parts []string
-	for _, lb := range []string{"proved", "version-read", "version-only", "conditional"} {
+	for _, lb := range []string{"proved", "observed", "version-read", "version-only", "conditional"} {
 		if n := m[lb]; n > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", n, lb))
 		}

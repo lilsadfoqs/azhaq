@@ -11,6 +11,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
+	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/store"
 )
 
@@ -119,7 +120,8 @@ func roleRecord(r hunt.RoleRow, n int, command string, ev map[string]*store.Evid
 		show += " -method " + method
 	}
 	p := &proof.Proof{ObservedAt: stamp(r.Seen), Method: method, Target: r.URL, ExcerptPart: "verdict", Excerpt: evidence, How: "azhaq-roles"}
-	rec := findingRecord{Tier: proof.TierFinding, Kind: crossRoleKind, Label: "proved", Severity: "high", URL: r.URL, Command: command,
+	p.Control = r.Compared
+	rec := findingRecord{Tier: proof.TierFinding, Kind: crossRoleKind, Label: provedIf(p), Severity: "high", URL: r.URL, Command: command,
 		Request: method + " " + r.URL, Evidence: evidence, Collector: "azhaq-roles", Proof: p, rank: r.Weight()}
 	if strings.Contains(r.Verdict, "cannot be read back") {
 		rec.Severity = "medium"
@@ -156,7 +158,10 @@ func roleRecord(r hunt.RoleRow, n int, command string, ev map[string]*store.Evid
 			continue
 		}
 		p.Status, p.ContentType = a.Status, a.ContentType
-		p.Control = roleControl(er, a)
+		// The made-up identifier, where the run asked one, says more.
+		if c := roleControl(er, a); c != nil {
+			p.Control, rec.Label = c, verify.Proved
+		}
 		if a.Curl != "" {
 			p.Reproduce = a.Curl
 		}

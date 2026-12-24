@@ -110,14 +110,14 @@ func TestVerifyStageCountsARefusedReadAsDeclined(t *testing.T) {
 		t.Fatalf("results %+v failures %v, want none: a refusal is no row", results, failures)
 	}
 	stored, _ := st.Observations()
-	if !strings.Contains(note, "0 results (0 proved, 0 handshake, 0 version-read, 0 version-only, 0 conditional)") || !strings.Contains(note, "1 declined") ||
+	if !strings.Contains(note, "0 results (0 proved, 0 observed, 0 handshake, 0 version-read, 0 version-only, 0 conditional)") || !strings.Contains(note, "1 declined") ||
 		len(verifyResultsOf(stored)) != 0 || verifyDeclinedOf(stored) != 1 {
 		t.Errorf("note %q, declined %d, want 0 results and 1 declined", note, verifyDeclinedOf(stored))
 	}
 }
 
-// The unauthenticated fixture is proved; the one that asks for a
-// credential is version-only, never proved. Each sends exactly one
+// The unauthenticated fixture is observed; the one that asks for a
+// credential is version-only, never observed. Each sends exactly one
 // INFO server and each connect is a ledger line of azhaq-verify.
 func TestVerifyStageRedisWithAndWithoutAuth(t *testing.T) {
 	egress.Reset()
@@ -148,16 +148,16 @@ func TestVerifyStageRedisWithAndWithoutAuth(t *testing.T) {
 	for _, r := range results {
 		byPort[r.Port] = r
 	}
-	if r := byPort[unauth.port]; r.Label != verify.Proved || r.Version != "7.2.0" || r.Request != "INFO server" {
-		t.Errorf("unauthenticated fixture: %+v, want proved Redis 7.2.0 by INFO server", r)
+	if r := byPort[unauth.port]; r.Label != verify.Observed || r.Version != "7.2.0" || r.Request != "INFO server" {
+		t.Errorf("unauthenticated fixture: %+v, want observed Redis 7.2.0 by INFO server", r)
 	}
 	if r := byPort[auth.port]; r.Label != verify.VersionOnly {
-		t.Errorf("authenticated fixture: %+v, want version-only, never proved", r)
+		t.Errorf("authenticated fixture: %+v, want version-only, never observed", r)
 	}
 	if unauth.infoCount() != 1 || auth.infoCount() != 1 {
 		t.Errorf("INFO reads: unauth %d, auth %d, want exactly 1 each", unauth.infoCount(), auth.infoCount())
 	}
-	if !strings.Contains(note, "2 results (1 proved, 0 handshake, 0 version-read, 1 version-only, 0 conditional)") {
+	if !strings.Contains(note, "2 results (0 proved, 1 observed, 0 handshake, 0 version-read, 1 version-only, 0 conditional)") {
 		t.Errorf("note %q does not count the results printed", note)
 	}
 	n := 0
@@ -209,7 +209,7 @@ func TestVerifyStageBudgetStopsReads(t *testing.T) {
 }
 
 // End to end on ports: the scan names Redis, -verify sends one more
-// INFO and prints a proved result after the port rows.
+// INFO and prints an observed result after the port rows.
 func TestVerifyPortsEndToEnd(t *testing.T) {
 	egress.Reset()
 	fx := newRedisFixture(t, redisInfoResp())
@@ -230,8 +230,8 @@ func TestVerifyPortsEndToEnd(t *testing.T) {
 		switch row["type"] {
 		case "verify":
 			verifyLines++
-			if row["label"] != "proved" || row["request"] != "INFO server" || row["product"] != "Redis" {
-				t.Errorf("verify line %s, want proved Redis by INFO server", line)
+			if row["label"] != "observed" || row["request"] != "INFO server" || row["product"] != "Redis" {
+				t.Errorf("verify line %s, want observed Redis by INFO server", line)
 			}
 			if ev, _ := row["evidence"].(string); !strings.Contains(ev, "redis_version:7.2.0") {
 				t.Errorf("verify line evidence %q", ev)

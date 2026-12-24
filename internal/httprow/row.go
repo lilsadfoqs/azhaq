@@ -30,7 +30,8 @@ import (
 //     Takeover, TakeoverPage, FinalStatus, StackTrace and the trace excerpt, ErrorText and
 //     ErrorSample, Tech, Detected, IP, Cookies, Headers (the X- headers),
 //     Truncated, the JSON* fields, Hops, Auth, and Catchall with Control for
-//     an answer a catch-all gave, PrefixCatchall, and the Favicon fields. Evidence fields are
+//     an answer a catch-all gave, AnswerControl for one of a file or panel
+//     path that differs from it, PrefixCatchall, and the Favicon fields. Evidence fields are
 //     kept for rows written since they were added.
 //   - "application" of azhaq probe (httpcol.Spec set): also Method, ElapsedNS,
 //     Hash, BodyPreview, Extracts, CPE, WordPress, Knowledgebase, WebSocket,
@@ -89,6 +90,9 @@ type Row struct {
 	Catchall     bool                `json:"catchall,omitempty"`
 	Control      *fetch.Control      `json:"control,omitempty"` // the request a catch-all answer was compared with
 	ControlExact bool                `json:"control_exact,omitempty"`
+	// AnswerControl: what a path that cannot exist got, on the answer of a
+	// file or panel path that differs from it.
+	AnswerControl *fetch.Control `json:"answer_control,omitempty"`
 	// PrefixCatchall: the answer is also the answer of a name asked under its
 	// own path (fetch.PrefixControl); the row is listed, labelled.
 	PrefixCatchall *fetch.Control `json:"prefix_catchall,omitempty"`

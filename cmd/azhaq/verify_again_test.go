@@ -84,8 +84,8 @@ func TestVerifyAReadThatGotNoAnswerIsAskedOnceMoreAndAnswers(t *testing.T) {
 	quickPause(t)
 	fx := newSilentFixture(t, redisInfoResp(), func(n int) bool { return n == 1 })
 	results, failures, note := verifyStage(context.Background(), openVerifyStore(t), redisObs(fx.port, ""), nil, "azhaq run -verify")
-	if len(failures) > 0 || len(results) != 1 || results[0].Label != verify.Proved {
-		t.Fatalf("results %+v failures %v, want one proved result", results, failures)
+	if len(failures) > 0 || len(results) != 1 || results[0].Label != verify.Observed {
+		t.Fatalf("results %+v failures %v, want one observed result", results, failures)
 	}
 	if n := fx.accepts.Load(); n != 2 {
 		t.Errorf("%d connections, want 2", n)
@@ -94,7 +94,7 @@ func TestVerifyAReadThatGotNoAnswerIsAskedOnceMoreAndAnswers(t *testing.T) {
 	if !strings.Contains(note, want) {
 		t.Errorf("note %q, want it to say %q", note, want)
 	}
-	if !strings.Contains(note, "1 results (1 proved,") {
+	if !strings.Contains(note, "1 results (0 proved, 1 observed,") {
 		t.Errorf("note %q lost its count of results", note)
 	}
 }

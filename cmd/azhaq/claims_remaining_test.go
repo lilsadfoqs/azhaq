@@ -542,11 +542,11 @@ func TestVerifySendsNothingMoreForAnAdvisoryLead(t *testing.T) {
 	}
 }
 
-// A proved result names the read it made and nothing about exploitability,
+// A result names the read it made and nothing about exploitability,
 // which is not tested: its request is the read, the one request sent is
 // that read, no printed field calls the service exploitable, and the summary
-// says what proved names.
-func TestAProvedResultNamesTheReadAndNeverExploitability(t *testing.T) {
+// says what proved and observed name.
+func TestAResultNamesTheReadAndNeverExploitability(t *testing.T) {
 	egress.Reset()
 	t.Cleanup(egress.Reset)
 	fx := newRedisFixture(t, redisInfoResp())
@@ -557,15 +557,15 @@ func TestAProvedResultNamesTheReadAndNeverExploitability(t *testing.T) {
 		t.Fatalf("%v\n%s", err, errOut)
 	}
 	rep := lastReport(t, errOut)
-	if len(rep.Verify) != 1 || rep.Verify[0].Label != "proved" || rep.Verify[0].Request != "INFO server" {
-		t.Fatalf("verify results %+v, want one proved by INFO server", rep.Verify)
+	if len(rep.Verify) != 1 || rep.Verify[0].Label != "observed" || rep.Verify[0].Request != "INFO server" {
+		t.Fatalf("verify results %+v, want one observed by INFO server", rep.Verify)
 	}
 	raw, _ := json.Marshal(rep.Verify)
 	if re := regexp.MustCompile(`(?i)exploit|vulnerab|payload`); re.Match(raw) || re.MatchString(out) {
 		t.Errorf("a result speaks of exploitability: %s", raw)
 	}
-	if !strings.Contains(strings.Join(rep.Notes, " "), "proved names that read only, never exploitability") {
-		t.Errorf("the summary does not say what proved names: %q", rep.Notes)
+	if !strings.Contains(strings.Join(rep.Notes, " "), "proved and observed name what was answered only, never exploitability") {
+		t.Errorf("the summary does not say what the labels name: %q", rep.Notes)
 	}
 }
 
@@ -575,7 +575,7 @@ func TestAProvedResultNamesTheReadAndNeverExploitability(t *testing.T) {
 // it is not a CVSS score (no result has one).
 func TestVerifySeverityIsTheStatedRankingNotACVSSScore(t *testing.T) {
 	for _, c := range []struct{ kind, label, want string }{
-		{verify.KindUnauthenticatedRead, verify.Proved, "info"},
+		{verify.KindUnauthenticatedRead, verify.Observed, "info"},
 		{verify.KindUnauthenticatedHandshake, verify.Handshake, "info"},
 		{verify.KindAdvisoryPrecond, verify.VersionRead, "info"},
 		{verify.KindUnauthenticatedRead, verify.Conditional, "low"},

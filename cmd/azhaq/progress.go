@@ -40,7 +40,7 @@ type progressSnap struct {
 	// Hunt is the command that lists the rows stored so far, once the first
 	// listener row is stored; "" before.
 	Hunt string
-	// FirstProved is the first finding -verify proved and FirstProvedAt how
+	// FirstProved is the first finding -verify read and FirstProvedAt how
 	// long after the run began; "" before there is one.
 	FirstProved   string
 	FirstProvedAt time.Duration
@@ -160,7 +160,7 @@ func (c progressCfg) line(prev, cur progressSnap) string {
 		fmt.Fprintf(&b, "; %s for the rows so far", cur.Hunt)
 	}
 	if cur.FirstProved != "" {
-		fmt.Fprintf(&b, "; first proved: %s, %s after the run began", cur.FirstProved, cur.FirstProvedAt.Round(time.Second))
+		fmt.Fprintf(&b, "; first finding: %s, %s after the run began", cur.FirstProved, cur.FirstProvedAt.Round(time.Second))
 	}
 	b.WriteString(stillWaiting())
 	return b.String()
@@ -181,7 +181,7 @@ type progressObject struct {
 	PermAsked      *int     `json:"permutation_names_asked,omitempty"` // -permute: variation names asked
 	PermTotal      *int     `json:"permutation_names,omitempty"`       // and all those the names varied so far make
 	Hunt           string   `json:"hunt,omitempty"`                    // the command that lists the rows stored so far, once a listener is named
-	FirstProved    string   `json:"first_proved,omitempty"`            // -verify: the first finding proved
+	FirstProved    string   `json:"first_proved,omitempty"`            // -verify: the first finding read
 	FirstProvedSec *int     `json:"first_proved_seconds,omitempty"`    // and the seconds after the run began it took
 	WaitingFor     []string `json:"waiting_for,omitempty"`             // subdomain sources not answered yet
 }

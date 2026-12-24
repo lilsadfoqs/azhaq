@@ -74,7 +74,7 @@ func TestEarlyVerifyProvesRedisBeforeTheSweepEnds(t *testing.T) {
 		t.Errorf("the INFO read is line %d at %s and the sweep's last connect is line %d at %s: the read waited for the sweep",
 			firstVerify.Seq, firstVerify.Time.Format(time.RFC3339Nano), lastPorts.Seq, lastPorts.Time.Format(time.RFC3339Nano))
 	}
-	if len(results) != 1 || results[0].Label != verify.Proved || results[0].Product != "Redis" {
+	if len(results) != 1 || results[0].Label != verify.Observed || results[0].Product != "Redis" {
 		t.Fatalf("results %+v, want the one proved Redis row", results)
 	}
 	if n := fx.infoCount(); n != 1 {
@@ -233,7 +233,7 @@ func TestEarlyVerifyReadsAWebProductAsSoonAsItIsNamed(t *testing.T) {
 	ctx, ev := startEarlyVerify(context.Background(), st, "azhaq run -verify")
 	ev.note(obs[0].Observation)
 	ev.drain()
-	if got, _ := ev.run.snapshot(); len(got) != 1 || got[0].Label != verify.Proved || got[0].URL != fx.URL+"/health" {
+	if got, _ := ev.run.snapshot(); len(got) != 1 || got[0].Label != verify.Observed || got[0].URL != fx.URL+"/health" {
 		t.Fatalf("early results %+v, want the proved /health read", got)
 	}
 	results, _, _ := verifyStage(ctx, st, obs, nil, "azhaq run -verify")
@@ -242,18 +242,18 @@ func TestEarlyVerifyReadsAWebProductAsSoonAsItIsNamed(t *testing.T) {
 	}
 }
 
-// The first proved finding and the time it took are on the progress line, and
+// The first finding a read showed and the time it took are on the progress line, and
 // in its JSON.
-func TestProgressLineNamesTheFirstProvedFinding(t *testing.T) {
+func TestProgressLineNamesTheFirstFinding(t *testing.T) {
 	cfg := progressCfg{}
 	cur := progressSnap{At: 40 * time.Second, Left: -1, FirstProved: "Redis on 127.0.0.1:6379 (unauthenticated-read)", FirstProvedAt: 3 * time.Second}
-	if line := cfg.line(progressSnap{Left: -1}, cur); !strings.Contains(line, "first proved: Redis on 127.0.0.1:6379 (unauthenticated-read), 3s after the run began") {
+	if line := cfg.line(progressSnap{Left: -1}, cur); !strings.Contains(line, "first finding: Redis on 127.0.0.1:6379 (unauthenticated-read), 3s after the run began") {
 		t.Errorf("line %q", line)
 	}
 	if o := cfg.object(progressSnap{Left: -1}, cur); o.FirstProved == "" || o.FirstProvedSec == nil || *o.FirstProvedSec != 3 {
 		t.Errorf("object %+v", o)
 	}
-	if line := cfg.line(progressSnap{Left: -1}, progressSnap{At: time.Second, Left: -1}); strings.Contains(line, "first proved") {
+	if line := cfg.line(progressSnap{Left: -1}, progressSnap{At: time.Second, Left: -1}); strings.Contains(line, "first finding") {
 		t.Errorf("line %q names a finding before there is one", line)
 	}
 }

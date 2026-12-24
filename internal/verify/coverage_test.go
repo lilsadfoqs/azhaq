@@ -148,7 +148,7 @@ func hexFixture(t *testing.T, name string) []byte {
 	return raw
 }
 
-// What a service answers is labelled by what it says: proved for a read that
+// What a service answers is labelled by what it says: observed for a read that
 // came with no credential, handshake for an opening that did, declined (no label) for one that asks for it
 // and states no version; a read ranks info: it showed a version or a banner.
 func TestProbeChecksLabelTheAnswers(t *testing.T) {
@@ -160,10 +160,10 @@ func TestProbeChecksLabelTheAnswers(t *testing.T) {
 		severity string
 		version  string
 	}{
-		{"zookeeper", []byte("Zookeeper version: 3.9.2-abc, built on 2024\nLatency min/avg/max: 0/0/0\n"), Proved, "info", ""},
+		{"zookeeper", []byte("Zookeeper version: 3.9.2-abc, built on 2024\nLatency min/avg/max: 0/0/0\n"), Observed, "info", ""},
 		{"postgresql", hexFixture(t, "postgres"), Handshake, "info", ""},
 		{"smb", hexFixture(t, "smb"), Handshake, "info", ""},
-		{"ldap", hexFixture(t, "ldap"), Proved, "info", ""},
+		{"ldap", hexFixture(t, "ldap"), Observed, "info", ""},
 		{"amqp", hexFixture(t, "amqp"), Handshake, "info", "3.13.7"},
 		{"mqtt", []byte{0x20, 2, 0, 0}, Handshake, "info", ""},
 		{"mqtt", []byte{0x20, 2, 0, 5}, declined, "", ""},

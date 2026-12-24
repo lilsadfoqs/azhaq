@@ -103,13 +103,13 @@ func runOne(t *testing.T, svc advisory.Service, f *fixture) Result {
 	return r
 }
 
-func TestRedisUnauthenticatedIsProved(t *testing.T) {
+func TestRedisUnauthenticatedIsObserved(t *testing.T) {
 	body := "# Server\r\nredis_version:7.2.0\r\nredis_mode:standalone\r\n"
 	f := listen(t, func(req []byte) []byte {
 		return []byte(fmt.Sprintf("$%d\r\n%s\r\n", len(body), body))
 	})
 	r := runOne(t, advisory.Service{Service: "redis", Product: "Redis"}, f)
-	if r.Label != Proved {
+	if r.Label != Observed {
 		t.Fatalf("label %q, want proved: %+v", r.Label, r)
 	}
 	// This stand-in answers INFO keyspace with the INFO server section, which is no keyspace: the result names INFO server only.
@@ -129,10 +129,10 @@ func TestRedisUnauthenticatedIsProved(t *testing.T) {
 func TestAReadOfAVersionRanksInfo(t *testing.T) {
 	f := listen(t, func([]byte) []byte { return []byte("$40\r\n# Server\r\nredis_version:7.2.0\r\nos:Linux\r\n\r\n") })
 	r := runOne(t, advisory.Service{Service: "redis"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Severity != "info" {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead || r.Severity != "info" {
 		t.Errorf("%+v, want a proved unauthenticated-read ranked info", r)
 	}
-	if got := SeverityOf(Result{Kind: KindUnauthenticatedRead, Label: Proved}); got != "info" {
+	if got := SeverityOf(Result{Kind: KindUnauthenticatedRead, Label: Observed}); got != "info" {
 		t.Errorf("severity of a proved read %q, want info", got)
 	}
 }
@@ -148,10 +148,10 @@ func TestRedisAuthRequiredIsVersionOnlyNotProved(t *testing.T) {
 	}
 }
 
-func TestMemcachedUnauthenticatedIsProved(t *testing.T) {
+func TestMemcachedUnauthenticatedIsObserved(t *testing.T) {
 	f := listen(t, func(req []byte) []byte { return []byte("VERSION 1.6.21\r\n") })
 	r := runOne(t, advisory.Service{Service: "memcached", Product: "memcached"}, f)
-	if r.Label != Proved || r.Version != "1.6.21" || string(f.requests()[0]) != "version\r\n" {
+	if r.Label != Observed || r.Version != "1.6.21" || string(f.requests()[0]) != "version\r\n" {
 		t.Fatalf("%+v sent %q", r, f.requests())
 	}
 }
@@ -203,11 +203,11 @@ func bsonDouble(name string, v float64) []byte {
 	return append(e, n[:]...)
 }
 
-func TestMongoUnauthenticatedIsProved(t *testing.T) {
+func TestMongoUnauthenticatedIsObserved(t *testing.T) {
 	doc := bsonDoc(bsonBool("ismaster", true), bsonStr("version", "7.0.5"), bsonDouble("ok", 1))
 	f := listen(t, func(req []byte) []byte { return mongoMsg(doc) })
 	r := runOne(t, advisory.Service{Service: "mongodb", Product: "MongoDB"}, f)
-	if r.Label != Proved || r.Version != "7.0.5" {
+	if r.Label != Observed || r.Version != "7.0.5" {
 		t.Fatalf("%+v, want proved MongoDB 7.0.5", r)
 	}
 	if r.Request != "isMaster (OP_MSG, $db admin)" {
@@ -223,8 +223,8 @@ func TestMongoAuthRequiredIsNotProved(t *testing.T) {
 	doc := bsonDoc(bsonStr("errmsg", "Authentication failed"), bsonDouble("ok", 0))
 	f := listen(t, func(req []byte) []byte { return mongoMsg(doc) })
 	r := runOne(t, advisory.Service{Service: "mongodb", Product: "MongoDB", Version: "7.0.5"}, f)
-	if r.Label == Proved {
-		t.Fatalf("authenticated MongoDB labelled proved: %+v", r)
+	if r.Label == Proved || r.Label == Observed {
+		t.Fatalf("authenticated MongoDB labelled a read: %+v", r)
 	}
 	if r.Label != VersionOnly && r.Label != Conditional {
 		t.Fatalf("label %q", r.Label)
@@ -365,7 +365,7 @@ func TestExcerptEscapesBinary(t *testing.T) {
 	}
 }
 
-func TestDNSTXTAnswerStaysProved(t *testing.T) {
+func TestDNSTXTAnswerIsObserved(t *testing.T) {
 	m := dnsAnswer(0, 1)[2:]
 	m = append(m, 0xc0, 0x0c, 0, 16, 0, 3, 0, 0, 0, 0, 0, 7, 6)
 	m = append(m, "9.18.24"[:6]...)
@@ -375,7 +375,7 @@ func TestDNSTXTAnswerStaysProved(t *testing.T) {
 		return append([]byte{0, byte(len(a))}, a...)
 	})
 	r := runOne(t, advisory.Service{Service: "dns"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Version != "9.18.2" {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead || r.Version != "9.18.2" {
 		t.Errorf("%+v, want a proved read of version 9.18.2", r)
 	}
 }

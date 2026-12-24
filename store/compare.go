@@ -244,7 +244,7 @@ func comparable(o types.StoredObservation) bool {
 // volatileAnswer are the fields of an answer's evidence that every collector's
 // rows share (fetch.Evidence and the http row): they hold the bytes of one
 // request, when and how long it took, not what the page is.
-var volatileAnswer = []string{"body_hash", "auth", "length", "words", "lines", "ms", "ip", "json_ids", "head", "trace_excerpt", "trace_offset", "answer_hash", "response_headers", "body_excerpt", "body_length", "body_cut", "body_url", "asked_at"}
+var volatileAnswer = []string{"body_hash", "auth", "length", "words", "lines", "ms", "ip", "json_ids", "head", "trace_excerpt", "trace_offset", "answer_hash", "response_headers", "body_excerpt", "body_length", "body_cut", "body_url", "asked_at", "answer_control"}
 
 // volatileTimes are the fields that name the moment a row was asked, in any
 // row; dotted names are fields of an object.

@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/lilsadfoqs/azhaq/internal/proof"
 )
 
 // A verification step the user attaches to a replayed write with
@@ -173,6 +175,7 @@ type stepPre struct {
 	login   bool     // a login step: signed says what it answered
 	signed  bool
 	refused bool
+	control *proof.Control // set on the step that proved the write against this reading
 }
 
 // stepIsCanary: the value the step looks for is the canary the write sent, a
@@ -345,6 +348,13 @@ func verifyOutcome(steps []verifyWrite, w writeReq, sender role, ownerRole strin
 				case (canary || p.login && p.refused) && !owners:
 					unproved()
 				case canary || p.login && p.refused:
+					if p.login {
+						pre[i].control = &proof.Control{
+							Request:    fmt.Sprintf("POST %s, a sign-in as %q with the password the write sets, before %s's write", u, user, sender.name),
+							Answer:     "refused",
+							Difference: "the same sign-in worked after the write",
+						}
+					}
 					return verifyProved, notes
 				case p.login && p.signed:
 					note(fmt.Sprintf("the sign-in as %q with the password the write set already worked before %s's write: it shows nothing of the write", user, sender.name))
@@ -383,6 +393,13 @@ func verifyOutcome(steps []verifyWrite, w writeReq, sender role, ownerRole strin
 			case (canary || p.read && !containsString(p.vals, want)) && !owners:
 				unproved()
 			case canary || p.read && !containsString(p.vals, want):
+				if p.read {
+					pre[i].control = &proof.Control{
+						Request:    fmt.Sprintf("GET %s as %s, before the write", u, sender.name),
+						Answer:     fmt.Sprintf("the field %s did not hold the value the write sets", v.field),
+						Difference: fmt.Sprintf("the same read after the write showed that value in %s", v.field),
+					}
+				}
 				return verifyProved, notes
 			case p.read:
 				note(fmt.Sprintf("the read step's %s already held the written value before %s's write: nothing changed that shows the write", v.field, sender.name))

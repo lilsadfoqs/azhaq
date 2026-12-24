@@ -74,6 +74,7 @@ func everyKindWorkspace(t *testing.T) (site *httptest.Server, db string, rep rep
 		Answers: map[string]answer{"alice": {Status: 200, Length: len(body)}, "bob": {Status: 200, Length: len(body)}}}
 	dir := evidenceDir(t, evRow(t, row, ans("alice", "answer", u, 200, body, strings.Replace(curl, "BOB", "ALICE", 1)), ans("bob", "answer", u, 200, body, curl)))
 	row.Dir = dir
+	row.ComparedWith = readComparison(row)
 	line, _ := json.Marshal(row)
 	rolesFile = filepath.Join(t.TempDir(), "roles.jsonl")
 	if err := os.WriteFile(rolesFile, append(line, '\n'), 0o644); err != nil {
@@ -200,11 +201,16 @@ func recordOf(t *testing.T, recs map[string][]map[string]any, kind string) map[s
 }
 
 // checkRecord holds what every record of a kind has: a finding with its tier,
-// label, severity, request, command, and a proof with the stage, status, excerpt and reproduce.
+// label (proved for a cross-role read, which is compared; observed for one
+// answer), severity, request, command, and a proof with the stage, status, excerpt and reproduce.
 func checkRecord(t *testing.T, r map[string]any, kind, severity, url, excerpt, status string) {
 	t.Helper()
-	if r["tier"] != "finding" || r["kind"] != kind || r["label"] != "proved" || r["severity"] != severity || r["url"] != url {
-		t.Errorf("record %v: want a proved %s finding of severity %s at %s", r, kind, severity, url)
+	label := "observed"
+	if kind == crossRoleKind {
+		label = "proved"
+	}
+	if r["tier"] != "finding" || r["kind"] != kind || r["label"] != label || r["severity"] != severity || r["url"] != url {
+		t.Errorf("record %v: want a %s %s finding of severity %s at %s", r, label, kind, severity, url)
 	}
 	if ex, _ := r["excerpt"].(string); !strings.Contains(ex, excerpt) {
 		t.Errorf("%s excerpt %q lacks %q", kind, ex, excerpt)

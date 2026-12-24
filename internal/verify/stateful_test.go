@@ -19,7 +19,7 @@ var wantKinds = map[string]string{
 	"redis-info": KindUnauthenticatedRead, "mongodb-isMaster": KindUnauthenticatedRead, "memcached-version": KindUnauthenticatedRead,
 	"zookeeper-srvr": KindUnauthenticatedRead, "ldap-rootdse": KindUnauthenticatedRead, "dns-version-bind": KindUnauthenticatedRead,
 	"jdwp-version": KindUnauthenticatedRead, "java-rmi-list": KindUnauthenticatedRead, "afp-getstatus": KindUnauthenticatedRead,
-	"minecraft-status": KindUnauthenticatedRead, "smtp-ehlo": KindUnauthenticatedRead, "mysql-greeting": KindUnauthenticatedRead,
+	"minecraft-status": KindUnauthenticatedRead, "smtp-ehlo": KindUnauthenticatedRead, "mysql-greeting": KindUnauthenticatedHandshake,
 	"beanstalkd-stats": KindUnauthenticatedRead, "adb-connect": KindUnauthenticatedRead, "checkmk-agent": KindUnauthenticatedRead,
 	"clamav-version": KindUnauthenticatedRead, "ganglia-xml": KindUnauthenticatedRead,
 
@@ -219,7 +219,7 @@ func TestStatefulProtocolsReceiveReadsOnly(t *testing.T) {
 	t.Run("rmi", func(t *testing.T) {
 		reg := newRMIRegistry(t, "jmxrmi")
 		r := runOne(t, advisory.Service{Service: "java-rmi"}, reg.fixture)
-		if r.Kind != KindUnauthenticatedRead || r.Label != Proved {
+		if r.Kind != KindUnauthenticatedRead || r.Label != Observed {
 			t.Errorf("%+v, want a proved read", r)
 		}
 		if reg.lists.Load() != 1 || reg.nonRead.Load() != 0 {
@@ -235,7 +235,7 @@ func TestStatefulProtocolsReceiveReadsOnly(t *testing.T) {
 	t.Run("jdwp", func(t *testing.T) {
 		p := newJDWPPort(t)
 		r := runOne(t, advisory.Service{Service: "jdwp"}, p.fixture)
-		if r.Kind != KindUnauthenticatedRead || r.Label != Proved {
+		if r.Kind != KindUnauthenticatedRead || r.Label != Observed {
 			t.Errorf("%+v, want a proved read", r)
 		}
 		if p.versions.Load() != 1 || p.nonRead.Load() != 0 {
@@ -251,7 +251,7 @@ func TestStatefulProtocolsReceiveReadsOnly(t *testing.T) {
 	t.Run("kafka", func(t *testing.T) {
 		k := newKafkaBroker(t)
 		r := runOne(t, advisory.Service{Service: "kafka"}, k.fixture)
-		if r.Kind != KindUnauthenticatedRead || r.Label != Proved {
+		if r.Kind != KindUnauthenticatedRead || r.Label != Observed {
 			t.Errorf("%+v, want a proved read", r)
 		}
 		if k.apiVersions.Load() != 1 || k.metadata.Load() != 1 || k.nonRead.Load() != 0 {
@@ -272,9 +272,9 @@ func TestStatefulProtocolsReceiveReadsOnly(t *testing.T) {
 	})
 }
 
-// Every check names its kind, and a result of a handshake check is never
-// proved: it is worded handshake in its label and in the text row, while a
-// read keeps proved.
+// Every check names its kind, and a result of a handshake check is worded
+// handshake in its label and in the text row, while a read is observed. No
+// check is proved: each is one answer, with no control.
 func TestEveryCheckNamesItsKindAndAHandshakeIsNeverProved(t *testing.T) {
 	seen := map[string]bool{}
 	for _, c := range Checks() {
@@ -317,12 +317,12 @@ func TestEveryCheckNamesItsKindAndAHandshakeIsNeverProved(t *testing.T) {
 			t.Errorf("%s: kind %s, label %s, want a handshake", tt.service, r.Kind, r.Label)
 		}
 		line := r.Line()
-		if !strings.HasPrefix(line, "verify: handshake on 127.0.0.1:") || strings.Contains(line, "proved") {
-			t.Errorf("%s: row %q, want it to say handshake and never proved", tt.service, line)
+		if !strings.HasPrefix(line, "verify: handshake on 127.0.0.1:") || strings.Contains(line, "observed") {
+			t.Errorf("%s: row %q, want it to say handshake and never observed", tt.service, line)
 		}
 	}
-	read := Result{Kind: KindUnauthenticatedRead, Label: Proved, Target: "127.0.0.1:6379"}
-	if line := read.Line(); !strings.HasPrefix(line, "verify: proved unauthenticated-read on 127.0.0.1:6379") {
+	read := Result{Kind: KindUnauthenticatedRead, Label: Observed, Target: "127.0.0.1:6379"}
+	if line := read.Line(); !strings.HasPrefix(line, "verify: observed unauthenticated-read on 127.0.0.1:6379") {
 		t.Errorf("a read keeps its row: %q", line)
 	}
 }

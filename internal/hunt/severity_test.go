@@ -133,7 +133,9 @@ func readSource(t *testing.T) sourceValues {
 			return true
 		})
 	}
-	if !out.kinds[verify.KindUnauthenticatedRead] || !out.labels[verify.Proved] || !out.confidences[advisory.Observed] {
+	// The command writes proved, where it holds a control; verify names it.
+	put("Label", consts["verify"]["Proved"])
+	if !out.kinds[verify.KindUnauthenticatedRead] || !out.labels[verify.Observed] || !out.confidences[advisory.Observed] {
 		t.Fatalf("the source read found kinds %v, labels %v, confidences %v: the reader is broken", out.kinds, out.labels, out.confidences)
 	}
 	return out
@@ -217,10 +219,18 @@ func TestCeilingsHoldTheStatedRules(t *testing.T) {
 				t.Errorf("%s %s may carry %s, above medium", l, kind, c)
 			}
 		}
-		for _, l := range []string{"observed", "observed-dangling", "observed-certificate"} {
+		for _, l := range []string{"observed-dangling", "observed-certificate"} {
 			if c, _ := Ceiling(l, kind); severityOrder[c] > severityOrder["low"] {
 				t.Errorf("%s %s may carry %s, above low", l, kind, c)
 			}
+		}
+		// One answer ranks what it shows as a compared one does; a kind
+		// proved has no row for is never above low.
+		c, _ := Ceiling("observed", kind)
+		if p, ok := ceilings["proved"][kind]; ok && c != p {
+			t.Errorf("observed %s may carry %s, proved %s", kind, c, p)
+		} else if !ok && severityOrder[c] > severityOrder["low"] {
+			t.Errorf("observed %s may carry %s, above low", kind, c)
 		}
 	}
 }
@@ -243,18 +253,18 @@ func TestCapLowersAboveTheCeilingOnly(t *testing.T) {
 	}
 }
 
-// A row one read proved says what the read left untested; a row a comparison
-// proved says nothing of the kind.
+// A row of one read says what the read left untested; a row compared with a
+// control (proved) says nothing of the kind.
 func TestOneReadSaysWhatWasNotTested(t *testing.T) {
 	for _, c := range []struct{ label, kind string }{
-		{"proved", "unauthenticated-read"}, {"proved", "advisory-precondition"}, {"handshake", "unauthenticated-handshake"},
+		{"observed", "unauthenticated-read"}, {"observed", "advisory-precondition"}, {"handshake", "unauthenticated-handshake"},
 		{"version-read", "advisory-precondition"}, {"version-only", "software-version"}, {"conditional", "advisory-precondition"}, {"observed", "x"},
 	} {
 		if NotTested(c.label, c.kind) == "" {
 			t.Errorf("%s %s: a row of one read says nothing of what it did not test", c.label, c.kind)
 		}
 	}
-	for _, c := range []struct{ label, kind string }{{"proved", "default-login"}, {"proved", "cross-role-access"}, {"lead", "hint"},
+	for _, c := range []struct{ label, kind string }{{"proved", "default-login"}, {"proved", "unauthenticated-read"}, {"proved", "cross-role-access"}, {"lead", "hint"},
 		{"proved", "sql-error"}, {"proved", "debug-page"}, {"proved", "directory-listing"}, {"proved", "graphql-schema"}, {"proved", "error-disclosure"}, {"proved", "exposed-file"}, {"proved", "secret"}} {
 		if n := NotTested(c.label, c.kind); n != "" {
 			t.Errorf("%s %s: %q", c.label, c.kind, n)

@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/lilsadfoqs/azhaq/internal/proof"
 )
 
 // RoleRow is the part of a line of `azhaq roles -json` the ranking reads.
@@ -22,6 +24,9 @@ type RoleRow struct {
 	Verdict    string   `json:"verdict"`
 	Evidence   string   `json:"evidence"`
 	Confidence string   `json:"confidence"`
+	// Compared is what the verdict was compared with, where the roles run kept
+	// it.
+	Compared *proof.Control `json:"compared_with"`
 	// Status is each role's status for the row; Dir the -dir of the roles
 	// run that listed it, where `azhaq roles show` finds its answers.
 	Status map[string]int `json:"status"`

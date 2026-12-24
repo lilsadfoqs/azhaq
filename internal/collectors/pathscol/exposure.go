@@ -178,11 +178,13 @@ func (c *Collector) exposureHit(ctx context.Context, client *http.Client, g *wil
 		ct = own.Header.Get("Content-Type")
 	}
 	excerpt := maskedExcerpt(own.Body)
+	made := fetch.Compared(ctx, client, res) // the guard's control, on the row; nothing is asked
 	for _, h := range hits {
 		payload, _ := json.Marshal(map[string]any{
 			"url": reqURL, "via": "paths", "path": "/" + path, "status": own.Status,
 			"template": h.Template, "name": h.Product, "severity": h.Severity, "exposure": h.Kind,
 			"content_type": ct, "body_length": len(own.Body), "excerpt": excerpt, "asked_at": own.At.UTC(),
+			"answer_control": made,
 		})
 		mu.Lock()
 		if emit(types.Observation{Collector: Name, Source: raw, Kind: ExposureKind, Payload: payload, Confidence: 0.9, ObservedAt: time.Now().UTC(), Keep: keep}) == nil {
