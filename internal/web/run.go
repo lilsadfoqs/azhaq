@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // words.txt is SecLists common.txt (MIT) in its own order: on the first sites
@@ -59,9 +60,11 @@ const (
 	// What before says counts for as much as half a hit here: a target soon
 	// shows its own rate. A choice.
 	trust = 0.5
-	// Below this many hits an ask, names are not tried in a directory any
-	// more; what is left is counted. Those at the root are all tried. A choice.
-	floor = 1.0 / 50000
+	// Names are tried in a directory while one in this many is expected to be
+	// there, or one a minute at the speed the target answers; what is left is
+	// counted. Those at the root are all tried. Both are choices.
+	worth  = 50000
+	minute = 60.0
 )
 
 var (
@@ -113,6 +116,9 @@ type Run struct {
 	pages  map[[32]byte]bool // sets of links read; the same set elsewhere is only misplaced
 	hot    []*group          // the groups most likely to pay, best first, as of late
 	stale  int               // asks until hot is made again
+	begin  time.Time
+	asked  int
+	floor  float64
 	busy   int
 	over   bool
 	beside map[string]*sibling
@@ -127,7 +133,7 @@ type sibling struct {
 // Do runs until nothing is left to ask or ctx ends, and returns what each
 // rule asked, what it gave and what it left.
 func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
-	r.cond = sync.NewCond(&r.mu)
+	r.cond, r.begin, r.floor = sync.NewCond(&r.mu), time.Now(), 1.0/worth
 	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]bool{}
 	r.mu.Lock()
 	for _, u := range start {
@@ -212,7 +218,7 @@ func (r *Run) score(x *group) float64 {
 	t, b := r.rules[x.rule], before[x.rule]
 	rate := (float64(t.Paid) + trust) / (float64(t.Asked) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
 	s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
-	if x.dir != nil && x.dir.Path != "/" && s < floor {
+	if x.dir != nil && x.dir.Path != "/" && s < r.floor {
 		return -1
 	}
 	return s
@@ -239,6 +245,7 @@ func (r *Run) best() (g *group) {
 				r.hot = append(r.hot, x.g)
 			}
 			r.stale = min(len(r.order), 1000)
+			r.floor = min(1.0/worth, time.Since(r.begin).Seconds()/minute/float64(r.asked+1))
 		}
 		top := -1.0
 		for _, x := range r.hot {
@@ -264,6 +271,7 @@ func (r *Run) take(g *group) (a ask) {
 		a, g.asks = g.asks[0], g.asks[1:]
 	}
 	g.asked++
+	r.asked++
 	r.rules[g.rule].Asked++
 	return a
 }
