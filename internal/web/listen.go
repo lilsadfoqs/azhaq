@@ -127,6 +127,17 @@ func (h *hearing) other(a, b sent) (n int) {
 	return n
 }
 
+// alike: many names get the page that one gets.
+func (h *hearing) alike(plain, again sent, many ...sent) bool {
+	drift := h.other(plain, again)
+	for _, x := range many {
+		if place(x) != place(plain) || x.sum != plain.sum && h.other(x, plain) > 2*drift+3 {
+			return false
+		}
+	}
+	return true
+}
+
 // shown: a value that was sent is in the answer. The values are random, so it
 // is not there by chance.
 func (s sent) shown() bool {
@@ -245,14 +256,20 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 	for _, value := range []func(string) string{word, one} {
 		h := &hearing{method: method, u: u, size: together, still: true, bare: bare.Body}
 		var a, b, c sent
-		for {
-			plain := r.send(ctx, h, madeUpNames(1), value)
+		fits := 0 // names that get the status one does
+		for h.echo = true; ; {
+			plain, again := r.send(ctx, h, madeUpNames(1), value), r.send(ctx, h, madeUpNames(1), value)
 			a, b, c = r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value)
 			if a.Status == 0 || b.Status == 0 || c.Status == 0 || plain.Status == 0 {
-				r.unheard(len(names))
-				return paid
+				if plain.Status == 0 || h.size < 2*fewest {
+					r.unheard("no answer", len(names))
+					return paid
+				}
+				h.size /= 2 // too long an address for it
+				continue
 			}
 			if bare.Status/100 == 2 && plain.Status/100 > 2 && plain.Status < 500 {
+				h.echo = plain.shown()
 				h.learn(plain)
 				r.singly(h, names)
 				return paid
@@ -261,11 +278,19 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 				return paid
 			}
 			if a.Status == plain.Status && b.Status == plain.Status && c.Status == plain.Status {
-				break
+				if fits = max(fits, h.size); h.alike(plain, again, a, b, c) {
+					break
+				}
 			}
-			if h.size /= 2; h.size < fewest { // it minds how many there are, or changes by itself
-				r.unheard(len(names))
-				return paid
+			// It minds how many there are, or how long the address is, which may
+			// look like its usual refusal; or it changes by itself.
+			if h.size /= 2; h.size < fewest {
+				if h.size = fits; fits == 0 {
+					r.unheard("the status changes by itself, or with how many are asked", len(names))
+					return paid
+				}
+				a, b, c = r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value)
+				break
 			}
 		}
 		h.echo = a.shown() || b.shown() || c.shown()
@@ -279,7 +304,7 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 			}
 			got := r.send(ctx, h, some, value)
 			if got.Status == 0 {
-				r.unheard(len(some))
+				r.unheard("no answer", len(some))
 				return
 			}
 			if !h.heard(got) {
@@ -333,7 +358,7 @@ func (r *Run) single(ctx context.Context, h *hearing, name string) bool {
 	v := word(name)
 	x := r.send(ctx, h, []string{name}, func(string) string { return v })
 	if x.Status == 0 {
-		r.unheard(1)
+		r.unheard("no answer", 1)
 		return false
 	}
 	h.mu.Lock()
@@ -419,9 +444,12 @@ func (h *hearing) usual(got sent) bool {
 	return false
 }
 
-func (r *Run) unheard(n int) {
+func (r *Run) unheard(why string, n int) {
 	r.mu.Lock()
-	r.Unheard += n
+	if r.Unheard == nil {
+		r.Unheard = map[string]int{}
+	}
+	r.Unheard[why] += n
 	r.mu.Unlock()
 }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	_ "embed"
+	"hash/maphash"
 	"math/rand/v2"
 	"net"
 	"net/url"
@@ -157,7 +158,7 @@ type Run struct {
 	More     []string            // rarer ones, tried after everything else
 	Post     bool                // try them in the body of a POST as well
 	Listened []string            // pages whose parameters were looked for, each with its method
-	Unheard  int                 // of those, without an answer
+	Unheard  map[string]int      // names that were not, and why
 	Full     time.Duration       // 0: full
 	Pause    time.Duration       // before a target that is unwell is asked again; 0: a second
 	Stopped  string              // why the run ended before its time
@@ -167,7 +168,7 @@ type Run struct {
 	groups  map[string]*group
 	order   []*group
 	rules   map[string]*tally
-	seen    map[string]bool // addresses queued
+	seen    map[uint64]bool // addresses queued, by their hash: there may be millions
 	shapes  map[string]bool
 	nested  []string
 	pages   map[[32]byte]*reading // sets of links read, and where
@@ -218,7 +219,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	if r.Full == 0 {
 		r.Full = full
 	}
-	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]*reading{}
+	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*tally{}, map[uint64]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]*reading{}
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
@@ -410,7 +411,7 @@ func (r *Run) take(g *group) (a ask) {
 		}
 		a = ask{u: &u, rule: g.rule, from: g.dir.String(), name: g.names[g.next]}
 		g.next++
-		r.seen[address(&u)] = true
+		r.seen[mark(&u)] = true
 	} else {
 		a, g.asks = g.asks[0], g.asks[1:]
 		if !own(g.rule) {
@@ -462,7 +463,7 @@ func (r *Run) sweep() {
 
 // push queues an address once.
 func (r *Run) push(a ask) bool {
-	k := address(a.u)
+	k := mark(a.u)
 	if r.seen[k] {
 		return false
 	}
@@ -968,6 +969,10 @@ func letters(n int) string {
 }
 
 // address is one spelling of an address, for asking it once.
+var seed = maphash.MakeSeed()
+
+func mark(u *url.URL) uint64 { return maphash.String(seed, address(u)) }
+
 func address(u *url.URL) string {
 	q := u.Query().Encode()
 	if u.RawQuery != "" {

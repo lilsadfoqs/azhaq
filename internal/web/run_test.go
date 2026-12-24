@@ -773,7 +773,7 @@ func TestRefusalsWithANumber(t *testing.T) {
 func TestWhatARunHolds(t *testing.T) {
 	r := &Run{}
 	r.cond = sync.NewCond(&r.mu)
-	r.groups, r.rules, r.seen, r.beside = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]*sibling{}
+	r.groups, r.rules, r.seen, r.beside = map[string]*group{}, map[string]*tally{}, map[uint64]bool{}, map[string]*sibling{}
 	for i := range 3 * room {
 		u, _ := url.Parse(fmt.Sprintf("http://example.com/a/b/c/%s", letters(8)))
 		r.push(ask{u: u, rule: "link"})
@@ -972,6 +972,27 @@ func TestListenToAPageThatChanges(t *testing.T) {
 		}, names...)
 		if n := strings.Count(got, `"param"`); n != 1 || !strings.Contains(got, `["debug"]`) {
 			t.Fatalf("%d names, not debug alone:\n%s", n, got)
+		}
+	}
+}
+
+// A server may refuse a long address the way a page refuses a wrong question.
+func TestListenWhereLongAddressesAreRefused(t *testing.T) {
+	for _, usual := range []int{200, 400} {
+		got := listening(t, func(w http.ResponseWriter, q *http.Request) {
+			switch {
+			case len(q.RequestURI) > 1500:
+				w.WriteHeader(400)
+				fmt.Fprint(w, "<h1>Bad Request</h1> the request line is too large, more than the limit of this server")
+			case q.URL.Path != "/":
+				w.WriteHeader(404)
+			default:
+				w.WriteHeader(usual)
+				fmt.Fprint(w, "<title>report</title> say what the report is about ", q.URL.Query().Get("subject"))
+			}
+		}, append([]string{"subject"}, madeUpNames(300)...)...) // in a full set of names
+		if strings.Count(got, `"param"`) != 1 || !strings.Contains(got, `["subject"]`) {
+			t.Errorf("%d: %s", usual, got)
 		}
 	}
 }

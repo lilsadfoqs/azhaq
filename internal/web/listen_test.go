@@ -78,8 +78,8 @@ func TestListen(t *testing.T) {
 	slices.Sort(got)
 	want := []string{"GET /busy lang", "GET /find search", "GET /own zorgToken", "GET /short page", "GET /two admin", "GET /two debug",
 		"POST /body comment", "POST /busy lang", "POST /find search", "POST /own zorgToken", "POST /short page", "POST /two admin", "POST /two debug"}
-	if !slices.Equal(got, want) || r.Unheard != 0 {
-		t.Errorf("got  %v\nwant %v; unheard %d; %d requests", got, want, r.Unheard, r.Client.Asked)
+	if !slices.Equal(got, want) || len(r.Unheard) > 0 {
+		t.Errorf("got  %v\nwant %v; unheard %v; %d requests", got, want, r.Unheard, r.Client.Asked)
 	}
 	t.Logf("%d requests", r.Client.Asked)
 }
