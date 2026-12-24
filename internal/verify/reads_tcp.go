@@ -206,7 +206,7 @@ var smtpEHLO = Check{
 		}
 		switch code {
 		case "250":
-			r.Label = Proved
+			r.Label = Observed
 			list := "no extension"
 			if len(ext) > 0 {
 				list = strings.Join(ext, "; ")
@@ -230,7 +230,8 @@ var smtpEHLO = Check{
 // nothing: the version and the name of the authentication plugin the server
 // offers (MySQL's connection phase, Initial Handshake Packet, protocol 10).
 var mysqlGreeting = Check{
-	ID: "mysql-greeting", Service: "mysql", Kind: KindUnauthenticatedRead, Wait: true, Own: true,
+	// Every server sends this to anyone: it opens the protocol and reads no data.
+	ID: "mysql-greeting", Service: "mysql", Kind: KindUnauthenticatedHandshake, Wait: true, Own: true,
 	Request:      "none: the greeting the server sends on connect",
 	Precondition: "the service sends its greeting, which names its authentication plugin, on connect, with nothing sent to it",
 	prepare: fixed(func() []byte { return []byte{} }, func(resp []byte, _ advisory.Service, r *Result) {
@@ -243,13 +244,17 @@ var mysqlGreeting = Check{
 			foreign(r, "MySQL greeting")
 			return
 		}
-		r.Label = Proved
+		r.Label = Observed
 		if plugin == "" {
 			plugin = "not stated"
 		}
 		shown(r, fmt.Sprintf("greeting: server version %q, authentication plugin %q", version, plugin))
 	}),
 }
+
+// ReadsNoData says a stored read's request is the MySQL greeting's: an older
+// workspace holds it as an unauthenticated read.
+func ReadsNoData(request string) bool { return request == mysqlGreeting.Request }
 
 // mysqlHandshake reads an Initial Handshake Packet of protocol 10: the server
 // version, and the plugin name when the server sends one (capability flag
@@ -354,7 +359,7 @@ var beanstalkdStats = ownCheck("beanstalkd-stats", "beanstalkd", KindUnauthentic
 				parts = append(parts, k+" "+v)
 			}
 		}
-		r.Label = Proved
+		r.Label = Observed
 		r.Version = kv["version"]
 		shown(r, "stats: "+strings.Join(parts, "; "))
 	})
@@ -402,7 +407,7 @@ var adbConnect = ownCheck("adb-connect", "adb", KindUnauthenticatedRead,
 			if features > 0 {
 				s += fmt.Sprintf("; %d features", features)
 			}
-			r.Label = Proved
+			r.Label = Observed
 			shown(r, s)
 		case adbAUTH, adbSTLS: // the device asks for a key, or for TLS
 			r.Label = VersionOnly
@@ -462,7 +467,7 @@ var checkmkAgent = ownCheck("checkmk-agent", "checkmk", KindUnauthenticatedRead,
 			foreign(r, "Checkmk agent")
 			return
 		}
-		r.Label, r.Version = Proved, version
+		r.Label, r.Version = Observed, version
 		shown(r, fmt.Sprintf("<<<check_mk>>>: Version %s; AgentOS %s; %d sections follow", version, os, sections-1))
 	})
 
@@ -484,7 +489,7 @@ var smartInstallHello = ownCheck("smart-install-hello", "smart-install", KindUna
 			foreign(r, "Smart Install")
 			return
 		}
-		r.Label = Proved
+		r.Label = Observed
 		shown(r, "the detection message was answered with the fixed 24 bytes of a Smart Install device")
 	})
 
@@ -501,7 +506,7 @@ var clamavVersion = ownCheck("clamav-version", "clamav", KindUnauthenticatedRead
 			foreign(r, "ClamAV")
 			return
 		}
-		r.Label, r.Version = Proved, m[1]
+		r.Label, r.Version = Observed, m[1]
 		shown(r, strings.Join(strings.Fields(line), " "))
 	})
 
@@ -521,7 +526,7 @@ var gangliaXML = ownCheck("ganglia-xml", "ganglia", KindUnauthenticatedRead,
 			foreign(r, "Ganglia")
 			return
 		}
-		r.Label, r.Version = Proved, m[1]
+		r.Label, r.Version = Observed, m[1]
 		what := fmt.Sprintf("GANGLIA_XML version %s, source %s", m[1], m[2])
 		if c := gangliaCluster.FindStringSubmatch(s); c != nil {
 			what += fmt.Sprintf("; %q", c[1])

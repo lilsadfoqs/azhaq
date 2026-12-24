@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/lilsadfoqs/azhaq/internal/fetch"
 	"github.com/lilsadfoqs/azhaq/internal/httprow"
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/types"
@@ -43,6 +44,9 @@ type Answer struct {
 	Catchall          bool   // the same answer as a name that cannot exist
 	Observed          time.Time
 	Read              bool // the body was kept: Head is what came, even when it is empty
+	// Made is what a path that cannot exist got, when the stage that asked
+	// found this answer differs from it.
+	Made *fetch.Control
 }
 
 // Verdict is what the answer to one path check amounts to.
@@ -383,6 +387,7 @@ func judge(a Answer, c *pathCheck, b *baselines) Verdict {
 	if p.Excerpt == "" {
 		p.Excerpt = "(empty)"
 	}
+	p.Control = Against(a.Made, a.Status, c.what)
 	v.Proof = p
 	return v
 }
@@ -429,16 +434,17 @@ func AnswersOf(obs []types.StoredObservation) []Answer {
 		}
 		// The path sweep's rows name what its answer holds apart from the fields the map reads (Fields).
 		var sweep struct {
-			AnswerType  string `json:"answer_type"`
-			AnswerTitle string `json:"answer_title"`
-			AnswerLoc   string `json:"answer_location"`
-			AnswerHash  string `json:"answer_hash"`
+			AnswerType    string         `json:"answer_type"`
+			AnswerTitle   string         `json:"answer_title"`
+			AnswerLoc     string         `json:"answer_location"`
+			AnswerHash    string         `json:"answer_hash"`
+			AnswerControl *fetch.Control `json:"answer_control"`
 		}
 		_ = json.Unmarshal(o.Payload, &sweep)
 		contentType, title, location, hash := first(p.ContentType, sweep.AnswerType), first(p.Title, sweep.AnswerTitle), first(p.Location, sweep.AnswerLoc), first(p.BodyHash, sweep.AnswerHash)
 		a := &Answer{URL: p.URL, Origin: u.Scheme + "://" + u.Host, Path: u.Path, Status: p.Status, ContentType: contentType,
 			Title: title, Location: location, Hash: hash, Head: p.Head, Login: p.Login, Catchall: p.Catchall,
-			Observed: o.ObservedAt, Read: p.HeadKept || len(p.Head) > 0}
+			Observed: o.ObservedAt, Read: p.HeadKept || len(p.Head) > 0, Made: sweep.AnswerControl}
 		a.Via = o.Collector
 		if v := via[p.URL]; v != "" {
 			a.Via = v
@@ -446,11 +452,16 @@ func AnswersOf(obs []types.StoredObservation) []Answer {
 		if prev, ok := byURL[p.URL]; ok {
 			// The row that kept the body decides; the other adds what it saw.
 			a.Catchall = a.Catchall || prev.Catchall
+			made := prev.Made
+			if made == nil {
+				made = a.Made
+			}
 			if a.Read && !prev.Read || !prev.Read && !a.Read && o.Collector == "azhaq-http" {
 				*prev = *a
 			} else {
 				prev.Catchall = a.Catchall
 			}
+			prev.Made = made
 			continue
 		}
 		byURL[p.URL] = a

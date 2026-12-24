@@ -33,7 +33,7 @@ func TestRedisKeyspaceIsReadAfterInfoServer(t *testing.T) {
 		"INFO keyspace\r\n": bulk("# Keyspace\r\ndb0:keys=10,expires=3,avg_ttl=0\r\ndb2:keys=3,expires=0,avg_ttl=0,subexpiry=0\r\n"),
 	}))
 	r := runOne(t, advisory.Service{Service: "redis", Product: "Redis"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Version != "7.2.4" {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead || r.Version != "7.2.4" {
 		t.Fatalf("%+v", r)
 	}
 	for _, want := range []string{"redis_version 7.2.4", "2 databases hold 13 entries", "db0: 10 keys, 3 with an expiry", "db2: 3 keys"} {
@@ -62,7 +62,7 @@ func TestRedisKeyspaceIsNotAskedOfAServiceThatAsksForACredential(t *testing.T) {
 		"INFO keyspace\r\n": []byte("-NOPERM this user has no permissions to run the 'info' command\r\n"),
 	}))
 	r = runOne(t, advisory.Service{Service: "redis"}, f)
-	if r.Label != Proved || r.Request != "INFO server" || !strings.Contains(r.Evidence, "redis_version:7.2.4") {
+	if r.Label != Observed || r.Request != "INFO server" || !strings.Contains(r.Evidence, "redis_version:7.2.4") {
 		t.Errorf("a refused INFO keyspace: %+v", r)
 	}
 }
@@ -138,7 +138,7 @@ func TestKafkaTopicNamesAreReadByMetadataAfterApiVersions(t *testing.T) {
 		return nil
 	})
 	r := runOne(t, advisory.Service{Service: "kafka", Product: "Kafka"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead {
 		t.Fatalf("%+v, want a proved unauthenticated-read", r)
 	}
 	for _, want := range []string{"2 brokers", "3 topics", "__consumer_offsets, orders, payments.events"} {
@@ -192,7 +192,7 @@ func TestSMTPExtensionsAreReadAfterTheGreeting(t *testing.T) {
 		"EHLO azhaq.invalid\r\n": []byte("250-mail.example.com\r\n250-PIPELINING\r\n250-SIZE 10240000\r\n250-STARTTLS\r\n250-AUTH PLAIN LOGIN\r\n250 8BITMIME\r\n"),
 	}))
 	r := runOne(t, advisory.Service{Service: "smtp", Product: "Postfix"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead {
 		t.Fatalf("%+v", r)
 	}
 	if want := "EHLO answered 250: PIPELINING; SIZE 10240000; STARTTLS; AUTH PLAIN LOGIN; 8BITMIME"; r.Evidence != want {
@@ -221,7 +221,7 @@ func TestSMTPThatRefusesEHLOIsNotProved(t *testing.T) {
 			return []byte(c.answer)
 		})
 		r := runOne(t, advisory.Service{Service: "smtp"}, f)
-		if r.Label != c.label || r.Declined != c.declined || r.Label == Proved {
+		if r.Label != c.label || r.Declined != c.declined || r.Label == Observed {
 			t.Errorf("%s: %+v", name, r)
 		}
 	}
@@ -258,7 +258,7 @@ func TestMySQLGreetingNamesTheAuthenticationPluginAndSendsNothing(t *testing.T) 
 		f := listenAfter(t, mysqlGreetingOf(c.version, c.plugin), func([]byte) []byte { return nil })
 		r := runOne(t, advisory.Service{Service: "mysql", Product: "MySQL"}, f)
 		want := fmt.Sprintf("greeting: server version %q, authentication plugin %q", c.version, c.plugin)
-		if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Evidence != want {
+		if r.Label != Handshake || r.Kind != KindUnauthenticatedHandshake || r.Evidence != want {
 			t.Errorf("%+v, want evidence %q", r, want)
 		}
 		time.Sleep(100 * time.Millisecond) // the stand-in notes the close
@@ -293,7 +293,7 @@ func TestBeanstalkdStatsListCountersAndNoJob(t *testing.T) {
 		"cmd-put: 40\ncmd-peek: 0\ncmd-release: 3\ntotal-jobs: 40\ncurrent-tubes: 2\ncurrent-connections: 5\nversion: \"1.12\"\nhostname: \"queue-1\"\n"
 	f := listen(t, serve(map[string][]byte{"stats\r\n": []byte(fmt.Sprintf("OK %d\r\n%s\r\n", len(stats), stats))}))
 	r := runOne(t, advisory.Service{Service: "beanstalkd"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Version != "1.12" || r.Request != "stats" {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead || r.Version != "1.12" || r.Request != "stats" {
 		t.Fatalf("%+v", r)
 	}
 	if want := "stats: version 1.12; current-jobs-ready 4; current-jobs-reserved 1; current-jobs-delayed 0; current-jobs-buried 2; current-tubes 2; current-connections 5; total-jobs 40"; r.Evidence != want {
@@ -335,7 +335,7 @@ func TestADBConnectSendsOnlyTheCNXNAndReadsTheBanner(t *testing.T) {
 	if len(sent) != 1 || len(sent[0]) != 24+234 || hex.EncodeToString(sent[0][:24]) != header || !strings.HasPrefix(string(sent[0][24:]), "host::features=shell_v2,cmd,") {
 		t.Fatalf("sent %x, want the CNXN of the template and no other message", sent)
 	}
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead {
 		t.Fatalf("%+v", r)
 	}
 	if want := "CNXN: device, ro.product.name=sailfish; ro.product.model=Pixel; ro.product.device=sailfish; 3 features"; r.Evidence != want {
@@ -369,7 +369,7 @@ func TestCheckmkAgentNamesItsVersionAndOSOnly(t *testing.T) {
 	out := "<<<check_mk>>>\nVersion: 2.2.0p12\nAgentOS: linux\nHostname: db-7\nAgentDirectory: /etc/check_mk\n<<<df>>>\n/dev/sda1 ext4 100 50 50 50% /\n<<<ps>>>\n(root,1,1) init\n"
 	f := listen(t, func([]byte) []byte { return []byte(out) })
 	r := runOne(t, advisory.Service{Service: "checkmk"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Version != "2.2.0p12" {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead || r.Version != "2.2.0p12" {
 		t.Fatalf("%+v", r)
 	}
 	if want := "<<<check_mk>>>: Version 2.2.0p12; AgentOS linux; 2 sections follow"; r.Evidence != want {
@@ -413,7 +413,7 @@ func TestSmartInstallHelloIsAnsweredWithItsFixedMessage(t *testing.T) {
 func TestClamAVVersionIsRead(t *testing.T) {
 	f := listen(t, serve(map[string][]byte{"VERSION\n": []byte("ClamAV 1.0.1/26789/Mon Dec  4 07:25:34 2023\n")}))
 	r := runOne(t, advisory.Service{Service: "clamav"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Version != "1.0.1" || r.Evidence != "ClamAV 1.0.1/26789/Mon Dec 4 07:25:34 2023" {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead || r.Version != "1.0.1" || r.Evidence != "ClamAV 1.0.1/26789/Mon Dec 4 07:25:34 2023" {
 		t.Errorf("%+v", r)
 	}
 	if sent := f.requests(); len(sent) != 1 || string(sent[0]) != "VERSION\n" {
@@ -435,7 +435,7 @@ func TestGangliaXMLNamesItsVersionAndClusterNotItsHosts(t *testing.T) {
 		`<HOST NAME="web-1.internal.example" IP="10.0.0.5" REPORTED="1701676000"></HOST></CLUSTER></GANGLIA_XML>`
 	f := listen(t, func([]byte) []byte { return []byte(xml) })
 	r := runOne(t, advisory.Service{Service: "ganglia"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Version != "3.7.2" || r.Evidence != `GANGLIA_XML version 3.7.2, source gmond; "web-cluster"` {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead || r.Version != "3.7.2" || r.Evidence != `GANGLIA_XML version 3.7.2, source gmond; "web-cluster"` {
 		t.Errorf("%+v", r)
 	}
 	if strings.Contains(r.Evidence+r.Proof.Excerpt, "web-1") {

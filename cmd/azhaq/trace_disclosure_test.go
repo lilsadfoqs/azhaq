@@ -12,7 +12,7 @@ import (
 )
 
 // A dirs pass that lists a path whose answer holds a stack trace reports it
-// in `report -findings` as a proved error-disclosure of low severity, with the
+// in `report -findings` as an observed error-disclosure of low severity, with the
 // URL, the status, the first exception line and the frame count, and sends
 // nothing for it. Prose about a trace and a plain error page give none.
 func TestDirsFindsAStackTraceInAnAnswerAlreadyReceived(t *testing.T) {
@@ -78,8 +78,8 @@ func TestDirsFindsAStackTraceInAnAnswerAlreadyReceived(t *testing.T) {
 		"/py":   {"HTTP 500", "ZeroDivisionError: division by zero", "3 python frames"},
 	} {
 		f := got[path]
-		if f == nil || f["kind"] != "error-disclosure" || f["label"] != "proved" || f["severity"] != "low" || f["host"] != "127.0.0.1" {
-			t.Errorf("%s: %v, want a proved error-disclosure of low severity", path, f)
+		if f == nil || f["kind"] != "error-disclosure" || f["label"] != "observed" || f["severity"] != "low" || f["host"] != "127.0.0.1" {
+			t.Errorf("%s: %v, want an observed error-disclosure of low severity", path, f)
 			continue
 		}
 		for _, w := range want {

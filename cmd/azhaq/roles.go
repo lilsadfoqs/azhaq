@@ -26,6 +26,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/neterr"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
+	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/webextract"
 	"github.com/lilsadfoqs/azhaq/scope"
 	"github.com/lilsadfoqs/azhaq/store"
@@ -172,6 +173,10 @@ type roleRow struct {
 	Failed     []string `json:"failed,omitempty"`    // a write row's requests that got no answer (a write, or the owner's object read back), and why
 	Control    *control `json:"control,omitempty"`   // what the readers got for a made-up identifier on the same route
 	BothWays   bool     `json:"both_ways,omitempty"` // the owner reads one of its reader's objects on the same route too
+	// ComparedWith: the comparison a verdict rests on. A read: the owner's (or
+	// another role's) answer to the same request. A write: the object read
+	// before it.
+	ComparedWith *proof.Control `json:"compared_with,omitempty"`
 	// SessionSuspect: an answer was asked after its role's session last
 	// proved alive, and its session did not prove alive again.
 	SessionSuspect bool `json:"session_suspect,omitempty"`

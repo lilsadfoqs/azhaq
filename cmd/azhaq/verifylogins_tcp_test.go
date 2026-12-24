@@ -130,9 +130,9 @@ func runTCPLogins(t *testing.T, obs []types.StoredObservation) ([]verify.Result,
 	return results, note, failed, n
 }
 
-// An accepted empty-user login is a proved default-login result, one connect
+// An accepted empty-user login is an observed default-login result, one connect
 // that is a ledger line of azhaq-verify-logins.
-func TestVerifyLoginsMySQLEmptyUserAcceptedIsAProvedFinding(t *testing.T) {
+func TestVerifyLoginsMySQLEmptyUserAcceptedIsAFinding(t *testing.T) {
 	egress.Reset()
 	t.Cleanup(egress.Reset)
 	fx := newMySQLStandIn(t, mysqlGreetingPkt("8.0.35"), mysqlPkt(2, []byte{0, 0, 0, 2, 0, 0, 0}))
@@ -141,7 +141,7 @@ func TestVerifyLoginsMySQLEmptyUserAcceptedIsAProvedFinding(t *testing.T) {
 		t.Fatalf("results %+v failed %d, note %q", results, failed, note)
 	}
 	r := results[0]
-	if r.Kind != verify.KindDefaultLogin || r.Label != verify.Proved || r.Port != fx.port || r.Severity != "critical" ||
+	if r.Kind != verify.KindDefaultLogin || r.Label != verify.Observed || r.Port != fx.port || r.Severity != "critical" ||
 		!strings.Contains(r.Request, "empty user name and no password") || r.Proof == nil || !r.Proof.Complete() {
 		t.Errorf("result %+v", r)
 	}
@@ -312,7 +312,7 @@ var ftpAccepts = map[string]string{
 	"USER": "331 Please specify the password.\r\n", "PASS": "230 Login successful.\r\n", "PWD": "257 \"/\" is the current directory\r\n",
 }
 
-func TestVerifyLoginsFTPAnonymousAcceptedIsAProvedFinding(t *testing.T) {
+func TestVerifyLoginsFTPAnonymousAcceptedIsAFinding(t *testing.T) {
 	egress.Reset()
 	t.Cleanup(egress.Reset)
 	fx := newFTPStandIn(t, ftpAccepts)
@@ -321,7 +321,7 @@ func TestVerifyLoginsFTPAnonymousAcceptedIsAProvedFinding(t *testing.T) {
 		t.Fatalf("results %+v failed %d, note %q", results, failed, note)
 	}
 	r := results[0]
-	if r.Kind != verify.KindDefaultLogin || r.Label != verify.Proved || r.Port != fx.port || r.Service != "ftp" || r.Severity != "medium" ||
+	if r.Kind != verify.KindDefaultLogin || r.Label != verify.Observed || r.Port != fx.port || r.Service != "ftp" || r.Severity != "medium" ||
 		!strings.Contains(r.Request, "USER anonymous") || r.Proof == nil || !r.Proof.Complete() {
 		t.Errorf("result %+v", r)
 	}

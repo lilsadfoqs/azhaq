@@ -21,6 +21,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/fetch"
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
+	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/webextract"
 	"github.com/lilsadfoqs/azhaq/store"
 )
@@ -322,6 +323,7 @@ func explain(rows []roleRow, made map[string]instance, roles []role, who map[str
 		row := &rows[i]
 		switch row.Verdict {
 		case verdictCross, verdictAnyID:
+			row.ComparedWith = readComparison(*row)
 			in := made[row.URL]
 			row.Confidence = confidenceOf(in)
 			row.Evidence = readEvidence(*row)
@@ -336,6 +338,53 @@ func explain(rows []roleRow, made map[string]instance, roles []role, who map[str
 		}
 	}
 }
+
+// readComparison is a reader's answer beside another role's to the same
+// request: the owner's when there is one, else a role's that is not named as a
+// reader, else a second reader's. Nil when only one role was answered.
+func readComparison(row roleRow) *proof.Control {
+	if len(row.Readers) == 0 {
+		return nil
+	}
+	reader := row.Readers[0]
+	got := row.Answers[reader]
+	others := []string{row.Owner}
+	names := make([]string, 0, len(row.Answers))
+	for n := range row.Answers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if !containsString(row.Readers, n) {
+			others = append(others, n)
+		}
+	}
+	others = append(others, row.Readers[1:]...)
+	for _, n := range others {
+		a, ok := row.Answers[n]
+		if n == "" || n == reader || !ok || a.Status == 0 || got.Status == 0 {
+			continue
+		}
+		same := "not the same bytes"
+		if a.Hash != "" && a.Hash == got.Hash {
+			same = "the same body"
+		}
+		who := n
+		if n == row.Owner {
+			who += ", the owner"
+		}
+		return &proof.Control{
+			Request: "GET " + row.URL + " as " + who,
+			Answer:  controlAnswer(a),
+			Difference: fmt.Sprintf("%s, a different role, was answered %s: %s",
+				reader, controlAnswer(got), same),
+		}
+	}
+	return nil
+}
+
+// controlAnswer is an answer as a control keeps it: status and size.
+func controlAnswer(a answer) string { return fmt.Sprintf("%d, %d bytes", a.Status, a.Length) }
 
 // confidenceOf says how surely an object is its owner's. Proved: what
 // filled its route named the owner from its session (an identifier it

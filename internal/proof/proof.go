@@ -14,6 +14,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/lilsadfoqs/azhaq/internal/fetch"
 )
 
 // The three tiers every row of the findings output is in.
@@ -56,6 +58,22 @@ type Control struct {
 	Request    string `json:"request"`
 	Answer     string `json:"answer"`
 	Difference string `json:"difference"`
+}
+
+// Against is the control of a path's answer: the answer a path that cannot
+// exist got, which the path's own differs from. Nil with no such answer.
+func Against(made *fetch.Control, status int, shows string) *Control {
+	if made == nil || made.URL == "" {
+		return nil
+	}
+	answer := fmt.Sprintf("%d, %d bytes", made.Status, made.Size)
+	if made.Title != "" {
+		answer += ", titled " + strconv.Quote(made.Title)
+	}
+	return &Control{
+		Request: "GET " + made.URL + " (a path that cannot exist)", Answer: answer,
+		Difference: fmt.Sprintf("the path answered %d with %s, which is not that answer", status, shows),
+	}
 }
 
 // Complete says the control names all three parts.

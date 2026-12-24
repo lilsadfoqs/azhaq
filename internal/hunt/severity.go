@@ -16,8 +16,9 @@ const anyKind = "*"
 // ceilings are by label, then kind. An unlisted kind has its label's anyKind
 // row, so a new kind starts at the label's ceiling until it is listed.
 var ceilings = map[string]map[string]string{
-	// proved: a comparison, or an answer that shows the thing named. A kind
-	// that no row names is medium: raising it is a decision made here.
+	// proved: an answer compared with a control. A kind that no row names is
+	// medium: raising it is a decision made here. observed takes these rows too
+	// (see init): each rates what the answer shows, compared or not.
 	"proved": {
 		anyKind:                     "medium",
 		"default-login":             "critical", // a published pair signed in, against two controls
@@ -26,7 +27,8 @@ var ceilings = map[string]map[string]string{
 		"takeover":                  "high",
 		"secret":                    "high",
 		"exposed-file":              "critical", // the template's own severity
-		"unauthenticated-read":      "medium",   // one read with no credential: access, nothing more
+		"exposed-panel":             "medium",
+		"unauthenticated-read":      "medium", // one read with no credential: access, nothing more
 		"advisory-precondition":     "medium",
 		"sql-error":                 "medium",
 		"debug-page":                "medium",
@@ -41,11 +43,21 @@ var ceilings = map[string]map[string]string{
 	"version-only":         {anyKind: "medium"},
 	"conditional":          {anyKind: "medium"},
 	"named":                {anyKind: "info"}, // no advisory was matched: it says what is there
-	"observed":             {anyKind: "low"},
+	"observed":             {anyKind: "low"},  // and each row of proved (see init)
 	"observed-dangling":    {anyKind: "low"},
 	"observed-certificate": {anyKind: "low"},
 	"lead":                 {anyKind: "info"},
 	"candidate":            {anyKind: "info"},
+}
+
+// One answer, compared with nothing (observed), shows as much of its kind as
+// it did with a control beside it, so it is not ranked lower for lacking one.
+func init() {
+	for kind, sev := range ceilings["proved"] {
+		if kind != anyKind {
+			ceilings["observed"][kind] = sev
+		}
+	}
 }
 
 // Ceiling is the highest severity a row with this label and kind may carry;
@@ -75,11 +87,11 @@ func Cap(label, kind, sev string) string {
 }
 
 // CapSecret is the severity of a secret a script carried, through the table:
-// a secret of a known format is a proved finding, a guess from a name a lead.
+// a secret of a known format is an observed finding, a guess from a name a lead.
 func CapSecret(known bool, sev string) string {
 	label := "lead"
 	if known {
-		label = "proved"
+		label = "observed"
 	}
 	return Cap(label, "secret", sev)
 }
@@ -103,18 +115,10 @@ func Labels() []string {
 }
 
 // NotTested says what a row whose proof is one read left untested, "" for a
-// row a comparison proved. It is printed with the row, so the severity is not
+// row compared with a control (proved). It is printed with the row, so the severity is not
 // read as more than the read shows.
 func NotTested(label, kind string) string {
 	switch label {
-	case "proved":
-		switch kind {
-		case "unauthenticated-read", "advisory-precondition":
-			return "what the data holds, and whether a command or a write is accepted: one read was made"
-		case "unauthenticated-handshake":
-			return "any read: the service only answered its protocol's opening"
-		}
-		return ""
 	case "handshake":
 		return "any read: the service only answered its protocol's opening"
 	case "version-read":
@@ -124,6 +128,9 @@ func NotTested(label, kind string) string {
 	case "conditional":
 		return "the precondition the advisory names: the read did not show it"
 	case "observed":
+		if kind == "unauthenticated-read" || kind == "advisory-precondition" {
+			return "what the data holds, and whether a command or a write is accepted: one read was made"
+		}
 		return "any comparison: one answer was seen"
 	}
 	return ""

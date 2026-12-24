@@ -18,7 +18,7 @@ import (
 )
 
 // withRead sends tail after the identification's own request and, when that
-// answer is a proved handshake, reads what follows with more. head is the
+// answer is a handshake, reads what follows with more. head is the
 // part of the answer that is the handshake's own, which the identification's
 // reader takes whole. When more finds nothing, the result stays the handshake.
 func withRead(c Check, tail []byte, head func(resp []byte) []byte, more func(resp []byte, r *Result) bool) Check {
@@ -31,7 +31,7 @@ func withRead(c Check, tail []byte, head func(resp []byte) []byte, more func(res
 		}
 		return append(append([]byte(nil), req...), tail...), func(resp []byte, r *Result) {
 			parse(head(resp), r)
-			if r.Label != Proved {
+			if r.Label != Observed {
 				return
 			}
 			if !more(resp, r) {
@@ -94,7 +94,7 @@ func readJDWPVersion(resp []byte, r *Result) bool {
 	if d.bad || version == "" {
 		return false
 	}
-	r.Label = Proved
+	r.Label = Observed
 	// The description is long: it goes last, where the evidence may cut it.
 	shown(r, fmt.Sprintf("VirtualMachine.Version: JDWP %d.%d; VM version %q; VM name %q; description %q",
 		major, minor, version, name, strings.Join(strings.Fields(desc), " ")))
@@ -164,7 +164,7 @@ func readRMINames(resp []byte, r *Result) bool {
 	if len(names) == 0 && size > 0 {
 		return false
 	}
-	r.Label = Proved
+	r.Label = Observed
 	list := "none"
 	if len(names) > 0 {
 		list = strings.Join(names, ", ")

@@ -77,8 +77,8 @@ func (r *verifyRun) snapshot() (results, declined []verify.Result) {
 	return append([]verify.Result(nil), r.results...), append([]verify.Result(nil), r.declined...)
 }
 
-// FirstProved is the first proved finding and how long after the run began it
-// was proved; empty before there is one.
+// FirstProved is the first finding a read showed and how long after the run
+// began it was read; empty before there is one.
 func (r *verifyRun) FirstProved() (string, time.Duration) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -91,7 +91,7 @@ func (r *verifyRun) keep(res verify.Result) {
 	res.Severity = hunt.Cap(res.Label, res.Kind, res.Severity)
 	r.mu.Lock()
 	r.results = append(r.results, res)
-	if res.Label == verify.Proved && r.firstProved == "" {
+	if showsIt(res.Label) && r.firstProved == "" {
 		what := res.Product
 		if what == "" {
 			what = res.Service

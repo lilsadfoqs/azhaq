@@ -73,7 +73,7 @@ leads (2): inferred from a name, a path or a guess; each names the check that wo
 | `tier` | `finding`, `identification` or `lead`: see [Findings and leads](#findings-and-leads). |
 | `check` | On a lead, the check that would prove it: what an answer must show. |
 | `proof` | On a finding of a path check, and on a listener, the proof fields of [report](report.md#what-a-finding-carries): the request, the excerpt of the answer with its offset, the command that shows it again. |
-| `kind` | Only on the row of a listener: `identification`, or `finding` when a read proved something on it. |
+| `kind` | Only on the row of a listener: `identification`, or `finding` when a read showed something on it. |
 | `what` | On a listener: the kind of the record in `report -findings` (`advisory-precondition`, `software-version`, `unauthenticated-read`…). |
 | `also_at` | On a route that answered the same body at other host names of its address and port: their URLs. Also the URLs of a route listed under other names of one listener (see `same-listener` below). |
 | `also_written` | On a route two sources write with different placeholder names (`/users/{id}`, `/users/{userId}`): the other spellings. |
@@ -84,7 +84,7 @@ leads (2): inferred from a name, a path or a guess; each names the check that wo
 | `source` | On a listener a page of a name gave: what named the product, `page title`, `generator`, `header X-Powered-By`, `header Server`, `header WWW-Authenticate realm` or `technology`. A title is not a version: `version` is only what one of them stated. |
 | `advisory_id`, `advisory_url`, `advisories`, `kev`, `cvss` | On a listener with an advisory match: the top advisory, how many advisories match the version, whether CISA lists the top one as exploited, and its score. |
 | `next_advisories`, `other_advisories` | With more than one advisory: the two that follow the top one (`id`, `label`, `kev`, `cvss`), and the count of all the others by label. The text row names these and counts the rest. |
-| `label`, `severity`, `evidence`, `command` | On a listener: the record's own `proved`, `handshake`, `version-read`, `version-only`, `conditional` or `named` label and severity, what the record says, and the command that produced it. |
+| `label`, `severity`, `evidence`, `command` | On a listener: the record's own `proved`, `observed`, `handshake`, `version-read`, `version-only`, `conditional` or `named` label and severity, what the record says, and the command that produced it. |
 | `next` | The command to run next. [The next command](#the-next-command) says how it is chosen. |
 | `template` | Only on the row of an input the pages of an origin carry in common: `{"input", "pages", "of"}`, the input and how many of the origin's fetched pages carry it. |
 
@@ -143,19 +143,20 @@ The summary and the exit codes are the shared ones: see [the summary](../OUTPUT.
 A listener row is what the run named on one `host:port`. The rows come from the same records as [`azhaq report -findings`](report.md#what-a-finding-carries), so the two agree. There is one row for each listener and product:
 
 - The product and the version a service stated, or `(no version seen)` when a stage named the product and nothing named its version.
-- The top advisory the version matches, with its label as `report -findings` says it (`proved`, `version-read`, `version-only`, `conditional`) and how many advisories match in all. The text row names the next two and counts the rest by label (`and 11 more: 9 version-only, 2 conditional`); every advisory is in `report -findings`. A `conditional` advisory says what it waits on, with the words of the record it was read from (`CVE-2023-44487 conditional; precondition: needs HTTP/2: "The HTTP/2 protocol allows…"`; in the next ones, `conditional: needs HTTP/2`), and ranks below the matches with nothing open; a row says `settled: HTTP/2 offered (ALPN h2)` where a probe saw the listener speak HTTP/2. A product with no version has no advisory: there is nothing to match.
+- The top advisory the version matches, with its label as `report -findings` says it (`proved`, `observed`, `version-read`, `version-only`, `conditional`) and how many advisories match in all. The text row names the next two and counts the rest by label (`and 11 more: 9 version-only, 2 conditional`); every advisory is in `report -findings`. A `conditional` advisory says what it waits on, with the words of the record it was read from (`CVE-2023-44487 conditional; precondition: needs HTTP/2: "The HTTP/2 protocol allows…"`; in the next ones, `conditional: needs HTTP/2`), and ranks below the matches with nothing open; a row says `settled: HTTP/2 offered (ALPN h2)` where a probe saw the listener speak HTTP/2. A product with no version has no advisory: there is nothing to match.
 - A product no advisory was matched with, whatever its version, is labelled `named`, and its row says `named: no advisory matched`, or `named: no advisory can be matched without a version` when none was seen.
 - The proof: the banner or the header that stated it, and the command that shows it again, which is the row's `next`.
 - A name that shares its listener with others (name-based virtual hosts) has a row of its own, keyed `name:port`, for the application its root page names about itself: see [Applications of a name](#applications-of-a-name).
 - A listener reached under its address and under a name that resolves to it, with the same product and version, is one row, which lists the other host names in `also_named` and in its `identified` reason. Only a name whose own answer named that product and version is listed; a name on the same address whose answer named another product or version, or none, is not folded into the row, and a name whose root page answered differently is a row of its own, whatever the product.
 - A detection template names a product by its own title (`Jenkins API`, `Nginx Default Test`). When the template states the vendor and product it detects (its `cpe`, or its `vendor` and `product` metadata, or one of the few rows of a hand table for a template that states none or a wrong one: 1,365 of the 2,389 compiled requests) and the listener has a service that is that product by the product map of the advisory index, the template is not a row of its own: its title and template id are in `detected_by` and in the row's text (`also named by …`), and the version it stated is the row's when the row has none. A version that differs from the row's is kept in `detected_by` and said so, never picked in silence. A template that states no product stays a row of its own, labelled by the template (`named by detection template`), and a name that only looks like the product is not joined to it.
-- A read that proved something on a listener (`-verify`: a data store that answered without a password) is a finding row, one for each address, port and protocol: a listener reached by its address and by names that resolve to it is read once and is one row, which lists the other names in `also_named`. The first name keys the row, a name before an address. A read that depends on the name (a service read inside TLS) is a row for each name, folded into one only when the answers are the same.
+- A read that showed something on a listener (`-verify`: a data store that answered without a password) is a finding row, one for each address, port and protocol: a listener reached by its address and by names that resolve to it is read once and is one row, which lists the other names in `also_named`. The first name keys the row, a name before an address. A read that depends on the name (a service read inside TLS) is a row for each name, folded into one only when the answers are the same.
 
 An identification is never softened: `version-only` says the version is in the advisory's range and nothing more was checked.
 
 The labels of an identification, as `report -findings` says them:
 
-- `proved`: a read answered with no credential sent, or a sign-in with a published default worked.
+- `proved`: a sign-in with a published default worked and its two controls did not.
+- `observed`: one answer: a read answered with no credential sent, or a sign-in was accepted with nothing to compare it with.
 - `handshake`: the service opened its protocol with no credential and no data was read.
 - `version-read`: a read restated a version inside the advisory's range and the advisory names no other precondition.
 - `version-only`: the version is in the advisory's range and nothing else was checked.
@@ -187,7 +188,7 @@ An **identification** is a listener the run named: a product, and a version or n
 
 A product named only by the hash of an icon is not an identification but a lead (`favicon: favicon matches X or Y (hash …); asked: X: GET /path answered 404 …`), keyed `host:port`, with no version and no advisory. It ranks below every identification, and its `check` says what would settle it. [Product checks](run.md#product-checks) says what makes it one.
 
-`hunt` lists the findings first, then a `dangling-dns` lead whose target is under a zone of the takeover table, then the identifications, then the other leads, each group by score. In the identifications, a version seen comes before none seen, and a `proved` label before `version-read`, and that before `version-only`. Each lead carries `check`, what an answer must show for it to be a finding.
+`hunt` lists the findings first, then a `dangling-dns` lead whose target is under a zone of the takeover table, then the identifications, then the other leads, each group by score. In the identifications, a version seen comes before none seen, and a `proved` or `observed` label before `version-read`, and that before `version-only`. Each lead carries `check`, what an answer must show for it to be a finding.
 
 ### Score and order
 
@@ -206,7 +207,7 @@ A product named only by the hash of an icon is not an identification but a lead 
 - `tls-certificate`: weighs 30 as well, a finding of severity low.
 - `takeover`: `strong` weighs more than `page`. `dangling` is its own signal, `takeover-candidate`, weighing 20; a name that also has a `dangling-dns` row has the one row, ranked as that row is.
 - `secret`: weighed by the credential's severity.
-- `root-pattern`: weighed by the template's severity: info 15, low 20, medium 30, high 40, critical 50. On a row a read already proved it adds 1, so a lead never outranks a proved row.
+- `root-pattern`: weighed by the template's severity: info 15, low 20, medium 30, high 40, critical 50. On a row a read already showed it adds 1, so a lead never outranks a row a read showed.
 - `object-id`: a route with no GET weighs less.
 - `unauth-write`: weighs less when no GET showed that the route answers.
 - `input`: weighs more when a write sends named fields.
@@ -251,7 +252,7 @@ These rows have the heaviest weights, 95 to 110. The row's confidence scales the
 
 A path that names a file or a panel is judged by its answer, which azhaq already holds (nothing is asked again), the same way `azhaq report -findings` judges it ([Path checks](report.md#path-checks)): the row is a finding when the answer holds the file's own bytes or the panel's own title (a Swagger UI or GraphQL IDE title is a lead: it shows a viewer, not data); a lead when it does not (a redirect, a 401 or 403, a login form, a page that is not the file); and it is not a row at all when its answer equals the host's baselines: the answer a path that does not exist gets, its index page, one body that answers three or more paths, its login page. A served file whose bytes were not judged (a workspace made before the answers were kept) is a lead.
 
-A path the exposure pack read (see [Exposure checks](run.md#exposure-checks)) is a row of its own, a finding of kind `exposed-file` keyed by its URL. Its reason names the template id and name and says the label is `proved`, because the template's own matcher held. Its excerpt is masked: a secret is never shown. Its `next` is a plain `curl` of the URL. It is ranked by the template's severity: info 15, low 30, medium 50, high 70, critical 90. When an older path verdict covers the same URL, the exposure row is the only row for it, and the URL is not also listed as a route. The run's `tiers` line counts these findings with the others.
+A path the exposure pack read (see [Exposure checks](run.md#exposure-checks)) is a row of its own, a finding of kind `exposed-file` keyed by its URL. Its reason names the template id and name and says the label: `proved` when the run also held what a path that cannot exist got, `observed` when it did not. The template's own matcher held in both. Its excerpt is masked: a secret is never shown. Its `next` is a plain `curl` of the URL. It is ranked by the template's severity: info 15, low 30, medium 50, high 70, critical 90. When an older path verdict covers the same URL, the exposure row is the only row for it, and the URL is not also listed as a route. The run's `tiers` line counts these findings with the others.
 
 ### Server errors
 

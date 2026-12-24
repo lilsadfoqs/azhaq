@@ -157,7 +157,7 @@ func TestRunStreamNamesEachListenerAsHuntDoes(t *testing.T) {
 	for k, o := range streamed {
 		if strings.HasPrefix(k, "finding|") {
 			nfind++
-			if o["tier"] != "finding" || o["label"] != "proved" || o["proof"] == nil || o["collector"] != "azhaq-verify" {
+			if o["tier"] != "finding" || o["label"] != "observed" || o["proof"] == nil || o["collector"] != "azhaq-verify" {
 				t.Errorf("finding line %v lacks the fields of hunt -json", o)
 			}
 		}

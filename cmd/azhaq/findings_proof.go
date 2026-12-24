@@ -201,7 +201,7 @@ func pathRecord(v proof.Verdict, command string) (findingRecord, bool) {
 	rec := findingRecord{Kind: v.Kind, Severity: v.Severity, Host: host, Port: port, URL: v.URL, Command: command,
 		Request: "GET " + v.URL, Collector: "azhaq-paths"}
 	if v.Tier == proof.TierFinding && v.Proof.Complete() {
-		rec.Tier, rec.Label, rec.Proof = proof.TierFinding, "proved", v.Proof
+		rec.Tier, rec.Label, rec.Proof = proof.TierFinding, provedIf(v.Proof), v.Proof
 		rec.Evidence = fmt.Sprintf("HTTP %d %s, %s: %s", v.Status, v.Proof.ContentType, v.What, v.Proof.Excerpt)
 		rec.Collector = v.Proof.How
 		return rec, true
@@ -252,7 +252,7 @@ func secretRecord(s secretRow, command string) findingRecord {
 	known := s.Rule == "known key format" && s.Severity != "info"
 	switch {
 	case known && p.Complete():
-		rec.Tier, rec.Label, rec.Proof = proof.TierFinding, "proved", p
+		rec.Tier, rec.Label, rec.Proof = proof.TierFinding, verify.Observed, p
 		rec.Evidence = fmt.Sprintf("%s in %s: %s", s.Kind, s.Where, excerpt)
 	default:
 		rec.Tier, rec.Label, rec.Severity = proof.TierLead, "lead", "info"
@@ -278,7 +278,7 @@ func takeoverRecord(t takeoverRow, command string) findingRecord {
 		p := &proof.Proof{ObservedAt: stamp(t.at), Method: "GET", Target: target, Excerpt: proof.Printable([]byte(f.Evidence), proof.MaxExcerpt),
 			ExcerptPart: "body", How: "azhaq-http", Reproduce: dig + " && " + proof.Curl("GET", target)}
 		if p.Complete() {
-			rec.Tier, rec.Label, rec.Proof = proof.TierFinding, "proved", p
+			rec.Tier, rec.Label, rec.Proof = proof.TierFinding, verify.Observed, p
 			rec.Evidence = f.Evidence
 			return rec
 		}

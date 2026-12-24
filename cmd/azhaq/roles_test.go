@@ -99,6 +99,10 @@ func TestRolesOnAnApp(t *testing.T) {
 		if row.Dir != rolesDir {
 			t.Errorf("a row names the directory of the run (for roles show, hunt): %q, want %q", row.Dir, rolesDir)
 		}
+		// The second role of the comparison is kept on the row.
+		if row.Verdict == verdictCross && !row.ComparedWith.Complete() {
+			t.Errorf("%s: compared_with %+v", row.URL, row.ComparedWith)
+		}
 		v := row.Verdict
 		if len(row.Readers) > 0 {
 			v += " " + strings.Join(row.Readers, ",")

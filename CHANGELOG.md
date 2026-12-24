@@ -30,9 +30,15 @@
 
 ### Changed
 
+- **`proved` appears only on a result compared with a control.** The row holds it in `proof.control`: the request, its answer and how the checked answer differs. **A script that filters on `proved` sees fewer rows.**
+  - `proved` stays on a web default login, on a `-roles` verdict with something to compare it with, and on a path check or an exposed file whose run held what a path that cannot exist got.
+  - `observed` is the new label of a result that rests on one answer: the `-verify` reads of data stores, consoles and web products, a MySQL empty-user or FTP anonymous login, SQL error text, a debug page, a listing, an API description, a stack trace, a secret of a known format, a takeover, an `anyone reads sensitive fields` verdict, and a path or a file with no control. They stay findings, in the same place in `hunt`, with the same severity. A workspace of an older run is read the same way.
+  - The greeting of a MySQL or TiDB server is now a `handshake` (kind `unauthenticated-handshake`): every server sends it to anyone, so it moved from the findings to the identifications.
+  - The run made no request for this: a control is the made-up path the sweep already asks, the two controls of a sign-in, or the answers a `roles` run already holds. `roles -json` adds `compared_with`, and a page or sweep row of a file or panel path adds `answer_control`.
+  - The progress line says `first finding:` where it said `first proved:`; `first_proved` with `-json` keeps its name. The `-verify` note counts `proved` and `observed` apart.
 - **`hunt`, `report -findings` and the findings exports read every run of a workspace.** Before, they read the newest run only, so a second run hid what the first had found. `-run` limits them to one, and stderr says how many runs were read.
   - A finding, a script or an advisory two runs hold is listed once, under the run with the stronger label. A row names the run that mapped it.
-  - A table caps the severity each proof label can carry, secret rows included, and a row says what was not tested. A proved row stores the control it was compared with.
+  - A table caps the severity each proof label can carry, secret rows included, and a row says what was not tested.
   - The `next` line of a run counts what `hunt` counts.
 - **Names are guessed from the 110,000-word list by default.** The built-in list was the first 5,000 words of the same public list, so a name past word 5,000 was never asked. `plan` counts 109,998 queries for a domain (two of the words cannot be a label). `-dns-brute FILE` gives another list and `-dns-brute none` guesses no name; `-max-names` and `-max-time` bound the guesses as before.
 - **A sweep keeps 25 checks in flight on a host,** where it kept 10, the cap of every other request. `-host-parallel N` sets one cap for both, and a pace, a session guard or a request limit keeps the sweep at the host's cap. On a local app that takes 100 ms to answer, the whole map takes 10.1 s where it took 24.4 s, for the same 2,063 requests. An app that answers one request at a time does not change.

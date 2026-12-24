@@ -55,7 +55,7 @@ func TestJDWPVersionIsReadAfterTheHandshake(t *testing.T) {
 		return goodJDWPAnswer()
 	})
 	r := runOne(t, advisory.Service{Service: "jdwp", Product: "Java Debug Wire Protocol"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Severity != "info" {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead || r.Severity != "info" {
 		t.Fatalf("%+v, want a proved unauthenticated-read ranked info", r)
 	}
 	for _, want := range []string{"17.0.9", "OpenJDK 64-Bit Server VM", "JDWP 17.0", "VirtualMachine.Version"} {
@@ -170,7 +170,7 @@ func TestRMIRegistryNamesAreReadFromList(t *testing.T) {
 		return registryAnswer("jmxrmi", "CustomService")
 	})
 	r := runOne(t, advisory.Service{Service: "java-rmi", Product: "Java RMI"}, f)
-	if r.Label != Proved || r.Kind != KindUnauthenticatedRead || r.Severity != "info" {
+	if r.Label != Observed || r.Kind != KindUnauthenticatedRead || r.Severity != "info" {
 		t.Fatalf("%+v, want a proved unauthenticated-read ranked info", r)
 	}
 	for _, s := range []string{r.Evidence, r.Proof.Excerpt} {
@@ -190,7 +190,7 @@ func TestRMIRegistryNamesAreReadFromList(t *testing.T) {
 	}
 	// An empty registry answered the call too: it lists no names.
 	f = listen(t, func([]byte) []byte { return registryAnswer() })
-	if r := runOne(t, advisory.Service{Service: "java-rmi"}, f); r.Label != Proved || r.Kind != KindUnauthenticatedRead || !strings.Contains(r.Evidence, "0 bound names: none") {
+	if r := runOne(t, advisory.Service{Service: "java-rmi"}, f); r.Label != Observed || r.Kind != KindUnauthenticatedRead || !strings.Contains(r.Evidence, "0 bound names: none") {
 		t.Errorf("an empty registry: %+v", r)
 	}
 }

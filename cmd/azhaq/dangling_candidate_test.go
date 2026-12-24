@@ -66,7 +66,7 @@ func TestDanglingCNAMEIsACandidateUntilTheServiceShowsIt(t *testing.T) {
 			}
 		}
 	}
-	if finding["pages.example.org takeover"].Label != "proved" || finding["both.example.org dangling-dns"].Label != observedDangling {
+	if finding["pages.example.org takeover"].Label != "observed" || finding["both.example.org dangling-dns"].Label != observedDangling {
 		t.Errorf("the verified names are findings: %+v", set.Findings)
 	}
 	leads := map[string]findingRecord{}

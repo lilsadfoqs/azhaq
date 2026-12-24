@@ -6,6 +6,7 @@ import (
 
 	"github.com/lilsadfoqs/azhaq/internal/httprow"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
+	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/types"
 )
 
@@ -14,7 +15,7 @@ const traceKind = "error-disclosure"
 
 // traceFindingsOf reads the answers whose body held a stack trace, from the
 // url rows the web collectors stored (the `stack_trace` of a probe or dirs
-// row): one record per URL, kind error-disclosure, proved because the
+// row): one record per URL, kind error-disclosure, observed because the
 // answer itself shows the trace, severity low because it shows no more than
 // an error does. Nothing is asked again.
 func traceFindingsOf(obs []types.StoredObservation, command string) []findingRecord {
@@ -35,7 +36,7 @@ func traceFindingsOf(obs []types.StoredObservation, command string) []findingRec
 			excerpt = proof.Printable([]byte(trace.Exception), proof.MaxExcerpt)
 		}
 		rec := findingRecord{
-			Tier: proof.TierFinding, Kind: traceKind, Label: "proved", Severity: "low", URL: row.URL, Command: command,
+			Tier: proof.TierFinding, Kind: traceKind, Label: verify.Observed, Severity: "low", URL: row.URL, Command: command,
 			Request:   "GET " + row.URL,
 			Evidence:  fmt.Sprintf("HTTP %d: %s (%d %s frames)", row.Status, trace.Exception, trace.Frames, trace.Runtime),
 			Collector: o.Collector,

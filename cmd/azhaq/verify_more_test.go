@@ -120,13 +120,13 @@ func TestVerifyStageReadsTheMoreServicesWithOneRequestEach(t *testing.T) {
 	for _, r := range results {
 		by[r.Port] = r
 	}
-	if r := by[redisPort]; r.Label != verify.Proved || !strings.Contains(r.Evidence, "1 databases hold 10 entries") || r.Request != "INFO server, then INFO keyspace" {
+	if r := by[redisPort]; r.Label != verify.Observed || !strings.Contains(r.Evidence, "1 databases hold 10 entries") || r.Request != "INFO server, then INFO keyspace" {
 		t.Errorf("redis: %+v", r)
 	}
-	if r := by[beanPort]; r.Label != verify.Proved || r.Version != "1.12" {
+	if r := by[beanPort]; r.Label != verify.Observed || r.Version != "1.12" {
 		t.Errorf("beanstalkd: %+v", r)
 	}
-	if r := by[smtpPort]; r.Label != verify.Proved || !strings.Contains(r.Evidence, "PIPELINING; STARTTLS") {
+	if r := by[smtpPort]; r.Label != verify.Observed || !strings.Contains(r.Evidence, "PIPELINING; STARTTLS") {
 		t.Errorf("smtp: %+v", r)
 	}
 	if r := by[siPort]; r.Label != verify.Conditional {

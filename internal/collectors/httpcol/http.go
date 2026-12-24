@@ -794,6 +794,12 @@ func (c *Collector) row(ctx context.Context, raw string, rq *fetch.Req, res fetc
 	if !c.Probe && !bare {
 		catchAll, control = fetch.CatchAllControl(ctx, c.Client, res)
 	}
+	if u, err := url.Parse(reqURL); err == nil && !catchAll && !c.Probe && !bare && len(res.Hops) <= 1 && proof.Wants(u.Path) {
+		// What the answer differs from, for the path checks: already asked above.
+		if made := fetch.Compared(ctx, c.Client, res); made != nil {
+			row["answer_control"] = made
+		}
+	}
 	if catchAll {
 		// Same answer as a path that does not exist: not a page of its own.
 		row["catchall"] = true

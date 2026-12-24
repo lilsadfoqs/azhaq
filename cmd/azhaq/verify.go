@@ -27,7 +27,7 @@ type verifyFlags struct {
 }
 
 func (v *verifyFlags) register(fs *flag.FlagSet) {
-	fs.BoolVar(&v.on, "verify", false, "with the services this run confirmed: make each enumerated safe read-only verification (one fixed request a client with no credentials sends, listed by plan: Redis INFO server, MongoDB isMaster, memcached version, ZooKeeper srvr and so on, and for a web product the catalog names, one GET of the page or API call its docs say anyone may read: OpenTSDB /api/config, Elasticsearch /_cluster/health, etcd /health and so on; with -advisories, each advisory lead is labelled from its confirmation read) and label the results proved, handshake, version-read, version-only or conditional, each with the exact request sent and an excerpt of the answer; every read goes through the scope, run's -deny-path (for the advisory GET), -max-requests, the pace, the kill file and the ledger; no payload, no credential, no write and no request that tries to trigger an issue")
+	fs.BoolVar(&v.on, "verify", false, "with the services this run confirmed: make each enumerated safe read-only verification (one fixed request a client with no credentials sends, listed by plan: Redis INFO server, MongoDB isMaster, memcached version, ZooKeeper srvr and so on, and for a web product the catalog names, one GET of the page or API call its docs say anyone may read: OpenTSDB /api/config, Elasticsearch /_cluster/health, etcd /health and so on; with -advisories, each advisory lead is labelled from its confirmation read) and label the results observed, handshake, version-read, version-only or conditional, each with the exact request sent and an excerpt of the answer; every read goes through the scope, run's -deny-path (for the advisory GET), -max-requests, the pace, the kill file and the ledger; no payload, no credential, no write and no request that tries to trigger an issue")
 }
 
 // verifyStage is the whole of -verify after a run. The data-store
@@ -113,11 +113,13 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 	if other := failed - len(silent); other > 0 {
 		failures = append(failures, engine.Failure{Collector: "azhaq-verify", Error: "a verification read got no answer", Count: other, Retryable: true})
 	}
-	var proved, handshake, versionRead, versionOnly, conditional int
+	var proved, observed, handshake, versionRead, versionOnly, conditional int
 	for _, r := range results {
 		switch r.Label {
 		case verify.Proved:
 			proved++
+		case verify.Observed:
+			observed++
 		case verify.Handshake:
 			handshake++
 		case verify.VersionRead:
@@ -128,10 +130,10 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 			conditional++
 		}
 	}
-	note = fmt.Sprintf("verify: %d results (%d proved, %d handshake, %d version-read, %d version-only, %d conditional) from the enumerated read-only checks; each result is a stored verify row and a line of the output, carries the exact request sent and an excerpt of the answer, and proved names that read only, never exploitability",
-		len(results), proved, handshake, versionRead, versionOnly, conditional)
+	note = fmt.Sprintf("verify: %d results (%d proved, %d observed, %d handshake, %d version-read, %d version-only, %d conditional) from the enumerated read-only checks; each result is a stored verify row and a line of the output, carries the exact request sent and an excerpt of the answer, and proved and observed name what was answered only, never exploitability",
+		len(results), proved, observed, handshake, versionRead, versionOnly, conditional)
 	if p := run.plain; p.answered > 0 {
-		note += fmt.Sprintf("; plain reads: %d answered, %d proved, %d not open (401 or 403)", p.answered, p.proved, p.notOpen)
+		note += fmt.Sprintf("; plain reads: %d answered, %d observed, %d not open (401 or 403)", p.answered, p.observed, p.notOpen)
 	}
 	if askedAgain > 0 {
 		note += fmt.Sprintf("; %d verification reads got no answer and were sent again; %d of them then answered", askedAgain, answeredAgain)
@@ -157,7 +159,7 @@ func verifyStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 // plainReads is the catalog's one GET of each web product a run confirmed
 // (internal/verify's reads_http.go), sent with no credential through egress:
 // the scope, -deny-path, the budget, the pace, the kill file and the ledger.
-// A read whose answer shows the product's own content is a proved
+// A read whose answer shows the product's own content is an observed
 // unauthenticated-read, given to keep; one that is refused, or shows something
 // else, is no result. onErr is told of each read that was not answered, for the
 // caller to sort by cause. done holds the origin and read already asked:
@@ -171,7 +173,7 @@ func plainReads(ctx context.Context, obs []types.StoredObservation, command stri
 
 // plainTally counts the plain reads that were answered, how many showed the
 // product's content and how many were refused with a 401 or a 403.
-type plainTally struct{ answered, proved, notOpen int }
+type plainTally struct{ answered, observed, notOpen int }
 
 func newPlainDoer() verify.HTTPDoer {
 	client := egress.TargetClient(egress.TargetOptions{Timeout: 15 * time.Second})
@@ -223,9 +225,9 @@ func plainRead(ctx context.Context, doer verify.HTTPDoer, svc advisory.Service, 
 			}
 			continue
 		}
-		tally.proved++
+		tally.observed++
 		r := verify.Result{
-			Kind: verify.KindUnauthenticatedRead, Label: verify.Proved,
+			Kind: verify.KindUnauthenticatedRead, Label: verify.Observed,
 			Host: svcHost(svc), Port: svc.Port, Target: svc.Target(),
 			Service: svc.Service, Product: svc.Product, Version: svc.Version,
 			URL: svc.Origin + u.Path, Request: request, Evidence: evidence,
@@ -274,6 +276,15 @@ func verifyResultsOf(obs []types.StoredObservation) []verify.Result {
 				// Stored before handshake was a label: an opening that read no
 				// data, as it is now named.
 				r.Label = verify.Handshake
+			}
+			if verify.ReadsNoData(r.Request) {
+				// Stored as a read: the greeting anyone is sent.
+				r.Kind, r.Label = verify.KindUnauthenticatedHandshake, verify.Handshake
+				r.Severity = verify.SeverityOf(r)
+			}
+			if r.Label == verify.Proved && (r.Proof == nil || !r.Proof.Control.Complete()) {
+				// Stored before proved asked for a control.
+				r.Label = verify.Observed
 			}
 			r.Severity = hunt.Cap(r.Label, r.Kind, r.Severity)
 			out = append(out, r)

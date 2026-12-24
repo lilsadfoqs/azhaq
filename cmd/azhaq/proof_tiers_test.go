@@ -311,7 +311,7 @@ func TestEveryFindingKindHasAProofThatReproduces(t *testing.T) {
 	res, err := check.Execute(context.Background(), svc, func(ctx context.Context, host, ip string, p int) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(ip, strconv.Itoa(p)))
 	})
-	if err != nil || res.Label != verify.Proved || res.Proof == nil {
+	if err != nil || res.Label != verify.Observed || res.Proof == nil {
 		t.Fatalf("verify: %+v %v", res, err)
 	}
 	vraw, _ := json.Marshal(res)

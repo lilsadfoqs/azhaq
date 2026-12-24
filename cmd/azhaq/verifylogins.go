@@ -102,7 +102,7 @@ func loginsStage(ctx context.Context, st *store.Store, obs []types.StoredObserva
 					lg.Logout(egress.WithAsked(cctx), doer, svc.Origin, outcome.Cookie, outcome.Body)
 				}
 				r := verify.Result{
-					Kind: verify.KindDefaultLogin, Label: verify.Proved,
+					Kind: verify.KindDefaultLogin, Label: verify.Proved, // the proof holds the two controls
 					Host: svcHost(svc), Port: svc.Port, Target: svc.Target(),
 					Service: svc.Service, Product: svc.Product, Version: svc.Version,
 					URL: svc.Origin + lg.Path, Request: outcome.Request, Evidence: outcome.Excerpt,
@@ -245,7 +245,7 @@ func tcpLoginsStage(ctx context.Context, obs []types.StoredObservation, command 
 		case out.Success:
 			c.accepted++
 			r := verify.Result{
-				Kind: verify.KindDefaultLogin, Label: verify.Proved,
+				Kind: verify.KindDefaultLogin, Label: verify.Observed, // one attempt: nothing to compare it with
 				Host: svcHost(svc), Port: svc.Port, Target: svc.Target(),
 				Service: strings.TrimSuffix(svc.Service, "?"), Product: svc.Product, Version: svc.Version,
 				Request: lg.Request, Evidence: out.Evidence, Command: command, Proof: out.Proof, Names: rdNames(rd),

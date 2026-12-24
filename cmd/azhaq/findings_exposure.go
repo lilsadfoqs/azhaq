@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/collectors/pathscol"
+	"github.com/lilsadfoqs/azhaq/internal/fetch"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/types"
 )
@@ -32,6 +33,8 @@ func exposureRecords(obs []types.StoredObservation, command string) []findingRec
 			ContentType string    `json:"content_type"`
 			Excerpt     string    `json:"excerpt"`
 			AskedAt     time.Time `json:"asked_at"`
+			// What a path that cannot exist got, which this answer differs from.
+			AnswerControl *fetch.Control `json:"answer_control"`
 		}
 		if json.Unmarshal(o.Payload, &p) != nil || p.URL == "" || p.Template == "" || seen[p.URL+"\x00"+p.Template] {
 			continue
@@ -51,7 +54,8 @@ func exposureRecords(obs []types.StoredObservation, command string) []findingRec
 		if pr.Excerpt == "" {
 			pr.Excerpt = "(empty)"
 		}
-		out = append(out, findingRecord{Tier: proof.TierFinding, Kind: "exposed-file", Label: "proved", Severity: sev, Host: host, Port: port, URL: p.URL,
+		pr.Control = proof.Against(p.AnswerControl, p.Status, "the words of template "+p.Template)
+		out = append(out, findingRecord{Tier: proof.TierFinding, Kind: "exposed-file", Label: provedIf(pr), Severity: sev, Host: host, Port: port, URL: p.URL,
 			Template: p.Template, Request: "GET " + p.URL, Collector: pathscol.Name, Command: command, Proof: pr,
 			Evidence: fmt.Sprintf("HTTP %d %s, %s (template %s, %s): %s", p.Status, strings.TrimSpace(p.ContentType), p.Name, p.Template, p.Kind, p.Excerpt)})
 	}

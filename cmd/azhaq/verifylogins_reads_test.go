@@ -119,7 +119,7 @@ func TestVerifyOpenTSDBReadsAreFoundAndCounted(t *testing.T) {
 	stored, _ := st.Observations()
 	paths := map[string]bool{}
 	for _, r := range verifyResultsOf(stored) {
-		if r.Kind == verify.KindUnauthenticatedRead && r.Label == verify.Proved && r.Severity == "info" {
+		if r.Kind == verify.KindUnauthenticatedRead && r.Label == verify.Observed && r.Severity == "info" {
 			paths[strings.TrimPrefix(r.URL, fx.URL)] = true
 		}
 	}
@@ -299,9 +299,9 @@ func TestVerifyNexusRepositoryListIsFoundOrNoResult(t *testing.T) {
 		want  bool
 		note  string
 	}{
-		"the list":      {func(w http.ResponseWriter) { w.Write([]byte(list)) }, true, "plain reads: 1 answered, 1 proved, 0 not open (401 or 403)"},
-		"a 401":         {func(w http.ResponseWriter) { w.WriteHeader(401); w.Write([]byte(`{"error":"Unauthorized"}`)) }, false, "plain reads: 1 answered, 0 proved, 1 not open (401 or 403)"},
-		"a sign-in 200": {func(w http.ResponseWriter) { w.Write([]byte(`<html><title>Sign in</title>Sign in to Nexus</html>`)) }, false, "plain reads: 1 answered, 0 proved, 0 not open (401 or 403)"},
+		"the list":      {func(w http.ResponseWriter) { w.Write([]byte(list)) }, true, "plain reads: 1 answered, 1 observed, 0 not open (401 or 403)"},
+		"a 401":         {func(w http.ResponseWriter) { w.WriteHeader(401); w.Write([]byte(`{"error":"Unauthorized"}`)) }, false, "plain reads: 1 answered, 0 observed, 1 not open (401 or 403)"},
+		"a sign-in 200": {func(w http.ResponseWriter) { w.Write([]byte(`<html><title>Sign in</title>Sign in to Nexus</html>`)) }, false, "plain reads: 1 answered, 0 observed, 0 not open (401 or 403)"},
 	} {
 		egress.Reset()
 		fx := newLoginFixture(t, "Nexus/3.21.1-01 (OSS)", func(n int, w http.ResponseWriter, r *http.Request) {
@@ -344,7 +344,7 @@ func TestVerifyNexusRepositoryListIsFoundOrNoResult(t *testing.T) {
 			egress.Reset()
 			continue
 		}
-		if read == nil || read["label"] != "proved" || read["severity"] != "info" || !strings.Contains(fmt.Sprint(read["evidence"]), "2 repositories: maven2 1, npm 1") {
+		if read == nil || read["label"] != "observed" || read["severity"] != "info" || !strings.Contains(fmt.Sprint(read["evidence"]), "2 repositories: maven2 1, npm 1") {
 			t.Errorf("%s: row %v", name, read)
 		}
 		if strings.Contains(out+errOut, "/repository/maven-central") {

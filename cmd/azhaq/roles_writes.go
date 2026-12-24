@@ -20,6 +20,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/lazyre"
 	"github.com/lilsadfoqs/azhaq/internal/ledger"
 	"github.com/lilsadfoqs/azhaq/internal/normalize"
+	"github.com/lilsadfoqs/azhaq/internal/proof"
 	"github.com/lilsadfoqs/azhaq/internal/webextract"
 )
 
@@ -603,6 +604,13 @@ func replayWritesPaused(who map[string]identity, roles []role, reqs []writeReq, 
 				if provesCross(wr, before, after) {
 					crossed = true
 					proven = append(proven, r.name)
+					if row.ComparedWith == nil {
+						row.ComparedWith = &proof.Control{
+							Request:    fmt.Sprintf("GET %s as %s, before %s's %s", vu, w.owner, r.name, w.method),
+							Answer:     controlAnswer(before),
+							Difference: writeProof(wr, r.name, after) + "; read after it: " + controlAnswer(after),
+						}
+					}
 					proof := writeProof(wr, r.name, after)
 					if vu != w.url {
 						proof += " (read back at " + pathOf(vu) + ")"
@@ -663,6 +671,11 @@ func replayWritesPaused(who map[string]identity, roles []role, reqs []writeReq, 
 				switch out {
 				case verifyProved:
 					proven = append(proven, name)
+					for _, p := range pres[name] {
+						if p.control != nil && row.ComparedWith == nil {
+							row.ComparedWith = p.control
+						}
+					}
 					if sender.anonymous() {
 						anon[name] = true
 					}

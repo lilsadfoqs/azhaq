@@ -49,7 +49,7 @@ func TestVerifyOneReadAndOneFindingForAListenerReachedByNames(t *testing.T) {
 	if r := results[0]; r.Host != "redis.example.com" || !slices.Equal(r.Names, []string{"127.0.0.1", "redis.example.com", "www.example.com"}) {
 		t.Errorf("result host %s names %v", r.Host, r.Names)
 	}
-	if want := "1 results (1 proved"; !strings.Contains(note, want) {
+	if want := "1 results (0 proved, 1 observed"; !strings.Contains(note, want) {
 		t.Errorf("note %q, want %q", note, want)
 	}
 	stored, _ := st.Observations()
@@ -71,7 +71,7 @@ func TestVerifyOneReadAndOneFindingForAListenerReachedByNames(t *testing.T) {
 // differs stays its own.
 func TestFindingsFoldVerifyResultsOfOneListener(t *testing.T) {
 	row := func(host, excerpt string) types.StoredObservation {
-		r := verify.Result{Kind: verify.KindUnauthenticatedRead, Label: verify.Proved, Severity: "info", Host: host, Port: 6379,
+		r := verify.Result{Kind: verify.KindUnauthenticatedRead, Label: verify.Observed, Severity: "info", Host: host, Port: 6379,
 			Target: host + ":6379", Product: "Redis", Version: "5.0.7", Request: "INFO server", Evidence: excerpt,
 			Proof: &proof.Proof{ObservedAt: "2026-11-17T03:00:00Z", Method: "INFO server", Target: host + ":6379", Excerpt: excerpt,
 				ExcerptPart: "response", How: "azhaq-verify", Reproduce: "nc " + host + " 6379"}}

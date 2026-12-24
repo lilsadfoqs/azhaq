@@ -11,6 +11,7 @@ import (
 	"github.com/lilsadfoqs/azhaq/internal/httprow"
 	"github.com/lilsadfoqs/azhaq/internal/hunt"
 	"github.com/lilsadfoqs/azhaq/internal/proof"
+	"github.com/lilsadfoqs/azhaq/internal/verify"
 	"github.com/lilsadfoqs/azhaq/internal/webextract"
 	"github.com/lilsadfoqs/azhaq/types"
 )
@@ -101,7 +102,7 @@ func webFindings(rows []engine.MapEntry, obs []types.StoredObservation, answers 
 	effects, described := hunt.APIEffects(obs), describedURLs(obs)
 	var out []findingRecord
 	add := func(rec findingRecord) {
-		rec.Tier, rec.Label, rec.Command = proof.TierFinding, "proved", command
+		rec.Tier, rec.Label, rec.Command = proof.TierFinding, verify.Observed, command // one answer
 		rec.Host, rec.Port = hostPort(rec.URL)
 		if rec.Request == "" {
 			rec.Request = rec.Method + " " + rec.URL
