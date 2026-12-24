@@ -28,6 +28,7 @@ type Answer struct {
 	Type     string
 	Location string
 
+	took time.Duration
 	sum  [32]byte
 	size int
 	bin  bool
@@ -111,7 +112,9 @@ func (c *Client) Step(ctx context.Context, base *url.URL, s prints.Step, jar htt
 	return c.tries(ctx, u, func() *Answer {
 		return c.get(ctx, s.Method, u, s.Body, func(q *http.Request) {
 			for k, v := range s.Header {
-				q.Header.Set(k, v)
+				if q.Header.Set(k, v); k == "Host" {
+					q.Host = v
+				}
 			}
 			for _, k := range jar.Cookies(base) {
 				q.AddCookie(k)
@@ -165,6 +168,7 @@ func (c *Client) get(ctx context.Context, method string, u *url.URL, body string
 		req.Header = req.Header.Clone()
 		change(req)
 	}
+	begin := time.Now()
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return a
@@ -174,6 +178,7 @@ func (c *Client) get(ctx context.Context, method string, u *url.URL, body string
 		f(resp)
 	}
 	a.Body, _ = io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	a.took = time.Since(begin)
 	a.Status, a.Header, a.Location = resp.StatusCode, resp.Header, resp.Header.Get("Location")
 	a.Type, _, _ = strings.Cut(strings.ToLower(resp.Header.Get("Content-Type")), ";")
 	a.sum, a.size, a.bin = sha256.Sum256(a.Body), len(a.Body), bytes.IndexByte(a.Body[:min(len(a.Body), 512)], 0) >= 0

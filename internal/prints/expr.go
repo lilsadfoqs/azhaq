@@ -23,7 +23,7 @@ type node struct {
 	re   *regexp.Regexp
 }
 
-var reToken = regexp.MustCompile(`^\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|&&|\|\||[=!<>]=|[!<>(),]|-?\d+|[A-Za-z_]\w*)`)
+var reToken = regexp.MustCompile(`^\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|&&|\|\||[=!<>]=|[!<>(),+*]|-?\d+|[A-Za-z_]\w*)`)
 
 type parser struct {
 	rest, tok string
@@ -68,11 +68,24 @@ func (p *parser) and() node {
 }
 
 func (p *parser) compare() node {
-	n := p.single()
+	n := p.sum("+")
 	switch op := p.tok; op {
 	case "==", "!=", "<", ">", "<=", ">=":
 		p.next()
-		n = node{op: op, args: []node{n, p.single()}}
+		n = node{op: op, args: []node{n, p.sum("+")}}
+	}
+	return n
+}
+
+func (p *parser) sum(op string) node {
+	of := p.single
+	if op == "+" {
+		of = func() node { return p.sum("*") }
+	}
+	n := of()
+	for p.tok == op {
+		p.next()
+		n = node{op: op, args: []node{n, of()}}
 	}
 	return n
 }
@@ -173,6 +186,16 @@ func (n node) eval(a *Answer, head string) any {
 		return text(arg(0)) == text(arg(1))
 	case "!=":
 		return text(arg(0)) != text(arg(1))
+	case "+", "*": // of two texts, one after the other
+		a, b := arg(0), arg(1)
+		x, one := a.(int)
+		y, two := b.(int)
+		if n.op == "*" {
+			return x * y
+		} else if one && two {
+			return x + y
+		}
+		return text(a) + text(b)
 	case "<", ">", "<=", ">=":
 		x, _ := strconv.Atoi(text(arg(0)))
 		y, _ := strconv.Atoi(text(arg(1)))

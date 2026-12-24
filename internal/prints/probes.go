@@ -6,9 +6,11 @@ import (
 	_ "embed"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed probes.json.gz
@@ -34,11 +36,13 @@ type Probe struct {
 	All      bool     `json:"all"`  // each block has to fit, in order; else one is enough
 	Post     bool     `json:"post"` // it sends more than questions
 	Blocks   []*block `json:"b"`
+	Made     []*block `json:"made"` // with nobody's name and password, or without the wait: this may not fit
 }
 
 type block struct {
 	template
 	Steps  []Step `json:"r"`
+	Or     bool   `json:"or"`  // instead of the block before it
 	Whole  bool   `json:"seq"` // looked at when all steps are answered
 	Follow int    `json:"go"`
 }
@@ -57,7 +61,7 @@ var Probes = sync.OnceValue(func() []*Probe {
 })
 
 func (p *Probe) ready() bool {
-	for _, b := range p.Blocks {
+	for _, b := range slices.Concat(p.Blocks, p.Made) {
 		if !b.ready() {
 			return false
 		}
@@ -78,16 +82,20 @@ func (p *Probe) Fits(known map[string]string, ask func(Step) *Answer) (last Step
 	for k, v := range known {
 		vars[k] = v
 	}
-	for _, b := range p.Blocks {
-		fits, answered := false, false
-		if last, fits, answered = b.fits(vars, ask); !answered {
-			return last, false
+	for i := 0; i < len(p.Blocks); {
+		next := i + 1
+		for next < len(p.Blocks) && p.Blocks[next].Or {
+			next++
 		}
-		if fits && !p.All {
-			return last, true
+		fits := false
+		for ; i < next && !fits; i++ {
+			answered := false
+			if last, fits, answered = p.Blocks[i].fits(vars, ask); !answered {
+				return last, false
+			}
 		}
-		if !fits && p.All {
-			return last, false
+		if i = next; fits != p.All {
+			return last, fits
 		}
 	}
 	return last, p.All
@@ -99,6 +107,10 @@ func (b *block) fits(vars map[string]string, ask func(Step) *Answer) (s Step, ok
 		fill := func(x string) string {
 			return reBlank.ReplaceAllStringFunc(x, func(m string) string {
 				v, ok := vars[m[2:len(m)-2]]
+				if in, now := strings.CutPrefix(m[2:len(m)-2], "unix_time_"); now {
+					n, err := strconv.Atoi(in)
+					v, ok = strconv.FormatInt(time.Now().Unix()+int64(n), 10), err == nil
+				}
 				blank = blank || !ok
 				return v
 			})
@@ -128,6 +140,7 @@ func (b *block) fits(vars map[string]string, ask func(Step) *Answer) (s Step, ok
 		if b.Whole {
 			vars["body"+n], vars["header"+n], vars["all_headers"+n] = string(a.Body), head, head
 			vars["response"+n], vars["status_code"+n] = head+"\n"+string(a.Body), strconv.Itoa(a.Status)
+			vars["duration"+n] = a.Vars["duration"]
 			for _, k := range []string{"content_type", "location", "server", "set_cookie", "content_length"} {
 				vars[k+n] = strings.Join(a.Header.Values(strings.ReplaceAll(k, "_", "-")), "\n")
 			}
@@ -136,7 +149,7 @@ func (b *block) fits(vars map[string]string, ask func(Step) *Answer) (s Step, ok
 				continue
 			}
 		}
-		a.Vars = vars
+		vars["duration"], a.Vars = a.Vars["duration"], vars
 		if len(b.M) == 0 && told || len(b.M) > 0 && b.template.fits(a, head) {
 			return do, true, true
 		}
@@ -161,7 +174,7 @@ func (p *Probe) Elsewhere(word func(int) string) (other *Probe, back *strings.Re
 	}
 	q.Blocks = nil
 	for _, b := range p.Blocks {
-		c := &block{Steps: make([]Step, len(b.Steps)), Whole: b.Whole, Follow: b.Follow}
+		c := &block{Steps: make([]Step, len(b.Steps)), Whole: b.Whole, Follow: b.Follow, Or: b.Or}
 		c.template.M, c.template.X, c.template.And = b.M, b.X, b.And
 		for i, s := range b.Steps {
 			route, query, asks := strings.Cut(s.Path, "?")
@@ -187,6 +200,17 @@ func (p *Probe) Elsewhere(word func(int) string) (other *Probe, back *strings.Re
 	return &q, strings.NewReplacer(pairs...)
 }
 
+// Control is the same probe with nobody's name and password, or without the
+// wait it asks for; nil when it has neither.
+func (p *Probe) Control() *Probe {
+	if len(p.Made) == 0 {
+		return nil
+	}
+	q := *p
+	q.Blocks, q.Made = p.Made, nil
+	return &q
+}
+
 // Quiet is what is left of a probe that only asks questions, nil when that
 // shows nothing. Steps that stand by themselves are kept.
 func (p *Probe) Quiet() *Probe {
@@ -194,9 +218,19 @@ func (p *Probe) Quiet() *Probe {
 		return p
 	}
 	q := *p
-	q.Blocks, q.Post = nil, false
-	for _, b := range p.Blocks {
-		c := &block{Whole: b.Whole, Follow: b.Follow}
+	q.Post = false
+	if q.Blocks = p.quiet(p.Blocks); len(q.Blocks) == 0 {
+		return nil
+	}
+	if q.Made = p.quiet(p.Made); len(p.Made) > 0 && len(q.Made) == 0 {
+		return nil
+	}
+	return &q
+}
+
+func (p *Probe) quiet(blocks []*block) (out []*block) {
+	for _, b := range blocks {
+		c := &block{Whole: b.Whole, Follow: b.Follow, Or: b.Or}
 		c.template.M, c.template.X, c.template.And = b.M, b.X, b.And
 		for _, s := range b.Steps {
 			if s.Method == "GET" || s.Method == "HEAD" || s.Method == "OPTIONS" {
@@ -206,13 +240,10 @@ func (p *Probe) Quiet() *Probe {
 		if n := len(c.Steps); n < len(b.Steps) && (p.All || b.Whole || len(b.X) > 0) {
 			return nil
 		} else if n > 0 {
-			q.Blocks = append(q.Blocks, c)
+			out = append(out, c)
 		}
 	}
-	if len(q.Blocks) == 0 {
-		return nil
-	}
-	return &q
+	return out
 }
 
 // Same: both send the same.

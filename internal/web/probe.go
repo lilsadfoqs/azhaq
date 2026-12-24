@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/lilsadfoqs/azhaq/internal/prints"
@@ -58,6 +59,7 @@ func (r *Run) probe(ctx context.Context, base *url.URL, p *prints.Probe) bool {
 		s, ok := p.Fits(known, func(s prints.Step) *prints.Answer {
 			s.Path = dir + s.Path
 			a := r.Client.Step(ctx, base, s, jar)
+			took := map[string]string{"duration": strconv.Itoa(int(a.took.Seconds()))}
 			for n := 0; n < s.Follow && a.Status/100 == 3 && a.Location != ""; n++ {
 				to, err := base.Parse(a.Location)
 				if err != nil || r.In != nil && !r.In(to) {
@@ -69,7 +71,7 @@ func (r *Run) probe(ctx context.Context, base *url.URL, p *prints.Probe) bool {
 				return nil
 			}
 			if back == nil {
-				return &prints.Answer{Path: s.Path, Status: a.Status, Header: a.Header, Body: a.Body}
+				return &prints.Answer{Path: s.Path, Status: a.Status, Header: a.Header, Body: a.Body, Vars: took}
 			}
 			h := http.Header{}
 			for k, v := range a.Header {
@@ -77,7 +79,7 @@ func (r *Run) probe(ctx context.Context, base *url.URL, p *prints.Probe) bool {
 					h.Add(k, back.Replace(x))
 				}
 			}
-			return &prints.Answer{Path: s.Path, Status: a.Status, Header: h, Body: []byte(back.Replace(string(a.Body)))}
+			return &prints.Answer{Path: s.Path, Status: a.Status, Header: h, Body: []byte(back.Replace(string(a.Body))), Vars: took}
 		})
 		return s, last, ok
 	}
@@ -93,6 +95,11 @@ func (r *Run) probe(ctx context.Context, base *url.URL, p *prints.Probe) bool {
 			return &prints.Answer{Path: s.Path, Status: usual.Status, Header: usual.Header, Body: usual.Body}
 		}); ok {
 			return false
+		}
+	}
+	if none := p.Control(); none != nil {
+		if _, _, ok = try(none, nil); ok {
+			return false // it lets anybody in, or is slow by itself
 		}
 	}
 	if _, _, ok = try(p, nil); !ok {

@@ -18,7 +18,7 @@ Every fact is one line of JSON on standard output, with the command that shows i
 | `open` | what stands open and should not, `name` and `severity` as its template rates it |
 | `hole` | known holes: by the version (`rule` is `version`; `exploited` are those known to have been used), or shown by the target's answer (`rule` is the template). `anywhere` marks an answer that a made-up address gets as well |
 
-Two things are only done when asked for: `-probe` sends the requests that show known holes, and `-post` tries names of parameters in POST bodies and lets `-probe` send requests that write. Use them where the rules of the target allow it.
+Two things are only done when asked for: `-probe` sends the requests that show known holes and tries factory passwords (each is told only when a made-up one does not open the door as well), and `-post` tries names of parameters in POST bodies and lets `-probe` send requests that write. Use them where the rules of the target allow it.
 
 ## How it is measured
 

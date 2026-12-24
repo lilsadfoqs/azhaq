@@ -87,6 +87,24 @@ func TestProbe(t *testing.T) {
 	}
 }
 
+func TestExprSums(t *testing.T) {
+	a := &Answer{Status: 200, Header: http.Header{"X-Two": {"12"}}, Vars: map[string]string{"major": "6.2", "patch": "3"}}
+	for x, want := range map[string]bool{
+		`to_number(x_two) == to_number("3") * to_number("4")`: true,
+		`to_number(x_two) == 5 + 6`:                           false,
+		`status_code + 1 == 201 && x_two == "12"`:             true,
+		`compare_versions(major + "." + patch, ">= 6.2.3")`:   true,
+		`compare_versions(major + "." + patch, "< 6.2.3")`:    false,
+	} {
+		n, err := parseExpr(x)
+		if err != nil {
+			t.Errorf("%s: %v", x, err)
+		} else if got := truth(n.eval(a, "")); got != want {
+			t.Errorf("%s is %v", x, got)
+		}
+	}
+}
+
 func TestProbeOfSeveralAnswers(t *testing.T) {
 	n, err := parseExpr(`status_code_1 == 200 && contains(body_1, "one") && contains(body_2, "two") && compare_versions(version, "<= 3.1")`)
 	if err != nil {
@@ -104,6 +122,25 @@ func TestProbeOfSeveralAnswers(t *testing.T) {
 		})
 		if ok != want {
 			t.Errorf("%s: %v", body, ok)
+		}
+	}
+}
+
+// One and (two or three): of a group one is enough, and each group has to fit.
+func TestProbeGroups(t *testing.T) {
+	one := func(path string, or bool) *block {
+		return &block{Or: or, Steps: []Step{{Method: "GET", Path: path}}, template: ready(words("", "yes"))}
+	}
+	p := &Probe{All: true, Blocks: []*block{one("/1", false), one("/2", false), one("/3", true), one("/4", false)}}
+	for yes, want := range map[string]bool{"/1 /3 /4": true, "/1 /2 /4": true, "/1 /4": false, "/1 /2 /3": false, "/2 /3 /4": false} {
+		if _, ok := p.Fits(nil, func(s Step) *Answer {
+			body := "no"
+			if strings.Contains(yes, s.Path) {
+				body = "yes"
+			}
+			return &Answer{Status: 200, Header: http.Header{}, Body: []byte(body)}
+		}); ok != want {
+			t.Errorf("%s: %v", yes, ok)
 		}
 	}
 }

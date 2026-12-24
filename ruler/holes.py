@@ -162,14 +162,19 @@ def stands(url, seen):
 
 
 def probes():
-    """What azhaq can send for each numbered hole."""
-    with gzip.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "internal", "prints", "probes.json.gz")) as f:
-        out = {}
+    """What azhaq can send for each numbered hole, and which it can tell by a
+    version."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "left.json")) as f:
+        out = {c: "no probe: " + why for c, why in json.load(f).items()}
+    with gzip.open(os.path.join(here, "..", "internal", "prints", "holes.json.gz")) as f:
+        numbered = {"CVE-" + h[0] for hs in json.load(f).values() for h in hs}
+    with gzip.open(os.path.join(here, "..", "internal", "prints", "probes.json.gz")) as f:
         for p in json.load(f):
             asks = all(r["m"] in ("GET", "HEAD", "OPTIONS") for b in p["b"] for r in b["r"])
             for c in p.get("cve") or []:
                 out[c] = "a probe that asks" if asks or out.get(c) == "a probe that asks" else "a probe that writes"
-        return out
+        return out, numbered
 
 
 def count(src, facts, truth, name=""):
@@ -199,8 +204,8 @@ def count(src, facts, truth, name=""):
     by_o = {n: {spot(u) for u in j["open"] if spot(u) and stands(u, seen)} for n, j in tools.items()}
     ref_h, ref_o = set().union(*by_h.values()), set().union(*by_o.values())
     kinds = collections.Counter(seen[s] for s in ref_o - mine)
-    can = probes()
-    signs = collections.Counter("%s; %s; %s" % (" and ".join(sorted(n for n, x in by_h.items() if k in x)) or "no tool names it", can.get(k[1], "no probe"),
+    can, numbered = probes()
+    signs = collections.Counter("%s; %s; %s version data; %s" % (" and ".join(sorted(n for n, x in by_h.items() if k in x)) or "no tool names it", can.get(k[1], "no template"), "in the" if k[1] in numbered else "not in the",
                                                 "a version is told there" if True in versions[k[0]] else "a product is told there" if versions[k[0]] else "nothing is told there") for k in real - holes)
     print(json.dumps({"name": name, "signs": dict(signs), "shown": dict(shown), "holes": len(real), "holes_others": len(ref_h), "holes_has": len(real & holes), "holes_missing": len(ref_h - holes), "holes_more": len(holes - real),
                       "holes_more_others": {n: len(set(map(tuple, j["holes"])) - real) for n, j in tools.items()},

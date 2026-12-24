@@ -1022,3 +1022,67 @@ func TestSessionsInLinks(t *testing.T) {
 		t.Errorf("%d requests for a site of two pages: %v", asked, got)
 	}
 }
+
+// A factory password is one only where nobody's does not open the door as
+// well, and a wait shows something only where the same without it is quick.
+func TestProbeControls(t *testing.T) {
+	var probes []*prints.Probe
+	for _, p := range prints.Probes() {
+		if p.ID == "CVE-2020-11530" || p.ID == "activemq-default-login" {
+			probes = append(probes, p)
+		}
+	}
+	if len(probes) != 2 {
+		t.Fatalf("%d probes", len(probes))
+	}
+	holes := func(door func(user, pass string) bool, wait func(query string) time.Duration) (out []string) {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+			user, pass, _ := q.BasicAuth()
+			switch {
+			case q.URL.Path == "/":
+				fmt.Fprint(w, "hello")
+			case q.URL.Path == "/admin/" && door(user, pass):
+				fmt.Fprint(w, "Welcome to the Apache ActiveMQ Console of <b>x</b><h2>Broker</h2>")
+			case q.URL.Path == "/wp-content/plugins/chopslider/get_script/index.php":
+				time.Sleep(wait(q.URL.RawQuery))
+				w.Header().Set("Content-Type", "application/javascript")
+				fmt.Fprint(w, "$(document).ready(function()")
+			default:
+				w.WriteHeader(404)
+			}
+		}))
+		defer s.Close()
+		u, _ := url.Parse(s.URL + "/")
+		var b bytes.Buffer
+		r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Probes: probes, In: func(x *url.URL) bool { return x.Host == u.Host }}
+		r.Do(context.Background(), u)
+		for d := json.NewDecoder(&b); ; {
+			var f Fact
+			if d.Decode(&f) != nil {
+				slices.Sort(out)
+				return out
+			}
+			if f.Kind == "hole" {
+				out = append(out, f.Rule)
+			}
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		got := holes(func(user, pass string) bool { return user == "admin" && pass == "admin" }, func(q string) time.Duration {
+			if strings.Contains(q, "SLEEP(6)") {
+				return 6 * time.Second
+			}
+			return 0
+		})
+		if want := []string{"CVE-2020-11530", "activemq-default-login"}; !slices.Equal(got, want) {
+			t.Errorf("%v, not %v", got, want)
+		}
+	})
+	wg.Go(func() {
+		if got := holes(func(string, string) bool { return true }, func(string) time.Duration { return 6100 * time.Millisecond }); len(got) > 0 {
+			t.Errorf("%v of a server that is slow and lets anybody in", got)
+		}
+	})
+	wg.Wait()
+}

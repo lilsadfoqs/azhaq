@@ -56,7 +56,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	rate := fs.Float64("rate", 0, "requests a second (0: as fast as the target answers)")
 	limit := fs.Duration("time", 30*time.Minute, "stop after this long and say what was not asked")
 	post := fs.Bool("post", false, "try names of parameters in POST bodies as well; this may leave data behind")
-	probe := fs.Bool("probe", false, "send what shows known holes, some 2,700 requests a web server, for targets whose rules allow that; with -post also those that write")
+	probe := fs.Bool("probe", false, "send what shows known holes and try factory passwords, some 4,000 requests a web server, for targets whose rules allow that; with -post also what writes")
 	sites := fs.Bool("sites", false, "with *.example.com: look at the front page of every name found, over https and http")
 	threads := fs.Int("threads", 40, "requests in flight")
 	ua := fs.String("ua", "", "User-Agent")
