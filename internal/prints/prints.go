@@ -25,6 +25,7 @@ type Answer struct {
 	Status int
 	Header http.Header
 	Body   []byte
+	Vars   map[string]string // what earlier answers held, by name
 }
 
 // Found is a product an answer tells, with its version when it says one.
@@ -50,6 +51,7 @@ type matcher struct {
 }
 
 type extractor struct {
+	Name  string   `json:"n"`
 	Re    []string `json:"re"`
 	Group int      `json:"g"`
 	Part  string   `json:"p"`
@@ -322,6 +324,9 @@ func header(h http.Header) string {
 }
 
 func part(name string, a *Answer, head string) string {
+	if v, ok := a.Vars[name]; ok {
+		return v
+	}
 	switch name {
 	case "", "body", "body_1":
 		return string(a.Body)

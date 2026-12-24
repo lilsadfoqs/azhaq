@@ -803,3 +803,85 @@ func TestParametersOfAnAddressThatIsNotThere(t *testing.T) {
 		t.Errorf("%v, not %v", got["param"], want)
 	}
 }
+
+// A known hole is told when it shows twice and only where it belongs.
+func TestProbes(t *testing.T) {
+	var raw atomic.Value
+	page := func(w http.ResponseWriter, q *http.Request) {
+		switch {
+		case strings.HasPrefix(q.RequestURI, "/cgi-bin/.%2e/"):
+			raw.Store(q.RequestURI)
+			fmt.Fprint(w, "root:x:0:0:root:/root:/bin/bash")
+		case q.URL.Path == "/":
+			fmt.Fprint(w, "hello")
+		default:
+			w.WriteHeader(404)
+		}
+	}
+	probes := []*prints.Probe{}
+	for _, p := range prints.Probes() {
+		if p.ID == "CVE-2021-41773" || len(probes) < 30 && !p.Post {
+			probes = append(probes, p)
+		}
+	}
+	find := func(h http.HandlerFunc) (out []Fact) {
+		s := httptest.NewServer(h)
+		defer s.Close()
+		u, _ := url.Parse(s.URL + "/")
+		var b bytes.Buffer
+		r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Probes: probes, In: func(x *url.URL) bool { return x.Host == u.Host }}
+		r.Do(context.Background(), u)
+		for d := json.NewDecoder(&b); ; {
+			var f Fact
+			if d.Decode(&f) != nil {
+				return out
+			}
+			if f.Kind == "hole" {
+				out = append(out, f)
+			}
+		}
+	}
+	got := find(page)
+	t.Logf("%+v, sent %v", got, raw.Load())
+	if len(got) == 0 || got[0].CVE == nil || got[0].Anywhere || !strings.Contains(got[0].Check, "--path-as-is") {
+		t.Errorf("%+v", got)
+	}
+	if got = find(func(w http.ResponseWriter, q *http.Request) {
+		fmt.Fprint(w, "root:x:0:0:root:/root:/bin/bash ", q.RequestURI)
+	}); len(got) > 0 {
+		t.Errorf("%d holes of a server that says so to all", len(got))
+	}
+	got = find(func(w http.ResponseWriter, q *http.Request) {
+		if strings.Contains(q.RequestURI, "/.%2e/") {
+			fmt.Fprint(w, "root:x:0:0:root:/root:/bin/bash")
+		} else {
+			w.WriteHeader(404)
+		}
+	})
+	if len(got) == 0 || len(got) > 5 {
+		t.Errorf("%d holes of a server with a way out of every directory", len(got))
+	}
+	for _, f := range got {
+		if !f.Anywhere || f.CVE != nil {
+			t.Errorf("%+v", f)
+		}
+	}
+}
+
+func TestExact(t *testing.T) {
+	base, _ := url.Parse("http://example.com/")
+	for in, want := range map[string]string{
+		"/a/..%2f..%2fetc":        "/a/..%2f..%2fetc",
+		"/a/../../etc/passwd":     "/a/../../etc/passwd",
+		"/%%32%65/x?a=<b> c":      "/%%32%65/x?a=%3Cb%3E%20c",
+		"/a<b>%2f":                "/a%3Cb%3E%2f",
+		"/x;y=1/%c0%ae/?q=a#gone": "/x;y=1/%c0%ae/?q=a",
+	} {
+		if got := exact(base, in).RequestURI(); got != want {
+			t.Errorf("%s is sent as %s, not %s", in, got, want)
+		}
+	}
+	if got := exact(base, "//etc/passwd").RequestURI(); got != "http://example.com//etc/passwd" {
+		t.Error(got)
+	}
+}

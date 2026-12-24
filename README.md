@@ -8,6 +8,17 @@ The only recon tool you need. This branch is a new start; it finds the names und
 
 Every fact is one line of JSON on standard output, with the command that shows it again. The last line says what was asked, what each rule found, and what was not asked.
 
+| `kind` | What it says |
+|---|---|
+| `name` | a name under the domain, with its addresses |
+| `port`, `product` | an open port; a product, and its version when something says it |
+| `route`, `file`, `client-route` | an address that is there; `client-route` is one that only the browser tells apart |
+| `param` | names a page takes, in the query, in a form or (`in`) in JSON |
+| `open` | what stands open and should not, `name` and `severity` as its template rates it |
+| `hole` | known holes: by the version (`rule` is `version`; `exploited` are those known to have been used), or shown by the target's answer (`rule` is the template). `anywhere` marks an answer that a made-up address gets as well |
+
+Two things are only done when asked for: `-probe` sends the requests that show known holes, and `-post` tries names of parameters in POST bodies and lets `-probe` send requests that write. Use them where the rules of the target allow it.
+
 ## How it is measured
 
 The ruler answers one question: after azhaq ran once, which confirmed facts do the other tools still have that azhaq does not? The aim is none. `ruler/web.py` reads routes, `ruler/names.py` names, `ruler/hosts.py` machines, `ruler/params.py` parameters and `ruler/holes.py` what stands open and known holes.
@@ -21,4 +32,4 @@ The ruler answers one question: after azhaq ran once, which confirmed facts do t
 
 ## Data of others
 
-`internal/web/words.txt` is `common.txt`, `long.txt` is taken from `raft-medium-directories.txt`, `params.txt` is `burp-parameter-names.txt`, and `internal/names/words.txt` is `subdomains-top1million-110000.txt`, all of [SecLists](https://github.com/danielmiessler/SecLists), MIT, copyright Daniel Miessler. `known.txt` and `rare.txt` are the paths that [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates) ask for, MIT, copyright ProjectDiscovery, Inc. `internal/prints/prints.json.gz`, which tells products by their answers, is made by `gen.py` beside it from nuclei-templates and from the technology list of [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo), MIT, copyright ProjectDiscovery, Inc, and from the fingerprints of [Recog](https://github.com/rapid7/recog), BSD-2-Clause, copyright Rapid7 (`internal/prints/RECOG-COPYING`). `internal/prints/holes.json.gz`, the known holes of those products by version, is made by `holes.py` from the feeds of the [National Vulnerability Database](https://nvd.nist.gov/), which are in the public domain; NVD does not endorse this program. The names in `internal/web/more.txt`, and the last 1,918 of those in `params.txt`, were counted by `internal/web/gen/names.py` in the index of [Common Crawl](https://commoncrawl.org/) and in the nuclei templates.
+`internal/web/words.txt` is `common.txt`, `long.txt` is taken from `raft-medium-directories.txt`, `params.txt` is `burp-parameter-names.txt`, and `internal/names/words.txt` is `subdomains-top1million-110000.txt`, all of [SecLists](https://github.com/danielmiessler/SecLists), MIT, copyright Daniel Miessler. `known.txt` and `rare.txt` are the paths that [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates) ask for, MIT, copyright ProjectDiscovery, Inc. `internal/prints/prints.json.gz`, which tells products by their answers, is made by `gen.py` beside it from nuclei-templates and from the technology list of [wappalyzergo](https://github.com/projectdiscovery/wappalyzergo), MIT, copyright ProjectDiscovery, Inc, and from the fingerprints of [Recog](https://github.com/rapid7/recog), BSD-2-Clause, copyright Rapid7 (`internal/prints/RECOG-COPYING`). `internal/prints/probes.json.gz`, the requests that show known holes, is made by `probes.py` from nuclei-templates. `internal/prints/holes.json.gz`, the known holes of those products by version, is made by `holes.py` from the feeds of the [National Vulnerability Database](https://nvd.nist.gov/), which are in the public domain; NVD does not endorse this program. The names in `internal/web/more.txt`, and the last 1,918 of those in `params.txt`, were counted by `internal/web/gen/names.py` in the index of [Common Crawl](https://commoncrawl.org/) and in the nuclei templates.

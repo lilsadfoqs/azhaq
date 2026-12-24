@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/lilsadfoqs/azhaq/internal/prints"
 )
 
 const maxBody = 5 << 20 // a choice
@@ -100,12 +102,32 @@ func (c *Client) Get(ctx context.Context, u *url.URL) *Answer { return c.Ask(ctx
 
 // Ask asks once, and again after a failure or a request to slow down.
 func (c *Client) Ask(ctx context.Context, method string, u *url.URL, body string) *Answer {
+	return c.tries(ctx, u, func() *Answer { return c.get(ctx, method, u, body, nil) })
+}
+
+// Step sends one step of a probe as it is written.
+func (c *Client) Step(ctx context.Context, base *url.URL, s prints.Step, jar http.CookieJar) *Answer {
+	u := exact(base, s.Path)
+	return c.tries(ctx, u, func() *Answer {
+		return c.get(ctx, s.Method, u, s.Body, func(q *http.Request) {
+			for k, v := range s.Header {
+				q.Header.Set(k, v)
+			}
+			for _, k := range jar.Cookies(base) {
+				q.AddCookie(k)
+			}
+			q.URL = u
+		}, func(p *http.Response) { jar.SetCookies(base, p.Cookies()) })
+	})
+}
+
+func (c *Client) tries(ctx context.Context, u *url.URL, one func() *Answer) *Answer {
 	var a *Answer
 	for try := 0; try < 3; try++ {
 		if c.turn(ctx) != nil {
 			return &Answer{URL: u}
 		}
-		a = c.get(ctx, method, u, body)
+		a = one()
 		switch {
 		case a.Status == 429 || a.Status == 503 && a.Header.Get("Retry-After") != "":
 			wait := time.Duration(1<<try) * time.Second
@@ -120,9 +142,13 @@ func (c *Client) Ask(ctx context.Context, method string, u *url.URL, body string
 	return a
 }
 
-func (c *Client) get(ctx context.Context, method string, u *url.URL, body string) *Answer {
+func (c *Client) get(ctx context.Context, method string, u *url.URL, body string, change func(*http.Request), then ...func(*http.Response)) *Answer {
 	a := &Answer{URL: u, Header: http.Header{}}
-	req, err := http.NewRequestWithContext(ctx, method, u.String(), strings.NewReader(body))
+	at := u.String()
+	if u.Opaque != "" {
+		at = u.Scheme + "://" + u.Host
+	}
+	req, err := http.NewRequestWithContext(ctx, method, at, strings.NewReader(body))
 	if err != nil {
 		return a
 	}
@@ -135,11 +161,18 @@ func (c *Client) get(ctx context.Context, method string, u *url.URL, body string
 	if h := c.Header.Get("Host"); h != "" {
 		req.Host = h
 	}
+	if change != nil {
+		req.Header = req.Header.Clone()
+		change(req)
+	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return a
 	}
 	defer resp.Body.Close()
+	for _, f := range then {
+		f(resp)
+	}
 	a.Body, _ = io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	a.Status, a.Header, a.Location = resp.StatusCode, resp.Header, resp.Header.Get("Location")
 	a.Type, _, _ = strings.Cut(strings.ToLower(resp.Header.Get("Content-Type")), ";")

@@ -26,6 +26,7 @@ type Fact struct {
 	Severity string   `json:"severity,omitempty"`  // as the template rates it
 	CVE      []string `json:"cve,omitempty"`       // known holes of the version, those that were used first
 	Used     []string `json:"exploited,omitempty"` // of those, the ones known to have been used
+	Anywhere bool     `json:"anywhere,omitempty"`  // a made-up address answers so too: it is no hole of a known product
 	Rule     string   `json:"rule"`                // the rule that asked
 	From     string   `json:"from,omitempty"`      // the answer that led to it
 	Check    string   `json:"check,omitempty"`

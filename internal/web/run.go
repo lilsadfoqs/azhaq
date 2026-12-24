@@ -70,6 +70,7 @@ var before = map[string]tally{
 	"listen alike":       {Asked: 400, Paid: 1},  // chosen: after those
 	"listen singly":      {Asked: 1000, Paid: 1}, // chosen: here an ask is a name
 	"listen more":        {Asked: 800, Paid: 1},  // chosen: last, one is some two hundred requests
+	"probe":              {Asked: 6000, Paid: 1}, // chosen: after what tells a product
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
 	"long":               {Asked: 26450, Paid: 1},
@@ -119,6 +120,7 @@ type ask struct {
 	from  string
 	tries int      // times it was put back because the target was unwell
 	h     *hearing // of a name that is asked by itself
+	probe *prints.Probe
 }
 
 // A group is a set of asks that are expected to pay alike.
@@ -149,6 +151,7 @@ type Run struct {
 	Threads  int
 	In       func(*url.URL) bool // what belongs to the target
 	Prints   *prints.Set         // tells products by answers; nil: do not
+	Probes   []*prints.Probe     // that show known holes; nil: do not
 	Names    []string            // of parameters, tried on each page; nil: do not
 	More     []string            // rarer ones, tried after everything else
 	Post     bool                // try them in the body of a POST as well
@@ -232,6 +235,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 		}
 		r.dirs(u, true)
 	}
+	r.probes(start)
 	r.mu.Unlock()
 	stop := context.AfterFunc(ctx, func() { r.mu.Lock(); r.over = true; r.cond.Broadcast(); r.mu.Unlock() })
 	defer stop()
@@ -336,6 +340,8 @@ func (r *Run) score(x *group) float64 {
 		limit = silent
 	case "listen singly":
 		limit = len(r.Names) + len(r.More) // all of them
+	case "probe":
+		limit = len(r.Probes) + 1
 	}
 	if x.dir == nil && (len(x.asks) == 0 || x.dry >= limit) || x.dir != nil && x.next >= len(x.names) {
 		return -1
@@ -406,7 +412,7 @@ func (r *Run) take(g *group) (a ask) {
 		r.seen[address(&u)] = true
 	} else {
 		a, g.asks = g.asks[0], g.asks[1:]
-		if !strings.HasPrefix(g.rule, "listen") {
+		if !own(g.rule) {
 			r.waiting--
 		}
 	}
@@ -429,12 +435,15 @@ func (r *Run) group(rule, key string) *group {
 	return g
 }
 
+// own: asks that are queued once, and not for what pages lead to.
+func own(rule string) bool { return rule == "probe" || strings.HasPrefix(rule, "listen") }
+
 // sweep lets go of groups that are not asked any more.
 func (r *Run) sweep() {
 	r.swept = r.asked
 	keep := r.order[:0]
 	for _, g := range r.order {
-		if g.dir == nil && !strings.HasPrefix(g.rule, "listen") {
+		if g.dir == nil && !own(g.rule) {
 			if len(g.asks) > 0 && g.dry >= dryLimit {
 				r.rules[g.rule].Left += len(g.asks)
 				r.waiting -= len(g.asks)
@@ -554,6 +563,8 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		return r.listen(ctx, q.u, q.name, r.More)
 	case "listen singly":
 		return r.single(ctx, q.h, q.name)
+	case "probe":
+		return r.probe(ctx, q.u, q.probe)
 	}
 	a := r.Client.Get(ctx, q.u)
 	real := r.real(ctx, a)
