@@ -405,7 +405,7 @@ func (r *Run) take(g *group) (a ask) {
 	if g.dir != nil {
 		u := *g.dir
 		name, query, _ := strings.Cut(strings.TrimPrefix(g.names[g.next], "/"), "?")
-		u.Path, u.RawPath, u.RawQuery = g.dir.Path+name, "", query
+		u.Path, u.RawPath, u.RawQuery = g.dir.Path+name, "", asSent(query)
 		if p, err := url.PathUnescape(u.Path); err == nil && p != u.Path {
 			u.Path, u.RawPath = p, u.Path
 		}

@@ -488,7 +488,7 @@ func resolve(page *url.URL, l Lead) *url.URL {
 	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		return nil
 	}
-	u.Fragment, u.RawFragment, u.User, u.ForceQuery = "", "", nil, false
+	u.Fragment, u.RawFragment, u.User, u.ForceQuery, u.RawQuery = "", "", nil, false, asSent(u.RawQuery)
 	if u.Path == "" {
 		u.Path = "/"
 	}

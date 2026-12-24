@@ -1086,3 +1086,22 @@ func TestProbeControls(t *testing.T) {
 	})
 	wg.Wait()
 }
+
+// Many servers refuse a request line with < in it, wherever it leads.
+func TestOddAddresses(t *testing.T) {
+	got, _, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch {
+		case strings.ContainsAny(q.RequestURI, "<>\"{}|^` "):
+			w.WriteHeader(400)
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<a href="/find?q=a <b>">x</a>`)
+		case q.URL.Path == "/find" && q.URL.Query().Get("q") == "a <b>":
+			fmt.Fprint(w, "found")
+		default:
+			w.WriteHeader(404)
+		}
+	}), []string{"/login.do?title=<style><b>x</b></style>"})
+	if want := []string{"/", "/find"}; len(got["route"]) != 2 {
+		t.Errorf("%v, not %v", got["route"], want)
+	}
+}
