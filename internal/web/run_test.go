@@ -469,12 +469,12 @@ func TestAnAddressRepeatedEscaped(t *testing.T) {
 		case p == "/login":
 			fmt.Fprint(w, "who are you")
 		case strings.HasSuffix(p, "/login"):
-			w.Header().Set("Location", "/login?url="+url.QueryEscape(p))
+			w.Header().Set("Location", "/login?url="+url.QueryEscape(q.URL.RequestURI()))
 			w.WriteHeader(302)
 		default:
 			w.WriteHeader(404)
 		}
-	}), []string{"login", "two/login"})
+	}), []string{"login", "two/login", "three/login?a=b"})
 	if want := []string{"/", "/login", "/one/page"}; !slices.Equal(got["route"], want) {
 		t.Errorf("%v, want %v; %v", got["route"], want, rules)
 	}

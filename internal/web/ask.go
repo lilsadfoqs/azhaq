@@ -157,14 +157,17 @@ func (a *Answer) words() map[string]bool {
 	return a.set
 }
 
-// goes says where an answer sends, without the directory and the name asked
-// for.
+// goes says where an answer sends, without the directory, the name and the
+// query asked for.
 func (a *Answer) goes() string {
 	loc := a.Location
 	for range 2 { // it may be repeated in an escaped form, even twice
 		if x, err := url.PathUnescape(loc); err == nil {
 			loc = x
 		}
+	}
+	if q, err := url.PathUnescape(a.URL.RawQuery); err == nil && q != "" {
+		loc = strings.ReplaceAll(loc, "?"+q, "")
 	}
 	if dir := a.URL.Path[:strings.LastIndexByte(strings.TrimSuffix(a.URL.Path, "/"), '/')+1]; len(dir) > 1 {
 		loc = strings.ReplaceAll(loc, dir, "/")
