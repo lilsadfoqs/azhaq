@@ -199,6 +199,9 @@ jobs:
           else
             echo "::warning title=ruler::group ${{ matrix.group }} has no panel"
           fi
+          if gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/holes-${{ matrix.group }}.enc?ref=ruler-results" -H "Accept: application/vnd.github.raw" > p.enc; then
+            ruler/seal.sh open < p.enc > holes.json
+          fi
       - name: start
         if: steps.panel.outputs.ok
         run: python3 -I ruler/hosts.py up ${{ matrix.group }} "$RUNNER_TEMP/vulhub" truth.json
@@ -212,6 +215,10 @@ jobs:
           n=hosts-${{ matrix.group }}
           python3 -I ruler/hosts.py count panel.json out/facts.jsonl truth.json "$n" | tee "$n.json"
           files=("$n.json")
+          if [ -s holes.json ]; then
+            python3 ruler/holes.py count holes.json out/facts.jsonl truth.json "holes-${{ matrix.group }}" | tee "holes-${{ matrix.group }}.json"
+            files+=("holes-${{ matrix.group }}.json")
+          fi
           if python3 -I ruler/hosts.py open ${{ matrix.group }}; then
             sudo apt-get update -q > /dev/null && sudo apt-get install -y -q age > /dev/null
             tar -C out -czf - . | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "$n.tgz.age"

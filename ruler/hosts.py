@@ -95,7 +95,7 @@ def up(group, where, truth):
             sh("docker", "network", "connect", "--ip", ip, "range", c)
             there[ip] = {"id": m["id"], "container": c, "main": service == m["main"], "ready": m["ready"]}
             if service == m["main"]:
-                there[ip].update(product=m["product"], family=m["family"], version=m["version"])
+                there[ip].update(product=m["product"], family=m["family"], version=m["version"], cve=m["cve"])
     # Ready when the main port is open and no machine has opened a new one for a while.
     last, since, end = None, time.time(), time.time() + 420
     while time.time() < end:

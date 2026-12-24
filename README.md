@@ -10,7 +10,7 @@ Every fact is one line of JSON on standard output, with the command that shows i
 
 ## How it is measured
 
-The ruler answers one question: after azhaq ran once, which confirmed facts do the other tools still have that azhaq does not? The aim is none. `ruler/web.py` reads routes, `ruler/names.py` names, `ruler/hosts.py` machines and `ruler/params.py` parameters.
+The ruler answers one question: after azhaq ran once, which confirmed facts do the other tools still have that azhaq does not? The aim is none. `ruler/web.py` reads routes, `ruler/names.py` names, `ruler/hosts.py` machines, `ruler/params.py` parameters and `ruler/holes.py` what stands open and known holes.
 
 - The other tools ran on the same targets: katana, ffuf, feroxbuster, ZAP, nuclei and arjun for routes; subfinder with dnsx, amass, bbot and assetfinder for names; nmap, naabu, httpx and nuclei for machines; arjun, x8, katana and ZAP for parameters. What they reported is asked again on the day of the reading.
 - A route is confirmed when it answers twice the same way, and not the way two made-up names beside it are answered.
