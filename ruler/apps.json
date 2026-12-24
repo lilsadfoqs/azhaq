@@ -1,0 +1,554 @@
+{
+"commit": "9b90d4276f84feed6333286afeb7e1250379a1da",
+"apps": [
+{
+"id": "phpmyadmin--CVE-2016-5734",
+"family": "phpmyadmin",
+"path": "phpmyadmin/CVE-2016-5734",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "grafana--CVE-2021-43798",
+"family": "grafana",
+"path": "grafana/CVE-2021-43798",
+"port": 3000,
+"ready": "/login",
+"below": 500,
+"wait": 30
+},
+{
+"id": "django--CVE-2018-14574",
+"family": "django",
+"path": "django/CVE-2018-14574",
+"port": 8000,
+"ready": "/",
+"below": 500,
+"wait": 30
+},
+{
+"id": "joomla--CVE-2015-8562",
+"family": "joomla",
+"path": "joomla/CVE-2015-8562",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 90
+},
+{
+"id": "struts2--s2-061",
+"family": "struts2",
+"path": "struts2/s2-061",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "glassfish--CVE-2017-1000028",
+"family": "glassfish",
+"path": "glassfish/CVE-2017-1000028",
+"port": 4848,
+"ready": "/",
+"below": 500,
+"wait": 90
+},
+{
+"id": "next.js--CVE-2025-29927",
+"family": "nextjs",
+"path": "next.js/CVE-2025-29927",
+"port": 3000,
+"ready": "/",
+"below": 500,
+"wait": 30
+},
+{
+"id": "spark--unacc",
+"family": "spark",
+"path": "spark/unacc",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "spring--CVE-2022-22965",
+"family": "spring",
+"path": "spring/CVE-2022-22965",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "jenkins--CVE-2024-23897",
+"family": "jenkins",
+"path": "jenkins/CVE-2024-23897",
+"port": 8080,
+"ready": "/login",
+"below": 500,
+"wait": 90
+},
+{
+"id": "h2database--CVE-2018-10054",
+"family": "h2",
+"path": "h2database/CVE-2018-10054",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "jboss--CVE-2017-12149",
+"family": "jboss",
+"path": "jboss/CVE-2017-12149",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 150
+},
+{
+"id": "owncloud--CVE-2023-49103",
+"family": "owncloud",
+"path": "owncloud/CVE-2023-49103",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 120
+},
+{
+"id": "flask--ssti",
+"family": "flask",
+"path": "flask/ssti",
+"port": 8000,
+"ready": "/",
+"below": 500,
+"wait": 20
+},
+{
+"id": "adminer--CVE-2021-21311",
+"family": "adminer",
+"path": "adminer/CVE-2021-21311",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 15
+},
+{
+"id": "hertzbeat--CVE-2024-42323",
+"family": "hertzbeat",
+"path": "hertzbeat/CVE-2024-42323",
+"port": 1157,
+"ready": "/",
+"below": 500,
+"wait": 90
+},
+{
+"id": "goahead--CVE-2017-17562",
+"family": "goahead",
+"path": "goahead/CVE-2017-17562",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 10
+},
+{
+"id": "nacos--CVE-2021-29441",
+"family": "nacos",
+"path": "nacos/CVE-2021-29441",
+"port": 8848,
+"ready": "/nacos/",
+"below": 500,
+"wait": 90
+},
+{
+"id": "openfire--CVE-2023-32315",
+"family": "openfire",
+"path": "openfire/CVE-2023-32315",
+"port": 9090,
+"ready": "/",
+"below": 500,
+"wait": 90
+},
+{
+"id": "shiro--CVE-2016-4437",
+"family": "shiro",
+"path": "shiro/CVE-2016-4437",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "nexus--CVE-2020-10199",
+"family": "nexus",
+"path": "nexus/CVE-2020-10199",
+"port": 8081,
+"ready": "/",
+"below": 500,
+"wait": 240
+},
+{
+"id": "elasticsearch--CVE-2015-1427",
+"family": "elasticsearch",
+"path": "elasticsearch/CVE-2015-1427",
+"port": 9200,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "hugegraph--CVE-2024-27348",
+"family": "hugegraph",
+"path": "hugegraph/CVE-2024-27348",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 90
+},
+{
+"id": "fastjson--1.2.24-rce",
+"family": "fastjson",
+"path": "fastjson/1.2.24-rce",
+"port": 8090,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "nginx-ui--CVE-2026-27944",
+"family": "nginx-ui",
+"path": "nginx-ui/CVE-2026-27944",
+"port": 9000,
+"ready": "/",
+"below": 500,
+"wait": 30
+},
+{
+"id": "skywalking--8.3.0-sqli",
+"family": "skywalking",
+"path": "skywalking/8.3.0-sqli",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 90
+},
+{
+"id": "tomcat--CVE-2020-1938",
+"family": "tomcat",
+"path": "tomcat/CVE-2020-1938",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "activemq--CVE-2024-32114",
+"family": "activemq",
+"path": "activemq/CVE-2024-32114",
+"port": 8161,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "zabbix--CVE-2017-2824",
+"family": "zabbix",
+"path": "zabbix/CVE-2017-2824",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 180
+},
+{
+"id": "uwsgi--unacc",
+"family": "uwsgi",
+"path": "uwsgi/unacc",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 20
+},
+{
+"id": "php--8.1-backdoor",
+"family": "php-dev",
+"path": "php/8.1-backdoor",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 15
+},
+{
+"id": "apache-cxf--CVE-2024-28752",
+"family": "cxf",
+"path": "apache-cxf/CVE-2024-28752",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "n8n--CVE-2025-68613",
+"family": "n8n",
+"path": "n8n/CVE-2025-68613",
+"port": 5678,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "xxl-job--unacc",
+"family": "xxl-job",
+"path": "xxl-job/unacc",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 120
+},
+{
+"id": "ntopng--CVE-2021-28073",
+"family": "ntopng",
+"path": "ntopng/CVE-2021-28073",
+"port": 3000,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "php--CVE-2012-1823",
+"family": "php",
+"path": "php/CVE-2012-1823",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 15
+},
+{
+"id": "jetty--CVE-2021-28164",
+"family": "jetty",
+"path": "jetty/CVE-2021-28164",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "mongo-express--CVE-2019-10758",
+"family": "mongo-express",
+"path": "mongo-express/CVE-2019-10758",
+"port": 8081,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "opentsdb--CVE-2020-35476",
+"family": "opentsdb",
+"path": "opentsdb/CVE-2020-35476",
+"port": 4242,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "solr--CVE-2019-17558",
+"family": "solr",
+"path": "solr/CVE-2019-17558",
+"port": 8983,
+"ready": "/solr/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "supervisor--CVE-2017-11610",
+"family": "supervisor",
+"path": "supervisor/CVE-2017-11610",
+"port": 9001,
+"ready": "/",
+"below": 500,
+"wait": 15
+},
+{
+"id": "wordpress--CVE-2026-63030",
+"family": "wordpress",
+"path": "wordpress/CVE-2026-63030",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 120
+},
+{
+"id": "flink--CVE-2020-17518",
+"family": "flink",
+"path": "flink/CVE-2020-17518",
+"port": 8081,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "couchdb--CVE-2022-24706",
+"family": "couchdb",
+"path": "couchdb/CVE-2022-24706",
+"port": 5984,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "laravel--CVE-2021-3129",
+"family": "laravel",
+"path": "laravel/CVE-2021-3129",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 30
+},
+{
+"id": "showdoc--3.2.5-sqli",
+"family": "showdoc",
+"path": "showdoc/3.2.5-sqli",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "aria2--rce",
+"family": "aria2",
+"path": "aria2/rce",
+"port": 6800,
+"ready": "/",
+"below": 500,
+"wait": 10
+},
+{
+"id": "gradio--CVE-2024-1561",
+"family": "gradio",
+"path": "gradio/CVE-2024-1561",
+"port": 7860,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "thinkphp--5-rce",
+"family": "thinkphp",
+"path": "thinkphp/5-rce",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 30
+},
+{
+"id": "nginx--CVE-2017-7529",
+"family": "nginx",
+"path": "nginx/CVE-2017-7529",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 10
+},
+{
+"id": "pgadmin--CVE-2022-4223",
+"family": "pgadmin",
+"path": "pgadmin/CVE-2022-4223",
+"port": 5050,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "yapi--unacc",
+"family": "yapi",
+"path": "yapi/unacc",
+"port": 3000,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "v2board--1.6-privilege-escalation",
+"family": "v2board",
+"path": "v2board/1.6-privilege-escalation",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 90
+},
+{
+"id": "neo4j--CVE-2021-34371",
+"family": "neo4j",
+"path": "neo4j/CVE-2021-34371",
+"port": 7474,
+"ready": "/",
+"below": 500,
+"wait": 60
+},
+{
+"id": "rails--CVE-2018-3760",
+"family": "rails",
+"path": "rails/CVE-2018-3760",
+"port": 3000,
+"ready": "/",
+"below": 500,
+"wait": 40
+},
+{
+"id": "elfinder--CVE-2021-32682",
+"family": "elfinder",
+"path": "elfinder/CVE-2021-32682",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 20
+},
+{
+"id": "1panel--CVE-2024-39907",
+"family": "1panel",
+"path": "1panel/CVE-2024-39907",
+"port": 10086,
+"ready": "/entrance",
+"below": 500,
+"wait": 40
+},
+{
+"id": "superset--CVE-2023-27524",
+"family": "superset",
+"path": "superset/CVE-2023-27524",
+"port": 8088,
+"ready": "/",
+"below": 500,
+"wait": 120
+},
+{
+"id": "jupyter--notebook-rce",
+"family": "jupyter",
+"path": "jupyter/notebook-rce",
+"port": 8888,
+"ready": "/",
+"below": 500,
+"wait": 30
+},
+{
+"id": "influxdb--CVE-2019-20933",
+"family": "influxdb",
+"path": "influxdb/CVE-2019-20933",
+"port": 8086,
+"ready": "/ping",
+"below": 500,
+"wait": 20
+},
+{
+"id": "tikiwiki--CVE-2020-15906",
+"family": "tikiwiki",
+"path": "tikiwiki/CVE-2020-15906",
+"port": 8080,
+"ready": "/",
+"below": 500,
+"wait": 120
+}
+]
+}

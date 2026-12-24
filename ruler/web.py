@@ -5,6 +5,8 @@ It answers one question: after azhaq ran once, which confirmed routes do the
 other tools still have that azhaq does not?
 
   web.py freeze SITES PANEL        pool.json + verified.json of each site -> PANEL (one JSON file)
+  web.py pool DIR URL PANEL        what the tools of tools.sh found under DIR, asked again -> PANEL
+  web.py count PANEL FACTS VERIFIED NAME   counts of one application, and nothing else, as JSON
   web.py verify URL FACTS OUT      asks every route azhaq reported, and made-up ones, again
   web.py score PANEL RUNS          RUNS/<site>/{facts.jsonl,verified.json} against PANEL
   web.py score PANEL --tool NAME   the same for a tool that is already in PANEL
@@ -32,7 +34,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 STATIC = re.compile(r"\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3)$", re.I)
 UA = "Mozilla/5.0 (compatible; recon-comparison)"
-RATE = 5.0  # requests a second for one site: a choice
+RATE = float(os.environ.get("RULER_RATE", "5"))  # requests a second for one site: a choice
 
 
 def norm(route):
@@ -148,6 +150,51 @@ def verify(url, facts, out, rate=RATE):
     print("reported %d, confirmed %d, made-up routes confirmed %d of %d" % (len(res), sum(x["confirmed"] for x in res.values()), lies, len(fake)))
 
 
+def pool(src, url, dst):
+    """The panel of one application: every address its tools wrote down, asked again."""
+    site, urls, tools, took = of_url(url).partition("/")[0], {}, {}, {}
+    for d in sorted(glob.glob(os.path.join(src, "*", "took.json"))):
+        name = os.path.basename(os.path.dirname(d))
+        with open(d) as h:
+            took[name] = json.load(h)["seconds"]
+        found = set()
+        for f in glob.glob(os.path.join(os.path.dirname(d), "*")):
+            if f.endswith((".yaml", "took.json")) or not os.path.isfile(f):
+                continue
+            with open(f, errors="replace") as h:
+                for m in re.finditer(r"https?://[^\s\"'<>\\]+", h.read()):
+                    try:
+                        r = of_url(m.group(0))
+                    except ValueError:
+                        continue
+                    if r and "FUZZ" not in r and r.partition("/")[0] == site:
+                        found.add(r)
+                        urls.setdefault(r, m.group(0).split("?")[0].split("#")[0])
+        tools[name] = found
+    ask = Asker(RATE)
+    with concurrent.futures.ThreadPoolExecutor(16) as ex:
+        res = dict(zip(urls, ex.map(lambda u: judge(ask, u), urls.values())))
+        lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, made_up(u)), random.choices(list(urls.values()), k=40)))
+    ok = {r: x["status"] for r, x in res.items() if x["confirmed"]}
+    with open(dst, "w") as h:
+        json.dump({site: {"routes": ok, "tools": {t: sorted(x & set(ok)) for t, x in tools.items()}, "seconds": took, "made_up_confirmed": lies}}, h, indent=1, sort_keys=True)
+    print("confirmed %d of %d; made-up routes confirmed %d of 40; by tool %s; seconds %s" % (len(ok), len(res), lies, {t: len(x & set(ok)) for t, x in tools.items()}, took))
+
+
+def count(panel, facts, verified, name):
+    with open(panel) as h:
+        (site, p), = json.load(h).items()
+    with open(verified) as h:
+        v = json.load(h)
+    with open(facts) as h:
+        run = json.loads(h.read().strip().rsplit("\n", 1)[-1])
+    ref = set().union(*map(set, p["tools"].values()))
+    mine = {r for r, x in v["routes"].items() if x["confirmed"] or r in p["routes"]}
+    print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
+                      "wrong": len(v["routes"]) - len(mine), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
+                      "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
+
+
 def cause(route, have):
     path = "/" + route.partition("/")[2]
     if any(h.startswith(route.rstrip("/") + "/") for h in have):
@@ -199,6 +246,10 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["freeze"]:
         freeze(a[1], a[2])
+    elif a[:1] == ["pool"]:
+        pool(a[1], a[2], a[3])
+    elif a[:1] == ["count"]:
+        count(*a[1:5])
     elif a[:1] == ["verify"]:
         verify(a[1], a[2], a[3])
     elif a[:1] == ["score"] and a[2] == "--tool":
