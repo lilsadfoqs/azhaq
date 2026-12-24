@@ -54,7 +54,7 @@ def sh(*cmd, **kw):
 def listening(pid):
     """Ports open to others, as the kernel of the machine lists them."""
     got = set()
-    for f, local in (("tcp", ("0100007F", "0B00007F")), ("tcp6", ("0" * 24 + "01000000",))):
+    for f, local in (("tcp", ("0100007F", "0B00007F")), ("tcp6", ("0" * 24 + "01000000", "0000000000000000FFFF00000100007F", "0000000000000000FFFF00000B00007F"))):
         for line in sh("sudo", "cat", "/proc/%s/net/%s" % (pid, f)).splitlines()[1:]:
             p = line.split()
             addr, port = p[1].split(":")
@@ -175,7 +175,7 @@ def same_version(v, true):
 
 def judge(j, truth, heard):
     """What a tool said: ports that are open, machines it named, versions that hold."""
-    ports = {(ip, p) for ip, p in map(tuple, j["ports"])}
+    ports = {(ip, p) for ip, p in map(tuple, j["ports"]) if ip != NET + ".1"}  # .1 is where the tools run
     real = {(ip, p) for ip, x in truth.items() for p in x["ports"]}
     named = {ip for ip, p, t in j["said"] if ip in truth and truth[ip]["main"] and names(t, truth[ip])}
     versions, false = set(), 0
