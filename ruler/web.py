@@ -6,7 +6,7 @@ other tools still have that azhaq does not?
 
   web.py freeze SITES PANEL        pool.json + verified.json of each site -> PANEL (one JSON file)
   web.py pool DIR URL PANEL        what the tools of tools.sh found under DIR, asked again -> PANEL
-  web.py whole PANEL               exit 1 when a tool saw nothing or a made-up route was confirmed
+  web.py whole PANEL               exit 1 when it cannot be used (a blind tool, a made-up route, under 5 routes)
   web.py count PANEL FACTS VERIFIED NAME   counts of one application, and nothing else, as JSON
   web.py verify URL FACTS OUT      asks every route azhaq reported, and made-up ones, again
   web.py score PANEL RUNS          RUNS/<site>/{facts.jsonl,verified.json} against PANEL
@@ -189,12 +189,13 @@ def pool(src, url, dst):
 
 
 def whole(panel):
-    """Whether every tool that starts from the front page at least saw it."""
+    """Whether every tool that starts from the front page at least saw it, and
+    the application holds enough routes (5, a choice) to tell anything."""
     with open(panel) as h:
         (_, p), = json.load(h).items()
     blind = [t for t in ("katana", "feroxbuster", "zap") if not p["tools"].get(t)]
-    print("tools that saw nothing: %s; made-up routes confirmed: %d" % (", ".join(blind) or "none", p["made_up_confirmed"]))
-    return not blind and not p["made_up_confirmed"]
+    print("routes: %d; tools that saw nothing: %s; made-up routes confirmed: %d" % (len(p["routes"]), ", ".join(blind) or "none", p["made_up_confirmed"]))
+    return not blind and not p["made_up_confirmed"] and len(p["routes"]) >= 5
 
 
 def count(panel, facts, verified, name):

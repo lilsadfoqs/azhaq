@@ -33,5 +33,5 @@ jobs:
 - type: export
   parameters: {context: app, type: url, source: all, fileName: /zap/wrk/urls.txt}
 PLAN
-run zap 20 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -silent -autorun /zap/wrk/plan.yaml"
+run zap 20 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -silent -port 17999 -autorun /zap/wrk/plan.yaml"
 exit 0

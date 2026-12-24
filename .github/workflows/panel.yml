@@ -3,7 +3,7 @@ name: panel
 # A tag panel-NAME starts the applications of ruler/apps.py and maps each with
 # the usual tools (ruler/tools.sh); the message is the list of slots as JSON.
 # What they found, asked again, is kept on the ruler-results branch under
-# ruler-panel/, readable by this CI only; the open slots (12 and up) are also
+# ruler-panel/, readable by this CI only; the open slots are also
 # encrypted to the maintainer. The log shows counts only.
 on:
   push:
@@ -71,9 +71,9 @@ jobs:
             ruler/seal.sh shut < panel.json > "$n.enc"
             files+=("$n.enc")
           fi
-          if [ ${{ matrix.slot }} -ge 12 ]; then
+          if python3 -I ruler/apps.py open ${{ matrix.slot }}; then
             tar -czf - panel.json out/*.log out/zap | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "$n.tgz.age"
             files+=("$n.tgz.age")
           fi
           [ ${#files[@]} -eq 0 ] || ruler/publish.sh ruler-panel "${files[@]}"
-          ls "$n.enc"
+          [ -e "$n.enc" ] || echo "::warning title=panel::slot ${{ matrix.slot }} is not used"

@@ -18,6 +18,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       sites: ${{ steps.s.outputs.sites }}
+      slots: ${{ steps.s.outputs.slots }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -26,7 +27,12 @@ jobs:
       - run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...
       - run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o azhaq .
       - id: s
-        run: echo "sites=$(grep -v '^#' ruler/sites.txt | jq -Rsc 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "sites=$(grep -v '^#' ruler/sites.txt | jq -Rsc 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+          list=$(gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel?ref=ruler-results" --jq '[.[].name | capture("^app-(?<n>[0-9]+)[.]enc$").n | tonumber] | sort' 2> /dev/null) || list='[]'
+          echo "slots=$list" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: azhaq
@@ -64,17 +70,17 @@ jobs:
           tar -C out -czf - . | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "$name.tgz.age"
           ruler/publish.sh "ruler/${GITHUB_REF_NAME#ruler-}" "$name.tgz.age"
   # The applications the ruler starts by itself, as fast as they answer. Only
-  # counts leave this job for the check set (slots 0 to 11).
+  # counts leave this job for the check set (ruler/apps.py).
   app:
     needs: test
-    if: startsWith(github.ref, 'refs/tags/ruler-')
+    if: startsWith(github.ref, 'refs/tags/ruler-') && needs.test.outputs.slots != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 10
       matrix:
-        slot: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        slot: ${{ fromJSON(needs.test.outputs.slots) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
@@ -104,7 +110,7 @@ jobs:
           n=app-${{ matrix.slot }}
           python3 -I ruler/web.py count panel.json out/facts.jsonl out/verified.json "$n" | tee "$n.json"
           files=("$n.json")
-          if [ ${{ matrix.slot }} -ge 12 ]; then
+          if python3 -I ruler/apps.py open ${{ matrix.slot }}; then
             sudo apt-get update -q > /dev/null && sudo apt-get install -y -q age > /dev/null
             tar -C out -czf - . | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "$n.tgz.age"
             files+=("$n.tgz.age")

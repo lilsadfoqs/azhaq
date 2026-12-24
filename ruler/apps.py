@@ -3,10 +3,11 @@
 
   apps.py make CATALOG    writes apps.json from the old catalog (done once)
   apps.py up SLOT DIR     starts the application of SLOT and prints its address
+  apps.py open SLOT       exit 0 when what is missed in SLOT may be read
 
-The order is that of a hash, one application per family. Slots 0 to 11 are the
-check set: their names, routes and misses are never printed or published in
-the clear, only counts. Slots 12 to 19 are open: what is missed there is read.
+The order is that of a hash, one application per family. Slots 0 to 11 and 20
+to 39 are the check set: their names, routes and misses are never printed or
+published in the clear, only counts. The others are open.
 """
 import hashlib
 import json
@@ -18,6 +19,10 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def is_open(slot):
+    return 12 <= slot <= 19 or slot >= 40
 
 
 def make(catalog):
@@ -77,6 +82,8 @@ def up(slot, where):
 if __name__ == "__main__":
     if sys.argv[1:2] == ["make"]:
         make(sys.argv[2])
+    elif sys.argv[1:2] == ["open"]:
+        sys.exit(0 if is_open(int(sys.argv[2])) else 1)
     elif sys.argv[1:2] == ["up"]:
         up(int(sys.argv[2]), sys.argv[3])
     else:
