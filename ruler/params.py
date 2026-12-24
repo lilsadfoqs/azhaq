@@ -280,9 +280,18 @@ def ask_rate():
     return float(os.environ.get("RULER_RATE", "5"))
 
 
+def again(p):
+    """A panel with its routes spelled as web.norm does now."""
+    def key(k):
+        method, route, name = k.split(" ", 2)
+        return "%s %s %s" % (method, web.norm(route) or route, name)
+    p["tools"] = {t: sorted({key(k) for k in x}) for t, x in p["tools"].items()}
+    return p
+
+
 def verify(url, facts, panel_file, out):
     with open(panel_file) as f:
-        p = json.load(f)
+        p = again(json.load(f))
     mine, real, rule, was, source = set(), {}, {}, {}, set()
     with open(facts) as f:
         for line in f:
@@ -351,7 +360,7 @@ def count(verified, facts, panel_file, name):
     with open(verified) as f:
         v = json.load(f)
     with open(panel_file) as f:
-        p = json.load(f)
+        p = again(json.load(f))
     with open(facts) as f:
         lines = [json.loads(x) for x in f]
     run, routes = lines[-1], {web.of_url(j["url"]) for j in lines if j["kind"] == "route"}

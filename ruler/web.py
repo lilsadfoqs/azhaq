@@ -48,6 +48,15 @@ def norm(route):
     return host.lower() + (path.rstrip("/") or "/")
 
 
+def again(p):
+    """A panel with its routes spelled as norm does now."""
+    to = {r: norm(r) for r in p["routes"]}
+    p["routes"] = {to[r]: x for r, x in p["routes"].items() if to[r]}
+    p["urls"] = {to[r]: u for r, u in p.get("urls", {}).items() if to.get(r)}
+    p["tools"] = {t: sorted({to[r] for r in x if to.get(r)}) for t, x in p["tools"].items()}
+    return p
+
+
 def of_url(url):
     """The route of an address, None when it is none."""
     try:
@@ -172,7 +181,7 @@ def verify(url, facts, out, panel=None, rate=RATE):
     urls = {}
     if panel:  # what the others found is asked on the same day by the same rules
         with open(panel) as h:
-            p = next(iter(json.load(h).values()))
+            p = again(next(iter(json.load(h).values())))
         for r in p["routes"]:
             urls[r] = p.get("urls", {}).get(r) or url.split("://")[0] + "://" + r
         theirs = set(urls)
@@ -244,6 +253,7 @@ def whole(panel):
 def count(panel, facts, verified, name):
     with open(panel) as h:
         (site, p), = json.load(h).items()
+    p = again(p)
     with open(verified) as h:
         v = json.load(h)
     with open(facts) as h:
@@ -342,6 +352,7 @@ def score(panels, runs, tool=None):
     for f in sorted(glob.glob(os.path.join(panels, "web-*.json"))):
         with open(f) as h:
             (site, p), = json.load(h).items()
+        p = again(p)
         f = os.path.join(runs, site.replace(":", "_"), "verified.json")
         if not os.path.exists(f):
             bad.append(site + " (no run)")
