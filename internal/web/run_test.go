@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/prints"
+	"gopkg.in/yaml.v3"
 )
 
 // site answers like the ones people meet: a page for every name under /app/, a
@@ -716,18 +717,29 @@ func TestAPIDescription(t *testing.T) {
 		"components":{"parameters":{"Page":{"name":"page","in":"query"}},"requestBodies":{"Pet":{"content":{"application/json":{"schema":{"allOf":[{"$ref":"#/components/schemas/Pet"},{"properties":{"owner":{}}}]}}}}},"schemas":{"Pet":{"properties":{"name":{},"friends":{"items":{"$ref":"#/components/schemas/Pet"}}}}}}}`
 	v2 := `{"swagger":"2.0","basePath":"/v1","paths":{"/login":{"post":{"parameters":[{"name":"user","in":"formData"},{"name":"order","in":"body","schema":{"type":"array","items":{"$ref":"#/definitions/Order"}}}]}}},"definitions":{"Order":{"properties":{"count":{}}}}}`
 	at, _ := url.Parse("http://example.com/x/api.json")
-	var got []string
-	for _, doc := range []string{v3, v2} {
-		for _, l := range readJSON(at, []byte(doc)) {
-			if u := resolve(at, l); u != nil && u.Host == "example.com" {
-				got = append(got, l.Method+" "+u.Path+" "+l.In+" "+strings.Join(l.Params, ","))
+	inYAML := func(doc string) string {
+		var v any
+		if err := json.Unmarshal([]byte(doc), &v); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := yaml.Marshal(v)
+		return "# our API\n" + string(b)
+	}
+	want := []string{"GET /v2/pets/1  page,sort", "POST /v1/login  ", "POST /v1/login  user", "POST /v1/login json count", "POST /v2/pets/1  page", "POST /v2/pets/1 json friends,name,owner"}
+	for _, docs := range [][]string{{v3, v2}, {inYAML(v3), inYAML(v2)}} {
+		var got []string
+		for _, doc := range docs {
+			leads, _ := read(&Answer{URL: at, Status: 200, Body: []byte(doc)})
+			for _, l := range leads {
+				if u := resolve(at, l); u != nil && u.Host == "example.com" {
+					got = append(got, l.Method+" "+u.Path+" "+l.In+" "+strings.Join(l.Params, ","))
+				}
 			}
 		}
-	}
-	sort.Strings(got)
-	want := []string{"GET /v2/pets/1  page,sort", "POST /v1/login  ", "POST /v1/login  user", "POST /v1/login json count", "POST /v2/pets/1  page", "POST /v2/pets/1 json friends,name,owner"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got  %q\nwant %q", got, want)
+		sort.Strings(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("got  %q\nwant %q", got, want)
+		}
 	}
 }
 

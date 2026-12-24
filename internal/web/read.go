@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"gopkg.in/yaml.v3"
 )
 
 // A Lead is an address an answer names, and the rule that read it there.
@@ -37,6 +39,7 @@ var (
 	reHole    = regexp.MustCompile(`\$?\{[^}/]*\}|/:\w+|\*`)
 	reConst   = regexp.MustCompile("\\b(\\w+)\\s*[:=]\\s*[\"'`](/[\\w./~-]*|https?://[\\w.:/~-]+)[\"'`]")
 	reLeading = regexp.MustCompile(`^\$\{(?:[\w$]+\.)*([\w$]+)\}`)
+	reYAML    = regexp.MustCompile(`(?m)^(?:openapi|swagger):\s*["']?\d`)
 	reRefresh = regexp.MustCompile(`(?i)url\s*=\s*['"]?([^'"\s;]+)`)
 )
 
@@ -90,7 +93,12 @@ func read(a *Answer) (leads []Lead, title string) {
 			add("robots", string(m[1]))
 		}
 	case bytes.HasPrefix(head, []byte("{")) || bytes.HasPrefix(head, []byte("[")):
-		leads = append(leads, readJSON(a.URL, b)...)
+		leads = append(leads, readJSON(b)...)
+	case reYAML.Match(head):
+		var doc any
+		if yaml.Unmarshal(b, &doc) == nil {
+			leads = append(leads, readDoc(doc)...)
+		}
 	case bytes.Contains(head, []byte("<urlset")) || bytes.Contains(head, []byte("<sitemapindex")):
 		for _, m := range reLoc.FindAllSubmatch(b, -1) {
 			add("sitemap", html.UnescapeString(string(m[1])))
@@ -285,11 +293,16 @@ func readHTML(b []byte) (leads []Lead, title string) {
 
 // readJSON reads an API description as one, and any other JSON for the paths
 // in its strings.
-func readJSON(at *url.URL, b []byte) (leads []Lead) {
+func readJSON(b []byte) []Lead {
 	var doc any
 	if json.Unmarshal(b, &doc) != nil {
 		return readScript(b)
 	}
+	return readDoc(doc)
+}
+
+// readDoc reads a description of an API, or any other data for its addresses.
+func readDoc(doc any) (leads []Lead) {
 	if o, ok := doc.(map[string]any); ok {
 		if paths, ok := o["paths"].(map[string]any); ok && (o["openapi"] != nil || o["swagger"] != nil) {
 			for _, pre := range apiPrefixes(o) {
