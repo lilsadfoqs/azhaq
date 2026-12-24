@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,6 +19,7 @@ type Lead struct {
 	Rule   string
 	Method string
 	Params []string
+	In     string   // where they go when not in the query or a form: json
 	base   *url.URL // what Ref is relative to; nil: the page
 }
 
@@ -290,26 +292,23 @@ func readJSON(at *url.URL, b []byte) (leads []Lead) {
 	}
 	if o, ok := doc.(map[string]any); ok {
 		if paths, ok := o["paths"].(map[string]any); ok && (o["openapi"] != nil || o["swagger"] != nil) {
-			prefixes := []string{""}
-			if s, ok := o["basePath"].(string); ok {
-				prefixes = []string{strings.TrimSuffix(s, "/")}
-			}
-			if l, ok := o["servers"].([]any); ok {
-				for _, x := range l {
-					m, _ := x.(map[string]any)
-					if s, _ := m["url"].(string); s != "" {
-						prefixes = append(prefixes, strings.TrimSuffix(s, "/"))
-					}
-				}
-			}
-			for p, ops := range paths {
-				m, _ := ops.(map[string]any)
-				for _, pre := range prefixes {
+			for _, pre := range apiPrefixes(o) {
+				for p, x := range paths {
+					ops, _ := deref(doc, x).(map[string]any)
 					n := 0
-					for verb, op := range m {
-						if v := strings.ToUpper(verb); v == "GET" || v == "POST" || v == "PUT" || v == "PATCH" || v == "DELETE" {
-							leads = append(leads, Lead{Ref: pre + p, Rule: "api", Method: v, Params: apiParams(op)})
-							n++
+					for verb, op := range ops {
+						v := strings.ToUpper(verb)
+						if v != "GET" && v != "POST" && v != "PUT" && v != "PATCH" && v != "DELETE" {
+							continue
+						}
+						n++
+						m, _ := op.(map[string]any)
+						in := apiParams(doc, ops["parameters"], m)
+						leads = append(leads, Lead{Ref: pre + p, Rule: "api", Method: v, Params: in["query"]})
+						for _, k := range []string{"form", "json"} {
+							if len(in[k]) > 0 {
+								leads = append(leads, Lead{Ref: pre + p, Rule: "api", Method: v, Params: in[k], In: map[string]string{"json": "json"}[k]})
+							}
 						}
 					}
 					if n == 0 {
@@ -344,17 +343,108 @@ func readJSON(at *url.URL, b []byte) (leads []Lead) {
 	return leads
 }
 
-func apiParams(op any) (names []string) {
-	m, _ := op.(map[string]any)
-	l, _ := m["parameters"].([]any)
-	for _, x := range l {
-		p, _ := x.(map[string]any)
-		if n, _ := p["name"].(string); n != "" {
-			names = append(names, n)
+// apiPrefixes are what comes before the paths of an API description. A server
+// it names is often the one it was written on, so its path counts here too.
+func apiPrefixes(o map[string]any) (out []string) {
+	add := func(s string) {
+		if s = strings.TrimSuffix(s, "/"); !slices.Contains(out, s) {
+			out = append(out, s)
 		}
 	}
-	sort.Strings(names)
-	return names
+	if s, ok := o["basePath"].(string); ok {
+		add(s)
+	}
+	l, _ := o["servers"].([]any)
+	for _, x := range l {
+		m, _ := x.(map[string]any)
+		s, _ := m["url"].(string)
+		if u, err := url.Parse(s); s != "" && err == nil && !strings.Contains(s, "{") {
+			if add(u.Path); u.Host != "" {
+				add(s)
+			}
+		}
+	}
+	if len(out) == 0 {
+		add("")
+	}
+	return out
+}
+
+// deref follows the references of an API description.
+func deref(doc, x any) any {
+	for range 8 {
+		m, _ := x.(map[string]any)
+		ref, ok := m["$ref"].(string)
+		if !ok || !strings.HasPrefix(ref, "#/") {
+			return x
+		}
+		x = doc
+		for _, k := range strings.Split(ref[2:], "/") {
+			at, _ := x.(map[string]any)
+			x = at[strings.NewReplacer("~1", "/", "~0", "~").Replace(k)]
+		}
+	}
+	return x
+}
+
+// apiParams are the names an operation takes: in the query, in a form, or as
+// the fields of a JSON object.
+func apiParams(doc, shared any, op map[string]any) map[string][]string {
+	out := map[string][]string{}
+	add := func(in, n string) {
+		if n != "" && !slices.Contains(out[in], n) {
+			out[in] = append(out[in], n)
+		}
+	}
+	var fields func(in string, schema any, deep int)
+	fields = func(in string, schema any, deep int) {
+		m, _ := deref(doc, schema).(map[string]any)
+		props, _ := m["properties"].(map[string]any)
+		for n := range props {
+			add(in, n)
+		}
+		if deep > 4 {
+			return
+		}
+		if m["items"] != nil {
+			fields(in, m["items"], deep+1)
+		}
+		for _, k := range []string{"allOf", "oneOf", "anyOf"} {
+			l, _ := m[k].([]any)
+			for _, x := range l {
+				fields(in, x, deep+1)
+			}
+		}
+	}
+	for _, x := range []any{shared, op["parameters"]} {
+		l, _ := x.([]any)
+		for _, y := range l {
+			p, _ := deref(doc, y).(map[string]any)
+			n, _ := p["name"].(string)
+			switch p["in"] {
+			case "query":
+				add("query", n)
+			case "formData":
+				add("form", n)
+			case "body":
+				fields("json", p["schema"], 0)
+			}
+		}
+	}
+	body, _ := deref(doc, op["requestBody"]).(map[string]any)
+	content, _ := body["content"].(map[string]any)
+	for kind, x := range content {
+		m, _ := x.(map[string]any)
+		if strings.Contains(kind, "json") {
+			fields("json", m["schema"], 0)
+		} else if strings.Contains(kind, "form") {
+			fields("form", m["schema"], 0)
+		}
+	}
+	for _, l := range out {
+		sort.Strings(l)
+	}
+	return out
 }
 
 // resolve turns a lead into an address to ask. A part that the script fills in

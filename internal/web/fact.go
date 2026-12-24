@@ -12,6 +12,7 @@ import (
 type Fact struct {
 	Kind     string   `json:"kind"` // route, file, client-route, param, host, product, open, hole
 	URL      string   `json:"url"`
+	In       string   `json:"in,omitempty"` // where the params go when not in the query or a form: json
 	Method   string   `json:"method,omitempty"`
 	Status   int      `json:"status,omitempty"`
 	Length   int      `json:"length,omitempty"`

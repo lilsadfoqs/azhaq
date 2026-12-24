@@ -693,7 +693,7 @@ func (r *Run) params(u *url.URL, l Lead, from string) {
 	}
 	v := *u
 	v.RawQuery = ""
-	r.Sink.Add(m+" "+Route(u)+" "+strings.Join(names, ","), Fact{Kind: "param", URL: v.String(), Method: m, Params: names, Rule: l.Rule, From: from})
+	r.Sink.Add(m+" "+Route(u)+" "+l.In+" "+strings.Join(names, ","), Fact{Kind: "param", URL: v.String(), Method: m, In: l.In, Params: names, Rule: l.Rule, From: from})
 }
 
 // unwell puts an ask back, to be made again when the target is well. With

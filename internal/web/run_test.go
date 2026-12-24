@@ -706,3 +706,26 @@ func TestRefusedByItsStart(t *testing.T) {
 		t.Errorf("%v, not %v: %v", got["route"], want, rules)
 	}
 }
+
+// What an API description says of its parameters, by where they go.
+func TestAPIDescription(t *testing.T) {
+	v3 := `{"openapi":"3.0.1","servers":[{"url":"http://localhost:8080/v2/"}],"paths":{"/pets/{id}":{"parameters":[{"$ref":"#/components/parameters/Page"},{"name":"id","in":"path"}],
+		"get":{"parameters":[{"name":"X-Trace","in":"header"},{"name":"sort","in":"query"}]},
+		"post":{"requestBody":{"$ref":"#/components/requestBodies/Pet"}}}},
+		"components":{"parameters":{"Page":{"name":"page","in":"query"}},"requestBodies":{"Pet":{"content":{"application/json":{"schema":{"allOf":[{"$ref":"#/components/schemas/Pet"},{"properties":{"owner":{}}}]}}}}},"schemas":{"Pet":{"properties":{"name":{},"friends":{"items":{"$ref":"#/components/schemas/Pet"}}}}}}}`
+	v2 := `{"swagger":"2.0","basePath":"/v1","paths":{"/login":{"post":{"parameters":[{"name":"user","in":"formData"},{"name":"order","in":"body","schema":{"type":"array","items":{"$ref":"#/definitions/Order"}}}]}}},"definitions":{"Order":{"properties":{"count":{}}}}}`
+	at, _ := url.Parse("http://example.com/x/api.json")
+	var got []string
+	for _, doc := range []string{v3, v2} {
+		for _, l := range readJSON(at, []byte(doc)) {
+			if u := resolve(at, l); u != nil && u.Host == "example.com" {
+				got = append(got, l.Method+" "+u.Path+" "+l.In+" "+strings.Join(l.Params, ","))
+			}
+		}
+	}
+	sort.Strings(got)
+	want := []string{"GET /v2/pets/1  page,sort", "POST /v1/login  ", "POST /v1/login  user", "POST /v1/login json count", "POST /v2/pets/1  page", "POST /v2/pets/1 json friends,name,owner"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}

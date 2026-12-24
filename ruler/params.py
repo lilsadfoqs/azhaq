@@ -130,6 +130,44 @@ def declared(url, body):
                 yield "GET", to, n
 
 
+def described(url, body):
+    """What an API description tells: a method, the path as a pattern, and the
+    names that go in the query, a form or a JSON object."""
+    try:
+        doc = json.loads(body)
+        paths = doc["paths"].items() if doc.get("swagger") or doc.get("openapi") else ()
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return
+
+    def at(x):
+        for _ in range(8):
+            if not (isinstance(x, dict) and isinstance(x.get("$ref"), str)):
+                break
+            y = doc
+            for k in x["$ref"].lstrip("#/").split("/"):
+                y = y.get(k.replace("~1", "/").replace("~0", "~"), {}) if isinstance(y, dict) else {}
+            x = y
+        return x if isinstance(x, dict) else {}
+
+    def fields(x, deep=0):
+        x = at(x)
+        out = set(x.get("properties") or {})
+        for y in [x.get("items")] + [z for k in ("allOf", "oneOf", "anyOf") for z in x.get(k) or []] if deep < 5 else []:
+            out |= fields(y, deep + 1)
+        return out
+    for path, ops in paths:
+        ops = at(ops)
+        end = re.compile(r"/?".join(re.escape(p) if not p.startswith("{") else r"[^/]+" for p in re.split(r"(\{[^}]*\})", path.rstrip("/"))) + r"/?$")
+        for method, op in ops.items():
+            if method.upper() in ("GET", "POST", "PUT", "PATCH", "DELETE") and isinstance(op, dict):
+                names = set()
+                for x in map(at, (ops.get("parameters") or []) + (op.get("parameters") or [])):
+                    names |= fields(x.get("schema")) if x.get("in") == "body" else {x.get("name")} if x.get("in") in ("query", "formData") else set()
+                for x in (at(op.get("requestBody")).get("content") or {}).values():
+                    names |= fields(at(x).get("schema"))
+                yield "GET" if method.upper() == "GET" else "POST", end, names
+
+
 def key(method, url, name):
     r = web.of_url(url)
     return "%s %s %s" % ("GET" if method.upper() == "GET" else "POST", r, name) if r else None
@@ -227,7 +265,7 @@ def verify(url, facts, panel_file, out):
     base = url.split("://")[0] + "://"
     at = {k: real.get(k) or base + k.split(" ", 2)[1] for k in mine | theirs}
     ask = Asker(ask_rate())
-    told, page, status, home = set(), {}, {}, web.of_url(url).partition("/")[0]
+    docs, told, page, status, home = [], set(), {}, {}, web.of_url(url).partition("/")[0]
 
     def read(u):
         got = ask.send("GET", u, [])
@@ -239,6 +277,11 @@ def verify(url, facts, panel_file, out):
                 n = urllib.parse.urlsplit(u).path.rstrip("/").rpartition("/")[2] or "/"
                 page[u] = hashlib.sha256(repr((got[0], sorted(look(got, n)[3]))).encode()).hexdigest()[:12]
                 told |= {k for m, to, x in declared(u, got[2]) for k in [key(m, to, x)] if k}
+                docs += described(u, got[2])
+        for k in at:
+            method, route, name = k.split(" ", 2)
+            if any(method == m and name in names and end.search("/" + route.partition("/")[2]) for m, end, names in docs):
+                told.add(k)
         todo, how = sorted(at), {k: [] for k in at}
         res = dict(zip(todo, ex.map(lambda k: "declared" if k in told else listens(ask, k.split(" ")[0], at[k], k.split(" ", 2)[2], how[k]), todo)))
         fake = [(random.choice("GP"), random.choice(p["pages"]), "".join(random.choices(string.ascii_lowercase, k=random.randint(3, 12)))) for _ in range(30)]
