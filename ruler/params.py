@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""params.py: the ruler for the names a web application listens to.
+
+  params.py pages PANEL URL OUT    one address for each page of the panel
+  params.py panel DIR PAGES OUT    what the usual tools said (paramtools.sh)
+  params.py verify URL FACTS PANEL OUT   asks both sides again
+  params.py count VERIFIED FACTS PANEL NAME   counts, no names
+
+A name counts when the server answers differently to it than to a made-up name
+of the same length with the same value, twice over; or when a form of the
+application declares it. The page is part of the fact, not its address: two
+addresses with one answer are one page.
+"""
+import collections
+import concurrent.futures
+import glob
+import hashlib
+import html
+import json
+import os
+import random
+import re
+import string
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import web  # noqa: E402
+
+PAGES = 40  # a choice: the tools need up to a minute for each
+VALUES = ("zqkwvtrb", "1", "'")
+
+
+class Asker(web.Asker):
+    def send(self, method, url, pairs):
+        with self.lock:
+            at = max(self.next, time.monotonic())
+            self.next = at + self.gap
+        time.sleep(max(0, at - time.monotonic()))
+        q, data = urllib.parse.urlencode(pairs), None
+        if method == "GET":
+            url += ("&" if "?" in url else "?") + q if q else ""
+        else:
+            data = q.encode()
+        try:
+            with self.opener.open(urllib.request.Request(url, data=data, method=method, headers={"User-Agent": web.UA}), timeout=15) as r:
+                return r.status, r.headers.get("Location") or "", r.read(1 << 21)
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get("Location") or "", e.read(1 << 21)
+        except Exception:  # noqa: BLE001 - no answer
+            return None
+
+
+def look(got, name):
+    """An answer without the name asked for, as it is or escaped."""
+    status, loc, body = got
+    for n in {name, urllib.parse.quote(name), urllib.parse.quote_plus(name), html.escape(name)}:
+        loc, body = loc.replace(n, ""), body.replace(n.encode(), b"")
+    return status, loc, hashlib.sha256(body).hexdigest(), frozenset(re.findall(rb"[A-Za-z]{2,}", body[:1 << 18]))
+
+
+def near(a, b):
+    return 1.0 if a[2] == b[2] else len(a[3] & b[3]) / max(1, len(a[3] | b[3]))
+
+
+def differs(a, b, still, usual):
+    """still: this page is the same to the byte when nothing changes. One that
+    is not is told by its words: any that is new, or one in twenty."""
+    if a[:2] != b[:2]:
+        return True
+    return a[2] != b[2] if still else near(a, b) < (usual if usual == 1.0 else usual - 0.05)
+
+
+def listens(ask, method, url, name):
+    """True, False, or None when the server did not answer."""
+    for value in VALUES:
+        got = []
+        for _ in range(2):
+            fake = "".join(random.choices(string.ascii_lowercase, k=max(4, len(name))))
+            for n in (name, fake):
+                r = ask.send(method, url, [(n, value)])
+                if r is None:
+                    return None
+                got.append(look(r, n))
+        a, x, b, y = got
+        if a[:2] != b[:2] or x[:2] != y[:2]:
+            continue  # it changes by itself
+        still, usual = a[2] == b[2] and x[2] == y[2], min(near(a, b), near(x, y))
+        if differs(a, x, still, usual) and differs(b, y, still, usual):
+            return True
+    return False
+
+
+def declared(url, body):
+    """What the forms of a page send, and where."""
+    text = body.decode("utf-8", "replace")
+    for m in re.finditer(r"(?is)<form\b([^>]*)>(.*?)(?=</form|<form\b|\Z)", text):
+        at = {k.lower(): html.unescape(v.strip("\"'")) for k, v in re.findall(r"([\w-]+)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", m[1])}
+        to = urllib.parse.urljoin(url, at.get("action", "")).split("#")[0].split("?")[0]
+        for x in re.findall(r"(?is)<(?:input|select|textarea|button)\b[^>]*?\sname\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", m[2]):
+            if x.strip("\"'"):
+                yield at.get("method", "get").upper(), to, html.unescape(x.strip("\"'"))
+
+
+def key(method, url, name):
+    r = web.of_url(url)
+    return "%s %s %s" % ("GET" if method.upper() == "GET" else "POST", r, name) if r else None
+
+
+def pages(panel, url, out):
+    with open(panel) as f:
+        p = next(iter(json.load(f).values()))
+    urls = [p.get("urls", {}).get(r) or url.split("://")[0] + "://" + r for r in sorted(p["routes"])]
+    ask = web.Asker(float(os.environ.get("RULER_RATE", "5")))
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        res = list(zip(urls, ex.map(lambda u: web.judge(ask, u), urls)))
+    seen, keep = set(), [url]
+    for u, x in sorted(res, key=lambda t: (t[1]["status"] != 200, len(t[0]), t[0])):
+        if x["confirmed"] and x["status"] not in (301, 302, 303, 307, 308) and x["page"] not in seen:
+            seen.add(x["page"])
+            keep.append(u)
+    keep = list(dict.fromkeys(keep))[:PAGES]
+    with open(out, "w") as f:
+        f.write("\n".join(keep) + "\n")
+    print("%d routes, %d pages" % (len(urls), len(keep)))
+
+
+def panel(src, pages_file, out):
+    tools, secs = collections.defaultdict(set), {}
+
+    def add(tool, method, url, names):
+        for n in names:
+            if key(method, url, n):
+                tools[tool].add(key(method, url, n))
+
+    def urls(tool, lines):
+        for u in lines:
+            u = u.strip()
+            if u.startswith("http"):
+                add(tool, "GET", u, urllib.parse.parse_qs(urllib.parse.urlsplit(u).query, keep_blank_values=True))
+    for f in glob.glob(os.path.join(src, "arjun*", "*.json")):
+        if os.path.basename(f) != "took.json":
+            with open(f) as h:
+                for u, x in json.load(h).items():
+                    add("arjun", x.get("method", "GET"), u, x.get("params") or [])
+    for f in glob.glob(os.path.join(src, "x8*", "*.json")):
+        if os.path.basename(f) != "took.json":
+            with open(f) as h:
+                text = h.read()
+            for x in json.loads(text) if text.strip() else []:
+                add("x8", x.get("method", "GET"), x["url"], [q["name"] for q in x.get("found_params") or []])
+    f = os.path.join(src, "katana", "katana.jsonl")
+    if os.path.exists(f):
+        with open(f) as h:
+            for line in h:
+                j = json.loads(line)
+                urls("katana", [(j.get("request") or {}).get("endpoint") or ""])
+                for x in (j.get("response") or {}).get("forms") or []:
+                    add("katana", x.get("method") or "GET", x.get("action") or "", x.get("parameters") or [])
+    f = os.path.join(src, "zap", "urls.txt")
+    if os.path.exists(f):
+        with open(f) as h:
+            urls("zap", h)
+    for t in ("arjun", "x8", "katana", "zap"):
+        took = [json.load(open(f)) for f in glob.glob(os.path.join(src, t + "*", "took.json"))]
+        secs[t] = sum(x["seconds"] for x in took)
+        tools[t] = sorted(tools[t])
+    with open(pages_file) as f:
+        listed = f.read().split()
+    with open(out, "w") as f:
+        json.dump({"tools": tools, "seconds": secs, "pages": listed}, f)
+    print(", ".join("%s %d names in %ds" % (t, len(tools[t]), secs[t]) for t in secs), "| pages", len(listed))
+
+
+def verify(url, facts, panel_file, out):
+    with open(panel_file) as f:
+        p = json.load(f)
+    mine, real = set(), {}
+    with open(facts) as f:
+        for line in f:
+            j = json.loads(line)
+            if j["kind"] == "param":
+                for n in j["params"]:
+                    k = key(j.get("method") or "GET", j["url"], n)
+                    if k:
+                        mine.add(k)
+                        real[k] = j["url"].split("?")[0]
+    theirs = {k for x in p["tools"].values() for k in x}
+    base = url.split("://")[0] + "://"
+    at = {k: real.get(k) or base + k.split(" ", 2)[1] for k in mine | theirs}
+    ask = Asker(float(os.environ.get("RULER_RATE", "5")))
+    told, page = set(), {}
+
+    def read(u):
+        got = ask.send("GET", u, [])
+        return u, got
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        for u, got in ex.map(read, sorted(set(p["pages"]) | set(at.values()))):
+            if got:
+                n = urllib.parse.urlsplit(u).path.rstrip("/").rpartition("/")[2] or "/"
+                page[u] = hashlib.sha256(repr((got[0], sorted(look(got, n)[3]))).encode()).hexdigest()[:12]
+                told |= {k for m, to, x in declared(u, got[2]) for k in [key(m, to, x)] if k}
+        todo = sorted(at)
+        res = dict(zip(todo, ex.map(lambda k: "declared" if k in told else listens(ask, k.split(" ")[0], at[k], k.split(" ", 2)[2]), todo)))
+        fake = [(random.choice("GP"), random.choice(p["pages"]), "".join(random.choices(string.ascii_lowercase, k=random.randint(3, 12)))) for _ in range(30)]
+        lies = sum(x is True for x in ex.map(lambda t: listens(ask, "GET" if t[0] == "G" else "POST", t[1], t[2]), fake))
+    who = {k: "%s %s %s" % (k.split(" ")[0], page.get(at[k], at[k]), k.split(" ", 2)[2]) for k in at}
+    with open(out, "w") as f:
+        json.dump({"names": {k: res[k] for k in mine}, "panel": {k: res[k] for k in theirs}, "is": who, "declared": len(told), "made_up_asked": len(fake), "made_up_confirmed": lies}, f)
+
+
+def count(verified, facts, panel_file, name):
+    with open(verified) as f:
+        v = json.load(f)
+    with open(panel_file) as f:
+        p = json.load(f)
+    with open(facts) as f:
+        run = json.loads(f.read().strip().rsplit("\n", 1)[-1])
+    mine = {v["is"][k] for k, x in v["names"].items() if x}
+    by = {t: {v["is"][k] for k in x if v["panel"][k]} for t, x in p["tools"].items()}
+    ref = set().union(*by.values())
+    wrong = sum(x is False for x in v["names"].values())
+    told = {v["is"][k] for k, x in {**v["panel"], **v["names"]}.items() if x == "declared"}
+    print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
+                      "wrong": wrong, "wrong_others": {t: sum(v["panel"][k] is False for k in x) for t, x in p["tools"].items()},
+                      "silent": sum(x is None for x in list(v["names"].values()) + list(v["panel"].values())),
+                      "missing_declared": len((ref - mine) & told), "missing_methods": dict(collections.Counter(k.split(" ")[0] for k in ref - mine)),
+                      "by_tool": {t: len(x - mine) for t, x in by.items()}, "tool_has": {t: len(x) for t, x in by.items()},
+                      "lies": v["made_up_confirmed"], "pages": len(p["pages"]), "seconds": run.get("seconds"), "others_seconds": sum(p["seconds"].values())}))
+
+
+if __name__ == "__main__":
+    jobs = {"pages": pages, "panel": panel, "verify": verify, "count": count}
+    if sys.argv[1:2] and sys.argv[1] in jobs:
+        jobs[sys.argv[1]](*sys.argv[2:])
+    else:
+        sys.exit(__doc__)

@@ -1,0 +1,73 @@
+name: params
+
+# A tag params-NAME starts the applications of ruler/apps.py and looks for the
+# names their pages listen to with the usual tools (ruler/paramtools.sh); the
+# message is the list of slots as JSON. The pages are those of the slot's panel
+# on the ruler-results branch. What the tools said is kept beside it, readable
+# by this CI only; the open slots are also encrypted to the maintainer.
+on:
+  push:
+    tags: ["params-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  slots:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.s.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: s
+        run: |
+          git fetch -q --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          echo "list=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$GITHUB_REF_NAME" | jq -c .)" >> "$GITHUB_OUTPUT"
+  app:
+    needs: slots
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        slot: ${{ fromJSON(needs.slots.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: tools
+        run: |
+          sudo apt-get update -q > /dev/null && sudo apt-get install -y -q age pipx > /dev/null
+          mkdir -p "$HOME/bin" "$HOME/words"
+          curl -fsSL --retry 3 -o x.zip https://github.com/projectdiscovery/katana/releases/download/v1.8.0/katana_1.8.0_linux_amd64.zip
+          echo "cb027ae99d0757061b70c07a15c7a80f62c5a535ab52c4a329f80c4b0a7309d2  x.zip" | sha256sum -c --quiet && unzip -oq x.zip -d "$HOME/bin"
+          curl -fsSL --retry 3 -o x8.gz https://github.com/Sh1Yo/x8/releases/download/v4.3.0/x86_64-linux-x8.gz
+          echo "b3e54da4c0cc62163a3485addea6671368ee69342ea5740e56d6d6112196bd0e  x8.gz" | sha256sum -c --quiet && gunzip -c x8.gz > "$HOME/bin/x8"
+          chmod +x "$HOME"/bin/{katana,x8}
+          pipx install -q arjun==2.2.7
+          curl -fsSL --retry 3 -o "$HOME/words/params.txt" https://raw.githubusercontent.com/danielmiessler/SecLists/61060549893d61b428d2184bb719abf23b4b3f13/Discovery/Web-Content/burp-parameter-names.txt
+      - name: panel
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/app-${{ matrix.slot }}.enc?ref=ruler-results" -H "Accept: application/vnd.github.raw" | ruler/seal.sh open > app.json
+      - name: start
+        run: echo "URL=$(python3 -I ruler/apps.py up ${{ matrix.slot }} "$RUNNER_TEMP/vulhub")" >> "$GITHUB_ENV"; echo "::add-mask::$(tail -1 "$GITHUB_ENV" | cut -d= -f2)"
+      - name: look
+        run: |
+          RULER_RATE=100 python3 ruler/params.py pages app.json "$URL" pages.txt
+          BIN="$HOME/bin" WORDS="$HOME/words" ruler/paramtools.sh "$URL" pages.txt out > /dev/null 2>&1
+          python3 ruler/params.py panel out pages.txt panel.json
+      - name: keep
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+        run: |
+          n=params-${{ matrix.slot }}
+          ruler/seal.sh shut < panel.json > "$n.enc"
+          files=("$n.enc")
+          if python3 -I ruler/apps.py open ${{ matrix.slot }}; then
+            tar -czf - panel.json pages.txt out | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "$n.tgz.age"
+            files+=("$n.tgz.age")
+          fi
+          ruler/publish.sh ruler-panel "${files[@]}"
