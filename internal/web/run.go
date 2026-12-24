@@ -110,7 +110,7 @@ const (
 )
 
 var (
-	reStatic = regexp.MustCompile(`(?i)\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3)$`)
+	reStatic = regexp.MustCompile(`(?i)\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|eot|otf|mp4|webm|mp3)$`)
 	reOdd    = regexp.MustCompile(`[^\w.~-]`)
 	reNumber = regexp.MustCompile(`[0-9a-fA-F]{8,}|\d+`)
 	digits   = regexp.MustCompile(`^\d+$`)

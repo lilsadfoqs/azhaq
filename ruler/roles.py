@@ -169,19 +169,19 @@ def metabase_sign(url):
 # accounts, so what differs there is who they are and their menus.
 APPS = {
     "juice-shop": {"image": "bkimminich/juice-shop:v20.5.0", "port": 3000, "ready": "rest/admin/application-version", "make": juice_make, "sign": juice_sign, "me": "rest/user/whoami"},
-    "vampi": {"image": "erev0s/vampi:latest", "port": 5000, "ready": "", "env": {"vulnerable": "1", "tokentimetolive": "86400"}, "make": lambda u: call(u + "createdb"), "sign": vampi_sign, "me": "me"},
+    "vampi": {"image": "erev0s/vampi:latest", "port": 5000, "ready": "", "env": {"vulnerable": "1", "tokentimetolive": "86400"}, "make": lambda u: call(u + "createdb"), "sign": vampi_sign, "me": "me", "spec": "openapi.json"},
     "couchdb": {"image": "couchdb:3.5.4", "port": 5984, "ready": "_up", "env": {"COUCHDB_USER": USERS[HIGH][0], "COUCHDB_PASSWORD": USERS[HIGH][1]}, "make": couch_make, "sign": both_basic, "me": "_session"},
     "nextcloud": {"image": "nextcloud:35.0.4", "port": 80, "ready": "status.php", "env": {"SQLITE_DATABASE": "nc", "NEXTCLOUD_ADMIN_USER": USERS[HIGH][0], "NEXTCLOUD_ADMIN_PASSWORD": USERS[HIGH][1]},
                   "says": '"installed":true', "make": nextcloud_make, "sign": both_basic, "me": "index.php/settings/user", "frame": "index.php/settings/user/sharing"},
     "grafana": {"image": "grafana/grafana:13.2.9", "port": 3000, "ready": "api/health", "env": {"GF_SECURITY_ADMIN_USER": USERS[HIGH][0], "GF_SECURITY_ADMIN_PASSWORD": USERS[HIGH][1]},
-                "make": grafana_make, "sign": both_basic, "me": "api/user"},
+                "make": grafana_make, "sign": both_basic, "me": "api/user", "spec": "public/openapi3.json"},
     "rabbitmq": {"image": "rabbitmq:4.4.2-management", "port": 15672, "ready": "", "env": {"RABBITMQ_DEFAULT_USER": USERS[HIGH][0], "RABBITMQ_DEFAULT_PASS": USERS[HIGH][1]},
                  "make": rabbit_make, "sign": both_basic, "me": "api/whoami"},
     "gitea": {"image": "gitea/gitea:28.5.0", "port": 3000, "ready": "api/healthz", "env": {"GITEA__security__INSTALL_LOCK": "true"}, "make": gitea_make,
-              "sign": lambda u: {w: form(u + "user/login", "user_name", "password", w) for w in (HIGH, LOW)}, "me": "user/settings", "frame": "explore/users"},
+              "sign": lambda u: {w: form(u + "user/login", "user_name", "password", w) for w in (HIGH, LOW)}, "me": "user/settings", "frame": "explore/users", "spec": "swagger.v1.json"},
     "kanboard": {"image": "kanboard/kanboard:v1.2.60", "port": 80, "ready": "login", "env": {"API_AUTHENTICATION_TOKEN": "ruler-token"}, "make": kanboard_make,
                  "sign": lambda u: {w: form(u + "login", "username", "password", w) for w in (HIGH, LOW)}, "me": "", "frame": "?controller=DocumentationController&action=show"},
-    "metabase": {"image": "metabase/metabase:v0.65.12.3", "port": 3000, "ready": "api/health", "says": "ok", "make": metabase_make, "sign": metabase_sign, "me": "api/user/current"},
+    "metabase": {"image": "metabase/metabase:v0.65.12.3", "port": 3000, "ready": "api/health", "says": "ok", "make": metabase_make, "sign": metabase_sign, "me": "api/user/current", "spec": "api/docs/openapi.json"},
 }
 
 
@@ -333,12 +333,30 @@ def found(where):
     return out
 
 
+def spec(app, url):
+    """The addresses of the application's own description of its API, which a
+    tester brings to the tools."""
+    at, out = APPS[app].get("spec"), set()
+    if not at:
+        return out
+    try:
+        doc = json.loads(call(url + at, headers=APPS[app]["sign"](url)[HIGH]))
+    except (RuntimeError, ValueError, OSError):
+        return out
+    base = doc.get("basePath") or urllib.parse.urlsplit(((doc.get("servers") or [{}])[0]).get("url") or "").path
+    for path, ops in (doc.get("paths") or {}).items():
+        if "get" in ops:
+            path = re.sub(r"\{[^}]*(?:user|owner|login)[^}]*\}", lambda m: "1" if "id" in m[0].lower() else USERS[HIGH][0], path)
+            out.add(url.rstrip("/") + (base or "").rstrip("/") + re.sub(r"\{[^}]*\}", "1", path))
+    return out
+
+
 def panel(app, url, where, dst):
     begin = time.time()
     with open(where + "/roles.json") as f:
         ask = Asker(json.load(f))
     tools, urls = {}, {}
-    for t, us in found(where).items():
+    for t, us in {**found(where), "spec": spec(app, url)}.items():
         tools[t] = sorted({spot(u) for u in us if not re.search(ENDS, u)} - {None})
         for u in us:
             urls.setdefault(spot(u), u.split("#")[0])

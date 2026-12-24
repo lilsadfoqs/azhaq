@@ -33,7 +33,7 @@ import urllib.error
 import urllib.request
 from urllib.parse import quote, unquote, urlsplit, urljoin
 
-STATIC = re.compile(r"\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3)$", re.I)
+STATIC = re.compile(r"\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|eot|otf|mp4|webm|mp3)$", re.I)
 UA = "Mozilla/5.0 (compatible; recon-comparison)"
 RATE = float(os.environ.get("RULER_RATE", "5"))  # requests a second for one site: a choice
 
@@ -55,6 +55,21 @@ def again(p):
     p["urls"] = {to[r]: u for r, u in p.get("urls", {}).items() if to.get(r)}
     p["tools"] = {t: sorted({to[r] for r in x if to.get(r)}) for t, x in p["tools"].items()}
     return p
+
+
+def handler(route):
+    """What answers a route: addresses that differ only in a number between
+    slashes are one."""
+    return re.sub(r"(?<=/)\d+(?=/|$)", "N", route)
+
+
+def handlers(ref, mine):
+    """One route of ref for each handler, those of them mine lacks, and how many
+    handlers only mine has."""
+    has, one = {handler(r) for r in mine}, {}
+    for r in sorted(ref):
+        one.setdefault(handler(r), r)
+    return set(one.values()), {r for h, r in one.items() if h not in has}, len(has - set(one))
 
 
 def of_url(url):
@@ -275,8 +290,9 @@ def count(panel, facts, verified, name):
             wrong["%s; %s, asked again %s; %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size, v["routes"][r].get("not", ""))] += 1
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
-    print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
-                      "why": why(ref - mine, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: sum(r in x for r in ref - mine) for t, x in p["tools"].items()},
+    ref, left, more = handlers(ref, mine)
+    print(json.dumps({"name": name, "others": len(ref), "has": len(ref) - len(left), "missing": len(left), "adds": more,
+                      "why": why(left, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: len(left & set(x)) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
                       "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
                       "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
@@ -379,12 +395,13 @@ def score(panels, runs, tool=None):
         said = set(p["tools"][tool]) if tool else set(v["routes"])
         mine = said & ok if tool else {r for r, x in v["routes"].items() if x["confirmed"]}
         wrong += len(said - mine)
-        for r in ref - mine:
+        ref, lacks, more = handlers(ref, mine)
+        for r in lacks:
             left[cause(r, mine)] += 1
             for t, x in others.items():
                 by_tool[t] += r in x
-        rows.append((site, len(ref), len(ref & mine), len(ref - mine), len(mine - ref)))
-        print("%-38s others have %4d  %s has %4d (%3d%%)  still missing %3d  adds %4d" % (site[:38], len(ref), tool or "azhaq", len(ref & mine), 100 * len(ref & mine) // len(ref), len(ref - mine), len(mine - ref)))
+        rows.append((site, len(ref), len(ref) - len(lacks), len(lacks), more))
+        print("%-38s others have %4d  %s has %4d (%3d%%)  still missing %3d  adds %4d" % (site[:38], len(ref), tool or "azhaq", rows[-1][2], 100 * rows[-1][2] // len(ref), len(lacks), more))
     ref, hit = sum(r[1] for r in rows), sum(r[2] for r in rows)
     print("ALL    missing %d of %d; has %.1f%%; mean over sites %.1f%%; sites with nothing missing %d of %d; adds %d; reported but not confirmed %d" % (
         ref - hit, ref, 100 * hit / max(1, ref), sum(100 * r[2] / r[1] for r in rows) / max(1, len(rows)), sum(r[3] == 0 for r in rows), len(rows), sum(r[4] for r in rows), wrong))
