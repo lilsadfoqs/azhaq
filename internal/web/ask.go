@@ -152,9 +152,13 @@ func (a *Answer) words() map[string]bool {
 	return a.set
 }
 
-// goes says where an answer sends, without the name asked for.
+// goes says where an answer sends, without the directory and the name asked
+// for.
 func (a *Answer) goes() string {
 	loc := a.Location
+	if dir := a.URL.Path[:strings.LastIndexByte(strings.TrimSuffix(a.URL.Path, "/"), '/')+1]; len(dir) > 1 {
+		loc = strings.ReplaceAll(loc, dir, "/")
+	}
 	if n := a.name(); n != "" {
 		loc = strings.ReplaceAll(strings.ReplaceAll(loc, n, ""), url.PathEscape(n), "")
 	}
@@ -164,10 +168,10 @@ func (a *Answer) goes() string {
 func (a *Answer) binary() bool { return bytes.IndexByte(a.Body[:min(len(a.Body), 512)], 0) >= 0 }
 
 // apart counts the words that one of two answers has and the other has not.
-// Many pages repeat the name asked for, so the words of both names count in
-// neither.
+// Many pages repeat the address asked for, so the words of both addresses
+// count in neither.
 func apart(a, b *Answer) (n int) {
-	names := strings.ToLower(a.name() + " " + b.name())
+	names := strings.ToLower(a.URL.Path + " " + b.URL.Path)
 	for _, x := range [][2]map[string]bool{{a.words(), b.words()}, {b.words(), a.words()}} {
 		for w := range x[0] {
 			if !x[1][w] && !strings.Contains(names, w) {

@@ -94,7 +94,9 @@ class Asker:
     @staticmethod
     def shape(url, status, headers, body):
         name = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
-        loc, own = headers.get("Location") or "", {w.lower() for w in re.findall(r"[A-Za-z]+", unquote(name))}
+        loc, own = headers.get("Location") or "", {w.lower() for w in re.findall(r"[A-Za-z]+", unquote(urlsplit(url).path))}
+        above = urlsplit(url).path.rstrip("/").rpartition("/")[0] + "/"
+        loc = loc.replace(above, "/") if above != "/" else loc
         for n in {name, unquote(name)} - {""}:
             loc = loc.replace(n, "")
         words = {w.lower() for w in re.findall(r"[A-Za-z]+", body[:1 << 18].decode("latin-1"))}
@@ -150,7 +152,9 @@ def judge(ask, url):
             return {"status": first[0], "confirmed": False, "location": first[1]}
     usual = near(a, b)
     ok = first[0] not in (0, 404, 410) and same(first, second, min(usual, 0.9)) and (root or not same(first, a, usual) and not same(first, b, usual))
-    return {"status": first[0], "confirmed": ok, "location": first[1]}
+    # Which answer this is: many routes with one answer are one handler.
+    page = hashlib.sha256(repr((first[0], first[1], sorted(first[3] - first[4]))).encode()).hexdigest()[:12]
+    return {"status": first[0], "confirmed": ok, "location": first[1], "page": page}
 
 
 def verify(url, facts, out, panel=None, rate=RATE):
@@ -231,6 +235,7 @@ def count(panel, facts, verified, name):
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
     print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
+                      "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
                       "wrong": len(v["routes"]) - len(mine), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
                       "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
 

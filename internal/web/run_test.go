@@ -281,7 +281,7 @@ func TestAnswersThatFollowTheShapeOfAName(t *testing.T) {
 		case strings.ContainsAny(p, "[]$"):
 			w.WriteHeader(400)
 		case strings.HasSuffix(p, "/login.jsp"):
-			http.Redirect(w, q, "/", 302)
+			http.Redirect(w, q, strings.TrimSuffix(p, "login.jsp")+"setup/index.jsp", 302)
 		default:
 			w.WriteHeader(404)
 		}
