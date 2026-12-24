@@ -1,0 +1,1 @@
+{"name": "params-18", "others": 1, "has": 1, "missing": 0, "adds": 23, "wrong": 3, "wrong_others": {"arjun": 3, "x8": 3, "zap": 1, "katana": 0}, "silent": 0, "missing_declared": 0, "missing_methods": {}, "by_tool": {"arjun": 0, "x8": 0, "zap": 0, "katana": 0}, "tool_has": {"arjun": 1, "x8": 1, "zap": 0, "katana": 0}, "lies": 0, "pages": 3, "seconds": 20, "others_seconds": 32}
