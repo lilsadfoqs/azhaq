@@ -1,0 +1,53 @@
+// Package web maps what one web origin answers: it asks, learns from each
+// answer what to ask next, and stops when nothing new comes back.
+package web
+
+import (
+	"encoding/json"
+	"io"
+	"sync"
+)
+
+// A Fact is one thing the target showed, with what is needed to see it again.
+type Fact struct {
+	Kind     string   `json:"kind"` // route, file, client-route, param, host
+	URL      string   `json:"url"`
+	Method   string   `json:"method,omitempty"`
+	Status   int      `json:"status,omitempty"`
+	Length   int      `json:"length,omitempty"`
+	Type     string   `json:"type,omitempty"`
+	Title    string   `json:"title,omitempty"`
+	Location string   `json:"location,omitempty"`
+	Params   []string `json:"params,omitempty"`
+	Rule     string   `json:"rule"`           // the rule that asked
+	From     string   `json:"from,omitempty"` // the answer that led to it
+	Check    string   `json:"check,omitempty"`
+}
+
+// Sink writes each fact once, as it is found.
+type Sink struct {
+	mu   sync.Mutex
+	enc  *json.Encoder
+	seen map[string]bool
+	N    map[string]int
+}
+
+func NewSink(w io.Writer) *Sink {
+	e := json.NewEncoder(w)
+	e.SetEscapeHTML(false)
+	return &Sink{enc: e, seen: map[string]bool{}, N: map[string]int{}}
+}
+
+// Add reports whether the fact is new; key names it within its kind.
+func (s *Sink) Add(key string, f Fact) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key = f.Kind + " " + key
+	if s.seen[key] {
+		return false
+	}
+	s.seen[key] = true
+	s.N[f.Kind]++
+	_ = s.enc.Encode(f)
+	return true
+}

@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+"""web.py: the ruler for web routes.
+
+It answers one question: after azhaq ran once, which confirmed routes do the
+other tools still have that azhaq does not?
+
+  web.py freeze SITES PANEL        pool.json + verified.json of each site -> PANEL (one JSON file)
+  web.py verify URL FACTS OUT      asks every route azhaq reported, and made-up ones, again
+  web.py score PANEL RUNS          RUNS/<site>/{facts.jsonl,verified.json} against PANEL
+  web.py score PANEL --tool NAME   the same for a tool that is already in PANEL
+
+A route is host:port/path without its query. "/a", "/a/" and "//a" are one
+route; static files are not routes. A route is confirmed when it answers twice
+the same way, and not the way two made-up names beside it are answered.
+"""
+import collections
+import concurrent.futures
+import glob
+import hashlib
+import json
+import os
+import random
+import re
+import ssl
+import string
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from urllib.parse import quote, unquote, urlsplit
+
+STATIC = re.compile(r"\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3)$", re.I)
+UA = "Mozilla/5.0 (compatible; recon-comparison)"
+RATE = 5.0  # requests a second for one site: a choice
+
+
+def norm(route):
+    """One spelling per route; None for a static file."""
+    host, _, path = route.partition("/")
+    path = quote(unquote(re.sub(r"/{2,}", "/", "/" + path)), safe="/:@!$&'()*+,;=~-._")
+    if STATIC.search(path):
+        return None
+    return host.lower() + (path.rstrip("/") or "/")
+
+
+def of_url(url):
+    s = urlsplit(url)
+    return norm("%s:%d%s" % (s.hostname, s.port or (443 if s.scheme == "https" else 80), s.path or "/"))
+
+
+def freeze(src, dst):
+    panel = {}
+    for f in sorted(glob.glob(os.path.join(src, "*", "out", "pool.json"))):
+        with open(f) as h:
+            pool = json.load(h)
+        with open(os.path.join(os.path.dirname(f), "verified.json")) as h:
+            seen = json.load(h)["routes"]
+        ok = {}
+        for r, x in seen.items():
+            if x["confirmed"] and norm(r):
+                ok.setdefault(norm(r), x["status"])
+        if not ok:
+            continue
+        tools = {t: sorted({norm(r) for r in x["routes"]} & set(ok)) for t, x in pool["tools"].items()}
+        panel[pool["site"]] = {"routes": ok, "tools": tools, "seconds": {t: x["measure"].get("seconds") for t, x in pool["tools"].items()}}
+    with open(dst, "w") as h:
+        json.dump(panel, h, indent=1, sort_keys=True)
+    print("sites %d, confirmed routes %d" % (len(panel), sum(len(x["routes"]) for x in panel.values())))
+
+
+class Asker:
+    def __init__(self, rate):
+        self.gap, self.next, self.lock = 1.0 / rate, 0.0, threading.Lock()
+        ctx = ssl.create_default_context()
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+
+        class Stay(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        self.opener = urllib.request.build_opener(Stay, urllib.request.HTTPSHandler(context=ctx))
+
+    def __call__(self, url):
+        with self.lock:
+            at = max(self.next, time.monotonic())
+            self.next = at + self.gap
+        time.sleep(max(0, at - time.monotonic()))
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        try:
+            with self.opener.open(req, timeout=15) as r:
+                return self.shape(url, r.status, r.headers, r.read(1 << 21))
+        except urllib.error.HTTPError as e:
+            return self.shape(url, e.code, e.headers, e.read(1 << 21))
+        except Exception:  # noqa: BLE001 - no answer is an answer here
+            return (0, 0, "", "")
+
+    @staticmethod
+    def shape(url, status, headers, body):
+        # The name asked for is taken out of what comes back, so that a page
+        # that repeats it does not look different for every name.
+        name = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
+        loc = (headers.get("Location") or "")
+        for n in {name, unquote(name)} - {""}:
+            body, loc = body.replace(n.encode(), b""), loc.replace(n, "")
+        return (status, len(body), hashlib.sha256(body).hexdigest()[:16], loc)
+
+
+def same(a, b):
+    if a[0] != b[0] or a[3] != b[3]:
+        return False
+    return a[2] == b[2] or abs(a[1] - b[1]) <= max(16, 0.02 * max(a[1], b[1]))
+
+
+def made_up(url):
+    u = url.split("?")[0]
+    slash = "/" if u.endswith("/") and urlsplit(u).path != "/" else ""
+    base = u.rstrip("/").rsplit("/", 1)[0] if urlsplit(u).path not in ("", "/") else u.rstrip("/")
+    ext = re.search(r"\.[A-Za-z0-9]{1,5}$", urlsplit(u).path)
+    dot = "." if urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1].startswith(".") else ""
+    name = dot + "".join(random.choice(string.ascii_lowercase) for _ in range(12))
+    return base + "/" + name + (ext.group(0) if ext else "") + slash
+
+
+def judge(ask, url):
+    first, a, b, second = ask(url), ask(made_up(url)), ask(made_up(url)), ask(url)
+    root = urlsplit(url).path in ("", "/")
+    ok = first[0] not in (0, 404, 410) and same(first, second) and (root or not same(first, a) and not same(first, b))
+    return {"status": first[0], "confirmed": ok, "location": first[3]}
+
+
+def verify(url, facts, out, rate=RATE):
+    urls = {}
+    with open(facts) as h:
+        for line in h:
+            j = json.loads(line)
+            if j.get("kind") == "route" and of_url(j["url"]):
+                urls.setdefault(of_url(j["url"]), j["url"].split("?")[0])
+    ask = Asker(rate)
+    # The ruler is checked too: made-up routes go through the same judge, and
+    # any that is confirmed means that this site cannot be read this way.
+    dirs = sorted({u.rstrip("/").rsplit("/", 1)[0] + "/" for u in urls.values() if urlsplit(u).path not in ("", "/")}) or [url]
+    fake = [made_up(random.choice(dirs) + "x") for _ in range(20)]
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        res = dict(zip(urls, ex.map(lambda u: judge(ask, u), urls.values())))
+        lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, u), fake))
+    with open(out, "w") as h:
+        json.dump({"routes": res, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
+    print("reported %d, confirmed %d, made-up routes confirmed %d of %d" % (len(res), sum(x["confirmed"] for x in res.values()), lies, len(fake)))
+
+
+def cause(route, have):
+    path = "/" + route.partition("/")[2]
+    if any(h.startswith(route.rstrip("/") + "/") for h in have):
+        return "parent of a known route"
+    if re.search(r"/\.|\.(bak|old|sql|zip|gz|log|conf|ini|db|env)$|phpinfo|swagger|api-docs|actuator", path):
+        return "exposed file"
+    return "other"
+
+
+def score(panel, runs=None, tool=None):
+    with open(panel) as h:
+        panel = json.load(h)
+    rows, left, by_tool, wrong, bad = [], collections.Counter(), collections.Counter(), 0, []
+    for site, p in sorted(panel.items()):
+        others = {t: set(r) for t, r in p["tools"].items() if not t.startswith("azhaq")}
+        ref = set().union(*others.values())
+        if tool:
+            mine, reported = set(p["tools"].get(tool, [])), None
+        else:
+            f = os.path.join(runs, site.replace(":", "_"), "verified.json")
+            if not os.path.exists(f):
+                bad.append(site + " (no run)")
+                continue
+            with open(f) as h:
+                v = json.load(h)
+            if v["made_up_confirmed"]:
+                bad.append("%s (%d made-up routes confirmed)" % (site, v["made_up_confirmed"]))
+                continue
+            reported = len(v["routes"])
+            # A route the panel confirmed on its day counts when azhaq reports it, even if it is gone today.
+            mine = {r for r, x in v["routes"].items() if x["confirmed"] or r in p["routes"]}
+            wrong += reported - len(mine)
+        miss = ref - mine
+        for r in miss:
+            left[cause(r, mine)] += 1
+            for t, x in others.items():
+                by_tool[t] += r in x
+        rows.append((site, len(ref), len(ref & mine), len(miss), len(mine - ref)))
+        print("%-38s others have %4d  azhaq has %4d (%3d%%)  still missing %3d  azhaq adds %4d" % (site[:38], len(ref), len(ref & mine), 100 * len(ref & mine) // max(1, len(ref)), len(miss), len(mine - ref)))
+    ref, hit = sum(r[1] for r in rows), sum(r[2] for r in rows)
+    print("ALL    missing %d of %d; azhaq has %.1f%%; mean over sites %.1f%%; sites with nothing missing %d of %d; azhaq adds %d; reported but wrong %d" % (
+        ref - hit, ref, 100 * hit / max(1, ref), sum(100 * r[2] / max(1, r[1]) for r in rows) / max(1, len(rows)), sum(r[3] == 0 for r in rows), len(rows), sum(r[4] for r in rows), wrong))
+    print("missing, by cause", dict(left.most_common()), "| by tool that has it", dict(by_tool.most_common()))
+    if bad:
+        print("NOT READ:", "; ".join(bad))
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["freeze"]:
+        freeze(a[1], a[2])
+    elif a[:1] == ["verify"]:
+        verify(a[1], a[2], a[3])
+    elif a[:1] == ["score"] and a[2] == "--tool":
+        score(a[1], tool=a[3])
+    elif a[:1] == ["score"]:
+        score(a[1], runs=a[2])
+    else:
+        sys.exit(__doc__)

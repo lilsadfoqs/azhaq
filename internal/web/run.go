@@ -1,0 +1,415 @@
+package web
+
+import (
+	"context"
+	_ "embed"
+	"math/rand/v2"
+	"net"
+	"net/url"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// SecLists common.txt (MIT). Its own order is kept: on the first sites measured,
+// a list sorted by how common each name is met its hits later, not sooner.
+//
+//go:embed words.txt
+var commonWords string
+
+func Words() []string { return strings.Fields(commonWords) }
+
+const (
+	// A shape is an address with its numbers and values taken out. One that
+	// led to no new shape this many times in a row is a trap (a calendar, a
+	// filter); the rest of it is left and counted. A choice.
+	dryLimit = 200
+	// How many asks a group of its own needs before its own record outweighs
+	// that of its rule. A choice.
+	shrink = 10
+)
+
+var (
+	reStatic = regexp.MustCompile(`(?i)\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3|pdf)$`)
+	reNumber = regexp.MustCompile(`[0-9a-fA-F]{8,}|\d+`)
+)
+
+type ask struct {
+	u    *url.URL
+	rule string
+	from string
+}
+
+// A group is a set of asks that are expected to pay alike.
+type group struct {
+	rule  string
+	asks  []ask
+	dir   *url.URL // for words: where they are tried
+	word  int
+	asked int
+	paid  int
+	dry   int
+}
+
+type tally struct {
+	Asked int `json:"asked"`
+	Paid  int `json:"paid"`
+	Left  int `json:"left,omitempty"`
+}
+
+// A Run maps one origin.
+type Run struct {
+	Client  *Client
+	Sink    *Sink
+	Words   []string
+	Threads int
+	In      func(*url.URL) bool // what belongs to the target
+
+	mu     sync.Mutex
+	cond   *sync.Cond
+	groups map[string]*group
+	order  []*group
+	rules  map[string]*tally
+	seen   map[string]bool // addresses queued
+	shapes map[string]bool
+	busy   int
+	over   bool
+	beside map[string]*sibling
+}
+
+type sibling struct {
+	once sync.Once
+	a, b *Answer
+}
+
+// Do runs until nothing is left to ask or ctx ends, and returns what each
+// rule asked, what it gave and what it left.
+func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
+	r.cond = sync.NewCond(&r.mu)
+	r.groups, r.rules, r.seen, r.shapes, r.beside = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}
+	r.mu.Lock()
+	for _, u := range start {
+		for _, p := range []string{"", "/", "/robots.txt", "/sitemap.xml"} {
+			v := *u
+			if p != "" {
+				v.Path, v.RawPath, v.RawQuery = p, "", ""
+			}
+			r.push(ask{&v, "start", ""})
+		}
+		r.dirs(u)
+	}
+	r.mu.Unlock()
+	stop := context.AfterFunc(ctx, func() { r.mu.Lock(); r.over = true; r.cond.Broadcast(); r.mu.Unlock() })
+	defer stop()
+	var wg sync.WaitGroup
+	for range max(1, r.Threads) {
+		wg.Go(func() { r.work(ctx) })
+	}
+	wg.Wait()
+	out := map[string]tally{}
+	for _, g := range r.order {
+		n := len(g.asks)
+		if g.dir != nil {
+			n = len(r.Words) - g.word
+		}
+		r.rules[g.rule].Left += n
+	}
+	for k, t := range r.rules {
+		out[k] = *t
+	}
+	return out
+}
+
+func (r *Run) work(ctx context.Context) {
+	for {
+		r.mu.Lock()
+		var g *group
+		var a ask
+		for {
+			if r.over {
+				r.mu.Unlock()
+				return
+			}
+			if g = r.best(); g != nil {
+				a = r.take(g)
+				break
+			}
+			if r.busy == 0 {
+				r.over = true
+				r.cond.Broadcast()
+				r.mu.Unlock()
+				return
+			}
+			r.cond.Wait()
+		}
+		r.busy++
+		r.mu.Unlock()
+		paid := r.one(ctx, a)
+		r.mu.Lock()
+		r.busy--
+		if t := r.rules[g.rule]; paid {
+			g.paid++
+			t.Paid++
+			g.dry = 0
+		} else {
+			g.dry++
+		}
+		r.cond.Broadcast()
+		r.mu.Unlock()
+	}
+}
+
+// best is the group whose next ask is the most likely to pay, judged by its
+// own record and, while that is short, by the record of its rule.
+func (r *Run) best() (g *group) {
+	top := -1.0
+	for _, x := range r.order {
+		if x.dir == nil && (len(x.asks) == 0 || x.dry >= dryLimit) || x.dir != nil && x.word >= len(r.Words) {
+			continue
+		}
+		t := r.rules[x.rule]
+		s := (float64(x.paid) + shrink*(float64(t.Paid)+1)/(float64(t.Asked)+2)) / (float64(x.asked) + shrink)
+		if s > top {
+			top, g = s, x
+		}
+	}
+	return g
+}
+
+func (r *Run) take(g *group) (a ask) {
+	if g.dir != nil {
+		u := *g.dir
+		u.Path, u.RawPath = g.dir.Path+strings.TrimPrefix(r.Words[g.word], "/"), ""
+		g.word++
+		a = ask{&u, g.rule, g.dir.String()}
+		r.seen[address(&u)] = true
+	} else {
+		a, g.asks = g.asks[0], g.asks[1:]
+	}
+	g.asked++
+	r.rules[g.rule].Asked++
+	return a
+}
+
+func (r *Run) group(rule, key string) *group {
+	g := r.groups[rule+" "+key]
+	if g == nil {
+		g = &group{rule: rule}
+		r.groups[rule+" "+key] = g
+		r.order = append(r.order, g)
+		if r.rules[rule] == nil {
+			r.rules[rule] = &tally{}
+		}
+	}
+	return g
+}
+
+// push queues an address once.
+func (r *Run) push(a ask) bool {
+	k := address(a.u)
+	if r.seen[k] {
+		return false
+	}
+	r.seen[k] = true
+	g := r.group(a.rule, shape(a.u))
+	g.asks = append(g.asks, a)
+	r.cond.Signal()
+	return true
+}
+
+// dirs queues every directory above an address, and the words in each.
+func (r *Run) dirs(u *url.URL) {
+	p := u.Path
+	for {
+		p = strings.TrimSuffix(p, "/")
+		i := strings.LastIndexByte(p, '/')
+		if i < 0 {
+			return
+		}
+		p = p[:i+1]
+		d := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: p}
+		if len(r.Words) > 0 {
+			if k := address(d); r.groups["word "+k] == nil {
+				r.group("word", k).dir = d
+				r.cond.Signal()
+			}
+		}
+		if p == "/" {
+			return
+		}
+		bare := *d
+		bare.Path = strings.TrimSuffix(p, "/")
+		r.push(ask{&bare, "parent", u.String()})
+	}
+}
+
+// one asks one address, records what it shows and queues what it leads to.
+func (r *Run) one(ctx context.Context, q ask) (paid bool) {
+	a := r.Client.Get(ctx, q.u)
+	real := r.real(ctx, a)
+	if real && (q.rule == "word" || q.rule == "parent") {
+		again := r.Client.Get(ctx, q.u) // a guess has to answer twice
+		real = a.like(again)
+	}
+	if !real && q.rule == "parent" && !strings.HasSuffix(q.u.Path, "/") && a.Status != 0 {
+		v := *q.u
+		v.Path, v.RawPath = v.Path+"/", ""
+		r.mu.Lock()
+		r.push(ask{&v, "parent", q.from})
+		r.mu.Unlock()
+	}
+	guess := q.rule == "word" || q.rule == "parent"
+	if a.Status == 0 || guess && !real {
+		return false
+	}
+	leads, title := read(a)
+	f := Fact{URL: a.URL.String(), Status: a.Status, Length: len(a.Body), Type: a.Type, Title: title, Location: a.Location, Rule: q.rule, From: q.from}
+	f.Check = "curl -ski '" + strings.ReplaceAll(f.URL, "'", "%27") + "'"
+	switch {
+	case real && reStatic.MatchString(a.URL.Path):
+		f.Kind = "file"
+	case real:
+		f.Kind = "route"
+	case a.Status < 300 && q.rule != "start":
+		f.Kind = "client-route" // the page every name gets; only the browser tells it apart
+	}
+	if f.Kind != "" {
+		paid = r.Sink.Add(Route(a.URL), f)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if real {
+		r.dirs(a.URL)
+	}
+	fresh := false
+	for _, l := range leads {
+		u := resolve(a.URL, l)
+		if u == nil {
+			continue
+		}
+		if !r.In(u) {
+			r.Sink.Add(u.Host, Fact{Kind: "host", URL: u.Scheme + "://" + u.Host, Rule: l.Rule, From: f.URL})
+			continue
+		}
+		r.params(u, l, f.URL)
+		if s := shape(u); !r.shapes[s] {
+			r.shapes[s], fresh = true, true
+		}
+		r.push(ask{u, l.Rule, f.URL})
+		r.dirs(u)
+	}
+	if q.rule == "word" || q.rule == "parent" {
+		return paid
+	}
+	// A page pays when it shows a kind of address not seen before; one more
+	// number in a known shape is not that.
+	return fresh || paid && !reNumber.MatchString(a.URL.Path)
+}
+
+func (r *Run) params(u *url.URL, l Lead, from string) {
+	names := append([]string(nil), l.Params...)
+	for k := range u.Query() {
+		if k != "" {
+			names = append(names, k)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	sort.Strings(names)
+	m := l.Method
+	if m == "" {
+		m = "GET"
+	}
+	v := *u
+	v.RawQuery = ""
+	r.Sink.Add(m+" "+Route(u)+" "+strings.Join(names, ","), Fact{Kind: "param", URL: v.String(), Method: m, Params: names, Rule: l.Rule, From: from})
+}
+
+// real says whether an answer is the address's own: there is one, and it is
+// not what two made-up names beside it get.
+func (r *Run) real(ctx context.Context, a *Answer) bool {
+	switch a.Status {
+	case 0, 404, 410:
+		return false
+	}
+	if a.URL.Path == "/" {
+		return true
+	}
+	p, slash := strings.CutSuffix(a.URL.Path, "/")
+	dir, name := path.Split(p)
+	dot, ext := strings.HasPrefix(name, "."), path.Ext(strings.TrimPrefix(name, "."))
+	if len(ext) > 6 {
+		ext = ""
+	}
+	made := func() *Answer {
+		b := make([]byte, 12)
+		for i := range b {
+			b[i] = byte('a' + rand.IntN(26))
+		}
+		n := string(b) + ext
+		if dot {
+			n = "." + n
+		}
+		if slash {
+			n += "/"
+		}
+		return r.Client.Get(ctx, &url.URL{Scheme: a.URL.Scheme, Host: a.URL.Host, Path: dir + n})
+	}
+	key := a.URL.Host + dir + "|" + ext
+	if dot {
+		key += "|dot"
+	}
+	if slash {
+		key += "|slash"
+	}
+	r.mu.Lock()
+	s := r.beside[key]
+	if s == nil {
+		s = &sibling{}
+		r.beside[key] = s
+	}
+	r.mu.Unlock()
+	s.once.Do(func() { s.a, s.b = made(), made() })
+	return ctx.Err() == nil && !a.like(s.a) && !a.like(s.b)
+}
+
+// address is one spelling of an address, for asking it once.
+func address(u *url.URL) string {
+	q := u.Query().Encode()
+	if u.RawQuery != "" {
+		q = "?" + q
+	}
+	return hostPort(u) + u.EscapedPath() + q
+}
+
+// Route names a route: host, port and path, without a trailing slash.
+func Route(u *url.URL) string {
+	p := u.Path
+	for strings.Contains(p, "//") {
+		p = strings.ReplaceAll(p, "//", "/")
+	}
+	if p = strings.TrimSuffix(p, "/"); p == "" {
+		p = "/"
+	}
+	return hostPort(u) + p
+}
+
+func hostPort(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+}
+
+func shape(u *url.URL) string {
+	var names []string
+	for k := range u.Query() {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return hostPort(u) + reNumber.ReplaceAllString(u.Path, "N") + "?" + strings.Join(names, "&")
+}

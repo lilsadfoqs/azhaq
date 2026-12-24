@@ -1,0 +1,339 @@
+package web
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/url"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+
+	"golang.org/x/net/html"
+)
+
+// A Lead is an address an answer names, and the rule that read it there.
+type Lead struct {
+	Ref    string
+	Rule   string
+	Method string
+	Params []string
+	base   *url.URL // what Ref is relative to; nil: the page
+}
+
+var (
+	reQuoted  = regexp.MustCompile("[\"'`]([^\"'`\\s<>\\\\]{1,300})[\"'`]")
+	reURL     = regexp.MustCompile(`https?://[^\s"'<>()\\` + "`" + `]+`)
+	reAttr    = regexp.MustCompile(`(?i)\b(?:href|src|action)\s*=\s*["']?([^"'\s>]+)`)
+	reCSS     = regexp.MustCompile(`(?i)url\(\s*["']?([^"')]+)`)
+	reRobots  = regexp.MustCompile(`(?im)^\s*(?:dis)?allow\s*:\s*(\S+)`)
+	reSitemap = regexp.MustCompile(`(?im)^\s*sitemap\s*:\s*(\S+)`)
+	reLoc     = regexp.MustCompile(`(?is)<loc>\s*(.*?)\s*</loc>`)
+	rePage    = regexp.MustCompile(`(?i)^[\w./~%-]+\.(?:php\d?|phtml|aspx?|ashx|asmx|jspx?|jsf|do|action|cgi|pl|py|rb|cfm|html?|xml|json|txt|ya?ml|js|pdf|zip|sql|bak)(?:[?#].*)?$`)
+	rePath    = regexp.MustCompile(`^(?:\.{0,2}/)?[\w~%@:.{}$*-]+(?:/[\w~%@:.,;{}$*+!=-]*)+(?:\?[^\s]*)?$`)
+	reMIME    = regexp.MustCompile(`^(?:application|audio|font|image|message|model|multipart|text|video)/[\w.+*-]+$`)
+	reHole    = regexp.MustCompile(`\$?\{[^}/]*\}|/:\w+|\*`)
+	reRefresh = regexp.MustCompile(`(?i)url\s*=\s*['"]?([^'"\s;]+)`)
+)
+
+// read lists every address an answer names. It looks at what the answer holds,
+// not at what it claims to be: a wrong Content-Type hides nothing.
+func read(a *Answer) (leads []Lead, title string) {
+	add := func(rule, ref string) {
+		if ref = strings.TrimSpace(ref); ref != "" {
+			leads = append(leads, Lead{Ref: ref, Rule: rule})
+		}
+	}
+	add("redirect", a.Location)
+	for _, h := range []string{"Link", "Content-Location", "Refresh", "SourceMap", "X-SourceMap"} {
+		for _, v := range a.Header.Values(h) {
+			switch h {
+			case "Link":
+				for _, p := range strings.Split(v, ",") {
+					if i, j := strings.IndexByte(p, '<'), strings.IndexByte(p, '>'); i >= 0 && j > i {
+						add("header", p[i+1:j])
+					}
+				}
+			case "Refresh":
+				if m := reRefresh.FindStringSubmatch(v); m != nil {
+					add("header", m[1])
+				}
+			default:
+				add("header", v)
+			}
+		}
+	}
+	for _, c := range a.Header.Values("Set-Cookie") {
+		for _, p := range strings.Split(c, ";") {
+			if k, v, _ := strings.Cut(strings.TrimSpace(p), "="); strings.EqualFold(k, "path") && v != "/" {
+				add("header", v)
+			}
+		}
+	}
+	b := a.Body
+	if len(b) == 0 || bytes.IndexByte(b[:min(len(b), 512)], 0) >= 0 {
+		return leads, ""
+	}
+	file := path.Base(a.URL.Path)
+	head := bytes.ToLower(bytes.TrimSpace(b[:min(len(b), 2048)]))
+	switch {
+	case file == "robots.txt" && !bytes.HasPrefix(head, []byte("<")):
+		for _, m := range reRobots.FindAllSubmatch(b, -1) {
+			add("robots", strings.TrimSuffix(string(m[1]), "$"))
+		}
+		for _, m := range reSitemap.FindAllSubmatch(b, -1) {
+			add("robots", string(m[1]))
+		}
+	case bytes.HasPrefix(head, []byte("{")) || bytes.HasPrefix(head, []byte("[")):
+		leads = append(leads, readJSON(a.URL, b)...)
+	case bytes.Contains(head, []byte("<urlset")) || bytes.Contains(head, []byte("<sitemapindex")):
+		for _, m := range reLoc.FindAllSubmatch(b, -1) {
+			add("sitemap", html.UnescapeString(string(m[1])))
+		}
+	case strings.Contains(a.Type, "javascript") || strings.HasSuffix(file, ".js"):
+		leads = append(leads, readScript(b)...)
+	case strings.Contains(a.Type, "css"):
+		for _, m := range reCSS.FindAllSubmatch(b, -1) {
+			add("link", string(m[1]))
+		}
+	case bytes.IndexByte(head, '<') >= 0:
+		var l []Lead
+		l, title = readHTML(b)
+		leads = append(leads, l...)
+	}
+	for _, m := range reURL.FindAll(b, -1) {
+		add("text", strings.TrimRight(html.UnescapeString(string(m)), ".,;:!"))
+	}
+	return leads, title
+}
+
+func readScript(b []byte) (leads []Lead) {
+	for _, m := range reQuoted.FindAllSubmatch(b, -1) {
+		s := string(m[1])
+		if reMIME.MatchString(s) || strings.Contains(s, "//") && !strings.Contains(s, "://") {
+			continue
+		}
+		if strings.HasPrefix(s, "/") && len(s) > 1 && s[1] != '/' || rePage.MatchString(s) || rePath.MatchString(s) {
+			leads = append(leads, Lead{Ref: s, Rule: "script"})
+		}
+	}
+	return leads
+}
+
+func readHTML(b []byte) (leads []Lead, title string) {
+	add := func(rule, ref string) {
+		if ref = strings.TrimSpace(ref); ref != "" {
+			leads = append(leads, Lead{Ref: ref, Rule: rule})
+		}
+	}
+	var form *Lead
+	var inTitle, inScript bool
+	base := ""
+	z := html.NewTokenizer(bytes.NewReader(b))
+	for {
+		tt := z.Next()
+		if tt == html.ErrorToken {
+			break
+		}
+		t := z.Token()
+		switch tt {
+		case html.TextToken:
+			if inTitle && title == "" {
+				title = strings.Join(strings.Fields(t.Data), " ")
+			}
+			if inScript {
+				leads = append(leads, readScript([]byte(t.Data))...)
+			}
+		case html.CommentToken:
+			for _, m := range reAttr.FindAllStringSubmatch(t.Data, -1) {
+				add("comment", m[1])
+			}
+			for _, w := range strings.Fields(t.Data) {
+				if strings.HasPrefix(w, "/") && rePath.MatchString(w) || rePage.MatchString(w) {
+					add("comment", w)
+				}
+			}
+		case html.EndTagToken:
+			switch t.Data {
+			case "title":
+				inTitle = false
+			case "script":
+				inScript = false
+			case "form":
+				if form != nil {
+					leads = append(leads, *form)
+				}
+				form = nil
+			}
+		case html.StartTagToken, html.SelfClosingTagToken:
+			at := map[string]string{}
+			for _, x := range t.Attr {
+				at[x.Key] = x.Val
+			}
+			switch t.Data {
+			case "title":
+				inTitle = tt == html.StartTagToken
+			case "script":
+				inScript = tt == html.StartTagToken
+			case "base":
+				base = at["href"]
+				continue
+			case "form":
+				m := strings.ToUpper(at["method"])
+				if m == "" {
+					m = "GET"
+				}
+				form = &Lead{Ref: at["action"], Rule: "form", Method: m}
+				if strings.TrimSpace(form.Ref) == "" {
+					form.Ref = "?"
+				}
+			case "input", "select", "textarea", "button":
+				if form != nil && at["name"] != "" {
+					form.Params = append(form.Params, at["name"])
+				}
+			case "meta":
+				if m := reRefresh.FindStringSubmatch(at["content"]); m != nil && strings.EqualFold(at["http-equiv"], "refresh") {
+					add("link", m[1])
+				}
+			}
+			for _, x := range t.Attr {
+				switch k := x.Key; {
+				case k == "href" || k == "src" || k == "formaction" || k == "data" || k == "poster" || k == "background" || k == "cite" || k == "longdesc" || k == "manifest" || k == "ping" || k == "codebase" || k == "archive" || k == "classid":
+					add("link", x.Val)
+				case k == "srcset" || k == "imagesrcset":
+					for _, p := range strings.Split(x.Val, ",") {
+						if f := strings.Fields(p); len(f) > 0 {
+							add("link", f[0])
+						}
+					}
+				case k == "style":
+					for _, m := range reCSS.FindAllStringSubmatch(x.Val, -1) {
+						add("link", m[1])
+					}
+				case strings.HasPrefix(k, "on"):
+					leads = append(leads, readScript([]byte(x.Val))...)
+				case strings.HasPrefix(k, "data-") || k == "content" || k == "value":
+					if strings.HasPrefix(x.Val, "/") && rePath.MatchString(x.Val) || rePage.MatchString(x.Val) {
+						add("attribute", x.Val)
+					}
+				}
+			}
+		}
+	}
+	if form != nil {
+		leads = append(leads, *form)
+	}
+	if u, err := url.Parse(base); base != "" && err == nil {
+		for i := range leads {
+			leads[i].base = u
+		}
+	}
+	return leads, title
+}
+
+// readJSON reads an API description as one, and any other JSON for the paths
+// in its strings.
+func readJSON(at *url.URL, b []byte) (leads []Lead) {
+	var doc any
+	if json.Unmarshal(b, &doc) != nil {
+		return readScript(b)
+	}
+	if o, ok := doc.(map[string]any); ok {
+		if paths, ok := o["paths"].(map[string]any); ok && (o["openapi"] != nil || o["swagger"] != nil) {
+			prefixes := []string{""}
+			if s, ok := o["basePath"].(string); ok {
+				prefixes = []string{strings.TrimSuffix(s, "/")}
+			}
+			if l, ok := o["servers"].([]any); ok {
+				for _, x := range l {
+					m, _ := x.(map[string]any)
+					if s, _ := m["url"].(string); s != "" {
+						prefixes = append(prefixes, strings.TrimSuffix(s, "/"))
+					}
+				}
+			}
+			for p, ops := range paths {
+				m, _ := ops.(map[string]any)
+				for _, pre := range prefixes {
+					n := 0
+					for verb, op := range m {
+						if v := strings.ToUpper(verb); v == "GET" || v == "POST" || v == "PUT" || v == "PATCH" || v == "DELETE" {
+							leads = append(leads, Lead{Ref: pre + p, Rule: "api", Method: v, Params: apiParams(op)})
+							n++
+						}
+					}
+					if n == 0 {
+						leads = append(leads, Lead{Ref: pre + p, Rule: "api"})
+					}
+				}
+			}
+			return leads
+		}
+	}
+	var walk func(any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, y := range x {
+				if strings.HasPrefix(k, "/") && rePath.MatchString(k) {
+					leads = append(leads, Lead{Ref: k, Rule: "json"})
+				}
+				walk(y)
+			}
+		case []any:
+			for _, y := range x {
+				walk(y)
+			}
+		case string:
+			if strings.HasPrefix(x, "/") && rePath.MatchString(x) || strings.HasPrefix(x, "http") || rePage.MatchString(x) {
+				leads = append(leads, Lead{Ref: x, Rule: "json"})
+			}
+		}
+	}
+	walk(doc)
+	return leads
+}
+
+func apiParams(op any) (names []string) {
+	m, _ := op.(map[string]any)
+	l, _ := m["parameters"].([]any)
+	for _, x := range l {
+		p, _ := x.(map[string]any)
+		if n, _ := p["name"].(string); n != "" {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// resolve turns a lead into an address to ask. A part that the script fills in
+// at run time is cut there, or takes the value 1 when more follows it.
+func resolve(page *url.URL, l Lead) *url.URL {
+	ref := l.Ref
+	if i := strings.IndexByte(ref, ':'); i > 0 && !strings.HasPrefix(ref, "http") && !strings.ContainsAny(ref[:i], "/?#.") {
+		return nil // mailto:, javascript:, data: and the like
+	}
+	ref = reHole.ReplaceAllStringFunc(ref, func(s string) string {
+		if strings.HasPrefix(s, "/") {
+			return "/1"
+		}
+		return "1"
+	})
+	u, err := url.Parse(ref)
+	if err != nil {
+		return nil
+	}
+	if l.base != nil {
+		page = page.ResolveReference(l.base)
+	}
+	u = page.ResolveReference(u)
+	if u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
+		return nil
+	}
+	u.Fragment, u.RawFragment, u.User, u.ForceQuery = "", "", nil, false
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	return u
+}

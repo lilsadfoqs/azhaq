@@ -1,0 +1,12 @@
+# Sites built for testing scanners, whose owners invite it. Each is one origin.
+https://brokencrystals.com:443/
+https://demo.testfire.net:443/
+https://ginandjuice.shop:443/
+https://pentest-ground.com:4280/
+https://pentest-ground.com:5013/
+https://pentest-ground.com:81/
+https://pentest-ground.com:9000/
+https://public-firing-range.appspot.com:443/
+http://rest.vulnweb.com:80/
+http://testasp.vulnweb.com:80/
+http://testaspnet.vulnweb.com:80/
