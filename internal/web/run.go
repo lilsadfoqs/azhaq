@@ -132,9 +132,9 @@ type Run struct {
 	seen   map[string]bool // addresses queued
 	shapes map[string]bool
 	nested []string
-	pages  map[[32]byte]bool // sets of links read; the same set elsewhere is only misplaced
-	hot    []*group          // the groups most likely to pay, best first, as of late
-	stale  int               // asks until hot is made again
+	pages  map[[32]byte]*reading // sets of links read, and where
+	hot    []*group              // the groups most likely to pay, best first, as of late
+	stale  int                   // asks until hot is made again
 	begin  time.Time
 	asked  int
 	floor  float64
@@ -147,6 +147,10 @@ type Run struct {
 	faces  map[[32]byte]int  // pages listened to
 	forms  map[string]bool   // names seen in links and forms
 }
+
+// A reading is where a set of links was read: how many times, and how deep the
+// shallowest page was.
+type reading struct{ times, depth int }
 
 type sibling struct {
 	once  sync.Once
@@ -161,7 +165,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	if r.Full == 0 {
 		r.Full = full
 	}
-	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]bool{}
+	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]*reading{}
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
@@ -490,14 +494,23 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		}
 	}
 	fresh := false
-	k := links(a, leads)
-	if len(leads) > 0 && r.pages[k] {
+	// A server may show one page under any address below it, and there its
+	// links lead to ever deeper ones. So a set of links is read three times (a
+	// choice), and again only where it stands less deep: the first time may
+	// have been the wrong address.
+	k, depth := links(a, leads), strings.Count(a.URL.Path, "/")
+	at := r.pages[k]
+	if at == nil {
+		at = &reading{depth: depth}
+		r.pages[k] = at
+	}
+	if at.times++; len(leads) > 0 && at.times > 3 && depth >= at.depth {
 		leads = nil
 		if a.Location != "" {
 			leads = []Lead{{Ref: a.Location, Rule: "redirect"}}
 		}
 	}
-	r.pages[k] = true
+	at.depth = min(at.depth, depth)
 	for _, l := range leads {
 		u := resolve(a.URL, l)
 		if u == nil {

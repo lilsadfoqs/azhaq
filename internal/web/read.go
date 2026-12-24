@@ -77,7 +77,8 @@ func read(a *Answer) (leads []Lead, title string) {
 		return leads, ""
 	}
 	file := path.Base(a.URL.Path)
-	head := bytes.ToLower(bytes.TrimSpace(b[:min(len(b), 2048)]))
+	head := bytes.TrimSpace(b)
+	head = bytes.ToLower(head[:min(len(head), 2048)])
 	switch {
 	case file == "robots.txt" && !bytes.HasPrefix(head, []byte("<")):
 		for _, m := range reRobots.FindAllSubmatch(b, -1) {

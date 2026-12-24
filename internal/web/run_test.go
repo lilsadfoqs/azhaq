@@ -550,3 +550,29 @@ func TestLongList(t *testing.T) {
 		t.Errorf("%v; asked %v; %v", got["route"], asked, rules)
 	}
 }
+
+// A page is first met under a wrong address, where its links lead nowhere, and
+// then under its own; and one page starts with a lot of blank lines.
+func TestLinksOfAMisplacedPage(t *testing.T) {
+	got, rules, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch p := q.URL.Path; {
+		case p == "/":
+			fmt.Fprint(w, `<a href="/shop.jsp/old/">shop</a><p>the start of it all</p>`)
+		case strings.HasPrefix(p, "/shop.jsp"):
+			fmt.Fprint(w, `<a href="cart.jsp">cart</a><a href="blank.jsp">blank</a><p>what we sell here</p>`)
+		case p == "/cart.jsp":
+			fmt.Fprint(w, "<p>nothing in your cart yet</p>")
+		case p == "/blank.jsp":
+			fmt.Fprint(w, strings.Repeat("\r\n", 3000), `<a href="deep.jsp">on</a><p>many empty lines before me</p>`)
+		case p == "/deep.jsp":
+			fmt.Fprint(w, "<p>found in the end</p>")
+		default:
+			http.NotFound(w, q)
+		}
+	}), nil)
+	for _, want := range []string{"/cart.jsp", "/blank.jsp", "/deep.jsp"} {
+		if !slices.Contains(got["route"], want) {
+			t.Errorf("no %s in %v; %v", want, got, rules)
+		}
+	}
+}

@@ -272,7 +272,7 @@ def written(ask, left, pages, urls, said):
                     b = m[1]
                     q = re.search(r"([\w:-]+)\s*=\s*[\"']?[^\"'<>]*$", b)
                     place = "a comment" if b.rfind("<!--") > b.rfind("-->") else "attribute " + q[1].lower() if q and b.rfind("<") > b.rfind(">") else "a quoted string" if re.search(r"[\"'`][^\"'`\s<>]*$", b) else "text"
-                    found = "%s, %s, in %s" % (k, how, place)
+                    found = "%s, %s, in %s" % (k, how, place) + ("" if b.rstrip()[-1:] in "\"'=" else ", after more")
         shape = "%d deep%s%s" % (path.strip("/").count("/") + 1, ", digits" if re.search(r"\d", last) else "", ", with an ending" if "." in last else "")
         c[found + "; " + shape + ("; azhaq calls it " + said[r] if r in said else "")] += 1
     return dict(c.most_common(12))
