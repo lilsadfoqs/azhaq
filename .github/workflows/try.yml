@@ -24,11 +24,11 @@ jobs:
           t = [threading.Thread(target=go, args=(k,)) for k in range(8)]
           [x.start() for x in t]; [x.join() for x in t]
           PY
-          for path in / /made-up-N /rest/made-up-N /assets/made-up-N.js /robots.txt; do
-            id=$(docker run -d -p 127.0.0.1:8080:3000 bkimminich/juice-shop:v20.5.0)
+          for path in /made-up-N; do
+            id=$(docker run -d -e NODE_OPTIONS=--max-old-space-size=12000 -p 127.0.0.1:8080:3000 bkimminich/juice-shop:v20.5.0)
             for i in $(seq 60); do curl -sf -o /dev/null http://127.0.0.1:8080/rest/admin/application-version && break; sleep 2; done
             line="$path: $(docker stats --no-stream --format '{{.MemUsage}}' "$id" | cut -d/ -f1)"
-            for i in 1 2 3; do python3 ask.py "$path" 2000; line="$line -> $(docker stats --no-stream --format '{{.MemUsage}}' "$id" | cut -d/ -f1)"; done
-            sleep 10; echo "$line -> after 10 s $(docker stats --no-stream --format '{{.MemUsage}}' "$id" | cut -d/ -f1)"
+            for i in 1 2 3 4 5 6 7 8 9; do python3 ask.py "$path" 2000; line="$line -> $(docker stats --no-stream --format '{{.MemUsage}}' "$id" | cut -d/ -f1)"; done
+            sleep 10; echo "$line -> answers $(curl -s -m 20 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/), after 10 s $(docker stats --no-stream --format '{{.MemUsage}}' "$id" | cut -d/ -f1)"
             docker rm -f "$id" > /dev/null
           done
