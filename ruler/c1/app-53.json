@@ -1,0 +1,1 @@
+{"name": "app-53", "others": 6, "has": 5, "missing": 1, "adds": 23743, "why": {"in a known directory; name in words; status 2xx": 1}, "by_tool": {"feroxbuster": 1, "ffuf": 1, "ffuf-common": 0, "katana": 0, "nuclei": 0, "zap": 0}, "others_answers": 4, "adds_answers": 12, "wrong": 1, "lies": 7, "seconds": 1200, "requests": 375674, "not_asked": 220491589, "others_seconds": 68}
