@@ -141,16 +141,12 @@ func (a *Answer) name() string {
 
 var reWord = regexp.MustCompile(`[A-Za-z]{2,}`)
 
-// words is the set of words of an answer, without those of the name asked
-// for: many pages repeat it.
+// words is the set of words of an answer.
 func (a *Answer) words() map[string]bool {
 	a.once.Do(func() {
 		a.set = map[string]bool{}
 		for _, w := range reWord.FindAll(a.Body[:min(len(a.Body), 1<<18)], -1) {
 			a.set[strings.ToLower(string(w))] = true
-		}
-		for _, w := range reWord.FindAllString(a.name(), -1) {
-			delete(a.set, strings.ToLower(w))
 		}
 	})
 	return a.set
@@ -168,15 +164,15 @@ func (a *Answer) goes() string {
 func (a *Answer) binary() bool { return bytes.IndexByte(a.Body[:min(len(a.Body), 512)], 0) >= 0 }
 
 // apart counts the words that one of two answers has and the other has not.
-func apart(a, b map[string]bool) (n int) {
-	for w := range a {
-		if !b[w] {
-			n++
-		}
-	}
-	for w := range b {
-		if !a[w] {
-			n++
+// Many pages repeat the name asked for, so the words of both names count in
+// neither.
+func apart(a, b *Answer) (n int) {
+	names := strings.ToLower(a.name() + " " + b.name())
+	for _, x := range [][2]map[string]bool{{a.words(), b.words()}, {b.words(), a.words()}} {
+		for w := range x[0] {
+			if !x[1][w] && !strings.Contains(names, w) {
+				n++
+			}
 		}
 	}
 	return n
@@ -195,5 +191,5 @@ func (a *Answer) like(b *Answer, drift int) bool {
 		return a.binary() == b.binary() && len(a.Body) == len(b.Body)
 	}
 	const slack = 2 // words; a choice
-	return apart(a.words(), b.words()) <= 2*drift+slack
+	return apart(a, b) <= 2*drift+slack
 }

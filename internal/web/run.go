@@ -420,7 +420,7 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 	r.mu.Unlock()
 	s.once.Do(func() {
 		s.a, s.b = made(), made()
-		s.drift = apart(s.a.words(), s.b.words())
+		s.drift = apart(s.a, s.b)
 	})
 	return ctx.Err() == nil && !a.like(s.a, s.drift) && !a.like(s.b, s.drift)
 }

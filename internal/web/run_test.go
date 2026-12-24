@@ -251,10 +251,10 @@ func TestOnePageOrTwo(t *testing.T) {
 			}
 			fmt.Fprint(w, `{"message":"no such call"}`)
 		default:
-			fmt.Fprintf(w, "<h1>%s</h1> welcome, it is %d:%02d and your token is %x%x: nothing was found here today", strings.ToUpper(name), n, n, n*7919, n*104729)
+			fmt.Fprintf(w, "<h1>%s</h1> welcome, it is %d:%02d and your token is %x%x: nothing was found here today", strings.ToUpper(q.URL.Path), n, n, n*7919, n*104729)
 		}
 	}
-	got, _, _ := facts(t, http.HandlerFunc(h), []string{"same-length", "admin", "e", "welcome", "json/real", "json/other"})
+	got, _, _ := facts(t, http.HandlerFunc(h), []string{"same-length", "admin", "e", "welcome", "json/real", "json/other", "plugins/add-to-any-page/add-to-any-page.php"})
 	if fmt.Sprint(got["route"]) != "[/ /json/real /same-length]" {
 		t.Errorf("%v", got["route"])
 	}

@@ -95,7 +95,7 @@ class Asker:
         except urllib.error.HTTPError as e:
             return self.shape(url, e.code, e.headers, e.read(1 << 21))
         except Exception:  # noqa: BLE001 - no answer is an answer here
-            return (0, "", "", frozenset())
+            return (0, "", "", frozenset(), frozenset())
 
     @staticmethod
     def shape(url, status, headers, body):
@@ -103,16 +103,17 @@ class Asker:
         loc, own = headers.get("Location") or "", {w.lower() for w in re.findall(r"[A-Za-z]+", unquote(name))}
         for n in {name, unquote(name)} - {""}:
             loc = loc.replace(n, "")
-        words = {w.lower() for w in re.findall(r"[A-Za-z]+", body[:1 << 18].decode("latin-1"))} - own
-        return (status, loc, hashlib.sha256(body).hexdigest(), frozenset(words))
+        words = {w.lower() for w in re.findall(r"[A-Za-z]+", body[:1 << 18].decode("latin-1"))}
+        return (status, loc, hashlib.sha256(body).hexdigest(), frozenset(words), frozenset(own))
 
 
 def near(a, b):
-    """How much of their words two answers share, 0 to 1; the name asked for
-    is no word of either."""
-    if a[2] == b[2] or not a[3] and not b[3]:
+    """How much of their words two answers share, 0 to 1; the words of either
+    name asked for count in neither."""
+    x, y = a[3] - a[4] - b[4], b[3] - a[4] - b[4]
+    if a[2] == b[2] or not x and not y:
         return 1.0
-    return len(a[3] & b[3]) / len(a[3] | b[3])
+    return len(x & y) / len(x | y)
 
 
 def same(a, b, usual=1.0):
@@ -129,6 +130,17 @@ def made_up(url, size=12):
     dot = "." if urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1].startswith(".") else ""
     name = dot + "".join(random.choice(string.ascii_lowercase) for _ in range(size))
     return base + "/" + name + (ext.group(0) if ext else "") + slash
+
+
+def fakes(ask, url, urls, each):
+    """Addresses that are not there: random names, and names put together from
+    words the front page holds, which is what a page may well repeat."""
+    dirs = sorted({u.rstrip("/").rsplit("/", 1)[0] + "/" for u in urls if urlsplit(u).path not in ("", "/")}) or [url]
+    words = sorted(w for w in ask(url)[3] if 2 < len(w) < 12) or ["page"]
+    out = [made_up(random.choice(dirs) + "x", size) for size in (3, 4, 6, 12) for _ in range(each)]
+    for _ in range(each):
+        out.append(random.choice(dirs) + "-".join(random.choices(words, k=3) + ["".join(random.choices(string.ascii_lowercase, k=6))]) + ".php")
+    return out
 
 
 def judge(ask, url):
@@ -149,8 +161,7 @@ def verify(url, facts, out, rate=RATE):
     ask = Asker(rate)
     # The ruler is checked too: made-up routes go through the same judge, and
     # any that is confirmed means that this site cannot be read this way.
-    dirs = sorted({u.rstrip("/").rsplit("/", 1)[0] + "/" for u in urls.values() if urlsplit(u).path not in ("", "/")}) or [url]
-    fake = [made_up(random.choice(dirs) + "x", size) for size in (3, 4, 6, 12) for _ in range(5)]
+    fake = fakes(ask, url, urls.values(), 4)
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         res = dict(zip(urls, ex.map(lambda u: judge(ask, u), urls.values())))
         lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, u), fake))
@@ -183,7 +194,7 @@ def pool(src, url, dst):
     ask = Asker(RATE)
     with concurrent.futures.ThreadPoolExecutor(16) as ex:
         res = dict(zip(urls, ex.map(lambda u: judge(ask, u), urls.values())))
-        lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, made_up(u)), random.choices(list(urls.values()), k=40)))
+        lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, u), fakes(ask, url, urls.values(), 8)))
     ok = {r: x["status"] for r, x in res.items() if x["confirmed"]}
     with open(dst, "w") as h:
         json.dump({site: {"routes": ok, "tools": {t: sorted(x & set(ok)) for t, x in tools.items()}, "seconds": took, "made_up_confirmed": lies}}, h, indent=1, sort_keys=True)
