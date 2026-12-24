@@ -188,7 +188,7 @@ func TestGuessesStartWhereTheyPay(t *testing.T) {
 	}))
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL + "/")
-	r := &Run{Client: NewClient(1, 500, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"word": {"w1", "w2"}, "known": {"k1"}}, Threads: 1, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r := &Run{Client: NewClient(1, 500, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"word": {"w1", "w2"}, "known": {"k1"}}, Threads: 1, Full: 1, In: func(x *url.URL) bool { return x.Host == u.Host }}
 	rules := r.Do(context.Background(), u)
 	at := func(p string) int {
 		for i, x := range asked {

@@ -60,9 +60,11 @@ const (
 	// What before says counts for as much as half a hit here: a target soon
 	// shows its own rate. A choice.
 	trust = 0.5
-	// Names are tried in a directory while one in this many is expected to be
-	// there, or one a minute at the speed the target answers; what is left is
-	// counted. Those at the root are all tried. Both are choices.
+	// Every name is tried in every directory for this long, and those at the
+	// root to the end. Then only while one in worth is expected to be there,
+	// or one a minute at the speed the target answers; what is left is
+	// counted. All three are choices.
+	full   = 5 * time.Minute
 	worth  = 50000
 	minute = 60.0
 	// How long to wait for a target that stopped answering. A choice.
@@ -107,6 +109,7 @@ type Run struct {
 	Guesses map[string][]string
 	Threads int
 	In      func(*url.URL) bool // what belongs to the target
+	Full    time.Duration       // 0: full
 	Pause   time.Duration       // before a target that is unwell is asked again; 0: a second
 	Stopped string              // why the run ended before its time
 
@@ -140,7 +143,10 @@ type sibling struct {
 // Do runs until nothing is left to ask or ctx ends, and returns what each
 // rule asked, what it gave and what it left.
 func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
-	r.cond, r.begin, r.floor = sync.NewCond(&r.mu), time.Now(), 1.0/worth
+	r.cond, r.begin, r.floor = sync.NewCond(&r.mu), time.Now(), 0
+	if r.Full == 0 {
+		r.Full = full
+	}
 	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]bool{}
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
@@ -259,7 +265,9 @@ func (r *Run) best() (g *group) {
 				r.hot = append(r.hot, x.g)
 			}
 			r.stale = min(len(r.order), 1000)
-			r.floor = min(1.0/worth, time.Since(r.begin).Seconds()/minute/float64(r.asked+1))
+			if spent := time.Since(r.begin); spent > r.Full {
+				r.floor = min(1.0/worth, spent.Seconds()/minute/float64(r.asked+1))
+			}
 		}
 		top := -1.0
 		for _, x := range r.hot {

@@ -235,9 +235,27 @@ def count(panel, facts, verified, name):
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
     print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
+                      "why": why(ref - mine, mine, v["panel"]), "by_tool": {t: sum(r in x for r in ref - mine) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
                       "wrong": len(v["routes"]) - len(mine), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
                       "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
+
+
+def why(left, have, seen):
+    """What kinds of routes are missing, in counts that name none of them."""
+    lists = {}
+    for n in ("known", "words", "rare", "long"):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "internal", "web", n + ".txt"), encoding="utf-8", errors="replace") as f:
+            for w in f:
+                lists.setdefault(w.strip().strip("/"), n)
+    c = collections.Counter()
+    for r in left:
+        up, _, last = r.rstrip("/").rpartition("/")
+        host, _, path = r.partition("/")
+        where = "at the root" if "/" not in path.strip("/") else "in a known directory" if any(h.startswith(up + "/") for h in have) or up in have else "in a directory azhaq does not have"
+        word = lists.get(path.strip("/")) or lists.get(last)
+        c["%s; %s; status %dxx" % (where, "name in " + word if word else "name in no list", (seen[r].get("status") or 0) // 100)] += 1
+    return dict(c.most_common())
 
 
 def cause(route, have):
