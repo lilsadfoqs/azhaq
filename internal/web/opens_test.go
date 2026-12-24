@@ -2,8 +2,11 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -52,6 +55,36 @@ func TestOpens(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("%s %q: %q, not %q", c.at, c.body, got, c.want)
+		}
+	}
+}
+
+// Nothing leads to the description of the API nor to the copy.
+func TestOpensWithoutALink(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, "<html>hello")
+		case "/swagger/v1/swagger.json":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"openapi":"3.0.1","paths":{"/orders/{id}/lines":{"get":{"parameters":[{"name":"page","in":"query"}]}}}}`)
+		case "/orders/1/lines":
+			fmt.Fprint(w, "[]")
+		case "/backup.sql.gz":
+			w.Header().Set("Content-Type", "application/gzip")
+			w.Write([]byte("\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03abc"))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Prints: prints.Load(), Guesses: ByPrints(), In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	for _, want := range []string{`/orders/1/lines"`, `"rule":"backup-archive"`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("no %s", want)
 		}
 	}
 }

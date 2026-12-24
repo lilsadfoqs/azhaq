@@ -14,8 +14,10 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed prints.json.gz
@@ -90,6 +92,7 @@ type tech struct {
 type Set struct {
 	at     map[string][]*template
 	opens  map[string][]*template
+	copies []string
 	techs  []*tech
 	voices map[string][]*voice
 	cpes   map[string][]string // the identifiers a name goes by
@@ -154,6 +157,33 @@ func (s *Set) OpenPaths() []string {
 	return out
 }
 
+// Copies are the addresses where copies of a site, of its database and of its
+// settings are left. Some are named after the host.
+func (s *Set) Copies(host string) []string {
+	host = strings.ToLower(host)
+	sub, rest, ok := strings.Cut(host, ".")
+	named := !strings.Contains(host, ":") && !reNumbers.MatchString(host)
+	domain := host
+	if ok && strings.Contains(rest, ".") {
+		domain = rest
+	}
+	name, _, _ := strings.Cut(domain, ".")
+	fill := strings.NewReplacer("{{FQDN}}", host, "{{Hostname}}", host, "{{RDN}}", domain, "{{DN}}", name, "{{SD}}", sub, "{{year}}", strconv.Itoa(time.Now().Year()))
+	seen, out := map[string]bool{}, make([]string, 0, len(s.copies))
+	for _, c := range s.copies {
+		if !named && strings.Contains(strings.ReplaceAll(c, "{{year}}", ""), "{{") {
+			continue
+		}
+		if c = fill.Replace(c); !seen[c] {
+			seen[c] = true
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+var reNumbers = regexp.MustCompile(`^[\d.]+$`)
+
 // Voice reads what a service of a kind (ssh, ftp, mysql, server, title...)
 // says of itself. The first that fits is the one: they are in that order.
 func (s *Set) Voice(kind, text string) (out []Found) {
@@ -196,6 +226,7 @@ var Load = sync.OnceValue(func() *Set {
 	var j struct {
 		Templates []*template `json:"templates"`
 		Opens     []*template `json:"opens"`
+		Copies    []string    `json:"copies"`
 		Techs     map[string]struct {
 			Headers   map[string]string   `json:"headers"`
 			Cookies   map[string]string   `json:"cookies"`
@@ -216,6 +247,7 @@ var Load = sync.OnceValue(func() *Set {
 		panic(err)
 	}
 	s := &Set{at: map[string][]*template{}, opens: map[string][]*template{}, voices: j.Recog, cpes: j.CPEs}
+	s.copies = j.Copies
 	for _, t := range j.Opens {
 		for _, p := range t.Get {
 			s.opens[p] = append(s.opens[p], t)

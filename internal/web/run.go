@@ -68,6 +68,7 @@ var before = map[string]Tally{
 	"known":              {Asked: 3987, Paid: 40},
 	"product":            {Asked: 8110, Paid: 1},
 	"open":               {Asked: 1057, Paid: 12},
+	"copy":               {Asked: 4000, Paid: 1}, // chosen: after the common names
 	"listen":             {Asked: 731, Paid: 70, Sent: 731 * 50},
 	"listen alike":       {Asked: 176, Sent: 176 * 50},
 	"listen singly":      {Asked: 1000, Paid: 1}, // chosen: here an ask is a name
@@ -579,6 +580,9 @@ func (r *Run) guess(d *url.URL, static bool) {
 		if g := r.group(rule, address(d)); g.dir == nil {
 			g.dir, g.names = d, r.Guesses[rule]
 		}
+	}
+	if g := r.group("copy", address(d)); g.dir == nil && r.Prints != nil && r.Guesses["open"] != nil {
+		g.dir, g.names = d, r.Prints.Copies(d.Hostname())
 	}
 }
 

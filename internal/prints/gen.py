@@ -10,6 +10,7 @@ Kept are the templates that ask plain addresses and look at one answer.
 import collections
 import glob
 import gzip
+import itertools
 import json
 import os
 import re
@@ -33,6 +34,26 @@ def tidy(name):
     return re.sub(r"(?: Instance)? (?:Detect(?:or|ion)?(?: Template| via .*)?|Exposed(?: REST API documentation)?|Login Page and version|Test Page|Panel Page)$", "", name) or name
 
 
+HOST = {"{{FQDN}}", "{{RDN}}", "{{DN}}", "{{SD}}", "{{Hostname}}"}
+MANY = 100  # a longer list is one of names for copies: a choice
+
+
+def spread(r):
+    """The addresses of a request that lists parts of them apart, whole."""
+    lists = r.get("payloads") or {}
+    if not isinstance(lists, dict) or not all(isinstance(v, list) for v in lists.values()):
+        return None
+    out = []
+    for p in r.get("path") or []:
+        used = [k for k in lists if "{{%s}}" % k in p]
+        for vs in itertools.product(*(lists[k] for k in used)):
+            q = p
+            for k, v in zip(used, vs):
+                q = q.replace("{{%s}}" % k, str(v))
+            out.append(q.replace("{{date_time('%Y')}}", "{{year}}"))
+    return list(dict.fromkeys(out))
+
+
 def one(f):
     with open(f, encoding="utf-8", errors="replace") as h:
         d = yaml.load(h, LOAD)
@@ -40,7 +61,11 @@ def one(f):
     if any(d.get(k) for k in ("flow", "headless", "code", "javascript", "workflows", "variables")) or len(d.get("http") or []) != 1:
         return []
     r = d["http"][0]
-    if r.get("raw") or r.get("payloads") or r.get("fuzzing") or r.get("body") or r.get("method", "GET") != "GET" or r.get("req-condition"):
+    if r.get("payloads"):
+        r = {**r, "path": spread(r) or []}
+        if len(r["path"]) > MANY:
+            return []
+    if r.get("raw") or r.get("fuzzing") or r.get("body") or r.get("method", "GET") != "GET" or r.get("req-condition"):
         return []
     paths = []
     for p in r.get("path") or []:
@@ -168,12 +193,17 @@ def main(templates, tech, fingers, out):
                 prints += one(f)
             except (yaml.YAMLError, KeyError, TypeError) as e:
                 n[type(e).__name__] += 1
-    opens = []
+    opens, copies = [], []
     for d in ("http/exposures", "http/misconfiguration"):
         for f in sorted(glob.glob(os.path.join(templates, d, "**", "*.yaml"), recursive=True)):
             try:
                 with open(f, encoding="utf-8", errors="replace") as h:
-                    info = yaml.load(h, LOAD).get("info") or {}
+                    doc = yaml.load(h, LOAD)
+                info = doc.get("info") or {}
+                r = (doc.get("http") or [{}])[0]
+                if d.endswith("exposures") and r.get("payloads") and not r.get("raw") and not one(f):
+                    names = [re.sub(r"^\{\{(?:BaseURL|RootURL)\}\}/?", "", p) for p in spread(r) or []]
+                    copies += [p for p in names if p and not set(re.findall(r"\{\{.*?\}\}", p)) - HOST - {"{{year}}"}]
                 sev = info.get("severity") or "unknown"
                 # A header that is missing is no place that stands open.
                 if d.endswith("exposures") or sev not in ("info", "unknown"):
@@ -185,8 +215,8 @@ def main(templates, tech, fingers, out):
     techs = {k: {x: v[x] for x in ("headers", "cookies", "html", "scripts", "scriptSrc", "meta", "implies") if v.get(x)} for k, v in apps.items()}
     techs = {k: v for k, v in techs.items() if v}
     with gzip.GzipFile(out, "wb", 9, mtime=0) as f:
-        f.write(json.dumps({"templates": prints, "opens": opens, "techs": techs, "recog": recog(fingers), "cpes": cpes(templates, apps, fingers)}, separators=(",", ":"), sort_keys=True).encode())
-    print(dict(n), "templates kept", len(prints), "of what stands open", len(opens), "technologies", len(techs), "bytes", os.path.getsize(out))
+        f.write(json.dumps({"templates": prints, "opens": opens, "copies": list(dict.fromkeys(copies)), "techs": techs, "recog": recog(fingers), "cpes": cpes(templates, apps, fingers)}, separators=(",", ":"), sort_keys=True).encode())
+    print(dict(n), "templates kept", len(prints), "of what stands open", len(opens), "names of copies", len(copies), "technologies", len(techs), "bytes", os.path.getsize(out))
     print("names", [p["name"] for p in prints[::97]])
 
 

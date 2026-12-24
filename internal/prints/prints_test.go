@@ -2,6 +2,8 @@ package prints
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -148,5 +150,29 @@ func TestOwnWords(t *testing.T) {
 		if c.product == "" && len(got) > 0 || c.product != "" && !has(got, c.product, c.version) {
 			t.Errorf("%s: %s %s: %+v", c.header, c.value, c.body, got)
 		}
+	}
+}
+
+func TestCopies(t *testing.T) {
+	s := Load()
+	for host, want := range map[string]map[string]bool{
+		"www.example.com": {"example.com.zip": true, "www.example.com.tar.gz": true, "example.sql.gz": true, "wp-config.php.bak": true},
+		"example.com":     {"example.com.zip": true, "example.zip": true},
+		"127.0.0.1":       {"127.0.0.1.zip": false, "127.zip": false, "backup.zip": true},
+	} {
+		got := s.Copies(host)
+		for name, in := range want {
+			if slices.Contains(got, name) != in {
+				t.Errorf("%s: %s is in: %v, want %v", host, name, !in, in)
+			}
+		}
+		for _, c := range got {
+			if c == "" || strings.Contains(c, "{{") {
+				t.Errorf("%s: %q", host, c)
+			}
+		}
+	}
+	if p := s.OpenPaths(); !slices.Contains(p, "/v2/api-docs") || !slices.Contains(p, "/swagger/v1/swagger.json") {
+		t.Error("the usual places of a description of an API are not asked for")
 	}
 }

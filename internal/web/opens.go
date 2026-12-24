@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bytes"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -30,14 +32,14 @@ var kinds = []struct {
 	{"debug-page", "Debugger", "medium", true, regexp.MustCompile(`Werkzeug Debugger|because you have <code>DEBUG = True|(?i:<title>[^<]*(?:Whoops!|Ignition|Symfony Profiler|Django Debug))|Action Controller: Exception|<title>[^<]*Yii Debugger`)},
 	{"stack-trace", "Inner error with its place in the code", "low", true, regexp.MustCompile(`Traceback \(most recent call last\):|(?s:\bat [\w$.]+\([\w$]+\.(?:java|kt|scala|groovy):\d+\).{0,300}?\bat [\w$.<>]+\([\w$]+\.(?:java|kt|scala|groovy):\d+\))|(?:Fatal error|Warning|Parse error)</b>: .{0,300}? on line <b>\d+|SQLSTATE\[\w+\]|ORA-\d{5}:|\bat [\w.<>]+\([^)\n]{0,200}\) in [A-Za-z]:\\[^\n]{3,200}:line \d+`)},
 	{"log-file", "Log", "medium", false, regexp.MustCompile(`(?m)(?:^[\[(]?(?:[A-Z]+[ :\]]+\[?)?\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d[^\n]*\n){3}|(?:^\S+ \S+ \S+ \[\d\d/\w{3}/\d{4}:[^\n]*\n){3}`)},
-	{"backup-archive", "Archive", "medium", false, regexp.MustCompile(`\A(?:PK\x03\x04|\x1f\x8b\x08|7z\xbc\xaf\x27\x1c|Rar!\x1a\x07)`)},
+	{"backup-archive", "Archive or database, as a file", "medium", false, nil},
 	{"database-open", "Database that answers anybody", "high", false, regexp.MustCompile(`\A\s*\{(?s:.{0,500})(?:"cluster_name"\s*:\s*"(?s:.{0,800})"lucene_version"|"couchdb"\s*:\s*"Welcome")`)},
 }
 
 var (
 	// What a translation or a form says of a password, not one.
 	reNoValue = regexp.MustCompile(`(?i)^(?:\w*pass\w*|string|text|true|false|null|none|input|hidden|required|optional|secret|token|\w*api_?key)$`)
-	reShop    = regexp.MustCompile(`(?i)\.(?:zip|gz|tgz|7z|rar|jar|war|docx|xlsx|pptx|odt|apk|epub)$`)
+	reShop    = regexp.MustCompile(`(?i)\.(?:zip|gz|tgz|7z|rar|bz2|xz|lz|z|tar|db|sqlite3?|sqlitedb|jar|war|docx|xlsx|pptx|odt|apk|epub)$`)
 	reCode    = regexp.MustCompile(`(?i)\.(?:js|mjs|css|map|md|markdown|ts|tsx|svg|po|pot)$`)
 )
 
@@ -49,29 +51,49 @@ func (r *Run) opens(a *Answer) {
 	tell := func(id, name, severity string) {
 		r.Sink.Add(id+" "+Route(a.URL), Fact{Kind: "open", URL: a.URL.String(), Status: a.Status, Name: name, Severity: severity, Rule: id, Check: "curl -ski '" + strings.ReplaceAll(a.URL.String(), "'", "%27") + "'"})
 	}
-	all := r.Prints.Opens(prints.Answer{Path: a.URL.RequestURI(), Status: a.Status, Header: a.Header, Body: a.Body})
-	for _, o := range all {
-		tell(o.ID, o.Name, o.Severity)
-	}
-	if len(all) > 0 { // a template knows it by its place
-		return
-	}
 	page := strings.Contains(a.Type, "html") || a.Type == "" && looksHTML(a.Body)
-	body := a.Body[:min(len(a.Body), 64<<10)]
-	for _, k := range kinds {
+	body, is := a.Body[:min(len(a.Body), 64<<10)], -1
+	for i, k := range kinds {
 		m := [][]byte(nil)
 		switch {
 		case page && !k.page, a.Status != 200 && k.id != "stack-trace" && k.id != "debug-page":
-		case k.id == "backup-archive" && !reBackup(a.URL.Path):
+		case k.id == "backup-archive":
+			if reBackup(a.URL) && packed(body) {
+				m = [][]byte{nil}
+			}
 		case !k.page && reCode.MatchString(a.URL.Path):
 		default:
 			m = k.re.FindSubmatch(body)
 		}
 		if m != nil && (len(m) < 2 || !reNoValue.Match(m[1])) {
-			tell(k.id, k.name, k.severity)
-			return
+			is = i
+			break
 		}
 	}
+	if is >= 0 && whole[kinds[is].id] { // several templates know some of these
+		tell(kinds[is].id, kinds[is].name, kinds[is].severity)
+		return
+	}
+	all := r.Prints.Opens(prints.Answer{Path: a.URL.RequestURI(), Status: a.Status, Header: a.Header, Body: a.Body})
+	for _, o := range all {
+		tell(o.ID, o.Name, o.Severity)
+	}
+	if len(all) == 0 && is >= 0 { // else a template knows it by its place
+		tell(kinds[is].id, kinds[is].name, kinds[is].severity)
+	}
+}
+
+// whole are the kinds that say all there is to say.
+var whole = map[string]bool{"private-key": true, "environment-file": true, "database-dump": true, "phpinfo": true, "api-description": true, "backup-archive": true, "log-file": true}
+
+// packed knows an archive or the file of a database by how it begins.
+func packed(b []byte) bool {
+	for _, m := range []string{"PK\x03\x04", "\x1f\x8b\x08", "7z\xbc\xaf\x27\x1c", "Rar!\x1a\x07", "BZh", "\xfd7zXZ\x00", "\x1f\x9d", "\x1f\xa0", "LZIP", "SQLite format 3\x00"} {
+		if bytes.HasPrefix(b, []byte(m)) {
+			return true
+		}
+	}
+	return len(b) > 262 && string(b[257:262]) == "ustar"
 }
 
 func looksHTML(b []byte) bool {
@@ -80,9 +102,12 @@ func looksHTML(b []byte) bool {
 }
 
 // reBackup: an archive a site offers for download has a name of its own; a
-// copy of the site is named as one.
-func reBackup(path string) bool {
-	return reShop.MatchString(path) && reCopy.MatchString(path[strings.LastIndexByte(path, '/')+1:])
+// copy of the site is named as one, or after the host.
+func reBackup(u *url.URL) bool {
+	name := strings.ToLower(u.Path[strings.LastIndexByte(u.Path, '/')+1:])
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	own, _, _ := strings.Cut(host, ".")
+	return reShop.MatchString(name) && (reCopy.MatchString(name) || len(own) > 2 && strings.HasPrefix(name, own))
 }
 
 var reCopy = regexp.MustCompile(`(?i)back|bak|dump|db|sql|old|www|htdocs|site|web|public|copy|archive|src|source|\d{4}-?\d\d`)
