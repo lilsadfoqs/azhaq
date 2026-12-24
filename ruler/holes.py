@@ -12,6 +12,7 @@ one of the kinds below, told by its own bytes and by no tool.
 """
 import collections
 import glob
+import gzip
 import json
 import os
 import re
@@ -160,19 +161,34 @@ def stands(url, seen):
     return seen[s]
 
 
+def probes():
+    """What azhaq can send for each numbered hole."""
+    with gzip.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "internal", "prints", "probes.json.gz")) as f:
+        out = {}
+        for p in json.load(f):
+            asks = all(r["m"] in ("GET", "HEAD", "OPTIONS") for b in p["b"] for r in b["r"])
+            for c in p.get("cve") or []:
+                out[c] = "a probe that asks" if asks or out.get(c) == "a probe that asks" else "a probe that writes"
+        return out
+
+
 def count(src, facts, truth, name=""):
     with open(src) as f:
         tools = json.load(f)
     with open(truth) as f:
         t = json.load(f)
     real = {(ip, c) for ip, x in t.items() for c in x.get("cve") or []}
-    holes, opens, secs = set(), {}, None
+    holes, opens, secs, shown, versions = set(), {}, None, collections.Counter(), collections.defaultdict(set)
     with open(facts) as f:
         for line in f:
             j = json.loads(line)
             if j["kind"] == "hole":
                 ip = j.get("host") or urllib.parse.urlsplit(j["url"]).hostname
                 holes |= {(ip, c) for c in j.get("cve") or []}
+                if j["rule"] != "version":
+                    shown["anywhere" if j.get("anywhere") else "without a number" if not j.get("cve") else "the machine's" if any((ip, c) in real for c in j["cve"]) else "another"] += 1
+            elif j["kind"] == "product":
+                versions[j.get("host") or urllib.parse.urlsplit(j["url"]).hostname].add(bool(j.get("version")))
             elif j["kind"] == "open":
                 opens[j["url"]] = j.get("name")
             elif j["kind"] == "run":
@@ -183,7 +199,10 @@ def count(src, facts, truth, name=""):
     by_o = {n: {spot(u) for u in j["open"] if spot(u) and stands(u, seen)} for n, j in tools.items()}
     ref_h, ref_o = set().union(*by_h.values()), set().union(*by_o.values())
     kinds = collections.Counter(seen[s] for s in ref_o - mine)
-    print(json.dumps({"name": name, "holes": len(real), "holes_others": len(ref_h), "holes_has": len(real & holes), "holes_missing": len(ref_h - holes), "holes_more": len(holes - real),
+    can = probes()
+    signs = collections.Counter("%s; %s; %s" % (" and ".join(sorted(n for n, x in by_h.items() if k in x)) or "no tool names it", can.get(k[1], "no probe"),
+                                                "a version is told there" if True in versions[k[0]] else "a product is told there" if versions[k[0]] else "nothing is told there") for k in real - holes)
+    print(json.dumps({"name": name, "signs": dict(signs), "shown": dict(shown), "holes": len(real), "holes_others": len(ref_h), "holes_has": len(real & holes), "holes_missing": len(ref_h - holes), "holes_more": len(holes - real),
                       "holes_more_others": {n: len(set(map(tuple, j["holes"])) - real) for n, j in tools.items()},
                       "open_others": len(ref_o), "open_has": len(ref_o & mine), "open_adds": len(mine - ref_o), "open_not_judged": len({spot(u) for u in opens} - mine),
                       "open_not_judged_others": {n: len({spot(u) for u in j["open"]} - by_o[n]) for n, j in tools.items()}, "open_missing_kinds": dict(kinds),
