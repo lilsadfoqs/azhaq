@@ -1,7 +1,7 @@
 name: ruler
 
 # A push to this branch runs the tests. A tag ruler-NAME also measures; its
-# message says what: "web", "apps", "names", "hosts", "params", "roles" or several. "web" runs azhaq once on
+# message says what: "web", "apps", "names", "hosts", "params", "roles", "whole" or several. "web" runs azhaq once on
 # each site of ruler/sites.txt, at 10 requests a second for at most 20 minutes,
 # asks what it reported again, and publishes both, encrypted, under
 # ruler/NAME/ on the ruler-results branch. The log shows counts only.
@@ -16,7 +16,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     outputs:
       sites: ${{ steps.s.outputs.sites }}
       domains: ${{ steps.s.outputs.domains }}
@@ -287,6 +287,28 @@ jobs:
             files+=("$n.tgz.age")
           fi
           ruler/publish.sh "ruler/${GITHUB_REF_NAME#ruler-}" "${files[@]}"
+  # One command for a whole domain, on one that is there to be tested with.
+  whole:
+    needs: test
+    if: contains(needs.test.outputs.what, ' whole ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: azhaq
+      - name: run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x azhaq && mkdir -p out
+          ./azhaq '*.vulnweb.com' -all -rate 20 -time 45m -ua "Mozilla/5.0 (compatible; recon-comparison; +https://github.com/lilsadfoqs/azhaq)" > out/facts.jsonl 2> out/err || true
+          tail -2 out/err
+          jq -r .kind out/facts.jsonl | sort | uniq -c
+          sudo apt-get update -q > /dev/null && sudo apt-get install -y -q age > /dev/null
+          tar -C out -czf - . | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > whole.tgz.age
+          ruler/publish.sh "ruler/${GITHUB_REF_NAME#ruler-}" whole.tgz.age
   # The names the pages of the same applications listen to (ruler/params.py).
   params:
     needs: test

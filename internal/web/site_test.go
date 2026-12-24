@@ -41,7 +41,10 @@ func TestSites(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, open.Listener.Addr().String())
 	}
 	var b bytes.Buffer
-	n := Sites(context.Background(), c, []string{"www.example.com", "app.example.com", "none.example.com"}, 1, &b)
+	all := Sites(context.Background(), c, []string{"www.example.com", "app.example.com", "none.example.com"}, 1, &b)
+	if len(all) != 2 || all[0].URL.String() != "https://www.example.com/" || all[1].URL.String() != "http://app.example.com/" || all[0].Face == all[1].Face {
+		t.Errorf("%v", all)
+	}
 	var got []string
 	for _, l := range strings.Split(strings.TrimSpace(b.String()), "\n") {
 		var f Fact
@@ -57,7 +60,7 @@ func TestSites(t *testing.T) {
 	}
 	if i := slices.IndexFunc(got, func(x string) bool {
 		return strings.HasPrefix(x, "product https://www.example.com/") && strings.HasSuffix(x, "1.25.3")
-	}); n != 2 || i < 0 || strings.Contains(strings.Join(got, " "), "http://www.") {
-		t.Errorf("%d sites, %q", n, got)
+	}); i < 0 || strings.Contains(strings.Join(got, " "), "http://www.") {
+		t.Errorf("%q", got)
 	}
 }

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/hex"
 	"io"
 	"net/url"
 	"strings"
@@ -11,17 +12,18 @@ import (
 )
 
 // Sites looks at the front page of each name, https first, and writes what
-// answers there and what it runs. It gives the number of names with a site.
-func Sites(ctx context.Context, c *Client, names []string, threads int, w io.Writer) (n int) {
+// answers there and what it runs. It gives the sites.
+func Sites(ctx context.Context, c *Client, names []string, threads int, w io.Writer) (all []Site) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	next := make(chan string)
 	for range max(1, threads) {
 		wg.Go(func() {
 			for name := range next {
-				if front(ctx, c, name, w) {
+				if u, a := front(ctx, c, name, w); u != nil {
+					k := face(a)
 					mu.Lock()
-					n++
+					all = append(all, Site{u, hex.EncodeToString(k[:])})
 					mu.Unlock()
 				}
 			}
@@ -35,10 +37,18 @@ func Sites(ctx context.Context, c *Client, names []string, threads int, w io.Wri
 	}
 	close(next)
 	wg.Wait()
-	return n
+	return all
 }
 
-func front(ctx context.Context, c *Client, name string, w io.Writer) (there bool) {
+// A Site is where a name answers. Two with one face show the same page.
+type Site struct {
+	URL  *url.URL
+	Face string
+}
+
+// front gives the first address of a name that answers, and its page: the one
+// it leads to when that is its own.
+func front(ctx context.Context, c *Client, name string, w io.Writer) (at *url.URL, page *Answer) {
 	for _, scheme := range []string{"https", "http"} {
 		u := &url.URL{Scheme: scheme, Host: name, Path: "/"}
 		a := c.once(ctx, u)
@@ -46,10 +56,12 @@ func front(ctx context.Context, c *Client, name string, w io.Writer) (there bool
 			continue
 		}
 		to, _ := u.Parse(a.Location)
-		if scheme == "http" && there && to != nil && to.Scheme == "https" && to.Hostname() == name {
+		if scheme == "http" && at != nil && to != nil && to.Scheme == "https" && to.Hostname() == name {
 			continue // it only leads to the one above
 		}
-		there = true
+		if at == nil {
+			at, page = u, a
+		}
 		_, title := read(a)
 		r := &Run{Client: c, Sink: NewSink(w), Prints: prints.Load(), known: map[string]string{}}
 		r.Sink.Add("/", Fact{Kind: "site", URL: u.String(), Status: a.Status, Length: len(a.Body), Type: a.Type, Title: title, Location: a.Location, Rule: "front page", Check: "curl -ski '" + u.String() + "'"})
@@ -57,6 +69,9 @@ func front(ctx context.Context, c *Client, name string, w io.Writer) (there bool
 		// Many front pages only lead to the page that shows what it is.
 		if a.Status/100 == 3 && to != nil && strings.EqualFold(to.Hostname(), name) && to.Scheme == scheme {
 			if b := c.once(ctx, to); b.Status != 0 {
+				if at == u {
+					page = b
+				}
 				r.products(b, to.RequestURI())
 				if _, title := read(b); title != "" {
 					r.Sink.Add(to.Path, Fact{Kind: "site", URL: to.String(), Status: b.Status, Length: len(b.Body), Type: b.Type, Title: title, Rule: "front page", From: u.String(), Check: "curl -ski '" + to.String() + "'"})
@@ -64,7 +79,7 @@ func front(ctx context.Context, c *Client, name string, w io.Writer) (there bool
 			}
 		}
 	}
-	return there
+	return at, page
 }
 
 // once asks once more only when the target wants it slower: most names that do

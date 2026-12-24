@@ -82,6 +82,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 	post := fs.Bool("post", false, "try names of parameters in POST bodies as well; this may leave data behind")
 	probe := fs.Bool("probe", false, "send what shows known holes and try factory passwords, some 4,000 requests a web server, for targets whose rules allow that; with -post also what writes")
 	back := fs.String("back", "", "with -probe: `HOST` or HOST:FROM-TO, this machine as the target reaches it; azhaq listens there, and sends what makes a target call")
+	all := fs.Bool("all", false, "with *.example.com: go on from the names to what their front pages show, the ports of their machines, and read each site that is not the same as another; give it hours with -time")
+	private := fs.Bool("private", false, "with -all: names that point into a private network too")
 	sites := fs.Bool("sites", false, "with *.example.com: look at the front page of every name found, over https and http")
 	threads := fs.Int("threads", 40, "requests in flight")
 	ua := fs.String("ua", "", "User-Agent")
@@ -126,6 +128,12 @@ func run(args []string, stdout, stderr io.Writer) error {
 	defer cancel()
 	ctx, stop := context.WithTimeout(ctx, *limit)
 	defer stop()
+	if *all && (!strings.HasPrefix(target, "*.") || len(as) > 0) {
+		return fmt.Errorf("-all goes with *.example.com, and without -as")
+	}
+	if d, ok := strings.CutPrefix(target, "*."); ok && *all {
+		return everything(ctx, strings.ToLower(strings.TrimSuffix(d, ".")), web.NewClient(*threads, *rate, http.Header(h)), &web.Run{Probes: probes(*probe), Back: caller, Post: *post, Threads: *threads}, *private, stdout, stderr)
+	}
 	if d, ok := strings.CutPrefix(target, "*."); ok {
 		var look func(ctx context.Context, names []string, w io.Writer) int
 		if *sites {
@@ -133,7 +141,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 			c.HTTP.Timeout = 10 * time.Second
 			c.HTTP.Transport.(*http.Transport).IdleConnTimeout = 2 * time.Second // thousands of hosts
 			look = func(ctx context.Context, names []string, w io.Writer) int {
-				return web.Sites(ctx, c, names, *threads, w)
+				return len(web.Sites(ctx, c, names, *threads, w))
 			}
 		}
 		return under(ctx, strings.ToLower(strings.TrimSuffix(d, ".")), look, stdout, stderr)
@@ -222,14 +230,7 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 		Rules   map[string]web.Tally `json:"rules"`
 	}
 	webs := []taken{}
-	teller := hosts.NewTeller()
-	teller.Known = func(kind, said string) (string, string) {
-		for _, f := range prints.Load().Voice(kind, said) {
-			return f.Product, f.Version
-		}
-		return "", ""
-	}
-	r := &hosts.Run{Scan: hosts.NewScan(2000, c.Rate), Teller: teller, Webs: 8, Pause: 15 * time.Second, Holes: prints.Load().CVEs,
+	r := &hosts.Run{Scan: hosts.NewScan(2000, c.Rate), Teller: teller(), Webs: 8, Pause: 15 * time.Second, Holes: prints.Load().CVEs,
 		Emit: func(f hosts.Fact) { _ = enc.Encode(f); count(f.Kind, 1) },
 		Web: func(ctx context.Context, u *url.URL) {
 			sink := web.NewSink(w)

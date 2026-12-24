@@ -25,6 +25,8 @@ With a session, azhaq says who gets what:
 
 The target is read as each of them and as nobody. Addresses that end a session or take something away (`logout`, `delete`) are not asked; the last line lists them. It also says when a session ended on the way, or made no difference anywhere. A `Cookie` or `Authorization` header given with `-H` is treated as one such role, `me`.
 
+`azhaq '*.example.com' -all` does all of it in one run: the names, what their front pages show, the ports of their machines, and every site that is not the same as another, read in full. Machines of Cloudflare, Fastly and CloudFront are named and not called; names that point into a private network are left out unless `-private` is given. What was left out has a line of its own (`skipped`). Give it hours: `-time 6h`.
+
 Some things are only done when asked for: `-probe` sends the requests that show known holes and tries factory passwords (each is told only when a made-up one does not open the door as well), `-back HOST` adds those that make the target call an address: azhaq listens at HOST, this machine as the target reaches it, on a port of its own for each (`HOST:4000-4999` keeps to some ports), and tells a hole when the call comes twice; `called_by` is who called. And `-post` tries names of parameters in POST bodies and lets `-probe` send requests that write. Use them where the rules of the target allow it.
 
 ## How it is measured
