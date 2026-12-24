@@ -2,7 +2,7 @@ name: panel
 
 # A tag panel-NAME starts the applications of ruler/apps.py and maps each with
 # the usual tools (ruler/tools.sh); the message is the list of slots as JSON.
-# What they found, asked again, is kept on the ci-results branch under
+# What they found, asked again, is kept on the ruler-results branch under
 # ruler-panel/, readable by this CI only; the open slots (12 and up) are also
 # encrypted to the maintainer. The log shows counts only.
 on:

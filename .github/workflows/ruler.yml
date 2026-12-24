@@ -3,7 +3,7 @@ name: ruler
 # A push to this branch runs the tests. A tag ruler-NAME also runs azhaq once on
 # each site of ruler/sites.txt, at 10 requests a second for at most 20 minutes,
 # asks what it reported again, and publishes both, encrypted, under
-# ruler/NAME/ on the ci-results branch. The log shows counts only.
+# ruler/NAME/ on the ruler-results branch. The log shows counts only.
 on:
   push:
     branches: [zero]
@@ -86,7 +86,7 @@ jobs:
           CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/app-${{ matrix.slot }}.enc?ref=ci-results" -H "Accept: application/vnd.github.raw" > p.enc; then
+          if gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/app-${{ matrix.slot }}.enc?ref=ruler-results" -H "Accept: application/vnd.github.raw" > p.enc; then
             ruler/seal.sh open < p.enc > panel.json
             echo "ok=1" >> "$GITHUB_OUTPUT"
           else
