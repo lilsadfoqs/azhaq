@@ -244,6 +244,15 @@ def panel(src, pages_file, out):
     print(", ".join("%s %d names in %ds" % (t, len(tools[t]), secs[t]) for t in secs), "| pages", len(listed))
 
 
+def takes_post(ask, url):
+    """A POST gets something else than one to made-up addresses beside it."""
+    got, a, b, again = (ask.send("POST", u, []) for u in (url, web.made_up(url), web.made_up(url), url))
+    if None in (got, a, b, again) or got[0] in (404, 410) or got[0] != again[0]:
+        return False
+    x, y, z = (look(g, urllib.parse.urlsplit(u).path.rstrip("/").rpartition("/")[2] or "/") for g, u in ((got, url), (a, url), (b, url)))
+    return all(x[:2] != w[:2] or near(x, w) < min(0.9, near(y, z)) for w in (y, z))
+
+
 def ask_rate():
     return float(os.environ.get("RULER_RATE", "5"))
 
@@ -270,7 +279,7 @@ def verify(url, facts, panel_file, out):
     base = url.split("://")[0] + "://"
     at = {k: real.get(k) or base + k.split(" ", 2)[1] for k in mine | theirs}
     ask = Asker(ask_rate())
-    docs, told, page, status, home = [], set(), {}, {}, web.of_url(url).partition("/")[0]
+    docs, wrote, told, page, status, home = [], set(), set(), {}, {}, web.of_url(url).partition("/")[0]
 
     def read(u):
         got = ask.send("GET", u, [])
@@ -287,8 +296,21 @@ def verify(url, facts, panel_file, out):
             method, route, name = k.split(" ", 2)
             if any(method == m and name in names and end.search("/" + route.partition("/")[2]) for m, end, names in docs):
                 told.add(k)
+                wrote.add(k)  # an object of that number may not be there, the address is
         todo, how = sorted(at), {k: [] for k in at}
-        res = dict(zip(todo, ex.map(lambda k: "declared" if k in told else listens(ask, k.split(" ")[0], at[k], k.split(" ", 2)[2], how[k]), todo)))
+        # A name counts on a page that is there by the rules for routes. One may
+        # answer to POST only.
+        plain = web.Asker(ask_rate())
+        spots = sorted({(k.split(" ")[0], at[k]) for k in at})
+        there = dict(zip(spots, ex.map(lambda x: web.judge(plain, x[1])["confirmed"] or x[0] == "POST" and takes_post(ask, x[1]), spots)))
+
+        def one(k):
+            method, _, name = k.split(" ", 2)
+            if not there[method, at[k]] and k not in wrote:
+                how[k].append("the page is not there")
+                return False
+            return "declared" if k in told else listens(ask, method, at[k], name, how[k])
+        res = dict(zip(todo, ex.map(one, todo)))
         fake = [(random.choice("GP"), random.choice(p["pages"]), "".join(random.choices(string.ascii_lowercase, k=random.randint(3, 12)))) for _ in range(30)]
         lies = sum(x is True for x in ex.map(lambda t: listens(ask, "GET" if t[0] == "G" else "POST", t[1], t[2]), fake))
     who = {k: "%s %s %s" % (k.split(" ")[0], page.get(at[k], at[k]), k.split(" ", 2)[2]) for k in at}

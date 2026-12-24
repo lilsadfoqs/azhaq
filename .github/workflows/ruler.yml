@@ -130,7 +130,10 @@ jobs:
         run: |
           chmod +x azhaq && mkdir -p out
           url=$(python3 -I ruler/apps.py up ${{ matrix.slot }} "$RUNNER_TEMP/vulhub")
+          (while sleep 30; do ruler/memory.sh; done) &
+          watch=$!
           ./azhaq "$url" -time 20m > out/facts.jsonl 2> out/err || true
+          kill $watch
           RULER_RATE=100 python3 -I ruler/web.py verify "$url" out/facts.jsonl out/verified.json panel.json > /dev/null
           n=app-${{ matrix.slot }}
           python3 -I ruler/web.py count panel.json out/facts.jsonl out/verified.json "$n" | tee "$n.json"
@@ -261,7 +264,10 @@ jobs:
           ruler/fetch.sh "$n.enc" | ruler/seal.sh open > panel.json
           chmod +x azhaq && mkdir -p out
           url=$(python3 -I ruler/apps.py up ${{ matrix.slot }} "$RUNNER_TEMP/vulhub")
+          (while sleep 30; do ruler/memory.sh; done) &
+          watch=$!
           ./azhaq "$url" -post -time 20m > out/facts.jsonl 2> out/err || true
+          kill $watch
           RULER_RATE=100 python3 ruler/params.py verify "$url" out/facts.jsonl panel.json out/verified.json
           python3 ruler/params.py count out/verified.json out/facts.jsonl panel.json "$n" | tee "$n.json"
           files=("$n.json")
