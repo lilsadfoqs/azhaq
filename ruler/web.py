@@ -60,6 +60,15 @@ def again(p):
     return p
 
 
+def when(first, ref):
+    """How many of what azhaq has it had after so many minutes: what the others
+    have as well, and the rest."""
+    c = [collections.Counter(), collections.Counter()]
+    for k, at in first.items():
+        c[k not in ref][at // 60] += 1
+    return [dict(sorted(x.items())) for x in c]
+
+
 def handler(route):
     """What answers a route: addresses that differ only in a number between
     slashes are one."""
@@ -293,11 +302,16 @@ def count(panel, facts, verified, name):
             wrong["%s; %s, asked again %s; %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size, v["routes"][r].get("not", ""))] += 1
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
+    first = {}
+    for j in lines:
+        r = of_url(j["url"]) if j.get("kind") in ("route", "file") else None
+        if r in mine:
+            first.setdefault(handler(r), j.get("at", 0))
     ref, left, more = handlers(ref, mine)
     print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(ref) - len(left), "missing": len(left), "adds": more,
                       "why": why(left, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: len(left & set(x)) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
-                      "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
+                      "when": when(first, {handler(r) for r in ref}), "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
                       "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
 
 

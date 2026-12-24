@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"sync"
+	"time"
 )
 
 // A Fact is one thing the target showed, with what is needed to see it again.
@@ -35,6 +36,7 @@ type Fact struct {
 	From     string            `json:"from,omitempty"`      // the answer that led to it
 	Caller   string            `json:"called_by,omitempty"` // who called the address that the request held
 	Check    string            `json:"check,omitempty"`
+	At       int               `json:"at,omitempty"` // seconds into the run
 }
 
 // Sink writes each fact once, as it is found.
@@ -43,12 +45,14 @@ type Sink struct {
 	enc  *json.Encoder
 	seen map[string]bool
 	N    map[string]int
+
+	begin time.Time
 }
 
 func NewSink(w io.Writer) *Sink {
 	e := json.NewEncoder(w)
 	e.SetEscapeHTML(false)
-	return &Sink{enc: e, seen: map[string]bool{}, N: map[string]int{}}
+	return &Sink{enc: e, seen: map[string]bool{}, N: map[string]int{}, begin: time.Now()}
 }
 
 // Add reports whether the fact is new; key names it within its kind.
@@ -61,6 +65,7 @@ func (s *Sink) Add(key string, f Fact) bool {
 	}
 	s.seen[key] = true
 	s.N[f.Kind]++
+	f.At = int(time.Since(s.begin).Seconds())
 	_ = s.enc.Encode(f)
 	return true
 }
