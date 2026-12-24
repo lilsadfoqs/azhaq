@@ -14,4 +14,6 @@ Every fact is one line of JSON on standard output, with the command that shows i
 - A route is confirmed when it answers twice the same way, and not the way two made-up names beside it are answered.
 - The ruler asks made-up routes too. If it confirms one, that site is not read.
 
-`internal/web/words.txt` is `common.txt` from [SecLists](https://github.com/danielmiessler/SecLists) (MIT).
+## Data of others
+
+`internal/web/words.txt` is `common.txt` from [SecLists](https://github.com/danielmiessler/SecLists), MIT, copyright Daniel Miessler. `known.txt` and `rare.txt` are the paths that [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates) ask for, MIT, copyright ProjectDiscovery, Inc.

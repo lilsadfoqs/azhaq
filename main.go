@@ -85,7 +85,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	w := bufio.NewWriter(stdout)
 	sink := web.NewSink(flushing{w})
 	begin := time.Now()
-	r := &web.Run{Client: c, Sink: sink, Words: web.Words(), Threads: *threads, In: inside(u)}
+	r := &web.Run{Client: c, Sink: sink, Guesses: web.Guesses(), Threads: *threads, In: inside(u)}
 	rules := r.Do(ctx, u)
 	left := 0
 	for _, t := range rules {

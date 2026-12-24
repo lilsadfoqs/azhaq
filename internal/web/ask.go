@@ -25,8 +25,9 @@ type Answer struct {
 	Type     string
 	Location string
 
+	sum  [32]byte // of the body
 	size int      // of the body without the name asked for
-	sum  [32]byte // of the same
+	bare [32]byte // of the same
 	loc  string   // Location without the name asked for
 }
 
@@ -143,14 +144,17 @@ func (a *Answer) measure() {
 			body, loc = bytes.ReplaceAll(body, []byte(n), nil), strings.ReplaceAll(loc, n, "")
 		}
 	}
-	a.size, a.sum, a.loc = len(body), sha256.Sum256(body), loc
+	a.sum, a.size, a.bare, a.loc = sha256.Sum256(a.Body), len(body), sha256.Sum256(body), loc
 }
 
 // like says whether two answers are one page: the same status and Location,
-// and the same text or nearly the same length.
+// and the same text or nearly the same length. Both are looked at with and
+// without the name asked for: a name as short as "e" is all over any page, and
+// taking it out would make one page look like another.
 func (a *Answer) like(b *Answer) bool {
-	if a.Status != b.Status || a.loc != b.loc {
+	if a.Status != b.Status || a.loc != b.loc && a.Location != b.Location {
 		return false
 	}
-	return a.sum == b.sum || max(a.size-b.size, b.size-a.size) <= max(16, max(a.size, b.size)/50)
+	near := func(m, n int) bool { return max(m-n, n-m) <= max(16, max(m, n)/50) }
+	return a.sum == b.sum || a.bare == b.bare || near(len(a.Body), len(b.Body)) || near(a.size, b.size)
 }

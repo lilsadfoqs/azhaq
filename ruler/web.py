@@ -95,7 +95,7 @@ class Asker:
         except urllib.error.HTTPError as e:
             return self.shape(url, e.code, e.headers, e.read(1 << 21))
         except Exception:  # noqa: BLE001 - no answer is an answer here
-            return (0, 0, "", "")
+            return (0, 0, "", "", 0, "", "")
 
     @staticmethod
     def shape(url, status, headers, body):
@@ -103,24 +103,30 @@ class Asker:
         # that repeats it does not look different for every name.
         name = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
         loc = (headers.get("Location") or "")
+        whole = (len(body), hashlib.sha256(body).hexdigest()[:16], loc)
         for n in {name, unquote(name)} - {""}:
             body, loc = body.replace(n.encode(), b""), loc.replace(n, "")
-        return (status, len(body), hashlib.sha256(body).hexdigest()[:16], loc)
+        return (status, len(body), hashlib.sha256(body).hexdigest()[:16], loc) + whole
 
 
 def same(a, b):
-    if a[0] != b[0] or a[3] != b[3]:
+    """One page: with or without the name asked for, since a name as short as
+    "e" is all over any page and taking it out changes the page."""
+    if a[0] != b[0] or a[3] != b[3] and a[6] != b[6]:
         return False
-    return a[2] == b[2] or abs(a[1] - b[1]) <= max(16, 0.02 * max(a[1], b[1]))
+
+    def near(m, n):
+        return abs(m - n) <= max(16, 0.02 * max(m, n))
+    return a[2] == b[2] or a[5] == b[5] or near(a[1], b[1]) or near(a[4], b[4])
 
 
-def made_up(url):
+def made_up(url, size=12):
     u = url.split("?")[0]
     slash = "/" if u.endswith("/") and urlsplit(u).path != "/" else ""
     base = u.rstrip("/").rsplit("/", 1)[0] if urlsplit(u).path not in ("", "/") else u.rstrip("/")
     ext = re.search(r"\.[A-Za-z0-9]{1,5}$", urlsplit(u).path)
     dot = "." if urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1].startswith(".") else ""
-    name = dot + "".join(random.choice(string.ascii_lowercase) for _ in range(12))
+    name = dot + "".join(random.choice(string.ascii_lowercase) for _ in range(size))
     return base + "/" + name + (ext.group(0) if ext else "") + slash
 
 
@@ -142,7 +148,7 @@ def verify(url, facts, out, rate=RATE):
     # The ruler is checked too: made-up routes go through the same judge, and
     # any that is confirmed means that this site cannot be read this way.
     dirs = sorted({u.rstrip("/").rsplit("/", 1)[0] + "/" for u in urls.values() if urlsplit(u).path not in ("", "/")}) or [url]
-    fake = [made_up(random.choice(dirs) + "x") for _ in range(20)]
+    fake = [made_up(random.choice(dirs) + "x", size) for size in (3, 4, 6, 12) for _ in range(5)]
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         res = dict(zip(urls, ex.map(lambda u: judge(ask, u), urls.values())))
         lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, u), fake))

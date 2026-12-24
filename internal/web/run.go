@@ -13,22 +13,43 @@ import (
 	"sync"
 )
 
-// SecLists common.txt (MIT). Its own order is kept: on the first sites measured,
-// a list sorted by how common each name is met its hits later, not sooner.
-//
-//go:embed words.txt
-var commonWords string
+// words.txt is SecLists common.txt (MIT) in its own order: on the first sites
+// measured, sorting it by how common each name is met the hits later, not
+// sooner. known.txt holds the paths that two or more nuclei templates (MIT)
+// ask for, the most asked first; rare.txt those that one asks for.
+var (
+	//go:embed words.txt
+	wordsList string
+	//go:embed known.txt
+	knownList string
+	//go:embed rare.txt
+	rareList string
+)
 
-func Words() []string { return strings.Fields(commonWords) }
+// Guesses are the names tried without having been seen, by rule. "known",
+// "word" and "rare" are tried at the root, "word" in every directory.
+func Guesses() map[string][]string {
+	return map[string][]string{"known": strings.Fields(knownList), "word": strings.Fields(wordsList), "rare": strings.Fields(rareList)}
+}
+
+// before is what each rule gave on the open sites, so that a run starts with
+// what pays. A rule that is not here starts even.
+var before = map[string]tally{
+	"known":              {Asked: 2959, Paid: 26},
+	"word":               {Asked: 52228, Paid: 97},
+	"rare":               {Asked: 31988, Paid: 18},
+	"word in directory":  {Asked: 9118},
+	"word beside static": {Asked: 12614},
+}
 
 const (
 	// A shape is an address with its numbers and values taken out. One that
 	// led to no new shape this many times in a row is a trap (a calendar, a
 	// filter); the rest of it is left and counted. A choice.
 	dryLimit = 200
-	// How many asks a group of its own needs before its own record outweighs
-	// that of its rule. A choice.
-	shrink = 10
+	// How many asks what is in before counts for against what this target
+	// shows. A choice.
+	trust = 200
 )
 
 var (
@@ -46,8 +67,9 @@ type ask struct {
 type group struct {
 	rule  string
 	asks  []ask
-	dir   *url.URL // for words: where they are tried
-	word  int
+	dir   *url.URL // for guesses: where they are tried
+	names []string
+	next  int
 	asked int
 	paid  int
 	dry   int
@@ -63,7 +85,7 @@ type tally struct {
 type Run struct {
 	Client  *Client
 	Sink    *Sink
-	Words   []string
+	Guesses map[string][]string
 	Threads int
 	In      func(*url.URL) bool // what belongs to the target
 
@@ -112,12 +134,14 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	for _, g := range r.order {
 		n := len(g.asks)
 		if g.dir != nil {
-			n = len(r.Words) - g.word
+			n = len(g.names) - g.next
 		}
 		r.rules[g.rule].Left += n
 	}
 	for k, t := range r.rules {
-		out[k] = *t
+		if *t != (tally{}) {
+			out[k] = *t
+		}
 	}
 	return out
 }
@@ -162,15 +186,19 @@ func (r *Run) work(ctx context.Context) {
 }
 
 // best is the group whose next ask is the most likely to pay, judged by its
-// own record and, while that is short, by the record of its rule.
+// own record on top of one hit at the rate of its rule.
 func (r *Run) best() (g *group) {
 	top := -1.0
 	for _, x := range r.order {
-		if x.dir == nil && (len(x.asks) == 0 || x.dry >= dryLimit) || x.dir != nil && x.word >= len(r.Words) {
+		if x.dir == nil && (len(x.asks) == 0 || x.dry >= dryLimit) || x.dir != nil && x.next >= len(x.names) {
 			continue
 		}
-		t := r.rules[x.rule]
-		s := (float64(x.paid) + shrink*(float64(t.Paid)+1)/(float64(t.Asked)+2)) / (float64(x.asked) + shrink)
+		t, b, n := r.rules[x.rule], before[x.rule], 1.0
+		if b.Asked > 0 {
+			n = trust
+		}
+		rate := (float64(t.Paid) + n*(float64(b.Paid)+0.5)/(float64(b.Asked)+1)) / (float64(t.Asked) + n)
+		s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
 		if s > top {
 			top, g = s, x
 		}
@@ -181,8 +209,8 @@ func (r *Run) best() (g *group) {
 func (r *Run) take(g *group) (a ask) {
 	if g.dir != nil {
 		u := *g.dir
-		u.Path, u.RawPath = g.dir.Path+strings.TrimPrefix(r.Words[g.word], "/"), ""
-		g.word++
+		u.Path, u.RawPath = g.dir.Path+strings.TrimPrefix(g.names[g.next], "/"), ""
+		g.next++
 		a = ask{&u, g.rule, g.dir.String()}
 		r.seen[address(&u)] = true
 	} else {
@@ -219,29 +247,46 @@ func (r *Run) push(a ask) bool {
 	return true
 }
 
-// dirs queues every directory above an address, and the words in each.
+// dirs queues every directory an address is in, and the guesses in each.
 func (r *Run) dirs(u *url.URL) {
-	p := u.Path
-	for {
-		p = strings.TrimSuffix(p, "/")
-		i := strings.LastIndexByte(p, '/')
-		if i < 0 {
+	static := reStatic.MatchString(u.Path)
+	for p := u.Path; p != ""; {
+		p = p[:strings.LastIndexByte(p, '/')+1]
+		r.guess(&url.URL{Scheme: u.Scheme, Host: u.Host, Path: p}, static)
+		if p == "/" || p == "" {
 			return
 		}
-		p = p[:i+1]
-		d := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: p}
-		if len(r.Words) > 0 {
-			if k := address(d); r.groups["word "+k] == nil {
-				r.group("word", k).dir = d
-				r.cond.Signal()
-			}
+		bare := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimSuffix(p, "/")}
+		if p != u.Path {
+			r.push(ask{bare, "parent", u.String()})
 		}
-		if p == "/" {
+		p = bare.Path
+	}
+}
+
+func (r *Run) guess(d *url.URL, static bool) {
+	if d.Path != "/" {
+		rule := "word in directory"
+		if static {
+			rule = "word beside static"
+		}
+		g := r.groups["guess "+address(d)]
+		if g == nil {
+			g = r.group("guess", address(d))
+			g.dir, g.names = d, r.Guesses["word"]
+		} else if static || g.rule == rule {
 			return
 		}
-		bare := *d
-		bare.Path = strings.TrimSuffix(p, "/")
-		r.push(ask{&bare, "parent", u.String()})
+		g.rule = rule // a directory that holds a page is not a static one
+		if r.rules[rule] == nil {
+			r.rules[rule] = &tally{}
+		}
+		return
+	}
+	for _, rule := range []string{"known", "word", "rare"} {
+		if g := r.group(rule, address(d)); g.dir == nil {
+			g.dir, g.names = d, r.Guesses[rule]
+		}
 	}
 }
 
@@ -249,7 +294,8 @@ func (r *Run) dirs(u *url.URL) {
 func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	a := r.Client.Get(ctx, q.u)
 	real := r.real(ctx, a)
-	if real && (q.rule == "word" || q.rule == "parent") {
+	guess := q.rule == "parent" || before[q.rule].Asked > 0
+	if real && guess {
 		again := r.Client.Get(ctx, q.u) // a guess has to answer twice
 		real = a.like(again)
 	}
@@ -260,7 +306,6 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		r.push(ask{&v, "parent", q.from})
 		r.mu.Unlock()
 	}
-	guess := q.rule == "word" || q.rule == "parent"
 	if a.Status == 0 || guess && !real {
 		return false
 	}
@@ -300,7 +345,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		r.push(ask{u, l.Rule, f.URL})
 		r.dirs(u)
 	}
-	if q.rule == "word" || q.rule == "parent" {
+	if guess {
 		return paid
 	}
 	// A page pays when it shows a kind of address not seen before; one more

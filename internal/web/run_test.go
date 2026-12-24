@@ -74,7 +74,7 @@ func facts(t *testing.T, h http.Handler, words []string) (map[string][]string, m
 	u, _ := url.Parse(srv.URL + "/")
 	var out bytes.Buffer
 	c := NewClient(8, 0, http.Header{})
-	r := &Run{Client: c, Sink: NewSink(&out), Words: words, Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r := &Run{Client: c, Sink: NewSink(&out), Guesses: map[string][]string{"word": words}, Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
 	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
 	defer stop()
 	rules := r.Do(ctx, u)
@@ -128,15 +128,21 @@ func TestRunFindsWhatTheSiteHolds(t *testing.T) {
 	t.Logf("%d requests; %v", asked, rules)
 }
 
-// Every name answers 200 with the same page that repeats the name: nothing but
-// the start is a route, whatever the words are.
+// Every name gets one answer: nothing but the start is a route, whatever the
+// names are. The start has no link, and they are tried all the same.
 func TestRunSitesThatAnswerEveryName(t *testing.T) {
 	for name, h := range map[string]http.HandlerFunc{
 		"page":     func(w http.ResponseWriter, q *http.Request) { fmt.Fprintf(w, "<h1>%s</h1> welcome", q.URL.Path) },
 		"redirect": func(w http.ResponseWriter, q *http.Request) { http.Redirect(w, q, "/?from="+q.URL.Path, 302) },
-		"denied":   func(w http.ResponseWriter, q *http.Request) { w.WriteHeader(403) },
+		"app": func(w http.ResponseWriter, q *http.Request) {
+			fmt.Fprint(w, "<div id=root></div><!-- "+strings.Repeat("the same page for every name there is ", 60)+"-->")
+		},
+		"denied": func(w http.ResponseWriter, q *http.Request) { w.WriteHeader(403) },
 	} {
-		got, _, _ := facts(t, h, []string{"admin", ".env", "a.php", "x/", "backup.sql"})
+		got, rules, _ := facts(t, h, []string{"admin", ".env", "a.php", "x/", "backup.sql", "e", "a", "th", "page"})
+		if rules["word"].Asked != 9 {
+			t.Errorf("%s: %d names tried, not 9", name, rules["word"].Asked)
+		}
 		if fmt.Sprint(got["route"]) != "[/]" {
 			t.Errorf("%s: %v", name, got["route"])
 		}
@@ -158,5 +164,41 @@ func TestResolve(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: %q, want %q", ref, got, want)
 		}
+	}
+}
+
+// The root's names come before those of a directory of pictures, and a
+// directory that also holds a page is not one of those.
+func TestGuessesStartWhereTheyPay(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked = append(asked, q.URL.Path)
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<img src=/img/a.png><img src=/doc/b.png><a href=/doc/c.html>c</a>`)
+		case "/img/a.png", "/doc/b.png", "/doc/c.html":
+			fmt.Fprint(w, "here is "+q.URL.Path+" and nothing like the page of a name that is not there")
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	r := &Run{Client: NewClient(1, 0, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"word": {"w1", "w2"}, "known": {"k1"}}, Threads: 1, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	rules := r.Do(context.Background(), u)
+	at := func(p string) int {
+		for i, x := range asked {
+			if x == p {
+				return i
+			}
+		}
+		t.Fatalf("%s was not asked: %v", p, asked)
+		return 0
+	}
+	if !(at("/k1") < at("/w1") && at("/w2") < at("/doc/w1") && at("/doc/w1") < at("/img/w1")) {
+		t.Errorf("order: %v", asked)
+	}
+	if rules["word in directory"].Asked != 2 || rules["word beside static"].Asked != 2 {
+		t.Errorf("rules: %v", rules)
 	}
 }
