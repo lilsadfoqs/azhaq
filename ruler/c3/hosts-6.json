@@ -1,0 +1,1 @@
+{"name": "hosts-6", "seconds": 22, "others_seconds": 445, "ports": [9, 9], "ports_others": 9, "named": [2, 4], "machines": 8, "named_adds": 0, "versions": [6, 8], "versions_adds": 0, "false": [0, 0], "false_others": [0, 1], "missing_by_tool": {"httpx": 1, "naabu": 0, "nmap": 3, "nuclei": 2}}
