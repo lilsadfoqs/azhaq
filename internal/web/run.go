@@ -635,8 +635,13 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 			return false
 		}
 	}
-	if real && guess && a.like(r.Client.Get(ctx, r.madeUp(a.URL)), 0) {
-		return false // what a made-up name got at first is not all it can get
+	if real && guess {
+		// What a made-up name got at first is not all it can get, and a query
+		// may be refused wherever it is sent.
+		beside := r.madeUp(a.URL)
+		if beside.RawQuery = a.URL.RawQuery; a.like(r.Client.Get(ctx, beside), 0) {
+			return false
+		}
 	}
 	if real && guess {
 		again := r.Client.Get(ctx, q.u) // a guess has to answer twice

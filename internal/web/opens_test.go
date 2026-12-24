@@ -62,6 +62,10 @@ func TestOpens(t *testing.T) {
 // Nothing leads to the description of the API nor to the copy.
 func TestOpensWithoutALink(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if strings.ContainsAny(q.URL.Path, "\n;") || strings.Contains(strings.ToLower(q.URL.RawQuery), "%3c") { // whatever is asked for with it
+			http.Error(w, "Bad Request", 400)
+			return
+		}
 		switch q.URL.Path {
 		case "/":
 			fmt.Fprint(w, "<html>hello")
@@ -86,5 +90,8 @@ func TestOpensWithoutALink(t *testing.T) {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("no %s", want)
 		}
+	}
+	if i := strings.Index(b.String(), `"status":400`); i >= 0 {
+		t.Errorf("a refusal of the query is a route: %s", b.String()[max(0, i-200):i+20])
 	}
 }
