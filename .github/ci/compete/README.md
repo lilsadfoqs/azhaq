@@ -29,11 +29,11 @@ scope. Only passive work is done on them: each tool asks third-party sources
 
 | Tool | Command (per domain, 15 minute cap) |
 | --- | --- |
-| subfinder | `subfinder -d D -all -silent -oJ` |
+| subfinder | `subfinder -d D -all -silent \| dnsx -silent -duc -a -aaaa -cname -resp -json` (one measured unit; dnsx 1.3.1, pinned in `../control/stack.tsv`) |
 | assetfinder | `assetfinder --subs-only D` |
 | amass | `amass enum -d D -config ~/.config/amass/config.yaml` (passive is its default; its own default config, no `-dir`: that folder is where enum looks for the config), then `amass subs -names -d D`; the engine and session logs are kept in `amass-D/` |
 | bbot | `bbot -t D -p subdomain-enum -rf passive -y` |
-| azhaq | `azhaq subs -d D -json` |
+| azhaq | `azhaq subs -d D -live -json` |
 | gau | `gau --subs --threads 5 D` |
 | waybackurls | `echo D \| waybackurls` |
 | azhaq | `azhaq urls -d D -subs` |
@@ -52,6 +52,22 @@ A tool is credited with the confirmed names it reported:
 - **recall**: confirmed names it reported / confirmed names in the pool
 - **precision**: confirmed names it reported / names it reported
 - **unique**: confirmed names no other tool reported
+- **unverified share**: names it reported that the check did not confirm, over names it reported (1 less precision)
+
+Each name tool is read for what it reports as live: azhaq's rows at tier `dns` or
+`http` (`subs -live` prints no other), and the rows of `subfinder | dnsx` that
+carry an answer. bbot is read as before. The table prints, per tool, those
+live names, how many the check confirmed, recall, precision, unverified share,
+time and peak memory.
+
+**Bars.** azhaq's `subs -live` against `subfinder | dnsx`, in `compare_names`:
+confirmed names at least 0.95 times its count on every domain; unverified
+share at most its; time under 2 times and peak memory under 2 times its. A
+missed bar, a failed or capped run, or a domain with no DNS check makes
+`grade` exit 1, so the grade step fails. The table, `summary.json` and the
+public counts are printed and published first (the notice and the publish
+step run whatever the grade's status). `grade --table-only` prints the table
+and exits 0, for a run that only wants the numbers.
 
 Archived URLs cannot be confirmed without requesting them, which would reach
 the programs' hosts, so they are compared by overlap only (share of the pooled
@@ -70,6 +86,11 @@ with the same tools and wordlists installed. The estate's names resolve for
 every tool through the system resolver too (split DNS for its domain only),
 and what each step sends to the range and to its resolver is counted
 (`targets.sh`: new TCP connections, UDP packets, bytes).
+
+`estates=NAME` in the tag's message builds the estates of the earlier tag
+`compete-NAME` instead of fresh ones (the seed is that tag's), so a later
+build of one group (`groups=azhaq`) is measured on the estates the earlier
+run's groups were: the two runs' counts are of the same hosts.
 
 | Group | What runs |
 | --- | --- |
@@ -148,3 +169,11 @@ What the tools found, and the graded sets, are encrypted to the maintainer's
 age key and published under `compete/NAME/` on the `ci-results` branch. Between
 jobs of one run they travel as artifacts encrypted with a key derived from the
 run id (`seal.sh`). The log shows counts only.
+
+Each graded group also publishes a public `counts.json` beside its encrypted summary.
+It holds the commit, the run start time in Unix seconds and numeric measurements.
+Per-domain counts follow the input list order. Missing or failed verification and an empty answer for a nonempty pool are
+reported as null. If public count generation fails, the publish step emits
+a warning and still uploads the encrypted files.
+The sites table counts the union of confirmed reference routes and its overlap
+with the default map. [The release report](../gate/README.md) reads these files.

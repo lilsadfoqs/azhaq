@@ -56,7 +56,8 @@ EOF
                     katana -list urls.txt [-r RESOLVERS] -d 3 -jc -kf all -fs rdn -duc -silent -jsonl -o katana.jsonl
                   The brute force and the permutations (the two dnsx commands with
                   -auto-wildcard, and alterx) run only with a wordlist: ORVEL_WORDS,
-                  or orvel-words.txt beside orvel.
+                  or orvel-words.txt beside orvel. ORVEL_NO_PASSIVE=1 leaves
+                  subfinder out: no public passive source is asked.
   version         this version and the tool versions behind the subcommands
   help            this text
 
@@ -122,6 +123,8 @@ stop_if_empty() {
 }
 
 run() {
+  # -h is the usage, not a target: as a target it went to subfinder as a domain.
+  case ${1:-} in -h | --help | help) usage; exit 0 ;; esac
   # -r RESOLVERS (an address or a file of them) goes to the tools that resolve names.
   # -duc: an update check that cannot reach its server otherwise holds a stage.
   local rarg=""
@@ -131,6 +134,10 @@ run() {
     shift 2
   fi
   [ $# -gt 0 ] || { echo "usage: orvel run [-r RESOLVERS] TARGET..." >&2; exit 2; }
+  local t
+  for t in "$@"; do
+    case $t in -*) echo "orvel run: $t is not an option of run (orvel run -h)" >&2; exit 2 ;; esac
+  done
   local out=${ORVEL_OUT:-orvel-run-$(date -u +%Y%m%dT%H%M%SZ)}
   mkdir -p "$out" || exit 1
   # nuclei's -r takes a file only: an address is written to one, one a line.
@@ -154,9 +161,11 @@ run() {
   printf '%s\n' "$@" | sort -u > "$out/targets.txt"
   # A target is a domain or an address. subfinder takes domains; an address skips it.
   grep -Ev '^[0-9.:]+(/[0-9]+)?$' "$out/targets.txt" > "$out/domains.txt" || true
-  if [ -s "$out/domains.txt" ]; then
+  if [ -s "$out/domains.txt" ] && [ -z "${ORVEL_NO_PASSIVE:-}" ]; then
     stage "subdomains" subfinder -dL "$out/domains.txt" "${res[@]}" -all -duc -silent -oJ -o "$out/subfinder.jsonl"
   else
+    # For a scope that allows no question to a public source.
+    [ -z "${ORVEL_NO_PASSIVE:-}" ] || echo "orvel run: ORVEL_NO_PASSIVE is set; skipping subfinder, the public passive sources" >&2
     : > "$out/subfinder.jsonl"
   fi
   { cat "$out/domains.txt"; field host "$out/subfinder.jsonl"; } | sort -u > "$out/hosts.txt"

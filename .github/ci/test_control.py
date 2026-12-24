@@ -307,6 +307,25 @@ class Orvel(unittest.TestCase):
     def test_run_without_a_target_is_a_usage_error(self):
         self.assertEqual(self.orvel("run").returncode, 2)
 
+    def test_run_help_is_the_usage_and_starts_no_tool(self):
+        for word in ("-h", "--help"):
+            r = self.orvel("run", word, env={"ORVEL_OUT": "out"})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("run [-r RESOLVERS] TARGET...", r.stdout)
+            self.assertEqual(self.calls(), [])
+
+    def test_run_refuses_an_option_it_does_not_have(self):
+        r = self.orvel("run", "example.test", "--fast", env={"ORVEL_OUT": "out"})
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--fast is not an option of run", r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_no_passive_leaves_subfinder_out(self):
+        r = self.orvel("run", "example.test", env={"ORVEL_OUT": "out", "ORVEL_NO_PASSIVE": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("subfinder", self.names())
+        self.assertIn("skipping subfinder", r.stderr)
+
     def test_run_needs_a_missing_tool_to_say_so(self):
         os.remove(os.path.join(self.bin, "katana"))
         r = self.orvel("run", "example.test", env={"ORVEL_OUT": "out"})

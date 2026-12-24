@@ -72,6 +72,11 @@ The wordlist for steps 2 to 4 is the file in `ORVEL_WORDS`, else
 those three steps are skipped, and the script says so on stderr. They are skipped too
 when the targets hold no domain.
 
+`ORVEL_NO_PASSIVE=1` leaves step 1 out, for a scope that allows no question to a
+public source: the names then come from the brute force and the permutations.
+`orvel run -h` prints the usage and starts no tool, and a word that starts with
+`-` and is not `-r` is a usage error (exit 2), not a target.
+
 A tool that exits non-zero stops the run, with its exit code. A stage that
 finds nothing stops it with exit 0 and says so on stderr. ffuf, arjun, gowitness and nuclei's
 full template scan are not part of `run`: they are subcommands (`fuzz`, `params`,

@@ -78,11 +78,13 @@ jobs:
           python3 -m unittest discover -s .github/ci/compete
           python3 -m unittest discover -s .github/ci -p 'test_*.py'
           python3 -m unittest discover -s .github/ci/gate
-          bash -n .github/ci/lint-pr.sh .github/ci/publish.sh .github/ci/range/isolate.sh .github/ci/run.sh .github/ci/fetch.sh .github/ci/apt-tools.sh .github/ci/latest-artifact.sh .github/ci/bench-tools.sh .github/ci/beat.sh .github/ci/watch.sh .github/ci/heartbeat.sh .github/ci/history.sh .github/ci/parity/replay.sh .github/ci/parity/pair.sh .github/ci/parity/seed.sh .github/ci/parity/fetch.sh .github/ci/control/orvel .github/ci/control/install-stack.sh .github/ci/install-first-map.sh .github/ci/compete/*.sh .github/ci/gate/check-tag.sh .github/ci/parity/wire.sh
+          bash -n .github/ci/lint-pr.sh .github/ci/publish.sh .github/ci/range/isolate.sh .github/ci/run.sh .github/ci/fetch.sh .github/ci/apt-tools.sh .github/ci/latest-artifact.sh .github/ci/bench-tools.sh .github/ci/beat.sh .github/ci/watch.sh .github/ci/heartbeat.sh .github/ci/history.sh .github/ci/parity/replay.sh .github/ci/parity/pair.sh .github/ci/parity/seed.sh .github/ci/parity/range-tag.sh .github/ci/parity/fetch.sh .github/ci/control/orvel .github/ci/control/install-stack.sh .github/ci/install-first-map.sh .github/ci/compete/*.sh .github/ci/gate/check-tag.sh .github/ci/parity/wire.sh
       - name: documented claims
         # What the README and the covered command pages claim has a test or a bench
         # check that proves it (docs/claims/, one file per page); lists the pages not covered yet.
-        run: go run ./scripts/claims
+        run: |
+          go run ./scripts/claims
+          python3 .github/ci/gate/measurements.py --check
       - name: test shards
         # Every test runs in exactly one shard (keep --shards equal to the matrix below).
         run: python3 .github/ci/shard.py --check --shards 6
@@ -231,6 +233,62 @@ jobs:
       - name: ephemeral range
         # It connects to every ephemeral port, so it runs with nothing else.
         run: AZHAQ_EPHEMERAL_SCAN=1 go test -race -count=1 ./internal/portscan -run TestEphemeralRangeHasNoPhantomPorts
+
+  detect-data:
+    # internal/detect's templates are compiled by scripts/detectgen from the nuclei-templates
+    # release its SOURCE.md names (the commit pins it). It is compiled again and any byte of
+    # difference in the data fails, listing the templates that differ. Not in a test shard: it
+    # needs the network.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: release the data names
+        # Only the two directories detectgen reads: about 3 MB, not the whole repository.
+        run: |
+          tag=$(sed -n 's/^- Release tag: //p' internal/detect/SOURCE.md)
+          commit=$(sed -n 's/^- Commit: //p' internal/detect/SOURCE.md)
+          url=https://github.com/projectdiscovery/nuclei-templates.git
+          [ -n "$tag" ] && [ -n "$commit" ] || { echo "SOURCE.md names no tag or commit"; exit 1; }
+          [ "$(git ls-remote "$url" "refs/tags/$tag" "refs/tags/$tag^{}" | tail -n 1 | cut -f1)" = "$commit" ] ||
+            { echo "tag $tag is not commit $commit"; exit 1; }
+          git init -q "$RUNNER_TEMP/nuclei-templates"
+          cd "$RUNNER_TEMP/nuclei-templates"
+          git sparse-checkout set http/technologies http/exposed-panels
+          git fetch -q --depth 1 --filter=blob:none "$url" "$commit"
+          git checkout -q FETCH_HEAD
+      - name: compile again and compare
+        run: go run ./scripts/detectgen -src "$RUNNER_TEMP/nuclei-templates" -check internal/detect
+      - name: the commit the root-page pack names
+        # The pack is compiled from another commit of the same repository: its own two directories.
+        run: |
+          commit=$(sed -n 's/^- Commit: //p' internal/detect/exposures/root/SOURCE.md)
+          [ -n "$commit" ] || { echo "the root pack's SOURCE.md names no commit"; exit 1; }
+          git init -q "$RUNNER_TEMP/nuclei-root"
+          cd "$RUNNER_TEMP/nuclei-root"
+          git sparse-checkout set http/exposures http/misconfiguration
+          git fetch -q --depth 1 --filter=blob:none https://github.com/projectdiscovery/nuclei-templates.git "$commit"
+          git checkout -q FETCH_HEAD
+      - name: compile the root-page pack again and compare
+        run: go run ./scripts/detectgen -src "$RUNNER_TEMP/nuclei-root" -check-rootpack internal/detect/exposures/root
+      - name: the commit the exposure pack names
+        # The same two directories as the root-page pack: its folder is reused when the commit is the same.
+        run: |
+          commit=$(sed -n 's/^- Commit: //p' internal/detect/exposures/SOURCE.md)
+          [ -n "$commit" ] || { echo "the exposure pack's SOURCE.md names no commit"; exit 1; }
+          if [ "$commit" = "$(sed -n 's/^- Commit: //p' internal/detect/exposures/root/SOURCE.md)" ]; then
+            ln -s "$RUNNER_TEMP/nuclei-root" "$RUNNER_TEMP/nuclei-exposures"
+            exit 0
+          fi
+          git init -q "$RUNNER_TEMP/nuclei-exposures"
+          cd "$RUNNER_TEMP/nuclei-exposures"
+          git sparse-checkout set http/exposures http/misconfiguration
+          git fetch -q --depth 1 --filter=blob:none https://github.com/projectdiscovery/nuclei-templates.git "$commit"
+          git checkout -q FETCH_HEAD
+      - name: compile the exposure pack again and compare
+        run: go run ./scripts/detectgen -src "$RUNNER_TEMP/nuclei-exposures" -check-pack internal/detect/exposures
 
   install-check:
     # The install script, checked against a build, not a real release: a

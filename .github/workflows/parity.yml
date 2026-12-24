@@ -70,7 +70,8 @@ jobs:
           echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
           echo "pairs=$pairs" >> "$GITHUB_OUTPUT"
           echo "leak=$leak" >> "$GITHUB_OUTPUT"
-          echo "estates=${estates:+parity-$estates}" >> "$GITHUB_OUTPUT"
+          [ -z "$estates" ] || estates=$(.github/ci/parity/range-tag.sh parity "$estates")
+          echo "estates=$estates" >> "$GITHUB_OUTPUT"
           echo "samples_json=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
           echo "parity: $count samples, $minutes minutes each, pairs=$pairs, ledger-leak=$leak"
   build:
@@ -200,17 +201,17 @@ jobs:
             --start "$(jq -r .start "$out/replay.json")" --end "$(jq -r .end "$out/replay.json")"
           python3 -I .github/ci/range/grade.py "$HOME/parity/keep/key.json" "$g" --json "$g/grade.json" --md "$g/grade.md"
           python3 -I .github/ci/parity/summary.py sample "$HOME/parity/keep/key.json" "$g/grade.json" "$g/leads.jsonl" \
-            --cap-seconds "$(jq -r .cap_seconds "$out/replay.json")" --out "$out/summary.json"
+            --cap-seconds "$(jq -r .cap_seconds "$out/replay.json")" --range "${ESTATES:-$GITHUB_REF_NAME}:${{ matrix.sample }}" --out "$out/summary.json"
           # The worklist view: hunt's default rows are the only leads (what a user reads first).
           w="$out/graded-worklist"
           python3 -I .github/ci/parity/to_leads.py --export "$out/export.jsonl" --worklist "$out/worklist.jsonl" --out "$w" \
             --start "$(jq -r .start "$out/replay.json")" --end "$(jq -r .end "$out/replay.json")"
           python3 -I .github/ci/range/grade.py "$HOME/parity/keep/key.json" "$w" --json "$w/grade.json" --md "$w/grade.md"
           python3 -I .github/ci/parity/summary.py sample "$HOME/parity/keep/key.json" "$w/grade.json" "$w/leads.jsonl" \
-            --cap-seconds "$(jq -r .cap_seconds "$out/replay.json")" --out "$out/summary-worklist.json"
+            --cap-seconds "$(jq -r .cap_seconds "$out/replay.json")" --range "${ESTATES:-$GITHUB_REF_NAME}:${{ matrix.sample }}" --out "$out/summary-worklist.json"
           # Product and version named per service; the misses name the key's products, so they go in the sample.
           python3 -I .github/ci/parity/ident.py sample "$HOME/parity/keep/key.json" "$out/export.jsonl" \
-            --out "$out/ident.json" --misses "$g/ident-misses.jsonl"
+            --findings "$out/findings.jsonl" --out "$out/ident.json" --misses "$g/ident-misses.jsonl"
           python3 -I .github/ci/parity/ident.py sample "$HOME/parity/keep/key.json" "$out/stack/stack-rows.jsonl" \
             --out "$out/ident-stack.json" --misses "$g/ident-stack-misses.jsonl"
           echo "graded"

@@ -31,9 +31,12 @@ records are ones the user downloads (`START.md`, job 3) and azhaq ships none.
 is a row azhaq presents as an identification or a finding: a service with a
 product and version, a web service's root page with a technology or `Server`
 header, a takeover candidate, a `-verify` result or an advisory lead, a stack
-trace, and the rows `hunt` ranks for a finding-like signal (exposed file,
-listing, source map, secret, API description, GraphQL, admin, debug, config and
-env paths). A map row that only proves a URL exists is not a lead. Each lead's
+trace, `hunt`'s identification rows, and the rows `hunt` ranks for a
+finding-like signal (exposed file, listing, source map, secret, API
+description, GraphQL, admin, debug, config and env paths, a panel's own page)
+or for a signal that names a product or a published check (an icon's product,
+a root-page pattern): a scanner's row of that kind is a lead of the other
+tools, so it is one here. A map row that only proves a URL exists is not a lead. Each lead's
 time is a time azhaq stored (an observation's `observed_at`, else the entity's
 `first_seen`); nothing is polled. The phase starts when `replay.sh` starts and
 ends when `run` ends or the cap stops it.
@@ -43,22 +46,28 @@ ends when `run` ends or the cap stops it.
 first match, precision (matched leads over all leads), surface recall (hosts,
 ports), and leads and matches by lead kind and by category. A lead that is real
 but not in the key counts against precision, as `grade.py` lists it for a person
-to judge; read precision as a trend, not a verdict. `summary.py agg` gives the
-mean and the minimum across the samples.
+to judge; read precision as a trend, not a verdict. `precision_once` is the same
+share with a listener and a product counted once: a list that repeats a right row
+would read as more precise (v0.30.0 listed one DNS server up to 13 times). The
+release bar reads that one. `summary.py agg` gives the mean and the minimum
+across the samples.
 
 `ident.py` asks a narrower question of the same workspace: of the key's
 services azhaq found, how many did it name, product and version? A product is
 named when a stored row states it (a port's service product, a web answer's
-technology, a check's or an advisory's product); a product that is only in a
-page title or a `Server` header is counted apart, as shown but not stated. The
+technology, a check's or an advisory's product), or when an identification of
+`report -findings` does (`--findings`: what the run names on a listener when it
+reports, from a page's title for one, is in no stored row); a product that is
+only in a page title or a `Server` header is counted apart, as shown but not
+stated. The
 version is counted where the key's version is one (not `latest`). It uses the
 drift grader's rule for matching a product name, prints counts, shares and the
 key's categories only, and writes the misses (what the rows said, per service)
 to `graded/ident-misses.jsonl`, inside the encrypted sample. It reads only the
-export, so it runs in seconds over any kept workspace:
+export and the findings file, so it runs in seconds over any kept workspace:
 
 ```
-python3 -I .github/ci/parity/ident.py sample DIR/sK/key.json DIR/sK/export.jsonl --out ident.json --misses misses.jsonl
+python3 -I .github/ci/parity/ident.py sample DIR/sK/key.json DIR/sK/export.jsonl --findings DIR/sK/findings.jsonl --out ident.json --misses misses.jsonl
 python3 -I .github/ci/parity/ident.py agg DIR/s*/ident.json
 ```
 
@@ -91,9 +100,16 @@ aggregate, fix a class of miss rather than one estate's, and push a new tag for 
 
 `count` is 1 to 4 estates (default 3, two at a time) and `minutes` the cap on
 each replay (default 30). `estates=NAME` builds the estates of the earlier tag
-`parity-NAME` instead of fresh ones, to compare two builds on the same estates. `fetch.sh` prints only the table; for each sample the
+`parity-NAME` instead of fresh ones, to compare two builds on the same estates. NAME is the run the estates were first built for: a run that was itself on another's is
+refused, since its own name gives estates it never ran on. Each summary holds the tag and
+number it was built from, and `summary.py compare` refuses a pair that differs. `fetch.sh` prints only the table; for each sample the
 answer key, azhaq's raw output, the leads and `graded/grade.md` stay in
 `DIR/sK` for you. It needs `~/.config/azhaq/age.key` (or `AZHAQ_AGE_KEY`).
+
+Both `fetch.sh` scripts (this one and `.github/ci/fetch.sh`) list the results branch through the GitHub API and send
+`GH_TOKEN` (else `GITHUB_TOKEN`) to it when one is set; without a token the API allows 60 calls an hour. On a spent limit
+the script says when it resets, removes the folder it made and exits 75 (samples fetched before it stay, marked by
+`DIR/INCOMPLETE.txt`); set `GH_TOKEN` to raise the limit.
 
 ## Run pairs
 

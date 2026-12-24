@@ -262,6 +262,34 @@ class ToLeads(Fixture):
             ph = read(os.path.join(t, "o", "phases.log"))
             self.assertIn("phase 1 start " + iso(20), ph)
 
+    def test_the_wide_view_keeps_the_rows_that_name_a_product(self):
+        # An identification row, an icon's lead keyed by host:port and a root-pattern
+        # lead are what a scanner's row of the same kind is for the other tools.
+        hunt = [
+            {"key": "127.31.0.30:4000", "kind": "identification", "tier": "identification", "host": "127.31.0.30", "port": 4000,
+             "product": "Quux Board", "label": "named", "reasons": [{"signal": "named", "detail": "no advisory matched"}]},
+            {"key": "127.31.0.31:4100", "tier": "lead", "reasons": [{"signal": "favicon", "detail": "favicon matches Zorbo Console"}]},
+            {"key": "http://app1.acme.test:28080/", "tier": "lead", "reasons": [{"signal": "root-pattern", "detail": "quux-debug-page"}]},
+            {"key": "http://app1.acme.test:28080/x", "tier": "lead", "reasons": [{"signal": "object-id", "detail": "a route heuristic"}]},
+        ]
+        with tempfile.TemporaryDirectory() as t:
+            write_jsonl(os.path.join(t, "e.jsonl"), [])
+            write_jsonl(os.path.join(t, "h.jsonl"), hunt)
+            convert(["--export", os.path.join(t, "e.jsonl"), "--hunt", os.path.join(t, "h.jsonl"), "--out", os.path.join(t, "o"),
+                     "--start", iso(0), "--end", iso(10)])
+            got = [json.loads(l) for l in read(os.path.join(t, "o", "leads.jsonl")).splitlines()]
+        self.assertEqual([(l["host"], l.get("port"), l["kind"]) for l in got],
+                         [("127.31.0.30", 4000, "vulnerable-software"), ("127.31.0.31", 4100, "info-leak"),
+                          ("app1.acme.test", 28080, "misconfig")])
+        self.assertEqual(got[0]["product"], "Quux Board")
+        self.assertIn("Zorbo Console", got[1]["title"])
+
+    def test_a_row_key_is_a_url_a_service_or_a_host(self):
+        self.assertEqual(to_leads.split_key("https://a.acme.test/x"), ("a.acme.test", 443))
+        self.assertEqual(to_leads.split_key("A.acme.test:8443"), ("a.acme.test", 8443))
+        self.assertEqual(to_leads.split_key("a.acme.test"), ("a.acme.test", None))
+        self.assertEqual(to_leads.split_key("[::1]:8080"), ("::1", 8080))
+
     def test_unreadable_lines_are_skipped(self):
         with tempfile.TemporaryDirectory() as t:
             with open(os.path.join(t, "e.jsonl"), "w") as f:
@@ -287,6 +315,24 @@ class Graded(Fixture):
 class Summary(Fixture):
     def sample(self):
         return summary.sample(KEY, self.grade, self.leads, 1800)
+
+    def test_a_listener_and_product_counts_once(self):
+        def row(host, port, title, names=""):
+            return {"kind": "vulnerable-software", "host": host, "port": port, "title": title, "names": names}
+        right = [row("127.0.0.1", 53, "identified: X 9.1", "X")] * 3
+        wrong = [row("127.0.0.1", 80, "identified: Y", "Y")] * 2
+        # The same product twice, only the row with the advisory matched: one thing, matched.
+        mixed = [row("127.0.0.1", 81, "identified: Z", "Z"), row("127.0.0.1", 81, "identified: Z (CVE)", "z")]
+        other = [row("127.0.0.1", 53, "identified: Y", "Y"), row("127.0.0.1", 82, "a page"), row("127.0.0.1", 82, "a page")]
+        leads = right + wrong + mixed + other
+        grade = json.loads(json.dumps(self.grade))
+        missed = wrong + mixed[:1] + other[1:]
+        grade["phases"][0]["leads"] = {"total": len(leads), "duplicates": 0, "place_only": missed[:1], "unmatched": missed[1:]}
+        s = summary.sample(KEY, grade, leads, 1800)
+        self.assertEqual(s["precision"], {"matched": 5, "leads": 10, "value": 0.5})
+        # X, Y on two listeners, Z, and two rows that name no product: 6 leads, X, Z and one Y matched.
+        self.assertEqual(s["precision_once"], {"matched": 3, "leads": 6, "value": 0.5})
+        self.assertEqual(summary.total_of(["precision_once"], {"s1": summary.numbers(s)})["precision_once"], 0.5)
 
     def test_numbers(self):
         s = self.sample()
@@ -368,6 +414,23 @@ class Compare(Fixture):
             with open(os.path.join(t, name, "summary.json"), "w") as f:
                 json.dump(s, f)
         return t
+
+    def test_two_ranges_are_not_compared(self):
+        a, b = self.base(), self.base()
+        a["range"], b["range"] = "parity-x:1", "parity-y:1"
+        with self.assertRaisesRegex(ValueError, "s1 is not one range: parity-x:1 and parity-y:1"):
+            summary.compare({"s1": a}, {"s1": b})
+        with self.assertRaisesRegex(ValueError, "s1 is not one range"):
+            summary.spread({"s1": a}, {"s1": b})
+        b["range"] = "parity-x:1"
+        b["by_category"]["cms"]["of"] = 1  # a host of the range did not start: still that range
+        self.assertEqual(sorted(summary.compare({"s1": a}, {"s1": b})["ranges"]), ["s1"])
+        del a["range"]
+        with self.assertRaisesRegex(ValueError, "what was planted differs"):
+            summary.compare({"s1": a}, {"s1": b})
+
+    def test_the_range_is_named_in_the_summary(self):
+        self.assertEqual(summary.sample(KEY, self.grade, self.leads, 1800, name="parity-x:1")["range"], "parity-x:1")
 
     def moved(self, s, end=None, leads=None):
         s = json.loads(json.dumps(s))
@@ -764,8 +827,16 @@ class WorklistView(unittest.TestCase):
         self.assertEqual((mq["kind"], mq["port"], mq["product"], mq["cve"]), ("vulnerable-software", 8161, "Apache ActiveMQ 5.17.3", "CVE-2023-46604"))
         self.assertIn("version-only", mq["title"])
         self.assertEqual(mq["time"], iso(300))
+        self.assertEqual(mq["names"], "Apache ActiveMQ")
         db = [l for l in self.leads if l["host"] == "db.acme.test"][0]
         self.assertEqual((db["kind"], db["severity"]), ("unauthenticated-access", "high"))
+
+    def test_a_finding_row_says_its_product(self):
+        row = {"kind": "finding", "tier": "finding", "label": "proved", "key": "127.0.0.1:53", "host": "127.0.0.1", "port": 53,
+               "product": "X", "version": "9.1", "reasons": [{"signal": "identified", "detail": "X 9.1"}]}
+        with tempfile.TemporaryDirectory() as t:
+            write_jsonl(os.path.join(t, "w.jsonl"), [row])
+            self.assertEqual([l["names"] for l in to_leads.worklist_leads(os.path.join(t, "w.jsonl"), {}, 0.0)], ["X"])
 
     def test_a_takeover_candidate_keeps_its_words(self):
         t = [l for l in self.leads if l["host"] == "old.acme.test"][0]

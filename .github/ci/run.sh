@@ -20,7 +20,7 @@
 # minutes=M" (1 to 4 estates, a cap in minutes) and carries no Codex session;
 # parity/fetch.sh NAME DIR brings back its aggregates. A compete run (azhaq beside the
 # usual tools, .github/ci/compete/README.md) takes the targets passive, sites and
-# estate (at least one; the words are required) with "count=N minutes=M groups=a,b
+# estate (at least one; the words are required) with "count=N minutes=M groups=a,b estates=NAME
 # tools=a,b sites=a,b"; it carries no Codex session, and it builds the commit the
 # tag is on. A hunt, a gate or a trial also carries
 # this machine's Codex session, encrypted to the CI's key (its private half
