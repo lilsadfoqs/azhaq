@@ -420,26 +420,26 @@ Latest successful run on file for each group. Tool links open the command lines 
 | Reported URLs | [gau](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 134,758 | 1,816 | 266 | — | 0/12 |
 | Reported URLs | [waybackurls](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/passive.sh) | 0 | 121 | 4 | — | 0/12 |
 
-[sites s0](https://github.com/lilsadfoqs/azhaq/actions/runs/48138623353) · 2026-12-08 · v0.29.0-27-g694c55a0 · [694c55a0](bench/compete/s0.json)
+[sites s31a](https://github.com/lilsadfoqs/azhaq/actions/runs/51573370772) · 2026-12-24 · v0.30.0-69-gc67af3ba · [c67af3ba](bench/compete/s31a.json)
 
 | Job | Command | Count | Seconds | Peak MB | TCP connections | Failed runs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Confirmed routes | [azhaq-run](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 445 **Behind** | 2,356 **Behind** | 219.7 | 1,677 **Behind** | — |
-| Confirmed routes | [zap](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 492 | 459.6 | — | 116 | — |
-| Confirmed routes | [nuclei](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 23 | 6,323.6 | 522.2 | 27,958 | — |
-| Confirmed routes | [azhaq-crawl](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 395 | 120.6 | 179.3 **Behind** | 87 | — |
-| Confirmed routes | [katana](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 300 | 282.9 | 73.5 | 100 | — |
-| Confirmed routes | [azhaq-dirs](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 113 **Behind** | 5,199.3 | 44.2 **Behind** | 448 | — |
-| Confirmed routes | [ffuf](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 118 | 5,756.1 | 10.9 | 1,701 | — |
-| Parameters | [azhaq-params](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 14 | 454.8 | 31.4 | 115 | — |
-| Parameters | [arjun](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/sites.sh) | 7 | 6,289.2 | 35.4 | 6,525 | — |
+| Confirmed routes | [azhaq-run](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/sites.sh) | 413 **Behind** | 2,334.1 **Behind** | 213.8 | 1,715 **Behind** | — |
+| Confirmed routes | [zap](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/sites.sh) | 490 | 454.1 | 1,344.4 | 117 | — |
+| Confirmed routes | [nuclei](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/sites.sh) | 24 | 6,273.3 | 515.1 | 28,255 | — |
+| Confirmed routes | [azhaq-crawl](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/sites.sh) | 399 | 128.2 | 184.7 **Behind** | 101 | — |
+| Confirmed routes | [katana](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/sites.sh) | 305 | 289.8 | 65.6 | 104 | — |
+| Confirmed routes | [azhaq-dirs](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/sites.sh) | 114 **Behind** | 5,194.1 | 45.8 **Behind** | 414 | — |
+| Confirmed routes | [ffuf](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/sites.sh) | 119 | 5,636.3 | 11 | 1,724 | — |
+| Parameters | [azhaq-params](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/sites.sh) | 14 | 466.3 | 32.5 | 114 | — |
+| Parameters | [arjun](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/sites.sh) | 8 | 6,345.7 | 35.7 | 6,547 | — |
 
-[estate e0b](https://github.com/lilsadfoqs/azhaq/actions/runs/48138611753) · 2026-12-08 · v0.29.0-27-g694c55a0 · [694c55a0](bench/compete/e0b.json)
+[estate e31c](https://github.com/lilsadfoqs/azhaq/actions/runs/51573427421) · 2026-12-24 · v0.30.0-69-gc67af3ba · [c67af3ba](bench/compete/e31c.json)
 
 | Job | Command | Count | Seconds | Peak MB | TCP connections | Failed runs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Planted issues named | [azhaq](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/estate.sh) | 28/48 **Behind** | 368.7 | 1,082.4 | 3,640,973 | — |
-| Planted issues named | [stack](https://github.com/lilsadfoqs/azhaq/blob/694c55a02b4b69543a544c04cf8db212b3ce96b2/.github/ci/compete/estate.sh) | 31/48 | 18,889.7 | 5,725.4 | 11,230,662 | — |
+| Planted issues named | [azhaq](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/estate.sh) | 35/48 | 302 | 1,435.2 | 3,639,701 | — |
+| Planted issues named | [stack](https://github.com/lilsadfoqs/azhaq/blob/c67af3ba26af156c85f340c9a7c30d140053d54a/.github/ci/compete/estate.sh) | 32/48 | 16,560.1 | 5,864.2 | 10,842,841 | — |
 
 <!-- compete:end -->
 
