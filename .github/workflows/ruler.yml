@@ -22,6 +22,7 @@ jobs:
       domains: ${{ steps.s.outputs.domains }}
       slots: ${{ steps.s.outputs.slots }}
       listed: ${{ steps.s.outputs.listed }}
+      groups: ${{ steps.s.outputs.groups }}
       what: ${{ steps.s.outputs.what }}
     steps:
       - uses: actions/checkout@v7
@@ -40,11 +41,12 @@ jobs:
           echo "slots=$list" >> "$GITHUB_OUTPUT"
           list=$(gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel?ref=ruler-results" --jq '[.[].name | capture("^params-(?<n>[0-9]+)[.]enc$").n | tonumber] | sort' 2> /dev/null) || list='[]'
           echo "listed=$list" >> "$GITHUB_OUTPUT"
+          echo "groups=[0,1,2,3,4,5,6,7,8,9,10,11]" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             git fetch -q --force origin "$GITHUB_REF:$GITHUB_REF"
             what=" $(git for-each-ref --format='%(contents:subject)' "$GITHUB_REF") "
             # "apps:3,12" reads those slots only.
-            for k in apps:slots params:listed; do
+            for k in apps:slots params:listed hosts:groups; do
               l=$(grep -oP " ${k%:*}:\K[0-9,]+" <<< "$what") && echo "${k#*:}=[$l]" >> "$GITHUB_OUTPUT"
             done
             echo "what=$(sed -E 's/:[0-9,]+//g' <<< "$what")" >> "$GITHUB_OUTPUT"
@@ -186,7 +188,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        group: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        group: ${{ fromJSON(needs.test.outputs.groups) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v7
@@ -216,7 +218,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           chmod +x azhaq && mkdir -p out && cp truth.json out/
-          (while sleep 15; do free -m | awk 'NR == 2 {print "MB free:", $7}'; done) &
+          (while sleep 15; do ruler/memory.sh; done) &
           watch=$!
           ./azhaq 10.77.0.0/24 -time 20m > out/facts.jsonl 2> out/err || true
           kill $watch
