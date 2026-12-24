@@ -59,6 +59,7 @@
   - A text file served as `application/octet-stream` or `binary/octet-stream` is read when its first 512 bytes are text, and `text/markdown` is read as a page. Behind nginx a README or a CHANGELOG came with that type and named nothing.
   - The outcome of a request is counted for its origin before the host slot is freed. A request waiting for the slot could pass its check just before the fifth timeout in a row was counted, so a dead origin could end with exit 0.
   - A verification read on a TCP connection that got no answer is asked once more after one second, through the same budget, pace, stop file and ledger. The summary says how many were sent again and how many then answered.
+  - A DNS or SMB server is asked its version once in a run. Each stage that named the server asked again, because the request held random bytes and never looked like one already sent: one DNS server was asked nine times and was nine rows of `hunt`.
   - A port that answers a plain request with a page saying it speaks TLS is asked again over TLS, as the port scan already did. Before, the cleartext page was stored as the service's page, and its login page, certificate and product were never seen.
   - The first summary line names cut answers and failed sources. The help for `run` and `subs` explains `-strict-exit` beside the exit codes.
   - A failed write of the output is reported at exit beside the command's own error.

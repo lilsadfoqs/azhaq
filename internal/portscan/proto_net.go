@@ -346,7 +346,7 @@ func smb2Negotiate() []byte {
 	binary.LittleEndian.PutUint16(body, 36)
 	binary.LittleEndian.PutUint16(body[2:], uint16(len(dialects)))
 	binary.LittleEndian.PutUint16(body[4:], 1) // signing enabled
-	copy(body[12:28], randBytes(16))
+	copy(body[12:28], fixedBytes(16))
 	binary.LittleEndian.PutUint32(body[28:], uint32(off+pad)) // negotiate context offset
 	binary.LittleEndian.PutUint16(body[32:], 1)
 	for _, d := range dialects {
@@ -360,7 +360,7 @@ func smb2Negotiate() []byte {
 	ctx = binary.LittleEndian.AppendUint16(ctx, 1)
 	ctx = binary.LittleEndian.AppendUint16(ctx, 32)
 	ctx = binary.LittleEndian.AppendUint16(ctx, 1)
-	ctx = append(ctx, randBytes(32)...)
+	ctx = append(ctx, fixedBytes(32)...)
 	pkt := append(append(hdr, body...), ctx...)
 	return append([]byte{0, byte(len(pkt) >> 16), byte(len(pkt) >> 8), byte(len(pkt))}, pkt...)
 }

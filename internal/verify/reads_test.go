@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"bytes"
 	"slices"
 	"testing"
 
@@ -42,5 +43,21 @@ func TestReadsAreOneForAListenerWhateverNamesReachedIt(t *testing.T) {
 	moved.Port = 6380
 	if n := len(Reads([]advisory.Service{redisSvc("10.0.0.9", "5.0.7", false), moved}, addrs)); n != 2 {
 		t.Errorf("another port: %d reads, want 2", n)
+	}
+}
+
+// The request is part of what makes two reads one, so a check that fills a
+// field at random would ask a listener again each time a stage names it.
+func TestACheckSendsTheSameRequestEachTime(t *testing.T) {
+	for _, c := range checks {
+		if c.prepare == nil {
+			continue
+		}
+		svc := advisory.Service{Host: "www.example.com", IP: "127.0.0.1", Port: 4000, Service: c.Service}
+		a, _ := c.prepare(svc)
+		b, _ := c.prepare(svc)
+		if !bytes.Equal(a, b) {
+			t.Errorf("%s: two requests for one service differ:\n%q\n%q", c.ID, a, b)
+		}
 	}
 }
