@@ -68,6 +68,7 @@ var before = map[string]tally{
 	"open":               {Asked: 4000, Paid: 1}, // chosen: as those
 	"listen":             {Asked: 100, Paid: 1},  // chosen: one is some fifty requests
 	"listen alike":       {Asked: 400, Paid: 1},  // chosen: after those
+	"listen singly":      {Asked: 1000, Paid: 1}, // chosen: here an ask is a name
 	"listen more":        {Asked: 800, Paid: 1},  // chosen: last, one is some two hundred requests
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
@@ -111,7 +112,8 @@ type ask struct {
 	u     *url.URL
 	rule  string
 	from  string
-	tries int // times it was put back because the target was unwell
+	tries int      // times it was put back because the target was unwell
+	h     *hearing // of a name that is asked by itself
 }
 
 // A group is a set of asks that are expected to pay alike.
@@ -170,6 +172,7 @@ type Run struct {
 	first  sibling           // made-up names at the root, before anything else
 	known  map[string]string // products: version
 	faces  map[[32]byte]int  // pages listened to
+	strict int               // of those, pages that refuse unknown names
 	forms  map[string]bool   // names seen in links and forms
 	read   map[string]page   // pages with links, and the start, as they were
 	looks  int               // times they were looked at again
@@ -314,8 +317,11 @@ func (r *Run) lookAgain() bool {
 // record on top of one hit at the rate of its rule. Below 0: nothing to ask.
 func (r *Run) score(x *group) float64 {
 	limit := dryLimit
-	if x.rule == "listen alike" || x.rule == "listen more" {
+	switch x.rule {
+	case "listen alike", "listen more":
 		limit = silent
+	case "listen singly":
+		limit = len(r.Names) + len(r.More) // all of them
 	}
 	if x.dir == nil && (len(x.asks) == 0 || x.dry >= limit) || x.dir != nil && x.next >= len(x.names) {
 		return -1
@@ -496,6 +502,8 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		return r.listen(ctx, q.u, q.name, append(slices.Clone(q.own), r.Names...))
 	case "listen more":
 		return r.listen(ctx, q.u, q.name, r.More)
+	case "listen singly":
+		return r.single(ctx, q.h, q.name)
 	}
 	a := r.Client.Get(ctx, q.u)
 	real := r.real(ctx, a)

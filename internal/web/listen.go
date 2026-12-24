@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -8,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
 //go:embed params.txt
@@ -32,6 +34,7 @@ const (
 
 // hearing is what a page answers to names it does not know.
 type hearing struct {
+	mu     sync.Mutex // of pool, still and drift, when names are asked one by one
 	method string
 	u      *url.URL
 	pool   []sent // what made-up names got, each kind once
@@ -45,6 +48,7 @@ type hearing struct {
 // the values.
 type sent struct {
 	*Answer
+	sum           [32]byte // of the body without the question, which many pages repeat
 	names, values map[string]bool
 }
 
@@ -85,6 +89,22 @@ func (r *Run) send(ctx context.Context, h *hearing, names []string, value func(s
 		body = q.Encode()
 	}
 	s.Answer = r.Client.Ask(ctx, h.method, &u, body)
+	s.sum = s.Answer.sum
+	if at := bytes.IndexByte(s.Body, '='); len(names) > 0 && at >= 0 {
+		var is []string
+		for _, n := range names {
+			pair := url.QueryEscape(n) + "=" + url.QueryEscape(q.Get(n))
+			if !bytes.Contains(s.Body, []byte(pair)) {
+				continue
+			}
+			for _, before := range []string{"&amp;", "&#38;", "&#038;", "&", "?", ""} {
+				is = append(is, before+pair, "")
+			}
+		}
+		if len(is) > 0 {
+			s.sum = sha256.Sum256([]byte(strings.NewReplacer(is...).Replace(string(s.Body))))
+		}
+	}
 	return s
 }
 
@@ -176,6 +196,7 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 		}
 	}
 	found := map[string]bool{}
+	bare := r.send(ctx, &hearing{method: method, u: u}, nil, word)
 	for _, value := range []func(string) string{word, one} {
 		h := &hearing{method: method, u: u, size: together, still: true}
 		var a, b, c sent
@@ -184,6 +205,11 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 			a, b, c = r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value)
 			if a.Status == 0 || b.Status == 0 || c.Status == 0 || plain.Status == 0 {
 				r.unheard(len(names))
+				return paid
+			}
+			if bare.Status/100 == 2 && plain.Status/100 > 2 && plain.Status < 500 {
+				h.learn(plain)
+				r.singly(h, names)
 				return paid
 			}
 			if method == "POST" && (plain.Status == 405 || plain.Status == 404 || plain.Status == 501) {
@@ -221,15 +247,7 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 			}
 			if n := some[0]; !found[n] && r.sure(ctx, h, n, value(n)) {
 				found[n] = true
-				v := *u
-				v.RawQuery = ""
-				check := "curl -sk '" + strings.ReplaceAll(u.String(), "'", "%27") + "'"
-				if method == "GET" {
-					check += " -G"
-				}
-				if r.Sink.Add(method+" "+Route(u)+" listens "+n, Fact{Kind: "param", URL: v.String(), Method: method, Params: []string{n}, Rule: "listen", Check: check + " --data-urlencode '" + n + "=" + value(n) + "'"}) {
-					paid = true
-				}
+				paid = r.tell(h, n, value(n)) || paid
 			}
 		}
 		for i := 0; i < len(names); i += h.size {
@@ -237,6 +255,45 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 		}
 	}
 	return paid
+}
+
+func (r *Run) tell(h *hearing, name, v string) bool {
+	u := *h.u
+	u.RawQuery = ""
+	check := "curl -sk '" + strings.ReplaceAll(h.u.String(), "'", "%27") + "'"
+	if h.method == "GET" {
+		check += " -G"
+	}
+	return r.Sink.Add(h.method+" "+Route(h.u)+" listens "+name, Fact{Kind: "param", URL: u.String(), Method: h.method, Params: []string{name}, Rule: "listen", Check: check + " --data-urlencode '" + name + "=" + v + "'"})
+}
+
+// singly queues the names of a page that refuses whoever asks with a name it
+// does not know: there a name is not heard among others. It takes thousands of
+// asks a page, so only a few such pages have it until one pays.
+func (r *Run) singly(h *hearing, names []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.strict++; r.strict > alike && r.rules["listen singly"].Paid == 0 {
+		return
+	}
+	g := r.group("listen singly", h.method+" "+address(h.u))
+	for _, n := range names {
+		g.asks = append(g.asks, ask{u: h.u, rule: g.rule, name: n, h: h})
+	}
+	r.stale = 0
+	r.cond.Broadcast()
+}
+
+func (r *Run) single(ctx context.Context, h *hearing, name string) bool {
+	v := word(name)
+	x := r.send(ctx, h, []string{name}, func(string) string { return v })
+	if x.Status == 0 {
+		r.unheard(1)
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.heard(x) && r.sure(ctx, h, name, v) && r.tell(h, name, v)
 }
 
 // sure wants the same from a name three times, each time after a made-up one

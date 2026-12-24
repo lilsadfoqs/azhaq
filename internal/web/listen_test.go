@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -176,5 +177,63 @@ func TestListenShowsTheValue(t *testing.T) {
 	r.Do(context.Background(), u)
 	if n := strings.Count(out.String(), `"rule":"listen"`); n != 2 || !strings.Contains(out.String(), `"username"`) || !strings.Contains(out.String(), `"return_to"`) {
 		t.Errorf("%d names heard, not the 2 it shows\n%s", n, out.String())
+	}
+}
+
+func listenTo(t *testing.T, h http.HandlerFunc) (heard []string, asked int) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	var out bytes.Buffer
+	c := NewClient(8, 0, http.Header{})
+	r := &Run{Client: c, Sink: NewSink(&out), Names: Names(), Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	for _, l := range strings.Split(out.String(), "\n") {
+		var f Fact
+		if json.Unmarshal([]byte(l), &f) == nil && strings.HasPrefix(f.Rule, "listen") {
+			heard = append(heard, f.Params...)
+		}
+	}
+	slices.Sort(heard)
+	return heard, c.Asked
+}
+
+// A page that sends away whoever asks with a name it does not know.
+func TestListenToAStrictPage(t *testing.T) {
+	knows := map[string]bool{"sort": true, "filter": true, "username": true}
+	heard, asked := listenTo(t, func(w http.ResponseWriter, q *http.Request) {
+		for n := range q.URL.Query() {
+			if !knows[n] {
+				http.Redirect(w, q, "/", http.StatusFound)
+				return
+			}
+		}
+		if q.URL.Path != "/" {
+			http.NotFound(w, q)
+			return
+		}
+		fmt.Fprint(w, "<h1>list</h1>")
+	})
+	if !slices.Equal(heard, []string{"filter", "sort", "username"}) {
+		t.Errorf("heard %q, %d asked", heard, asked)
+	}
+}
+
+// A page that shows the address it was asked by, and a number.
+func TestListenToAPageThatShowsItsAddress(t *testing.T) {
+	heard, asked := listenTo(t, func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path != "/" {
+			http.NotFound(w, q)
+			return
+		}
+		n := 120
+		if q.URL.Query().Has("category") {
+			n = 0
+		}
+		fmt.Fprintf(w, "<a href=\"%s\">again</a> %d results", html.EscapeString(q.URL.RequestURI()), n)
+	})
+	if !slices.Equal(heard, []string{"category"}) {
+		t.Errorf("heard %q, %d asked", heard, asked)
 	}
 }

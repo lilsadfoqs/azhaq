@@ -128,6 +128,11 @@ def declared(url, body):
         if q and not STATIC.search(to):
             for n in urllib.parse.parse_qs(q, keep_blank_values=True):
                 yield "GET", to, n
+    # So does an address in a script, relative to it or to the site.
+    for m in re.finditer(r"[\"'`]([\w./:~-]*)\?([\w.\[\]-]+=[^\"'`\s<>]*)[\"'`]", text):
+        for base in (url, urllib.parse.urljoin(url, "/")):
+            for n in urllib.parse.parse_qs(m[2], keep_blank_values=True):
+                yield "GET", urllib.parse.urljoin(base, m[1]), n
 
 
 def described(url, body):
