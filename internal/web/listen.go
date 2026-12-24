@@ -222,26 +222,51 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, own []strin
 	return paid
 }
 
-// sure asks a name three times, each time after a made-up one of the same
-// length with the same value: never may it get what those got.
+// sure wants the same from a name three times, each time after a made-up one
+// of the same length with the same value: never may it get what those got. A
+// server that is busy fails now and then, whoever asks, so what a made-up name
+// got for the first time counts when another gets it too.
 func (r *Run) sure(ctx context.Context, h *hearing, name, v string) bool {
 	same := func(string) string { return v }
-	var is []sent
-	for range 3 {
-		not := r.send(ctx, h, []string{letters(max(4, len(name)))}, same)
+	fake := func() sent { return r.send(ctx, h, []string{letters(max(4, len(name)))}, same) }
+	is := map[int][]sent{}
+	for range 5 {
+		not := fake()
+		if not.Status != 0 && h.heard(not) {
+			if again := fake(); again.Status == not.Status && place(again) == place(not) {
+				h.learn(again)
+			} else {
+				not = again
+			}
+		}
 		x := r.send(ctx, h, []string{name}, same)
 		if not.Status == 0 || x.Status == 0 {
 			return false
 		}
-		h.learn(not)
-		is = append(is, x)
-		for _, y := range is {
-			if y.Status != x.Status || !h.heard(y) {
+		if !h.heard(not) || h.usual(not) {
+			h.learn(not)
+		}
+		is[x.Status] = append(is[x.Status], x)
+		for _, y := range is[x.Status] {
+			if !h.heard(y) {
 				return false
 			}
 		}
+		if len(is[x.Status]) == 3 {
+			return true
+		}
 	}
-	return true
+	return false
+}
+
+// usual: made-up names got this status and place before.
+func (h *hearing) usual(got sent) bool {
+	for _, x := range h.pool {
+		if got.Status == x.Status && place(got) == place(x) {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Run) unheard(n int) {

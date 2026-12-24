@@ -10,7 +10,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -114,5 +116,43 @@ func TestListenBehindOneError(t *testing.T) {
 	r.Do(context.Background(), u)
 	if n := strings.Count(out.String(), `"rule":"listen"`); n != pages {
 		t.Errorf("%d of %d names heard\n%s", n, pages, out.String())
+	}
+}
+
+// A busy server fails now and then, whoever asks; that is not what it answers
+// to names it does not know.
+func TestListenToABusyServer(t *testing.T) {
+	names := Names()
+	real := map[string]bool{}
+	for i := 100; i < 6000; i += 150 {
+		real[names[i]] = true
+	}
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path != "/" {
+			http.NotFound(w, q)
+			return
+		}
+		if n.Add(1)%40 == 0 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		for k, v := range q.URL.Query() {
+			if _, err := strconv.Atoi(v[0]); real[k] && err != nil {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+		}
+		fmt.Fprint(w, "<h1>welcome</h1>")
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	var out bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&out), Names: names, Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	got := strings.Count(out.String(), `"rule":"listen"`)
+	t.Logf("%d of %d names heard, %d asked", got, len(real), n.Load())
+	if got < len(real)*9/10 {
+		t.Errorf("%d of %d names heard", got, len(real))
 	}
 }
