@@ -134,7 +134,8 @@ class Judge:
         return bool(got), addr, set().union(*[x[2] for x in got]), nets if len({x[1] for x in got}) > 1 else None
 
     async def own(self, name, r):
-        if not r or r[0] != 0 or not (r[1] or r[2]):
+        # A CNAME to a name that is not there is a name all the same.
+        if not r or not (r[1] or r[2]):
             return False
         any_name, addr, alias, nets = await self.zone(name.split(".", 1)[1])
         if not any_name:

@@ -13,8 +13,10 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/lilsadfoqs/azhaq/internal/names"
 	"github.com/lilsadfoqs/azhaq/internal/web"
 )
 
@@ -77,6 +79,9 @@ func run(args []string, stdout, stderr io.Writer) error {
 	defer cancel()
 	ctx, stop := context.WithTimeout(ctx, *limit)
 	defer stop()
+	if d, ok := strings.CutPrefix(target, "*."); ok {
+		return under(ctx, strings.ToLower(strings.TrimSuffix(d, ".")), stdout, stderr)
+	}
 	c := web.NewClient(*threads, *rate, http.Header(h))
 	u, err := origin(ctx, c, target)
 	if err != nil {
@@ -99,6 +104,40 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stderr, "%s: %d routes, %d files, %d sets of parameters; %d requests in %ds; not asked: %d\n", u, sink.N["route"], sink.N["file"], sink.N["param"], c.Asked, int(time.Since(begin).Seconds()), left)
 	return nil
+}
+
+// under finds the names under a domain.
+func under(ctx context.Context, domain string, stdout, stderr io.Writer) error {
+	d, err := names.NewDNS(names.Resolvers)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	begin, n, leads := time.Now(), 0, 0
+	var mu sync.Mutex
+	w := bufio.NewWriter(stdout)
+	line := func(v any) {
+		mu.Lock()
+		defer mu.Unlock()
+		b, _ := json.Marshal(v)
+		fmt.Fprintf(w, "%s\n", b)
+		w.Flush()
+	}
+	r := &names.Run{DNS: d, Asker: names.NewAsker(), Domain: domain, Words: names.Words(), Sources: 2 * time.Minute, Emit: func(f names.Fact) {
+		line(f)
+		mu.Lock()
+		defer mu.Unlock()
+		if f.Kind == "name" {
+			n++
+		} else {
+			leads++
+		}
+	}}
+	rules := r.Do(ctx)
+	secs := int(time.Since(begin).Seconds())
+	line(map[string]any{"kind": "run", "target": "*." + domain, "questions": d.Asked, "seconds": secs, "found": map[string]int{"name": n, "lead": leads}, "rules": rules, "not_finished": r.Bad})
+	fmt.Fprintf(stderr, "*.%s: %d names, %d leads; %d questions in %ds; sources that did not finish: %d\n", domain, n, leads, d.Asked, secs, len(r.Bad))
+	return ctx.Err()
 }
 
 type flushing struct{ *bufio.Writer }

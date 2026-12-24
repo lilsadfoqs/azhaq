@@ -154,7 +154,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           d=${{ matrix.domain }}
-          mkdir -p out && : > out/facts.jsonl
+          chmod +x azhaq && mkdir -p out
+          ./azhaq "*.$d" -time 20m > out/facts.jsonl 2> out/err || true
+          tail -3 out/err | grep names || true
           gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/names-$d.age?ref=ruler-results" -H "Accept: application/vnd.github.raw" |
             age -d -i <(printf '%s\n' "$CODEX_AUTH_KEY") > "$RUNNER_TEMP/panel.json"
           python3 -I ruler/names.py verify "$d" out/facts.jsonl out/verified.json "$RUNNER_TEMP/panel.json"
