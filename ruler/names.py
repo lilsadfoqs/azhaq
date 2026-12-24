@@ -179,6 +179,15 @@ async def judge_all(names):
         await asyncio.sleep(wait if left else 0)
         await asyncio.gather(*[one(n) for n in left])
         left = [n for n in left if res[n] is None]
+    # The servers of a domain may say for a while that nothing is there. A name
+    # is not there only if it is not there later as well, whoever reported it.
+    for wait in (30, 90):
+        left = [n for n in names if not res[n]]
+        if len(left) < 5:
+            break
+        await asyncio.sleep(wait)
+        j.zones.clear()
+        await asyncio.gather(*[one(n) for n in left])
     return res
 
 
@@ -236,6 +245,9 @@ def score(panels, runs, tool=None):
             v = json.load(h)
         if v["made_up_confirmed"]:
             bad.append("%s (%d made-up names confirmed)" % (p["domain"], v["made_up_confirmed"]))
+            continue
+        if len(v["names"]) >= 20 and 2 * sum(x is True for x in v["names"].values()) < len(v["names"]) and not tool:
+            bad.append("%s (%d of %d reported names confirmed)" % (p["domain"], sum(x is True for x in v["names"].values()), len(v["names"])))
             continue
         ok = {n for n, x in v["panel"].items() if x}
         others = {t: set(x) & ok for t, x in p["tools"].items() if not t.startswith("azhaq")}
