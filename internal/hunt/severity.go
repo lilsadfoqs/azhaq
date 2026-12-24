@@ -40,6 +40,7 @@ var ceilings = map[string]map[string]string{
 	"version-read":         {anyKind: "medium"},
 	"version-only":         {anyKind: "medium"},
 	"conditional":          {anyKind: "medium"},
+	"named":                {anyKind: "info"}, // no advisory was matched: it says what is there
 	"observed":             {anyKind: "low"},
 	"observed-dangling":    {anyKind: "low"},
 	"observed-certificate": {anyKind: "low"},
