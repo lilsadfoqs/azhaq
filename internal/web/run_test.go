@@ -756,3 +756,33 @@ func TestRefusalsWithANumber(t *testing.T) {
 		t.Errorf("%v, not %v: %v", got["route"], want, rules)
 	}
 }
+
+// Neither a site without end nor one with large pages fills the memory.
+func TestWhatARunHolds(t *testing.T) {
+	r := &Run{}
+	r.cond = sync.NewCond(&r.mu)
+	r.groups, r.rules, r.seen, r.beside = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]*sibling{}
+	for i := range 3 * room {
+		u, _ := url.Parse(fmt.Sprintf("http://example.com/a/b/c/%s", letters(8)))
+		r.push(ask{u: u, rule: "link"})
+		if g := r.order[len(r.order)-1]; i%2 == 0 && len(g.asks) > 0 {
+			r.take(g)
+		}
+	}
+	if r.waiting > room || len(r.order) > 2*room+10_000 || r.rules["link"].Left == 0 {
+		t.Errorf("%d wait, %d groups, %d left", r.waiting, len(r.order), r.rules["link"].Left)
+	}
+	for i := range 40 {
+		body := []byte(strings.Repeat("x", i+2))
+		for range 40_000 {
+			body = append(body, ' ')
+			body = append(body, letters(5)...)
+		}
+		s := &sibling{a: &Answer{Body: body}, b: &Answer{Body: body}}
+		r.beside[fmt.Sprint(i)] = s
+		r.keep(fmt.Sprint(i), s)
+	}
+	if n := len(r.beside); r.words > wordsKept || n < 5 || n > 20 || r.beside["39"] == nil {
+		t.Errorf("%d words of %d answers are held", r.words, n)
+	}
+}

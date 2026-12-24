@@ -83,6 +83,11 @@ const (
 	// led to no new shape this many times in a row is a trap (a calendar, a
 	// filter); the rest of it is left and counted. A choice.
 	dryLimit = 200
+
+	// What a run may hold, choices: some 200 MB of addresses to ask, and some
+	// 80 MB of words of answers to made-up names.
+	room      = 200_000
+	wordsKept = 1_000_000
 	// What before says counts for as much as half a hit here: a target soon
 	// shows its own rate. A choice.
 	trust = 0.5
@@ -118,6 +123,7 @@ type ask struct {
 
 // A group is a set of asks that are expected to pay alike.
 type group struct {
+	key   string
 	rule  string
 	asks  []ask
 	dir   *url.URL // for guesses: where they are tried
@@ -152,32 +158,36 @@ type Run struct {
 	Pause    time.Duration       // before a target that is unwell is asked again; 0: a second
 	Stopped  string              // why the run ended before its time
 
-	mu     sync.Mutex
-	cond   *sync.Cond
-	groups map[string]*group
-	order  []*group
-	rules  map[string]*tally
-	seen   map[string]bool // addresses queued
-	shapes map[string]bool
-	nested []string
-	pages  map[[32]byte]*reading // sets of links read, and where
-	hot    []*group              // the groups most likely to pay, best first, as of late
-	stale  int                   // asks until hot is made again
-	begin  time.Time
-	asked  int
-	floor  float64
-	busy   int
-	over   bool
-	sick   bool // it gives every name one refusal, or no answer
-	beside map[string]*sibling
-	first  sibling           // made-up names at the root, before anything else
-	known  map[string]string // products: version
-	faces  map[[32]byte]int  // pages listened to
-	strict int               // of those, pages that refuse unknown names
-	forms  map[string]bool   // names seen in links and forms
-	read   map[string]page   // pages with links, and the start, as they were
-	looks  int               // times they were looked at again
-	news   bool              // the last look showed an address not seen before
+	mu      sync.Mutex
+	cond    *sync.Cond
+	groups  map[string]*group
+	order   []*group
+	rules   map[string]*tally
+	seen    map[string]bool // addresses queued
+	shapes  map[string]bool
+	nested  []string
+	pages   map[[32]byte]*reading // sets of links read, and where
+	hot     []*group              // the groups most likely to pay, best first, as of late
+	stale   int                   // asks until hot is made again
+	begin   time.Time
+	asked   int
+	floor   float64
+	busy    int
+	over    bool
+	sick    bool // it gives every name one refusal, or no answer
+	beside  map[string]*sibling
+	kept    []string          // keys of beside, the oldest first
+	words   int               // that they hold
+	waiting int               // asks in groups
+	swept   int               // what was asked at the last sweep
+	first   sibling           // made-up names at the root, before anything else
+	known   map[string]string // products: version
+	faces   map[[32]byte]int  // pages listened to
+	strict  int               // of those, pages that refuse unknown names
+	forms   map[string]bool   // names seen in links and forms
+	read    map[string]page   // pages with links, and the start, as they were
+	looks   int               // times they were looked at again
+	news    bool              // the last look showed an address not seen before
 }
 
 type page struct {
@@ -393,6 +403,9 @@ func (r *Run) take(g *group) (a ask) {
 		r.seen[address(&u)] = true
 	} else {
 		a, g.asks = g.asks[0], g.asks[1:]
+		if !strings.HasPrefix(g.rule, "listen") {
+			r.waiting--
+		}
 	}
 	g.asked++
 	r.asked++
@@ -403,8 +416,8 @@ func (r *Run) take(g *group) (a ask) {
 func (r *Run) group(rule, key string) *group {
 	g := r.groups[rule+" "+key]
 	if g == nil {
-		g = &group{rule: rule}
-		r.groups[rule+" "+key] = g
+		g = &group{rule: rule, key: rule + " " + key}
+		r.groups[g.key] = g
 		r.order = append(r.order, g)
 		if r.rules[rule] == nil {
 			r.rules[rule] = &tally{}
@@ -413,13 +426,46 @@ func (r *Run) group(rule, key string) *group {
 	return g
 }
 
+// sweep lets go of groups that are not asked any more.
+func (r *Run) sweep() {
+	r.swept = r.asked
+	keep := r.order[:0]
+	for _, g := range r.order {
+		if g.dir == nil && !strings.HasPrefix(g.rule, "listen") {
+			if len(g.asks) > 0 && g.dry >= dryLimit {
+				r.rules[g.rule].Left += len(g.asks)
+				r.waiting -= len(g.asks)
+				g.asks = nil
+			} else if len(g.asks) == 0 && g.dry < dryLimit {
+				delete(r.groups, g.key)
+				continue
+			}
+		}
+		keep = append(keep, g)
+	}
+	clear(r.order[len(keep):])
+	r.order = keep
+}
+
 // push queues an address once.
 func (r *Run) push(a ask) bool {
 	k := address(a.u)
 	if r.seen[k] {
 		return false
 	}
+	if (r.waiting >= room || len(r.order) >= 2*room) && r.asked >= r.swept+10_000 {
+		r.sweep()
+	}
+	// A site may lead to new addresses without end.
+	if r.waiting >= room && (strings.Count(a.u.Path, "/") > 3 || r.waiting >= 2*room) {
+		if r.rules[a.rule] == nil {
+			r.rules[a.rule] = &tally{}
+		}
+		r.rules[a.rule].Left++
+		return false
+	}
 	r.seen[k] = true
+	r.waiting++
 	g := r.group(a.rule, shape(a.u))
 	if g.asks = append(g.asks, a); len(g.asks) == 1 && len(r.hot) < 200 {
 		r.hot = append(r.hot, g)
@@ -838,6 +884,23 @@ func (r *Run) anywhere(ctx context.Context, a *Answer) bool {
 }
 
 // same compares an answer with two made-up ones, asked once for each key.
+// keep lets go of the oldest made-up answers when all of them hold too many
+// words; one that is wanted again is asked for again.
+func (r *Run) keep(key string, s *sibling) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.kept = append(r.kept, key)
+	hold := func(s *sibling) int { return len(s.a.words()) + len(s.b.words()) + 100 }
+	r.words += hold(s)
+	for r.words > wordsKept && len(r.kept) > 1 {
+		if old := r.beside[r.kept[0]]; old != nil && old != s {
+			r.words -= hold(old)
+			delete(r.beside, r.kept[0])
+		}
+		r.kept = r.kept[1:]
+	}
+}
+
 func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answer) bool {
 	r.mu.Lock()
 	s := r.beside[key]
@@ -855,6 +918,7 @@ func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answ
 		s.drift = apart(s.a, s.b)
 		s.a.slim()
 		s.b.slim()
+		r.keep(key, s)
 	})
 	if a.like(s.a, s.drift) || a.like(s.b, s.drift) {
 		return true
