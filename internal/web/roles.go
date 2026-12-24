@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"hash/fnv"
@@ -8,7 +9,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -135,87 +135,154 @@ func (p *Role) ended(ctx context.Context) bool {
 	return now[0].Status != 0 && onePage(now, p.other) && !onePage(now, p.mine)
 }
 
+// Of the time there is, so much may be over when a part ends. What nobody has
+// to guess comes first: following links and comparing what that gave. All are
+// choices.
+const (
+	tillRead     = 0.35 // each has followed links
+	tillCompared = 0.55
+	tillGuessed  = 0.85 // the first has been read in full; then what that gave is compared
+)
+
+// A comparison is of what roles get at the addresses found so far.
+type comparison struct {
+	base   *Run
+	roles  []*Role
+	nobody *Role
+	notes  []string
+	places map[string]*url.URL
+	alike  map[string]int
+	done   map[string]bool
+	views  []*view
+}
+
 // Roles reads the target as each of them and as nobody, and compares what they
-// get at every address that one of them was given. The first is read in full;
-// the others only follow links. It gives the first run, and what went wrong
-// with the sessions.
+// get at every address that one of them was given. All follow links, and after
+// that the first is read in full. It gives that run, and what went wrong with
+// the sessions.
 func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first map[string]Tally, notes []string) {
-	nobody := &Role{Name: Nobody, Client: base.Client}
-	places := map[string]*url.URL{}
-	for i, p := range append(roles, nobody) {
-		r := &Run{Client: p.Client, ways: newWays(), Sink: base.Sink, Prints: base.Prints, Threads: base.Threads, In: base.In, Keep: p != nobody, Watch: 20 * time.Second}
-		if i == 0 {
-			r = base
-			r.Client, r.ways, r.Keep, r.Watch = p.Client, newWays(), true, 20*time.Second
+	c := &comparison{base: base, roles: roles, nobody: &Role{Name: Nobody, Client: base.Client}, places: map[string]*url.URL{}, alike: map[string]int{}, done: map[string]bool{}}
+	begin := time.Now()
+	end, limited := ctx.Deadline()
+	till := func(share float64) (context.Context, context.CancelFunc) {
+		if !limited {
+			return context.WithCancel(ctx)
 		}
-		if p != nobody {
-			p.nobody, p.tried, r.role = nobody.Client, map[string]bool{}, p
+		return context.WithDeadline(ctx, begin.Add(time.Duration(share*float64(end.Sub(begin)))))
+	}
+	for i, p := range append(slices.Clone(roles), c.nobody) {
+		r := &Run{Client: p.Client, Sink: base.Sink, Prints: base.Prints, Threads: base.Threads, In: base.In}
+		if i == 0 && base.Guesses != nil { // short lists, and what they lead to is much
+			r.Guesses = map[string][]string{"known": base.Guesses["known"], "open": base.Guesses["open"]}
+		}
+		part, stop := till(tillRead * float64(i+1) / float64(len(roles)+1))
+		c.read(part, r, p, start)
+		stop()
+	}
+	part, stop := till(tillCompared)
+	c.compare(part)
+	stop()
+	part, stop = till(tillGuessed)
+	base.Client = roles[0].Client
+	first = c.read(part, base, roles[0], start)
+	stop()
+	for _, p := range roles {
+		if p.at == nil {
+			c.note("the session of " + p.Name + " made no difference anywhere: it may not have held")
+		}
+	}
+	c.compare(ctx)
+	if n := c.alike[""]; n > 0 {
+		c.note(strconv.Itoa(n) + " addresses differ from others only in values and were not compared")
+	}
+	if n := len(c.places) - len(c.done); n > 0 {
+		c.note(strconv.Itoa(n) + " addresses were not compared")
+	}
+	return first, c.notes
+}
+
+func (c *comparison) note(s string) {
+	if s != "" && !slices.Contains(c.notes, s) {
+		c.notes = append(c.notes, s)
+	}
+}
+
+// read is one run as somebody.
+func (c *comparison) read(ctx context.Context, r *Run, p *Role, start *url.URL) map[string]Tally {
+	r.places, r.alike = c.places, c.alike // one set for all
+	r.ways, r.Keep, r.Watch = newWays(), p != c.nobody, 20*time.Second
+	if r.Keep {
+		if p.tried == nil {
+			p.nobody, p.tried = c.nobody.Client, map[string]bool{}
 			p.shows(ctx, start)
 		}
-		rules := r.Do(ctx, start)
-		if i == 0 {
-			first = rules
+		r.role = p
+	}
+	rules := r.Do(ctx, start)
+	if r.Keep {
+		r.watching.Wait()
+		for n := -1; p.at == nil && ctx.Err() == nil && n != len(p.tried) && n < seekAtEnd; {
+			n = len(p.tried)
+			p.seek(ctx, r)
 		}
-		if r.role != nil {
-			r.watching.Wait()
-			for n := -1; p.at == nil && ctx.Err() == nil && n != len(p.tried) && n < seekAtEnd; {
-				n = len(p.tried)
-				p.seek(ctx, r)
-			}
-			if p.at == nil {
-				notes = append(notes, "the session of "+p.Name+" made no difference anywhere: it may not have held")
-			} else if r.Stopped == "" && p.ended(ctx) {
-				r.Stopped = "the session of " + p.Name + " ended"
-			}
-		}
-		if r.Stopped != "" {
-			notes = append(notes, r.Stopped)
-		}
-		p.links = r.ways.reached()
-		if n := r.alike[""]; n > 0 {
-			notes = append(notes, strconv.Itoa(n)+" addresses that "+p.Name+" was given differ from others only in values and were not compared")
-		}
-		for k, u := range r.places {
-			if places[k] == nil {
-				places[k] = u
-			}
+		if p.at != nil && r.Stopped == "" && ctx.Err() == nil && p.ended(ctx) {
+			r.Stopped = "the session of " + p.Name + " ended"
 		}
 	}
-	keys := make([]string, 0, len(places))
-	for k := range places {
-		keys = append(keys, k)
+	c.note(r.Stopped)
+	if p.links == nil {
+		p.links = map[string]bool{}
 	}
-	sort.Strings(keys)
-	ended := func() (over []*Role) {
-		for _, p := range roles {
-			if p.at != nil && p.ended(ctx) {
-				over = append(over, p)
-				if n := "the session of " + p.Name + " ended"; !slices.Contains(notes, n) {
-					notes = append(notes, n)
-				}
-			}
+	for k := range r.ways.reached() {
+		p.links[k] = true
+	}
+	return rules
+}
+
+// ended gives the roles whose session is over.
+func (c *comparison) ended(ctx context.Context) (over []*Role) {
+	for _, p := range c.roles {
+		if p.at != nil && p.ended(ctx) {
+			over = append(over, p)
+			c.note("the session of " + p.Name + " ended")
 		}
-		return over
 	}
+	return over
+}
+
+// compare asks for every address that was not compared yet as everybody, those
+// that pages lead to first, and tells what they got.
+func (c *comparison) compare(ctx context.Context) {
 	// Who is signed out by now would only show what nobody gets.
-	out := ended()
-	all := append(slices.DeleteFunc(slices.Clone(roles), func(p *Role) bool { return slices.Contains(out, p) }), nobody)
-	if len(all) == 1 {
-		return first, notes
+	out := c.ended(ctx)
+	all := append(slices.DeleteFunc(slices.Clone(c.roles), func(p *Role) bool { return slices.Contains(out, p) }), c.nobody)
+	if len(all) == 1 || ctx.Err() != nil {
+		return
 	}
-	views := make([]*view, len(keys))
-	for from := 0; from < len(keys); from += batch {
-		to := min(len(keys), from+batch)
-		if ctx.Err() != nil {
-			notes = append(notes, "the time was over before every address was compared")
-			break
+	var keys []string
+	for k := range c.places {
+		if !c.done[k] {
+			keys = append(keys, k)
 		}
+	}
+	linked := func(k string) int {
+		if slices.ContainsFunc(all, func(p *Role) bool { return p.links[k] }) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortFunc(keys, func(a, b string) int { return cmp.Or(cmp.Compare(linked(a), linked(b)), cmp.Compare(a, b)) })
+	views := make([]*view, len(keys))
+	for from := 0; from < len(keys) && ctx.Err() == nil; from += batch {
+		to := min(len(keys), from+batch)
 		next := make(chan int)
 		var wg sync.WaitGroup
-		for range max(1, base.Threads) {
+		for range max(1, c.base.Threads) {
 			wg.Go(func() {
 				for i := range next {
-					views[i] = look(ctx, all, keys[i], places[keys[i]])
+					if v := look(ctx, all, keys[i], c.places[keys[i]]); ctx.Err() == nil {
+						views[i] = v
+					}
 				}
 			})
 		}
@@ -224,9 +291,8 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 		}
 		close(next)
 		wg.Wait()
-		if ctx.Err() == nil && len(ended()) > len(out) {
+		if ctx.Err() == nil && len(c.ended(ctx)) > len(out) {
 			clear(views[from:to])
-			notes = append(notes, strconv.Itoa(len(keys)-from)+" addresses were not compared")
 			break
 		}
 	}
@@ -243,26 +309,35 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 			}
 		}
 	}
-	// A query that changes nothing for anybody is no address of its own.
-	bare := map[string]*view{}
 	for _, v := range views {
-		if v.u.RawQuery == "" && v.steady {
+		c.done[v.key] = true
+	}
+	// A query that changes nothing for anybody is no address of its own. What
+	// was told before is told again when there are more of them.
+	bare, again := map[string]*view{}, map[*view]bool{}
+	for i, v := range slices.Concat(c.views, views) {
+		if v.u.RawQuery == "" && v.steady && v.n == len(all) {
 			bare[v.key] = v
+			again[v] = i < len(c.views)
 		}
 	}
+	var more []*view
 	views = slices.DeleteFunc(views, func(v *view) bool {
 		b := bare[Route(v.u)]
 		if b == nil || b == v || !v.steady || !v.sameAs(b) {
 			return false
 		}
-		b.also = append(b.also, "?"+v.u.RawQuery)
+		if b.also = append(b.also, "?"+v.u.RawQuery); again[b] {
+			again[b] = false
+			more = append(more, b)
+		}
 		return true
 	})
-	frame := frames(views, len(all))
-	for _, v := range views {
-		v.tell(base.Sink, all, frame)
+	c.views = append(c.views, views...)
+	frame := frames(slices.DeleteFunc(slices.Clone(c.views), func(v *view) bool { return v.n != len(all) }), len(all))
+	for _, v := range append(views, more...) {
+		v.tell(c.base.Sink, all, frame)
 	}
-	return first, notes
 }
 
 const (
@@ -351,7 +426,9 @@ func (r *Run) place(u *url.URL) {
 		n, v := reNumber.ReplaceAllString(k, "N"), shape(u)
 		if u.RawQuery != "" || n != k {
 			if r.alike[n] >= alikeNumbers || r.alike[v] >= alikeValues {
-				r.alike[""]++
+				if r.alike["not "+k]++; r.alike["not "+k] == 1 {
+					r.alike[""]++
+				}
 				return
 			}
 			r.alike[n]++
@@ -391,6 +468,7 @@ var reSignIn = regexp.MustCompile(`(?i)log[_-]?[io]n|sign[_-]?[io]n|auth|sso|acc
 type view struct {
 	key    string
 	u      *url.URL
+	n      int        // roles that were compared
 	first  []*Answer  // without their bodies
 	second []int      // the status of the other time
 	unlike [][]bool   // they differ in more than words
@@ -398,6 +476,7 @@ type view struct {
 	said   []uint64   // the words that each got both times
 	also   []string
 	steady bool
+	told   bool
 }
 
 // sameAs: everybody gets there what they get at the other.
@@ -417,7 +496,7 @@ const ownWords = 400
 // look asks one address as everybody, twice.
 func look(ctx context.Context, all []*Role, key string, u *url.URL) *view {
 	n := len(all)
-	v := &view{key: key, u: u, steady: true, own: make([][]string, n*n)}
+	v := &view{key: key, u: u, n: n, steady: true, own: make([][]string, n*n)}
 	got, words := make([][2]*Answer, n), make([][2]map[string]bool, n)
 	for i, p := range all {
 		got[i] = [2]*Answer{p.Client.Get(ctx, u), p.Client.Get(ctx, u)}
@@ -513,13 +592,17 @@ func frames(views []*view, n int) []map[string]bool {
 
 // tell writes who got what at one address.
 func (v *view) tell(sink *Sink, all []*Role, frame []map[string]bool) {
-	f := Fact{Kind: "access", URL: v.u.String()}
+	f, key := Fact{Kind: "access", URL: v.u.String()}, v.key
+	if v.told {
+		key += " and " + strconv.Itoa(len(v.also))
+	}
+	v.told = true
 	if !v.steady {
 		f.Rule, f.As = "not the same twice", map[string]string{}
 		for i, p := range all {
 			f.As[p.Name] = strings.ReplaceAll(fmt.Sprintf("%d, then %d", v.first[i].Status, v.second[i]), "0, then 0", "no answer")
 		}
-		sink.Add(v.key, f)
+		sink.Add(key, f)
 		return
 	}
 	n := len(all)
@@ -574,5 +657,5 @@ func (v *view) tell(sink *Sink, all []*Role, frame []map[string]bool) {
 		f.Rule = "the same for all"
 	}
 	f.Check = "curl -ski '" + strings.ReplaceAll(v.u.String(), "'", "%27") + "'"
-	sink.Add(v.key, f)
+	sink.Add(key, f)
 }

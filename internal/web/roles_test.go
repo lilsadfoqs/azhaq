@@ -111,7 +111,7 @@ func TestRoles(t *testing.T) {
 		}
 	}
 	got, notes, over, asked := run(false)
-	if over.Load() || len(notes) != 1 || !strings.HasPrefix(notes[0], "1 addresses that admin") {
+	if over.Load() || len(notes) != 1 || !strings.HasPrefix(notes[0], "1 addresses differ") {
 		t.Fatalf("the run ended its own session with %v; %v", asked.Load(), notes)
 	}
 	for at, want := range map[string]string{"/admin/users": "refused to some", "/admin/report": "given without a link", "/profile": "a page of one's own", "/": "a page of one's own", "/login": "the same for all", "/main?view=users&csrf=1": "refused to some", "/main?view=export": "given without a link", "/x": "the same for all", "/x/list": "the same for all"} {
@@ -177,5 +177,45 @@ func TestRolesWhereTheStartTellsNothing(t *testing.T) {
 	}
 	if notes := run(true); len(notes) == 0 || notes[0] != "the session of ada ended" {
 		t.Errorf("%v", notes)
+	}
+}
+
+// More names to guess than there is time for: what links lead to is compared
+// all the same.
+func TestRolesInTime(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		time.Sleep(10 * time.Millisecond)
+		switch in := q.Header.Get("Cookie") != ""; {
+		case q.URL.Path == "/" && in:
+			fmt.Fprint(w, `Hello ada <a href="/orders">o</a> <a href="/news">n</a>`)
+		case q.URL.Path == "/" || q.URL.Path == "/news":
+			fmt.Fprintf(w, `the shop at %s <a href="/news">n</a>`, q.URL.Path)
+		case q.URL.Path == "/orders" && in:
+			fmt.Fprint(w, "one book")
+		case q.URL.Path == "/orders":
+			w.WriteHeader(401)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer s.Close()
+	names := make([]string, 100_000)
+	for i := range names {
+		names[i] = "n" + letters(8)
+	}
+	u, _ := url.Parse(s.URL + "/")
+	c := NewClient(8, 0, http.Header{})
+	var b bytes.Buffer
+	r := &Run{Client: c, Sink: NewSink(&b), Threads: 8, Guesses: map[string][]string{"word": names}, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	ctx, stop := context.WithTimeout(context.Background(), 4*time.Second)
+	defer stop()
+	_, notes := Roles(ctx, r, []*Role{{Name: "ada", Client: c.As(http.Header{"Cookie": {"s=1"}})}}, u)
+	if len(notes) > 0 {
+		t.Errorf("%v", notes)
+	}
+	for _, want := range []string{`/orders","as":{"ada":"200","nobody":"401"}`, `/news","as":{"ada":"200","nobody":"200"}`} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("no %s", want)
+		}
 	}
 }

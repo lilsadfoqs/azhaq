@@ -243,7 +243,9 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	r.known, r.faces, r.forms, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
 	r.there, r.told = map[string]bool{}, map[string][]Fact{}
-	r.places, r.alike = map[string]*url.URL{}, map[string]int{}
+	if r.places == nil {
+		r.places, r.alike = map[string]*url.URL{}, map[string]int{}
+	}
 	if r.role != nil {
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
