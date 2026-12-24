@@ -142,7 +142,7 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 		Emit: func(f hosts.Fact) { _ = enc.Encode(f); count(f.Kind, 1) },
 		Web: func(ctx context.Context, u *url.URL) {
 			sink := web.NewSink(w)
-			x := &web.Run{Client: c, Sink: sink, Prints: prints.Load(), Guesses: map[string][]string{"product": prints.Load().Paths()}, Threads: threads, In: inside(u)}
+			x := &web.Run{Client: c, Sink: sink, Prints: prints.Load(), Guesses: web.ByPrints(), Threads: threads, In: inside(u)}
 			for _, t := range x.Do(ctx, u) {
 				mu.Lock()
 				left += t.Left

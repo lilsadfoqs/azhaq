@@ -576,3 +576,33 @@ func TestLinksOfAMisplacedPage(t *testing.T) {
 		}
 	}
 }
+
+// What stands open is told by its content, in any directory; a page that says
+// the same words to every name is not it.
+func TestOpen(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<a href="/app/">app</a>`)
+		case "/app/":
+			fmt.Fprint(w, `<a href="/app/.git/config">do not look</a>`)
+		case "/.git/config", "/app/.git/config":
+			fmt.Fprint(w, "[core]\n\trepositoryformatversion = 0\n\tbare = false\n")
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	var out bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&out), Prints: prints.Load(), Guesses: ByPrints(), Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	for _, want := range []string{srv.URL + "/.git/config", srv.URL + "/app/.git/config"} {
+		if !strings.Contains(out.String(), `"kind":"open","url":"`+want+`"`) {
+			t.Errorf("%s is not told to stand open:\n%s", want, out.String())
+		}
+	}
+	if n := strings.Count(out.String(), `"kind":"open"`); n > 4 {
+		t.Errorf("%d stand open:\n%s", n, out.String())
+	}
+}

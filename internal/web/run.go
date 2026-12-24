@@ -36,10 +36,28 @@ var (
 )
 
 // Guesses are the names tried without having been seen, by rule. "known",
-// "word", "rare" and "long" are tried at the root, "word" in every directory,
+// "open", "word", "rare" and "long" are tried at the root, "word" in every directory,
 // and "long" in those where a word was found.
 func Guesses() map[string][]string {
-	return map[string][]string{"known": strings.Fields(knownList), "word": strings.Fields(wordsList), "rare": strings.Fields(rareList), "long": strings.Fields(longList), "product": prints.Load().Paths()}
+	return only(map[string][]string{"known": strings.Fields(knownList), "word": strings.Fields(wordsList), "rare": strings.Fields(rareList), "long": strings.Fields(longList), "product": prints.Load().Paths(), "open": prints.Load().OpenPaths()})
+}
+
+// ByPrints are the addresses that tell a product or stand open, for a run that
+// is to know a server and not all it holds.
+func ByPrints() map[string][]string {
+	return only(map[string][]string{"product": prints.Load().Paths(), "open": prints.Load().OpenPaths()})
+}
+
+// only leaves in "open" what no other list has.
+func only(g map[string][]string) map[string][]string {
+	have := map[string]bool{}
+	for k, l := range g {
+		for _, x := range l {
+			have[strings.TrimPrefix(x, "/")] = have[strings.TrimPrefix(x, "/")] || k != "open"
+		}
+	}
+	g["open"] = slices.DeleteFunc(g["open"], func(x string) bool { return have[strings.TrimPrefix(x, "/")] })
+	return g
 }
 
 // before is what each rule gave on the open sites and applications, so that a
@@ -47,6 +65,7 @@ func Guesses() map[string][]string {
 var before = map[string]tally{
 	"known":              {Asked: 3987, Paid: 40},
 	"product":            {Asked: 4000, Paid: 1}, // chosen: after the common names
+	"open":               {Asked: 4000, Paid: 1}, // chosen: as those
 	"listen":             {Asked: 100, Paid: 1},  // chosen: one is some fifty requests
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
@@ -417,7 +436,7 @@ func (r *Run) guess(d *url.URL, static bool) {
 		}
 		return
 	}
-	for _, rule := range []string{"known", "product", "word", "rare", "long"} {
+	for _, rule := range []string{"known", "product", "open", "word", "rare", "long"} {
 		if g := r.group(rule, address(d)); g.dir == nil {
 			g.dir, g.names = d, r.Guesses[rule]
 		}
@@ -480,6 +499,9 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	} else if real {
 		r.products(a, a.URL.RequestURI())
 	}
+	if real {
+		r.opens(a)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if f.Kind == "route" && a.Status/100 != 3 && len(r.Names) > 0 {
@@ -533,6 +555,16 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	// A page pays when it shows a kind of address not seen before; one more
 	// number in a known shape is not that.
 	return fresh || paid && !reNumber.MatchString(a.URL.Path)
+}
+
+// opens records what stands open at an address.
+func (r *Run) opens(a *Answer) {
+	if r.Prints == nil {
+		return
+	}
+	for _, o := range r.Prints.Opens(prints.Answer{Path: a.URL.RequestURI(), Status: a.Status, Header: a.Header, Body: a.Body}) {
+		r.Sink.Add(o.ID+" "+Route(a.URL), Fact{Kind: "open", URL: a.URL.String(), Status: a.Status, Name: o.Name, Severity: o.Severity, Rule: o.ID, Check: "curl -ski '" + strings.ReplaceAll(a.URL.String(), "'", "%27") + "'"})
+	}
 }
 
 // products records what an answer tells about the software behind it: each

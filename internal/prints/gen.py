@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """gen.py TEMPLATES TECHNOLOGIES RECOG OUT: writes prints.json.gz, what tells a
 product by its answers, from nuclei-templates (http/technologies and
-http/exposed-panels) and the technology list of wappalyzergo, both MIT, and
+http/exposed-panels), what stands open, from the same (http/exposures and
+http/misconfiguration), and the technology list of wappalyzergo, both MIT, and
 the fingerprints of Recog, BSD-2-Clause.
 
 Kept are the templates that ask plain addresses and look at one answer.
@@ -131,14 +132,27 @@ def main(templates, tech, fingers, out):
                 prints += one(f)
             except (yaml.YAMLError, KeyError, TypeError) as e:
                 n[type(e).__name__] += 1
+    opens = []
+    for d in ("http/exposures", "http/misconfiguration"):
+        for f in sorted(glob.glob(os.path.join(templates, d, "**", "*.yaml"), recursive=True)):
+            try:
+                with open(f, encoding="utf-8", errors="replace") as h:
+                    info = yaml.load(h, LOAD).get("info") or {}
+                sev = info.get("severity") or "unknown"
+                # A header that is missing is no place that stands open.
+                if d.endswith("exposures") or sev not in ("info", "unknown"):
+                    opens += [{**p, "name": str(info.get("name")), "sev": sev} for p in one(f)]
+            except (yaml.YAMLError, KeyError, TypeError, AttributeError) as e:
+                n[type(e).__name__] += 1
     with open(tech) as f:
         apps = json.load(f)["apps"]
     techs = {k: {x: v[x] for x in ("headers", "cookies", "html", "scripts", "scriptSrc", "meta") if v.get(x)} for k, v in apps.items()}
     techs = {k: v for k, v in techs.items() if v}
     with gzip.GzipFile(out, "wb", 9, mtime=0) as f:
-        f.write(json.dumps({"templates": prints, "techs": techs, "recog": recog(fingers)}, separators=(",", ":"), sort_keys=True).encode())
-    print(dict(n), "templates kept", len(prints), "technologies", len(techs), "bytes", os.path.getsize(out))
+        f.write(json.dumps({"templates": prints, "opens": opens, "techs": techs, "recog": recog(fingers)}, separators=(",", ":"), sort_keys=True).encode())
+    print(dict(n), "templates kept", len(prints), "of what stands open", len(opens), "technologies", len(techs), "bytes", os.path.getsize(out))
     print("names", [p["name"] for p in prints[::97]])
 
 
-main(*sys.argv[1:])
+if __name__ == "__main__":
+    main(*sys.argv[1:])

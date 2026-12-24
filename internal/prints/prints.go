@@ -57,15 +57,16 @@ type extractor struct {
 }
 
 type template struct {
-	ID      string      `json:"id"`
-	Name    string      `json:"name"`
-	Product string      `json:"product"`
-	Get     []string    `json:"get"`
-	And     bool        `json:"and"`
-	M       []*matcher  `json:"m"`
-	X       []extractor `json:"x"`
-	once    sync.Once
-	bad     bool
+	Severity string      `json:"sev"`
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Product  string      `json:"product"`
+	Get      []string    `json:"get"`
+	And      bool        `json:"and"`
+	M        []*matcher  `json:"m"`
+	X        []extractor `json:"x"`
+	once     sync.Once
+	bad      bool
 }
 
 type pattern struct {
@@ -83,6 +84,7 @@ type tech struct {
 // Set holds the data, ready for use.
 type Set struct {
 	at     map[string][]*template
+	opens  map[string][]*template
 	techs  []*tech
 	voices map[string][]*voice
 }
@@ -95,6 +97,55 @@ type voice struct {
 	Tells [][]any `json:"t"` // name, or its group; version, or its group
 	once  sync.Once
 	re    *regexp.Regexp
+}
+
+// Open is what stands open at an address and should not.
+type Open struct{ ID, Name, Severity string }
+
+// Opens reads one answer. An application may live in any directory, so the
+// address is looked up by each of its ends as well.
+func (s *Set) Opens(a Answer) (out []Open) {
+	head, seen := header(a.Header), map[string]bool{}
+	for p := a.Path; p != ""; {
+		for _, t := range s.opens[p] {
+			if !seen[t.ID] && t.ready() && t.fits(&a, head) {
+				out = append(out, Open{t.ID, t.Name, t.Severity})
+			}
+			seen[t.ID] = true
+		}
+		if p == "*" || len(p) < 2 {
+			break
+		}
+		i := strings.IndexByte(p[1:], '/')
+		if i < 0 || i+2 == len(p) {
+			break
+		}
+		p = p[i+1:]
+	}
+	return out
+}
+
+func (t *template) fits(a *Answer, head string) bool {
+	hits := 0
+	for _, m := range t.M {
+		if m.match(a, head) {
+			hits++
+		}
+	}
+	return hits > 0 && (!t.And || hits == len(t.M))
+}
+
+// OpenPaths are the addresses at which something may stand open, without
+// those only a browser tells apart and those that climb out of a directory.
+func (s *Set) OpenPaths() []string {
+	out := make([]string, 0, len(s.opens))
+	for p := range s.opens {
+		if p != "*" && p != "/" && !strings.Contains(p, "#") && !strings.Contains(p, "..") {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Voice reads what a service of a kind (ssh, ftp, mysql, server, title...)
@@ -138,6 +189,7 @@ func (s *Set) Voice(kind, text string) (out []Found) {
 var Load = sync.OnceValue(func() *Set {
 	var j struct {
 		Templates []*template `json:"templates"`
+		Opens     []*template `json:"opens"`
 		Techs     map[string]struct {
 			Headers   map[string]string   `json:"headers"`
 			Cookies   map[string]string   `json:"cookies"`
@@ -155,7 +207,12 @@ var Load = sync.OnceValue(func() *Set {
 	if err := json.NewDecoder(z).Decode(&j); err != nil {
 		panic(err)
 	}
-	s := &Set{at: map[string][]*template{}, voices: j.Recog}
+	s := &Set{at: map[string][]*template{}, opens: map[string][]*template{}, voices: j.Recog}
+	for _, t := range j.Opens {
+		for _, p := range t.Get {
+			s.opens[p] = append(s.opens[p], t)
+		}
+	}
 	for _, t := range j.Templates {
 		for _, p := range t.Get {
 			s.at[p] = append(s.at[p], t)
