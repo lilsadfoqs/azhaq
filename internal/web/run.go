@@ -577,6 +577,11 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		r.pages[k] = at
 	}
 	if at.times++; len(leads) > 0 && at.times > 3 && depth >= at.depth {
+		for _, l := range leads { // but a form without an address sends to its own page
+			if u := resolve(a.URL, l); l.Rule == "form" && u != nil && r.In(u) {
+				r.params(u, l, f.URL)
+			}
+		}
 		leads = nil
 		if a.Location != "" {
 			leads = []Lead{{Ref: a.Location, Rule: "redirect"}}

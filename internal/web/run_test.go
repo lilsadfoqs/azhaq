@@ -664,3 +664,24 @@ func TestHole(t *testing.T) {
 		t.Errorf("%+v in\n%s", f, out.String())
 	}
 }
+
+// Pages of one design each have the form that sends to themselves.
+func TestTheSameFormOnEachPage(t *testing.T) {
+	const pages = 9
+	got, _, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		name := strings.Trim(q.URL.Path, "/")
+		if len(name) == 3 && name[0] == name[1] && name[0] < 'a'+pages || name == "" {
+			for i := range pages {
+				if name == "" {
+					fmt.Fprintf(w, "<a href='/%s'>x</a>", strings.Repeat(string(rune('a'+i)), 3))
+				}
+			}
+			fmt.Fprintf(w, "<a href='/'>home</a><h1>%s %s</h1><form method=post><input name=note></form>", name, letters(9))
+			return
+		}
+		w.WriteHeader(404)
+	}), nil)
+	if len(got["param"]) != pages+1 {
+		t.Errorf("%d of %d forms: %v", len(got["param"]), pages+1, got["param"])
+	}
+}
