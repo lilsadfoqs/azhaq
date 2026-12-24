@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -683,5 +684,25 @@ func TestTheSameFormOnEachPage(t *testing.T) {
 	}), nil)
 	if len(got["param"]) != pages+1 {
 		t.Errorf("%d of %d forms: %v", len(got["param"]), pages+1, got["param"])
+	}
+}
+
+// A server that refuses every name that starts with ".ht" does not have them.
+func TestRefusedByItsStart(t *testing.T) {
+	got, rules, _ := factsOf(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		_, name := path.Split(q.URL.Path)
+		switch {
+		case strings.HasPrefix(name, ".ht") && !strings.HasPrefix(q.URL.Path, "/a") || q.URL.Path == "/docs/.git":
+			w.WriteHeader(403)
+		case q.URL.Path == "/":
+			fmt.Fprint(w, "<a href='/docs/one.php'>x</a>")
+		case q.URL.Path == "/docs/one.php":
+			fmt.Fprint(w, "one")
+		default:
+			w.WriteHeader(404)
+		}
+	}), map[string][]string{"word": {".hta", ".htaccess", ".git"}, "long": {"x1", "x2", "x3"}})
+	if want := []string{"/", "/docs/.git", "/docs/one.php"}; !slices.Equal(got["route"], want) {
+		t.Errorf("%v, not %v: %v", got["route"], want, rules)
 	}
 }

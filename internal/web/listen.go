@@ -101,6 +101,17 @@ func (h *hearing) other(a, b sent) (n int) {
 	return n
 }
 
+// shown: a value that was sent is in the answer. The values are random, so it
+// is not there by chance.
+func (s sent) shown() bool {
+	for v := range s.values {
+		if len(v) >= 7 && (s.words()[v] || strings.Contains(s.Location, v)) {
+			return true
+		}
+	}
+	return false
+}
+
 // place is where an answer sends, without its query, which often repeats ours.
 func place(a sent) string {
 	p, _, _ := strings.Cut(a.Location, "?")
@@ -109,6 +120,9 @@ func place(a sent) string {
 
 // heard: the answer is none of those that made-up names got.
 func (h *hearing) heard(got sent) bool {
+	if !h.echo && got.shown() {
+		return true
+	}
 	for _, x := range h.pool {
 		if got.Status == x.Status && place(got) == place(x) && (got.sum == x.sum || !h.still && h.other(got, x) <= 2*h.drift) {
 			return false
@@ -183,9 +197,7 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 				return paid
 			}
 		}
-		for w := range a.values {
-			h.echo = h.echo || a.words()[w]
-		}
+		h.echo = a.shown() || b.shown() || c.shown()
 		for _, x := range []sent{a, b, c} {
 			h.learn(x)
 		}

@@ -769,24 +769,24 @@ func (r *Run) rest(ctx context.Context) {
 // same kind as u.
 func (r *Run) madeUp(u *url.URL) *url.URL {
 	dir, odd, ext, dot, slash := kind(u)
-	n := letters(12) + odd + ext
-	if dot {
-		n = "." + n
-	}
+	n := dot + letters(12) + odd + ext
 	if slash {
 		n += "/"
 	}
 	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: dir + n}
 }
 
-// kind is what a server may look at in a name without knowing it.
-func kind(u *url.URL) (dir, odd, ext string, dot, slash bool) {
+// kind is what a server may look at in a name without knowing it. Of a name
+// with a dot in front that is how it starts: many refuse all of ".ht".
+func kind(u *url.URL) (dir, odd, ext, dot string, slash bool) {
 	p, slash := strings.CutSuffix(u.Path, "/")
 	dir, name := path.Split(p)
 	if dir == "" {
 		dir = "/"
 	}
-	dot, ext = strings.HasPrefix(name, "."), path.Ext(strings.TrimPrefix(name, "."))
+	if ext = path.Ext(strings.TrimPrefix(name, ".")); strings.HasPrefix(name, ".") {
+		dot = name[:min(3, len(name))]
+	}
 	if len(ext) > 6 {
 		ext = ""
 	}
@@ -805,10 +805,7 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 	}
 	dir, odd, ext, dot, slash := kind(a.URL)
 	made := func() *Answer { return r.Client.Get(ctx, r.madeUp(a.URL)) }
-	key := a.URL.Host + dir + "|" + ext + "|" + odd
-	if dot {
-		key += "|dot"
-	}
+	key := a.URL.Host + dir + "|" + ext + "|" + odd + "|" + dot
 	if slash {
 		key += "|slash"
 	}

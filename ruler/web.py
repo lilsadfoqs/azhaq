@@ -130,8 +130,10 @@ def made_up(url, size=12):
     u = url.split("?")[0]
     slash = "/" if u.endswith("/") and urlsplit(u).path != "/" else ""
     base = u.rstrip("/").rsplit("/", 1)[0] if urlsplit(u).path not in ("", "/") else u.rstrip("/")
-    ext = re.search(r"\.[A-Za-z0-9]{1,5}$", urlsplit(u).path)
-    dot = "." if urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1].startswith(".") else ""
+    was = urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1]
+    ext = re.search(r"\.[A-Za-z0-9]{1,5}$", was[1:])
+    # Many servers refuse every name that starts with ".ht", there or not.
+    dot = was[:3] if was.startswith(".") else ""
     # The odd characters stay: a server may refuse any name that has them.
     odd = "".join(re.findall(r"%[0-9A-Fa-f]{2}|[^\w.~%-]", urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1]))
     name = dot + "".join(random.choice(string.ascii_lowercase) for _ in range(size)) + odd

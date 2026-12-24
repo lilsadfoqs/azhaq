@@ -156,3 +156,25 @@ func TestListenToABusyServer(t *testing.T) {
 		t.Errorf("%d of %d names heard", got, len(real))
 	}
 }
+
+// A page with keys that change at each ask still shows what a name was given.
+func TestListenShowsTheValue(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path != "/" {
+			http.NotFound(w, q)
+			return
+		}
+		if q.URL.Query().Has("return_to") {
+			w.Header().Set("Location", "/?next="+q.URL.Query().Get("return_to"))
+		}
+		fmt.Fprintf(w, "<form method=post><input name=csrf value='%s-%s-%s'><input name=who value='%s'></form>", letters(8), letters(8), letters(8), q.URL.Query().Get("username"))
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	var out bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&out), Names: Names(), Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	if n := strings.Count(out.String(), `"rule":"listen"`); n != 2 || !strings.Contains(out.String(), `"username"`) || !strings.Contains(out.String(), `"return_to"`) {
+		t.Errorf("%d names heard, not the 2 it shows\n%s", n, out.String())
+	}
+}
