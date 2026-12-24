@@ -34,7 +34,9 @@ type server struct {
 	// room is how many questions may be open: more while it answers, half
 	// when it does not.
 	room, open float64
-	free       *sync.Cond
+	// Lost questions had no answer in time; failed ones had one that says nothing.
+	asked, lost, failed int
+	free                *sync.Cond
 }
 
 // DNS asks several servers, each as fast as it answers.
@@ -124,33 +126,58 @@ func (s *server) ask(ctx context.Context, q dnsmessage.Question, wait time.Durat
 		s.room = min(s.room+1/s.room, 1000)
 	} else if ctx.Err() == nil {
 		s.room = max(s.room*0.98, 10)
+		s.lost++
 	}
+	s.asked++
 	s.free.Broadcast()
 	s.mu.Unlock()
 	return got
 }
 
 // Ask gives the first answer that says whether the name is there. Servers
-// that fail or refuse are passed over.
+// that fail or refuse are passed over; when all did, they get a rest.
 func (d *DNS) Ask(ctx context.Context, name string, kind dnsmessage.Type) Reply {
 	n, err := dnsmessage.NewName(name + ".")
 	if err != nil {
 		return Reply{}
 	}
 	at := d.freest()
-	for try := range 2 * len(d.servers) {
+	for try := range 3 * len(d.servers) {
+		if try > 0 && try%len(d.servers) == 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(d.Timeout / 8 << (2 * (try / len(d.servers)))):
+			}
+		}
 		if ctx.Err() != nil {
 			break
 		}
 		d.mu.Lock()
 		d.Asked++
 		d.mu.Unlock()
-		b := d.servers[(at+try)%len(d.servers)].ask(ctx, dnsmessage.Question{Name: n, Type: kind, Class: dnsmessage.ClassINET}, d.Timeout)
+		s := d.servers[(at+try)%len(d.servers)]
+		b := s.ask(ctx, dnsmessage.Question{Name: n, Type: kind, Class: dnsmessage.ClassINET}, d.Timeout)
 		if r := parse(b); r.OK {
 			return r
 		}
+		if b != nil {
+			s.mu.Lock()
+			s.failed++
+			s.mu.Unlock()
+		}
 	}
 	return Reply{}
+}
+
+// Load says how each server did.
+func (d *DNS) Load() map[string]map[string]int {
+	out := map[string]map[string]int{}
+	for _, s := range d.servers {
+		s.mu.Lock()
+		out[s.conn.RemoteAddr().String()] = map[string]int{"asked": s.asked, "lost": s.lost, "failed": s.failed}
+		s.mu.Unlock()
+	}
+	return out
 }
 
 func (d *DNS) freest() int {

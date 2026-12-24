@@ -64,7 +64,7 @@ func find(t *testing.T, a *Asker, words []string, servers ...string) (map[string
 		t.Fatal(err)
 	}
 	defer d.Close()
-	d.Timeout = 300 * time.Millisecond
+	d.Timeout = 80 * time.Millisecond
 	var mu sync.Mutex
 	got := map[string]Fact{}
 	r := &Run{DNS: d, Asker: a, Domain: "example.com", Words: words, Sources: 5 * time.Second, Emit: func(f Fact) {
@@ -93,7 +93,7 @@ func TestNames(t *testing.T) {
 		"gone.example.com": {"no.where.test"}, "to.example.com": {"edge.example.com", "203.0.113.9"}, "edge.example.com": {"203.0.113.9"},
 		"own.any.example.com": {"198.51.100.20"}, "own.pool.example.com": {"192.0.2.250"},
 	}
-	n := 0
+	n, shy := 0, map[string]int{}
 	var mu sync.Mutex
 	good := serve(t, func(name string, kind dnsmessage.Type) (dnsmessage.RCode, []string) {
 		switch {
@@ -116,6 +116,15 @@ func TestNames(t *testing.T) {
 				return 0, zone[name]
 			}
 			return 0, nil
+		case name == "mute.example.com":
+			return dnsmessage.RCodeServerFailure, nil
+		case strings.HasSuffix(name, ".shy.example.com") && kind == dnsmessage.TypeA:
+			mu.Lock()
+			defer mu.Unlock()
+			if shy[name]++; name != "x.shy.example.com" && shy[name] < 3 {
+				return dnsmessage.RCodeServerFailure, nil
+			}
+			return 0, []string{"198.51.100.11"}
 		case strings.HasSuffix(name, ".any.example.com") && kind == dnsmessage.TypeA:
 			return 0, []string{"198.51.100.10"}
 		case strings.HasSuffix(name, ".pool.example.com") && kind == dnsmessage.TypeA:
@@ -138,7 +147,7 @@ func TestNames(t *testing.T) {
 			if q.FormValue("page") == "1" {
 				io.WriteString(w, `gone.example.com <a href="?page=2">`)
 			} else {
-				io.WriteString(w, `*.any.example.com x.any.example.com own.any.example.com x.pool.example.com own.pool.example.com`)
+				io.WriteString(w, `*.any.example.com x.any.example.com own.any.example.com x.pool.example.com own.pool.example.com x.shy.example.com mute.example.com`)
 			}
 		case "/post":
 			b, _ := io.ReadAll(q.Body)
@@ -163,7 +172,7 @@ func TestNames(t *testing.T) {
 	}
 	a := &Asker{HTTP: web.Client(), List: list, Wait: time.Millisecond}
 	got, rules, r := find(t, a, []string{"www", "nothing"}, good, broken, silent.LocalAddr().String())
-	want := []string{"lead x.any.example.com", "lead x.pool.example.com", "name a.b.example.com", "name b.example.com", "name edge.example.com",
+	want := []string{"lead x.any.example.com", "lead x.pool.example.com", "lead x.shy.example.com", "name a.b.example.com", "name b.example.com", "name edge.example.com",
 		"name gone.example.com", "name host7.example.com", "name host9.example.com", "name mail.example.com", "name own.any.example.com",
 		"name own.pool.example.com", "name to.example.com", "name www.example.com"}
 	if k := kinds(got); !slices.Equal(k, want) {
@@ -174,6 +183,9 @@ func TestNames(t *testing.T) {
 	}
 	if rules["word"] != (Tally{Gave: 2, There: 1, Alone: 1}) || rules["reverse beside"].Alone != 1 {
 		t.Errorf("rules: %v", rules)
+	}
+	if r.Silent != 1 {
+		t.Errorf("%d names without an answer: %v", r.Silent, r.quiet)
 	}
 	if len(r.Bad) != 1 || r.Bad["refuses"] != "status 403" {
 		t.Errorf("not finished: %v", r.Bad)

@@ -48,6 +48,7 @@ type Run struct {
 	// Sources is how long to wait for others. A choice.
 	Sources time.Duration
 	Bad     map[string]string // sources that did not finish, and why
+	Silent  int               // names no server would say anything about
 
 	under *regexp.Regexp
 	mu    sync.Mutex
@@ -57,6 +58,7 @@ type Run struct {
 	nets  map[netip.Prefix]bool
 	zones map[string]*zone
 	wg    sync.WaitGroup
+	quiet map[string]string // names without an answer so far: rule
 	room  chan struct{}
 	open  atomic.Int64 // names being asked for that someone wrote down
 }
@@ -64,7 +66,7 @@ type Run struct {
 // Do finds until there is nothing more to follow.
 func (r *Run) Do(ctx context.Context) map[string]Tally {
 	r.under = regexp.MustCompile(`(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+` + regexp.QuoteMeta(r.Domain))
-	r.by, r.there = map[string]map[string]bool{}, map[string]bool{}
+	r.by, r.there, r.quiet = map[string]map[string]bool{}, map[string]bool{}, map[string]string{}
 	r.addrs, r.nets, r.zones = map[netip.Addr]bool{}, map[netip.Prefix]bool{}, map[string]*zone{}
 	r.room = make(chan struct{}, 1000)
 	r.records(ctx, r.Domain)
@@ -83,6 +85,16 @@ func (r *Run) Do(ctx context.Context) map[string]Tally {
 		}
 	})
 	r.wg.Wait()
+	// Once all is calm, those without an answer are asked again.
+	for last := 0; len(r.quiet) > 0 && len(r.quiet) != last && ctx.Err() == nil; {
+		again := r.quiet
+		last, r.quiet = len(again), map[string]string{}
+		for n, rule := range again {
+			r.ask(ctx, n, rule)
+		}
+		r.wg.Wait()
+	}
+	r.Silent = len(r.quiet)
 	out := map[string]Tally{}
 	for n, rules := range r.by {
 		for x := range rules {
@@ -131,6 +143,12 @@ func (r *Run) try(ctx context.Context, name, rule string) {
 	if seen || ctx.Err() != nil {
 		return
 	}
+	r.ask(ctx, name, rule)
+	_, up, _ := strings.Cut(name, ".")
+	r.try(ctx, up, "parent")
+}
+
+func (r *Run) ask(ctx context.Context, name, rule string) {
 	if rule != "word" {
 		r.open.Add(1)
 	}
@@ -141,25 +159,30 @@ func (r *Run) try(ctx context.Context, name, rule string) {
 		if rule != "word" {
 			r.open.Add(-1)
 		}
-		if a.There || len(a.Alias) > 0 {
-			r.met(ctx, name, rule, a)
+		if !a.OK || !r.met(ctx, name, rule, a) {
+			r.mu.Lock()
+			r.quiet[name] = rule
+			r.mu.Unlock()
 		}
 	})
-	_, up, _ := strings.Cut(name, ".")
-	r.try(ctx, up, "parent")
 }
 
-// met follows what a name that is there leads to.
-func (r *Run) met(ctx context.Context, name, rule string, a Reply) {
+// met follows what a name that is there leads to. It is false when nothing
+// could be said about its zone.
+func (r *Run) met(ctx context.Context, name, rule string, a Reply) bool {
 	if len(a.Addr) == 0 && len(a.Alias) == 0 {
-		return // only names below it
+		return true // not there, or only names below it
 	}
 	_, up, _ := strings.Cut(name, ".")
-	if !r.own(ctx, up, a) {
+	own, known := r.own(ctx, up, a)
+	if !known {
+		return false
+	}
+	if !own {
 		if rule != "word" {
 			r.Emit(Fact{Kind: "lead", Name: name, Addr: a.Addr, Alias: a.Alias, Rule: rule, Check: "dig +short " + name})
 		}
-		return
+		return true
 	}
 	r.mu.Lock()
 	r.there[name] = true
@@ -172,6 +195,7 @@ func (r *Run) met(ctx context.Context, name, rule string, a Reply) {
 	for _, x := range a.Addr {
 		r.reverse(ctx, x)
 	}
+	return true
 }
 
 // records reads what a name says about others: mail, name servers, notes.
@@ -224,8 +248,8 @@ func (r *Run) reverse(ctx context.Context, a netip.Addr) {
 
 // zone is what the names right under one name get when they are not there.
 type zone struct {
-	once  sync.Once
 	mu    sync.Mutex
+	known bool // enough made-up names had an answer
 	any   bool
 	addr  map[netip.Addr]bool
 	alias map[string]bool
@@ -240,16 +264,20 @@ func madeUp(n int) string {
 	return string(b)
 }
 
-// more asks n made-up names and says whether they showed anything new.
-func (z *zone) more(ctx context.Context, d *DNS, up string, n int) bool {
+// more asks n made-up names and says whether they showed anything new, and
+// whether enough of them had an answer.
+func (z *zone) more(ctx context.Context, d *DNS, up string, n int) (grew, enough bool) {
 	got := make([]Reply, n)
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Go(func() { got[i] = d.Look(ctx, madeUp(8+i%7)+"."+up) })
 	}
 	wg.Wait()
-	grew := false
+	said := 0
 	for _, a := range got {
+		if a.OK {
+			said++
+		}
 		if len(a.Addr) == 0 && len(a.Alias) == 0 {
 			continue
 		}
@@ -270,7 +298,8 @@ func (z *zone) more(ctx context.Context, d *DNS, up string, n int) bool {
 		grew = grew || fresh > 0
 		z.any = true
 	}
-	return grew
+	z.known = z.known || said >= 3
+	return grew, said >= 3
 }
 
 // like: the answer is one that a made-up name could have had.
@@ -303,7 +332,7 @@ func (z *zone) like(a Reply) bool {
 
 // own: the answer is the name's own. Where a zone answers any name, made-up
 // ones are asked until they show nothing new.
-func (r *Run) own(ctx context.Context, up string, a Reply) bool {
+func (r *Run) own(ctx context.Context, up string, a Reply) (own, known bool) {
 	r.mu.Lock()
 	z := r.zones[up]
 	if z == nil {
@@ -311,16 +340,22 @@ func (r *Run) own(ctx context.Context, up string, a Reply) bool {
 		r.zones[up] = z
 	}
 	r.mu.Unlock()
-	z.once.Do(func() { z.more(ctx, r.DNS, up, 4) })
 	z.mu.Lock()
 	defer z.mu.Unlock()
+	if !z.known {
+		z.more(ctx, r.DNS, up, 4)
+	}
 	if !z.any {
-		return true
+		return true, z.known
 	}
 	for !z.like(a) {
-		if !z.more(ctx, r.DNS, up, 8) {
-			return true
+		grew, ok := z.more(ctx, r.DNS, up, 8)
+		if !ok {
+			return false, false
+		}
+		if !grew {
+			return true, true
 		}
 	}
-	return false
+	return false, true
 }

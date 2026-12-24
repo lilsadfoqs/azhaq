@@ -135,8 +135,8 @@ func under(ctx context.Context, domain string, stdout, stderr io.Writer) error {
 	}}
 	rules := r.Do(ctx)
 	secs := int(time.Since(begin).Seconds())
-	line(map[string]any{"kind": "run", "target": "*." + domain, "questions": d.Asked, "seconds": secs, "found": map[string]int{"name": n, "lead": leads}, "rules": rules, "not_finished": r.Bad})
-	fmt.Fprintf(stderr, "*.%s: %d names, %d leads; %d questions in %ds; sources that did not finish: %d\n", domain, n, leads, d.Asked, secs, len(r.Bad))
+	line(map[string]any{"kind": "run", "target": "*." + domain, "questions": d.Asked, "seconds": secs, "found": map[string]int{"name": n, "lead": leads}, "rules": rules, "not_finished": r.Bad, "not_answered": r.Silent, "servers": d.Load()})
+	fmt.Fprintf(stderr, "*.%s: %d names, %d leads; %d questions in %ds; names without an answer: %d; sources that did not finish: %d\n", domain, n, leads, d.Asked, secs, r.Silent, len(r.Bad))
 	return ctx.Err()
 }
 
