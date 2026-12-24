@@ -38,8 +38,8 @@ var before = map[string]tally{
 	"known":              {Asked: 2959, Paid: 26},
 	"word":               {Asked: 52228, Paid: 97},
 	"rare":               {Asked: 31988, Paid: 18},
-	"word in directory":  {Asked: 9118},
-	"word beside static": {Asked: 12614},
+	"word in directory":  {Asked: 28413, Paid: 39},
+	"word beside static": {Asked: 14900},
 }
 
 const (
