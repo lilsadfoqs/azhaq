@@ -407,6 +407,11 @@ def told(facts):
 def verify(app, url, facts, panel_, out):
     with open(panel_) as f:
         p = json.load(f)
+    if (alive.died(facts) or {}).get("died") and "make" in APPS[app]:
+        try:  # what it held may be gone with it
+            APPS[app]["sign"](url)
+        except (RuntimeError, OSError, ValueError, KeyError):
+            APPS[app]["make"](url)
     mine, _ = told(facts)
     urls = {**p["urls"], **{a: u for a, (u, _, _) in mine.items()}}
     ask = Asker(APPS[app]["sign"](url))

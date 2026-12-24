@@ -52,7 +52,8 @@ jobs:
             for k in apps:slots params:listed hosts:groups; do
               l=$(grep -oP " ${k%:*}:\K[0-9,]+" <<< "$what") && echo "${k#*:}=[$l]" >> "$GITHUB_OUTPUT"
             done
-            echo "what=$(sed -E 's/:[0-9,]+//g' <<< "$what")" >> "$GITHUB_OUTPUT"
+            l=$(grep -oP " roles:\K[a-z,-]+" <<< "$what") && echo "signed=$(jq -Rc 'split(",")' <<< "$l")" >> "$GITHUB_OUTPUT"
+            echo "what=$(sed -E 's/:[0-9a-z,-]+//g' <<< "$what")" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-artifact@v7
         with:
