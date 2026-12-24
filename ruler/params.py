@@ -292,7 +292,9 @@ def verify(url, facts, panel_file, out):
                     k = key(j.get("method") or "GET", j["url"], n)
                     if k:
                         mine.add(k)
-                        real[k] = j["url"].split("?")[0]
+                        # Heard beside the names the address had: asked there.
+                        if j["rule"] == "listen" or k not in real:
+                            real[k] = j["url"] if j["rule"] == "listen" else j["url"].split("?")[0]
                         rule.setdefault(k, j["rule"])
                         if j.get("from"):
                             source.add(j["from"])

@@ -298,14 +298,14 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 	return paid
 }
 
+// tell gives the address as it was asked: a page may take a name only beside
+// the ones it had (?page=list).
 func (r *Run) tell(h *hearing, name, v string) bool {
-	u := *h.u
-	u.RawQuery = ""
 	check := "curl -sk '" + strings.ReplaceAll(h.u.String(), "'", "%27") + "'"
 	if h.method == "GET" {
 		check += " -G"
 	}
-	return r.Sink.Add(h.method+" "+Route(h.u)+" listens "+name, Fact{Kind: "param", URL: u.String(), Method: h.method, Params: []string{name}, Rule: "listen", Check: check + " --data-urlencode '" + name + "=" + v + "'"})
+	return r.Sink.Add(h.method+" "+Route(h.u)+" listens "+name, Fact{Kind: "param", URL: h.u.String(), Method: h.method, Params: []string{name}, Rule: "listen", Check: check + " --data-urlencode '" + name + "=" + v + "'"})
 }
 
 // singly queues the names of a page that refuses whoever asks with a name it

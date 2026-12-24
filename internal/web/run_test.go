@@ -885,3 +885,27 @@ func TestExact(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// A name that is only heard beside another is told with it.
+func TestListenBesideAnotherName(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch v := q.URL.Query(); {
+		case q.URL.Path != "/":
+			w.WriteHeader(404)
+		case v.Get("page") == "":
+			fmt.Fprint(w, `<title>start</title><a href="/?page=list">list</a>`)
+		case v.Get("debug") != "":
+			fmt.Fprint(w, "<title>list</title> with a trace of all that was done")
+		default:
+			fmt.Fprint(w, "<title>list</title> of things")
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: append(madeUpNames(300), "debug"), In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	if !strings.Contains(b.String(), `/?page=list","method":"GET","params":["debug"]`) {
+		t.Error(b.String())
+	}
+}
