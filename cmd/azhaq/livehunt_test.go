@@ -147,8 +147,8 @@ func TestRunStreamNamesEachListenerAsHuntDoes(t *testing.T) {
 			}
 		}
 	}
-	for _, need := range []string{"identification|127.0.0.1:" + strconv.Itoa(ssh) + "|openssh|8.2p1|version-only", "identification|127.0.0.1:" + strconv.Itoa(ftp) + "|vsftpd|3.0.3|version-only",
-		"identification|127.0.0.1:" + web.Listener.Addr().String()[len("127.0.0.1:"):] + "|nginx|1.18.0|version-only"} {
+	for _, need := range []string{"identification|127.0.0.1:" + strconv.Itoa(ssh) + "|openssh|8.2p1|named", "identification|127.0.0.1:" + strconv.Itoa(ftp) + "|vsftpd|3.0.3|named",
+		"identification|127.0.0.1:" + web.Listener.Addr().String()[len("127.0.0.1:"):] + "|nginx|1.18.0|named"} {
 		if streamed[need] == nil {
 			t.Errorf("no streamed %s in\n%s", need, strings.Join(gotKeys, "\n"))
 		}
@@ -187,7 +187,7 @@ func TestRunStreamIdentifiedTextLine(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, stderr)
 	}
-	want := "found  identified 127.0.0.1:" + strconv.Itoa(ssh) + "  OpenSSH 8.2p1 (version-only)"
+	want := "found  identified 127.0.0.1:" + strconv.Itoa(ssh) + "  OpenSSH 8.2p1 (named)"
 	if n := strings.Count(out, want); n != 1 {
 		t.Errorf("%d lines %q in\n%s", n, want, out)
 	}
@@ -281,7 +281,7 @@ func TestLiveHuntPrintsAListenerOnceAndAgainWhenItChanges(t *testing.T) {
 		t.Errorf("advisory_id of the lines %v, want none on the first and CVE-2000-1 on the version-read line", advisoryOf)
 	}
 	mu.Unlock()
-	if len(got) != 3 || !strings.Contains(got[0], "Redis 7 (version-only)") || !strings.Contains(got[1], "Redis 7.2.0 (version-only)") || !strings.Contains(got[2], "Redis 7.2.0 (version-read)") {
+	if len(got) != 3 || !strings.Contains(got[0], "Redis 7 (named)") || !strings.Contains(got[1], "Redis 7.2.0 (named)") || !strings.Contains(got[2], "Redis 7.2.0 (version-read)") {
 		t.Errorf("lines %q, want the version 7 line, the version 7.2.0 line and the version-read line, once each", got)
 	}
 }

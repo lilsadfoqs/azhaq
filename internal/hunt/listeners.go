@@ -2,6 +2,7 @@ package hunt
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/lilsadfoqs/azhaq/internal/advisory"
@@ -33,7 +34,7 @@ type Ident struct {
 	// these and counts the rest, and report -findings lists every one.
 	Next   []NextAdvisory `json:"next_advisories,omitempty"`
 	Others map[string]int `json:"other_advisories,omitempty"`
-	Label  string         `json:"label"` // proved, version-read, version-only or conditional: as report -findings says it
+	Label  string         `json:"label"` // proved, version-read, version-only, conditional or named: as report -findings says it
 	// Precondition is what a conditional top advisory waits on, with the
 	// words of the record it was read from; Settled what the run saw that
 	// answers one of the record's preconditions.
@@ -52,6 +53,9 @@ type Ident struct {
 	// another name on this listener (each with the version it stated, when that
 	// is not the row's): evidence on the row, not a row of its own.
 	DetectedBy []string `json:"detected_by,omitempty"`
+	// PageTitle is the title of the listener's root page, when it answered: what
+	// the page calls itself, beside the product a rule named.
+	PageTitle string `json:"page_title,omitempty"`
 	// NotTested is what the one read behind a row left untested.
 	NotTested string `json:"not_tested,omitempty"`
 }
@@ -101,6 +105,10 @@ func ListenerRows(ls []Listener, db string) []Row {
 	return out
 }
 
+// labelNamed is the label of an identification no advisory was matched with,
+// as report -findings writes it.
+const labelNamed = "named"
+
 // label scores, before the exploited and the score the advisory states.
 var listenerScore = map[string]int{"proved": 90, "version-read": 70, "version-only": 60, "conditional": 50}
 
@@ -127,6 +135,9 @@ func (l Listener) row(db string) Row {
 	}
 	if len(id.DetectedBy) > 0 {
 		named += "; also named by " + join(id.DetectedBy, 3)
+	}
+	if id.PageTitle != "" {
+		named += "; its root page is titled " + strconv.Quote(clip(id.PageTitle, 80))
 	}
 	rs := []Reason{{"identified", named}}
 	if id.AdvisoryID != "" {
@@ -165,6 +176,12 @@ func (l Listener) row(db string) Row {
 		rs = append(rs, Reason{"advisory", d})
 	} else if id.Kind == proof.TierFinding {
 		rs = append(rs, Reason{"read", id.Evidence})
+	} else if id.Label == labelNamed {
+		why := "no advisory matched"
+		if id.Version == "" {
+			why = "no advisory can be matched without a version"
+		}
+		rs = append(rs, Reason{labelNamed, why})
 	}
 	next := id.Command
 	if l.Proof != nil {

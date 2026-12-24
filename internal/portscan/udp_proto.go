@@ -119,6 +119,17 @@ func randBytes(n int) []byte {
 	return b
 }
 
+// fixedBytes fills a field the client may choose (a transaction id, a client
+// GUID, a salt) in a request over TCP, where it guards nothing: the same
+// question is then the same bytes, so a run knows it has asked it.
+func fixedBytes(n int) []byte {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte(i + 1)
+	}
+	return b
+}
+
 // dnsQuery asks for the NS records of the root, as dig . NS does.
 func dnsQuery() []byte {
 	q := append(randBytes(2), 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0)

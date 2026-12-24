@@ -257,3 +257,26 @@ func TestProgressLineNamesTheFirstProvedFinding(t *testing.T) {
 		t.Errorf("line %q names a finding before there is one", line)
 	}
 }
+
+// Each stage that names a DNS server hands it to the early reads again: it is
+// asked for its version once, and is one result.
+func TestEarlyVerifyAsksADNSServerOnceHoweverOftenItIsNamed(t *testing.T) {
+	egress.Reset()
+	t.Cleanup(egress.Reset)
+	m := []byte("\x01\x02\x85\x00\x00\x01\x00\x01\x00\x00\x00\x00\x07version\x04bind\x00\x00\x10\x00\x03" +
+		"\xc0\x0c\x00\x10\x00\x03\x00\x00\x00\x00\x00\x07\x069.18.1")
+	fx := newRedisFixture(t, string(append([]byte{0, byte(len(m))}, m...)))
+	raw, _ := json.Marshal(map[string]any{
+		"host": "127.0.0.1", "ip": "127.0.0.1",
+		"services": []map[string]any{{"port": fx.port, "service": "dns", "product": "ISC BIND", "version": "9.18.1"}},
+	})
+	row := types.StoredObservation{Observation: types.Observation{Collector: "azhaq-ports", Kind: "ports", Payload: raw}}
+	results, _, _ := earlyHold(t, []types.StoredObservation{row, row, row})
+	asked := 0
+	for _, r := range fx.requests() {
+		asked += strings.Count(r, "version\x04bind")
+	}
+	if asked != 1 || len(results) != 1 {
+		t.Errorf("asked %d times, %d results, want 1 and 1", asked, len(results))
+	}
+}

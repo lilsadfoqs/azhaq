@@ -173,9 +173,10 @@ func dnsTCPRead(r []byte, o *Open) bool {
 	return true
 }
 
-// versionBindQuery asks for the TXT record version.bind in class CHAOS.
+// versionBindQuery asks for the TXT record version.bind in class CHAOS, over
+// TCP only.
 func versionBindQuery() []byte {
-	q := append(randBytes(2), 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0)
+	q := append(fixedBytes(2), 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0)
 	for _, l := range []string{"version", "bind"} {
 		q = append(append(q, byte(len(l))), l...)
 	}
