@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -200,5 +201,61 @@ func TestGuessesStartWhereTheyPay(t *testing.T) {
 	}
 	if rules["word in directory"].Asked != 2 || rules["word beside static"].Asked != 2 {
 		t.Errorf("rules: %v", rules)
+	}
+}
+
+func refs(l []Lead) string {
+	var s []string
+	for _, x := range l {
+		s = append(s, x.Ref)
+	}
+	return strings.Join(s, " ")
+}
+
+func TestReadScriptMissesNoString(t *testing.T) {
+	b := `x={name:"OpenAPI 3.0 JSON",path:"/api-json",subs:[{name:"it's here",path:'/docs'}]},h=/["']/.test(a),y("a",{href:"/api/secrets",children:"x"}),fetch("\/v1\/users"),"text/html","a//b"`
+	if got := refs(readScript([]byte(b))); got != "/api-json /docs /api/secrets /v1/users" {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestReadScriptFillsNamesIn(t *testing.T) {
+	b := "(e=>{e.Users=\"/api/users\",e.Two=\"/a\"})(k),k.Two='/b';get(`${k.Users}/ldap?query=${q}`);get(`${k.Two}/c`);get(`${window.location.origin}/api/list`);get(`${host}/x`)"
+	if got := refs(readScript([]byte(b))); got != "/api/users /a /b /api/users/ldap?query=${q} /api/list" {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestMentions(t *testing.T) {
+	got := refs(mentions("Copy `./config/config.inc.php.dist` to config/app.php, open /hackable/uploads/ and/or index.php. See e.g. version 1.2 at 10:30, https://example.com/a"))
+	if got != "./config/config.inc.php.dist config/app.php /hackable/uploads/ and/or index.php" {
+		t.Errorf("%s", got)
+	}
+}
+
+// Pages that are one page however they look, and pages that are two although
+// they are as long as each other.
+func TestOnePageOrTwo(t *testing.T) {
+	var asked atomic.Int64
+	h := func(w http.ResponseWriter, q *http.Request) {
+		n := asked.Add(1)
+		name := strings.Trim(q.URL.Path, "/")
+		switch {
+		case name == "same-length":
+			fmt.Fprint(w, "<h1>manual</h1> of every call this server takes in its second version")
+		case strings.HasPrefix(name, "json/"):
+			w.Header().Set("Content-Type", "application/json")
+			if name == "json/real" {
+				fmt.Fprint(w, `{"message":"id is required"}`)
+				return
+			}
+			fmt.Fprint(w, `{"message":"no such call"}`)
+		default:
+			fmt.Fprintf(w, "<h1>%s</h1> welcome, it is %d:%02d and your token is %x%x: nothing was found here today", strings.ToUpper(name), n, n, n*7919, n*104729)
+		}
+	}
+	got, _, _ := facts(t, http.HandlerFunc(h), []string{"same-length", "admin", "e", "welcome", "json/real", "json/other"})
+	if fmt.Sprint(got["route"]) != "[/ /json/real /same-length]" {
+		t.Errorf("%v", got["route"])
 	}
 }

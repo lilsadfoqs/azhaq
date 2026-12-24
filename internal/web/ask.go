@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,10 +26,9 @@ type Answer struct {
 	Type     string
 	Location string
 
-	sum  [32]byte // of the body
-	size int      // of the body without the name asked for
-	bare [32]byte // of the same
-	loc  string   // Location without the name asked for
+	sum  [32]byte
+	once sync.Once
+	set  map[string]bool
 }
 
 // Client asks at a pace, and slows down when the target says so.
@@ -129,32 +129,71 @@ func (c *Client) get(ctx context.Context, u *url.URL) *Answer {
 	a.Body, _ = io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	a.Status, a.Header, a.Location = resp.StatusCode, resp.Header, resp.Header.Get("Location")
 	a.Type, _, _ = strings.Cut(strings.ToLower(resp.Header.Get("Content-Type")), ";")
-	a.measure()
+	a.sum = sha256.Sum256(a.Body)
 	return a
 }
 
-// measure takes the name asked for out of the answer, so that a page that
-// repeats it looks the same for every name.
-func (a *Answer) measure() {
-	body, loc := a.Body, a.Location
+// name is what was asked for last in the path.
+func (a *Answer) name() string {
 	p := strings.TrimSuffix(a.URL.Path, "/")
-	name := p[strings.LastIndexByte(p, '/')+1:]
-	for _, n := range []string{name, url.PathEscape(name)} {
-		if n != "" {
-			body, loc = bytes.ReplaceAll(body, []byte(n), nil), strings.ReplaceAll(loc, n, "")
-		}
-	}
-	a.sum, a.size, a.bare, a.loc = sha256.Sum256(a.Body), len(body), sha256.Sum256(body), loc
+	return p[strings.LastIndexByte(p, '/')+1:]
 }
 
-// like says whether two answers are one page: the same status and Location,
-// and the same text or nearly the same length. Both are looked at with and
-// without the name asked for: a name as short as "e" is all over any page, and
-// taking it out would make one page look like another.
-func (a *Answer) like(b *Answer) bool {
-	if a.Status != b.Status || a.loc != b.loc && a.Location != b.Location {
+var reWord = regexp.MustCompile(`[A-Za-z]{2,}`)
+
+// words is the set of words of an answer, without those of the name asked
+// for: many pages repeat it.
+func (a *Answer) words() map[string]bool {
+	a.once.Do(func() {
+		a.set = map[string]bool{}
+		for _, w := range reWord.FindAll(a.Body[:min(len(a.Body), 1<<18)], -1) {
+			a.set[strings.ToLower(string(w))] = true
+		}
+		for _, w := range reWord.FindAllString(a.name(), -1) {
+			delete(a.set, strings.ToLower(w))
+		}
+	})
+	return a.set
+}
+
+// goes says where an answer sends, without the name asked for.
+func (a *Answer) goes() string {
+	loc := a.Location
+	if n := a.name(); n != "" {
+		loc = strings.ReplaceAll(strings.ReplaceAll(loc, n, ""), url.PathEscape(n), "")
+	}
+	return loc
+}
+
+func (a *Answer) binary() bool { return bytes.IndexByte(a.Body[:min(len(a.Body), 512)], 0) >= 0 }
+
+// apart counts the words that one of two answers has and the other has not.
+func apart(a, b map[string]bool) (n int) {
+	for w := range a {
+		if !b[w] {
+			n++
+		}
+	}
+	for w := range b {
+		if !a[w] {
+			n++
+		}
+	}
+	return n
+}
+
+// like says whether two answers are one page, given how many words differ
+// between two answers that are known to be one.
+func (a *Answer) like(b *Answer, drift int) bool {
+	if a.Status != b.Status || a.goes() != b.goes() && a.Location != b.Location {
 		return false
 	}
-	near := func(m, n int) bool { return max(m-n, n-m) <= max(16, max(m, n)/50) }
-	return a.sum == b.sum || a.bare == b.bare || near(len(a.Body), len(b.Body)) || near(a.size, b.size)
+	if a.sum == b.sum {
+		return true
+	}
+	if a.binary() || b.binary() {
+		return a.binary() == b.binary() && len(a.Body) == len(b.Body)
+	}
+	const slack = 2 // words; a choice
+	return apart(a.words(), b.words()) <= 2*drift+slack
 }

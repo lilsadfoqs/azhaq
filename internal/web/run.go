@@ -102,8 +102,9 @@ type Run struct {
 }
 
 type sibling struct {
-	once sync.Once
-	a, b *Answer
+	once  sync.Once
+	a, b  *Answer
+	drift int
 }
 
 // Do runs until nothing is left to ask or ctx ends, and returns what each
@@ -297,7 +298,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	guess := q.rule == "parent" || before[q.rule].Asked > 0
 	if real && guess {
 		again := r.Client.Get(ctx, q.u) // a guess has to answer twice
-		real = a.like(again)
+		real = again.Status == a.Status && again.goes() == a.goes()
 	}
 	if !real && q.rule == "parent" && !strings.HasSuffix(q.u.Path, "/") && a.Status != 0 {
 		v := *q.u
@@ -417,8 +418,11 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 		r.beside[key] = s
 	}
 	r.mu.Unlock()
-	s.once.Do(func() { s.a, s.b = made(), made() })
-	return ctx.Err() == nil && !a.like(s.a) && !a.like(s.b)
+	s.once.Do(func() {
+		s.a, s.b = made(), made()
+		s.drift = apart(s.a.words(), s.b.words())
+	})
+	return ctx.Err() == nil && !a.like(s.a, s.drift) && !a.like(s.b, s.drift)
 }
 
 // address is one spelling of an address, for asking it once.

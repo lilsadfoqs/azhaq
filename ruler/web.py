@@ -95,29 +95,30 @@ class Asker:
         except urllib.error.HTTPError as e:
             return self.shape(url, e.code, e.headers, e.read(1 << 21))
         except Exception:  # noqa: BLE001 - no answer is an answer here
-            return (0, 0, "", "", 0, "", "")
+            return (0, "", "", frozenset())
 
     @staticmethod
     def shape(url, status, headers, body):
-        # The name asked for is taken out of what comes back, so that a page
-        # that repeats it does not look different for every name.
         name = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
-        loc = (headers.get("Location") or "")
-        whole = (len(body), hashlib.sha256(body).hexdigest()[:16], loc)
+        loc, own = headers.get("Location") or "", {w.lower() for w in re.findall(r"[A-Za-z]+", unquote(name))}
         for n in {name, unquote(name)} - {""}:
-            body, loc = body.replace(n.encode(), b""), loc.replace(n, "")
-        return (status, len(body), hashlib.sha256(body).hexdigest()[:16], loc) + whole
+            loc = loc.replace(n, "")
+        words = {w.lower() for w in re.findall(r"[A-Za-z]+", body[:1 << 18].decode("latin-1"))} - own
+        return (status, loc, hashlib.sha256(body).hexdigest(), frozenset(words))
 
 
-def same(a, b):
-    """One page: with or without the name asked for, since a name as short as
-    "e" is all over any page and taking it out changes the page."""
-    if a[0] != b[0] or a[3] != b[3] and a[6] != b[6]:
-        return False
+def near(a, b):
+    """How much of their words two answers share, 0 to 1; the name asked for
+    is no word of either."""
+    if a[2] == b[2] or not a[3] and not b[3]:
+        return 1.0
+    return len(a[3] & b[3]) / len(a[3] | b[3])
 
-    def near(m, n):
-        return abs(m - n) <= max(16, 0.02 * max(m, n))
-    return a[2] == b[2] or a[5] == b[5] or near(a[1], b[1]) or near(a[4], b[4])
+
+def same(a, b, usual=1.0):
+    """One page: they share about as much as two answers that are one page do
+    (a tenth less is allowed, a choice)."""
+    return a[:2] == b[:2] and near(a, b) >= usual - 0.1
 
 
 def made_up(url, size=12):
@@ -133,8 +134,9 @@ def made_up(url, size=12):
 def judge(ask, url):
     first, a, b, second = ask(url), ask(made_up(url)), ask(made_up(url)), ask(url)
     root = urlsplit(url).path in ("", "/")
-    ok = first[0] not in (0, 404, 410) and same(first, second) and (root or not same(first, a) and not same(first, b))
-    return {"status": first[0], "confirmed": ok, "location": first[3]}
+    usual = near(a, b)
+    ok = first[0] not in (0, 404, 410) and same(first, second, min(usual, 0.9)) and (root or not same(first, a, usual) and not same(first, b, usual))
+    return {"status": first[0], "confirmed": ok, "location": first[1]}
 
 
 def verify(url, facts, out, rate=RATE):

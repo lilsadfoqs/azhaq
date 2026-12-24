@@ -22,7 +22,7 @@ type Lead struct {
 }
 
 var (
-	reQuoted  = regexp.MustCompile("[\"'`]([^\"'`\\s<>\\\\]{1,300})[\"'`]")
+	reMention = regexp.MustCompile(`[\w./~%-]*[\w~%-]/[\w./~%-]*[\w/]|[\w~%-]+\.\w{2,5}\b`)
 	reURL     = regexp.MustCompile(`https?://[^\s"'<>()\\` + "`" + `]+`)
 	reAttr    = regexp.MustCompile(`(?i)\b(?:href|src|action)\s*=\s*["']?([^"'\s>]+)`)
 	reCSS     = regexp.MustCompile(`(?i)url\(\s*["']?([^"')]+)`)
@@ -33,6 +33,8 @@ var (
 	rePath    = regexp.MustCompile(`^(?:\.{0,2}/)?[\w~%@:.{}$*-]+(?:/[\w~%@:.,;{}$*+!=-]*)+(?:\?[^\s]*)?$`)
 	reMIME    = regexp.MustCompile(`^(?:application|audio|font|image|message|model|multipart|text|video)/[\w.+*-]+$`)
 	reHole    = regexp.MustCompile(`\$?\{[^}/]*\}|/:\w+|\*`)
+	reConst   = regexp.MustCompile("\\b(\\w+)\\s*[:=]\\s*[\"'`](/[\\w./~-]*|https?://[\\w.:/~-]+)[\"'`]")
+	reLeading = regexp.MustCompile(`^\$\{(?:[\w$]+\.)*([\w$]+)\}`)
 	reRefresh = regexp.MustCompile(`(?i)url\s*=\s*['"]?([^'"\s;]+)`)
 )
 
@@ -101,21 +103,66 @@ func read(a *Answer) (leads []Lead, title string) {
 		l, title = readHTML(b)
 		leads = append(leads, l...)
 	}
+	if strings.HasPrefix(a.Type, "text/") && !strings.Contains(a.Type, "css") && !strings.Contains(a.Type, "javascript") && bytes.IndexByte(head, '<') != 0 {
+		leads = append(leads, mentions(string(b))...)
+	}
 	for _, m := range reURL.FindAll(b, -1) {
 		add("text", strings.TrimRight(html.UnescapeString(string(m)), ".,;:!"))
 	}
 	return leads, title
 }
 
+// readScript reads the strings of a script. Which quote opens a string and
+// which closes one is not worked out (a pattern or a comment may hold one), so
+// each is taken as an opening one: the text between two strings is no address.
 func readScript(b []byte) (leads []Lead) {
-	for _, m := range reQuoted.FindAllSubmatch(b, -1) {
-		s := string(m[1])
+	const longest = 300
+	named := map[string]string{} // the paths a script gives a name, "" when a name has two
+	for _, m := range reConst.FindAllSubmatch(b, -1) {
+		k, v := string(m[1]), string(m[2])
+		if old, ok := named[k]; ok && old != v {
+			v = ""
+		}
+		named[k] = v
+	}
+	for i, q := range b {
+		if q != '"' && q != '\'' && q != '`' {
+			continue
+		}
+		rest := b[i+1 : min(len(b), i+1+longest)]
+		n := bytes.IndexByte(rest, q)
+		if n < 1 || bytes.ContainsAny(rest[:n], " \t\r\n<>\"'`") {
+			continue
+		}
+		s := strings.ReplaceAll(string(rest[:n]), `\/`, "/")
+		if strings.ContainsRune(s, '\\') {
+			continue
+		}
+		if m := reLeading.FindStringSubmatch(s); m != nil {
+			v := named[m[1]]
+			if v == "" && m[1] != "origin" {
+				continue
+			}
+			s = strings.TrimSuffix(v, "/") + s[len(m[0]):]
+		}
 		if reMIME.MatchString(s) || strings.Contains(s, "//") && !strings.Contains(s, "://") {
 			continue
 		}
 		if strings.HasPrefix(s, "/") && len(s) > 1 && s[1] != '/' || rePage.MatchString(s) || rePath.MatchString(s) {
 			leads = append(leads, Lead{Ref: s, Rule: "script"})
 		}
+	}
+	return leads
+}
+
+// mentions reads the paths that plain words name, as a manual does. A name
+// without a directory counts only with the ending of a page.
+func mentions(s string) (leads []Lead) {
+	for _, m := range reMention.FindAllString(s, -1) {
+		if strings.Contains(m, "//") || reMIME.MatchString(m) || !strings.Contains(m, "/") && !rePage.MatchString(m) {
+			continue
+		}
+		leads = append(leads, Lead{Ref: m, Rule: "mention"})
 	}
 	return leads
 }
@@ -143,6 +190,8 @@ func readHTML(b []byte) (leads []Lead, title string) {
 			}
 			if inScript {
 				leads = append(leads, readScript([]byte(t.Data))...)
+			} else {
+				leads = append(leads, mentions(t.Data)...)
 			}
 		case html.CommentToken:
 			for _, m := range reAttr.FindAllStringSubmatch(t.Data, -1) {
