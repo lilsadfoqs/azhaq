@@ -1,0 +1,935 @@
+{
+"commit": "9b90d4276f84feed6333286afeb7e1250379a1da",
+"machines": [
+{
+"id": "jenkins--CVE-2018-1000861",
+"path": "jenkins/CVE-2018-1000861",
+"product": "Jenkins",
+"family": "jenkins",
+"version": "2.138",
+"main": "jenkins",
+"ready": 8080,
+"wait": 90
+},
+{
+"id": "tomcat--CVE-2020-1938",
+"path": "tomcat/CVE-2020-1938",
+"product": "Apache Tomcat",
+"family": "tomcat",
+"version": "9.0.30",
+"main": "tomcat",
+"ready": 8080,
+"wait": 40
+},
+{
+"id": "mysql--CVE-2012-2122",
+"path": "mysql/CVE-2012-2122",
+"product": "MySQL",
+"family": "mysql",
+"version": "5.5.23",
+"main": "mysql",
+"ready": 3306,
+"wait": 30
+},
+{
+"id": "ntopng--CVE-2021-28073",
+"path": "ntopng/CVE-2021-28073",
+"product": "ntopng",
+"family": "ntopng",
+"version": "4.2",
+"main": "ntopng",
+"ready": 3000,
+"wait": 40
+},
+{
+"id": "opentsdb--CVE-2020-35476",
+"path": "opentsdb/CVE-2020-35476",
+"product": "OpenTSDB",
+"family": "opentsdb",
+"version": "2.4.0",
+"main": "opentsdb",
+"ready": 4242,
+"wait": 60
+},
+{
+"id": "nexus--CVE-2020-10199",
+"path": "nexus/CVE-2020-10199",
+"product": "Sonatype Nexus Repository",
+"family": "nexus",
+"version": "3.21.1",
+"main": "web",
+"ready": 8081,
+"wait": 240
+},
+{
+"id": "elasticsearch--CVE-2014-3120",
+"path": "elasticsearch/CVE-2014-3120",
+"product": "Elasticsearch",
+"family": "elasticsearch",
+"version": "1.1.1",
+"main": "es",
+"ready": 9200,
+"wait": 60
+},
+{
+"id": "grafana--admin-ssrf",
+"path": "grafana/admin-ssrf",
+"product": "Grafana",
+"family": "grafana",
+"version": "8.5.4",
+"main": "web",
+"ready": 3000,
+"wait": 30
+},
+{
+"id": "goahead--CVE-2017-17562",
+"path": "goahead/CVE-2017-17562",
+"product": "GoAhead embedded web server",
+"family": "goahead",
+"version": "3.6.4",
+"main": "web",
+"ready": 80,
+"wait": 10
+},
+{
+"id": "java--rmi-registry-bind-deserialization",
+"path": "java/rmi-registry-bind-deserialization",
+"product": "Java RMI registry",
+"family": "java-rmi",
+"version": "8u131",
+"main": "rmi",
+"ready": 1099,
+"wait": 15
+},
+{
+"id": "jupyter--notebook-rce",
+"path": "jupyter/notebook-rce",
+"product": "Jupyter Notebook",
+"family": "jupyter",
+"version": "5.2.2",
+"main": "web",
+"ready": 8888,
+"wait": 30
+},
+{
+"id": "activemq--CVE-2024-32114",
+"path": "activemq/CVE-2024-32114",
+"product": "Apache ActiveMQ",
+"family": "activemq",
+"version": "6.1.1",
+"main": "activemq",
+"ready": 8161,
+"wait": 60
+},
+{
+"id": "opensmtpd--CVE-2020-7247",
+"path": "opensmtpd/CVE-2020-7247",
+"product": "OpenSMTPD",
+"family": "opensmtpd",
+"version": "6.6.1p1",
+"main": "smtpd",
+"ready": 25,
+"wait": 10
+},
+{
+"id": "hertzbeat--CVE-2024-42323",
+"path": "hertzbeat/CVE-2024-42323",
+"product": "Apache HertzBeat",
+"family": "hertzbeat",
+"version": "1.4.4",
+"main": "hertzbeat",
+"ready": 1157,
+"wait": 90
+},
+{
+"id": "openfire--CVE-2023-32315",
+"path": "openfire/CVE-2023-32315",
+"product": "Openfire admin console",
+"family": "openfire",
+"version": "4.7.4",
+"main": "web",
+"ready": 9090,
+"wait": 90
+},
+{
+"id": "owncloud--CVE-2023-49103",
+"path": "owncloud/CVE-2023-49103",
+"product": "ownCloud",
+"family": "owncloud",
+"version": "10.12.1",
+"main": "owncloud",
+"ready": 8080,
+"wait": 120
+},
+{
+"id": "uwsgi--unacc",
+"path": "uwsgi/unacc",
+"product": "uWSGI behind nginx",
+"family": "uwsgi",
+"version": "2.0.17",
+"main": "nginx",
+"ready": 80,
+"wait": 20
+},
+{
+"id": "solr--CVE-2019-17558",
+"path": "solr/CVE-2019-17558",
+"product": "Apache Solr",
+"family": "solr",
+"version": "8.2.0",
+"main": "solr",
+"ready": 8983,
+"wait": 60
+},
+{
+"id": "pgadmin--CVE-2022-4223",
+"path": "pgadmin/CVE-2022-4223",
+"product": "pgAdmin 4",
+"family": "pgadmin",
+"version": "6.16",
+"main": "web",
+"ready": 5050,
+"wait": 60
+},
+{
+"id": "php--8.1-backdoor",
+"path": "php/8.1-backdoor",
+"product": "PHP 8.1.0-dev",
+"family": "php-dev",
+"version": "8.1.0-dev",
+"main": "web",
+"ready": 80,
+"wait": 15
+},
+{
+"id": "elfinder--CVE-2021-32682",
+"path": "elfinder/CVE-2021-32682",
+"product": "elFinder",
+"family": "elfinder",
+"version": "2.1.58",
+"main": "web",
+"ready": 80,
+"wait": 20
+},
+{
+"id": "flask--ssti",
+"path": "flask/ssti",
+"product": "Flask",
+"family": "flask",
+"version": "1.1.1",
+"main": "web",
+"ready": 8000,
+"wait": 20
+},
+{
+"id": "postgres--CVE-2018-1058",
+"path": "postgres/CVE-2018-1058",
+"product": "PostgreSQL",
+"family": "postgres",
+"version": "9.6.7",
+"main": "postgres",
+"ready": 5432,
+"wait": 20
+},
+{
+"id": "php--CVE-2012-1823",
+"path": "php/CVE-2012-1823",
+"product": "PHP (CGI mode)",
+"family": "php",
+"version": "5.4.1",
+"main": "php",
+"ready": 80,
+"wait": 15
+},
+{
+"id": "flink--CVE-2020-17518",
+"path": "flink/CVE-2020-17518",
+"product": "Apache Flink",
+"family": "flink",
+"version": "1.11.2",
+"main": "flink",
+"ready": 8081,
+"wait": 60
+},
+{
+"id": "neo4j--CVE-2021-34371",
+"path": "neo4j/CVE-2021-34371",
+"product": "Neo4j",
+"family": "neo4j",
+"version": "3.4.18",
+"main": "web",
+"ready": 7474,
+"wait": 60
+},
+{
+"id": "nginx--CVE-2017-7529",
+"path": "nginx/CVE-2017-7529",
+"product": "nginx",
+"family": "nginx",
+"version": "1.13.2",
+"main": "nginx",
+"ready": 8080,
+"wait": 10
+},
+{
+"id": "jetty--CVE-2021-28164",
+"path": "jetty/CVE-2021-28164",
+"product": "Eclipse Jetty",
+"family": "jetty",
+"version": "9.4.37",
+"main": "web",
+"ready": 8080,
+"wait": 40
+},
+{
+"id": "supervisor--CVE-2017-11610",
+"path": "supervisor/CVE-2017-11610",
+"product": "Supervisor",
+"family": "supervisor",
+"version": "3.3.2",
+"main": "web",
+"ready": 9001,
+"wait": 15
+},
+{
+"id": "spark--unacc",
+"path": "spark/unacc",
+"product": "Apache Spark standalone",
+"family": "spark",
+"version": "2.3.1",
+"main": "master",
+"ready": 8080,
+"wait": 60
+},
+{
+"id": "phpmyadmin--CVE-2016-5734",
+"path": "phpmyadmin/CVE-2016-5734",
+"product": "phpMyAdmin",
+"family": "phpmyadmin",
+"version": "4.4.15.6",
+"main": "web",
+"ready": 80,
+"wait": 60
+},
+{
+"id": "joomla--CVE-2015-8562",
+"path": "joomla/CVE-2015-8562",
+"product": "Joomla!",
+"family": "joomla",
+"version": "3.4.5",
+"main": "web",
+"ready": 80,
+"wait": 90
+},
+{
+"id": "gradio--CVE-2024-1561",
+"path": "gradio/CVE-2024-1561",
+"product": "Gradio",
+"family": "gradio",
+"version": "4.12.0",
+"main": "web",
+"ready": 7860,
+"wait": 40
+},
+{
+"id": "inetutils--CVE-2026-24061",
+"path": "inetutils/CVE-2026-24061",
+"product": "GNU inetutils telnetd",
+"family": "inetutils",
+"version": "2.5",
+"main": "telnetd",
+"ready": 23,
+"wait": 10
+},
+{
+"id": "shiro--CVE-2016-4437",
+"path": "shiro/CVE-2016-4437",
+"product": "Apache Shiro",
+"family": "shiro",
+"version": "1.2.4",
+"main": "web",
+"ready": 8080,
+"wait": 60
+},
+{
+"id": "rails--CVE-2018-3760",
+"path": "rails/CVE-2018-3760",
+"product": "Ruby on Rails",
+"family": "rails",
+"version": "5.0.7",
+"main": "web",
+"ready": 3000,
+"wait": 40
+},
+{
+"id": "adminer--CVE-2021-21311",
+"path": "adminer/CVE-2021-21311",
+"product": "Adminer",
+"family": "adminer",
+"version": "4.7.8",
+"main": "web",
+"ready": 80,
+"wait": 15
+},
+{
+"id": "spring--CVE-2022-22947",
+"path": "spring/CVE-2022-22947",
+"product": "Spring Cloud Gateway",
+"family": "spring",
+"version": "3.1.0",
+"main": "spring",
+"ready": 8080,
+"wait": 60
+},
+{
+"id": "rocketmq--CVE-2023-37582",
+"path": "rocketmq/CVE-2023-37582",
+"product": "Apache RocketMQ name server",
+"family": "rocketmq",
+"version": "5.1.0",
+"main": "namesrv",
+"ready": 9876,
+"wait": 60
+},
+{
+"id": "apache-cxf--CVE-2024-28752",
+"path": "apache-cxf/CVE-2024-28752",
+"product": "Apache CXF",
+"family": "cxf",
+"version": "3.2.14",
+"main": "cxf",
+"ready": 8080,
+"wait": 40
+},
+{
+"id": "elasticsearch--CVE-2015-1427",
+"path": "elasticsearch/CVE-2015-1427",
+"product": "Elasticsearch",
+"family": "elasticsearch",
+"version": "1.4.2",
+"main": "es",
+"ready": 9200,
+"wait": 60
+},
+{
+"id": "h2database--CVE-2018-10054",
+"path": "h2database/CVE-2018-10054",
+"product": "H2 Database console (Spring app)",
+"family": "h2",
+"version": "1.4.197",
+"main": "web",
+"ready": 8080,
+"wait": 60
+},
+{
+"id": "grafana--CVE-2021-43798",
+"path": "grafana/CVE-2021-43798",
+"product": "Grafana",
+"family": "grafana",
+"version": "8.2.6",
+"main": "web",
+"ready": 3000,
+"wait": 30
+},
+{
+"id": "nginx-ui--CVE-2026-27944",
+"path": "nginx-ui/CVE-2026-27944",
+"product": "Nginx UI",
+"family": "nginx-ui",
+"version": "2.3.2",
+"main": "web",
+"ready": 9000,
+"wait": 30
+},
+{
+"id": "laravel--CVE-2021-3129",
+"path": "laravel/CVE-2021-3129",
+"product": "Laravel (Ignition)",
+"family": "laravel",
+"version": "8.4.2",
+"main": "web",
+"ready": 80,
+"wait": 30
+},
+{
+"id": "xxl-job--unacc",
+"path": "xxl-job/unacc",
+"product": "XXL-JOB",
+"family": "xxl-job",
+"version": "2.2.0",
+"main": "admin",
+"ready": 8080,
+"wait": 120
+},
+{
+"id": "grafana--CVE-2024-9264",
+"path": "grafana/CVE-2024-9264",
+"product": "Grafana",
+"family": "grafana",
+"version": "11.0.0",
+"main": "grafana",
+"ready": 3000,
+"wait": 30
+},
+{
+"id": "couchdb--CVE-2022-24706",
+"path": "couchdb/CVE-2022-24706",
+"product": "Apache CouchDB",
+"family": "couchdb",
+"version": "3.2.1",
+"main": "couchdb",
+"ready": 5984,
+"wait": 40
+},
+{
+"id": "aria2--rce",
+"path": "aria2/rce",
+"product": "aria2 (RPC exposed)",
+"family": "aria2",
+"version": "1.18.8",
+"main": "aria2",
+"ready": 6800,
+"wait": 10
+},
+{
+"id": "celery--celery3_redis_unauth",
+"path": "celery/celery3_redis_unauth",
+"product": "Redis (Celery 3 broker)",
+"family": "redis",
+"version": "latest",
+"main": "redis",
+"ready": 6379,
+"wait": 10
+},
+{
+"id": "fastjson--1.2.24-rce",
+"path": "fastjson/1.2.24-rce",
+"product": "Fastjson (Spring Boot app)",
+"family": "fastjson",
+"version": "1.2.24",
+"main": "web",
+"ready": 8090,
+"wait": 40
+},
+{
+"id": "libssh--CVE-2018-10933",
+"path": "libssh/CVE-2018-10933",
+"product": "libssh server",
+"family": "libssh",
+"version": "0.8.1",
+"main": "sshd",
+"ready": 22,
+"wait": 10
+},
+{
+"id": "superset--CVE-2023-27524",
+"path": "superset/CVE-2023-27524",
+"product": "Apache Superset",
+"family": "superset",
+"version": "2.0.1",
+"main": "web",
+"ready": 8088,
+"wait": 120
+},
+{
+"id": "php--fpm",
+"path": "php/fpm",
+"product": "PHP-FPM (FastCGI exposed)",
+"family": "php-fpm",
+"version": "7.1.3",
+"main": "php",
+"ready": 9000,
+"wait": 15
+},
+{
+"id": "thinkphp--5-rce",
+"path": "thinkphp/5-rce",
+"product": "ThinkPHP",
+"family": "thinkphp",
+"version": "5.0.20",
+"main": "web",
+"ready": 80,
+"wait": 30
+},
+{
+"id": "openssl--CVE-2014-0160",
+"path": "openssl/CVE-2014-0160",
+"product": "nginx with OpenSSL 1.0.1c",
+"family": "openssl",
+"version": "1.0.1c",
+"main": "nginx",
+"ready": 443,
+"wait": 15
+},
+{
+"id": "nacos--CVE-2021-29441",
+"path": "nacos/CVE-2021-29441",
+"product": "Nacos",
+"family": "nacos",
+"version": "1.4.0",
+"main": "web",
+"ready": 8848,
+"wait": 90
+},
+{
+"id": "jenkins--CVE-2024-23897",
+"path": "jenkins/CVE-2024-23897",
+"product": "Jenkins",
+"family": "jenkins",
+"version": "2.441",
+"main": "jenkins",
+"ready": 8080,
+"wait": 90
+},
+{
+"id": "rocketmq--CVE-2023-33246",
+"path": "rocketmq/CVE-2023-33246",
+"product": "Apache RocketMQ broker",
+"family": "rocketmq",
+"version": "5.1.0",
+"main": "rocketmq",
+"ready": 10911,
+"wait": 60
+},
+{
+"id": "joomla--CVE-2017-8917",
+"path": "joomla/CVE-2017-8917",
+"product": "Joomla!",
+"family": "joomla",
+"version": "3.7.0",
+"main": "web",
+"ready": 80,
+"wait": 90
+},
+{
+"id": "showdoc--CNVD-2020-26585",
+"path": "showdoc/CNVD-2020-26585",
+"product": "ShowDoc",
+"family": "showdoc",
+"version": "2.8.2",
+"main": "web",
+"ready": 80,
+"wait": 40
+},
+{
+"id": "activemq--CVE-2015-5254",
+"path": "activemq/CVE-2015-5254",
+"product": "Apache ActiveMQ",
+"family": "activemq",
+"version": "5.11.1",
+"main": "activemq",
+"ready": 8161,
+"wait": 60
+},
+{
+"id": "n8n--CVE-2025-68613",
+"path": "n8n/CVE-2025-68613",
+"product": "n8n",
+"family": "n8n",
+"version": "1.65.0",
+"main": "n8n",
+"ready": 5678,
+"wait": 60
+},
+{
+"id": "zabbix--CVE-2017-2824",
+"path": "zabbix/CVE-2017-2824",
+"product": "Zabbix",
+"family": "zabbix",
+"version": "3.0.3",
+"main": "web",
+"ready": 80,
+"wait": 180
+},
+{
+"id": "phpmyadmin--CVE-2018-12613",
+"path": "phpmyadmin/CVE-2018-12613",
+"product": "phpMyAdmin",
+"family": "phpmyadmin",
+"version": "4.8.1",
+"main": "web",
+"ready": 80,
+"wait": 60
+},
+{
+"id": "glassfish--CVE-2017-1000028",
+"path": "glassfish/CVE-2017-1000028",
+"product": "Eclipse GlassFish admin console",
+"family": "glassfish",
+"version": "4.1",
+"main": "glassfish",
+"ready": 4848,
+"wait": 90
+},
+{
+"id": "showdoc--3.2.5-sqli",
+"path": "showdoc/3.2.5-sqli",
+"product": "ShowDoc",
+"family": "showdoc",
+"version": "3.2.4",
+"main": "web",
+"ready": 80,
+"wait": 40
+},
+{
+"id": "redis--4-unacc",
+"path": "redis/4-unacc",
+"product": "Redis",
+"family": "redis",
+"version": "4.0.14",
+"main": "redis",
+"ready": 6379,
+"wait": 10
+},
+{
+"id": "struts2--s2-061",
+"path": "struts2/s2-061",
+"product": "Apache Struts",
+"family": "struts2",
+"version": "2.5.25",
+"main": "struts2",
+"ready": 8080,
+"wait": 60
+},
+{
+"id": "tomcat--tomcat8",
+"path": "tomcat/tomcat8",
+"product": "Apache Tomcat (manager, weak login)",
+"family": "tomcat",
+"version": "8.0",
+"main": "tomcat",
+"ready": 8080,
+"wait": 40
+},
+{
+"id": "redis--CVE-2022-0543",
+"path": "redis/CVE-2022-0543",
+"product": "Redis (Debian build)",
+"family": "redis",
+"version": "5.0.7",
+"main": "redis",
+"ready": 6379,
+"wait": 10
+},
+{
+"id": "jenkins--CVE-2017-1000353",
+"path": "jenkins/CVE-2017-1000353",
+"product": "Jenkins",
+"family": "jenkins",
+"version": "2.46.1",
+"main": "jenkins",
+"ready": 8080,
+"wait": 90
+},
+{
+"id": "influxdb--CVE-2019-20933",
+"path": "influxdb/CVE-2019-20933",
+"product": "InfluxDB",
+"family": "influxdb",
+"version": "1.6.6",
+"main": "web",
+"ready": 8086,
+"wait": 20
+},
+{
+"id": "tikiwiki--CVE-2020-15906",
+"path": "tikiwiki/CVE-2020-15906",
+"product": "Tiki Wiki CMS Groupware",
+"family": "tikiwiki",
+"version": "21.1",
+"main": "web",
+"ready": 80,
+"wait": 120
+},
+{
+"id": "yapi--unacc",
+"path": "yapi/unacc",
+"product": "YApi",
+"family": "yapi",
+"version": "1.9.2",
+"main": "web",
+"ready": 3000,
+"wait": 60
+},
+{
+"id": "wordpress--CVE-2026-63030",
+"path": "wordpress/CVE-2026-63030",
+"product": "WordPress",
+"family": "wordpress",
+"version": "6.9.4",
+"main": "web",
+"ready": 80,
+"wait": 120
+},
+{
+"id": "nexus--CVE-2024-4956",
+"path": "nexus/CVE-2024-4956",
+"product": "Sonatype Nexus Repository",
+"family": "nexus",
+"version": "3.68.0",
+"main": "web",
+"ready": 8081,
+"wait": 240
+},
+{
+"id": "git--CVE-2017-8386",
+"path": "git/CVE-2017-8386",
+"product": "Git over SSH (git-shell)",
+"family": "git",
+"version": "2.12.2",
+"main": "git",
+"ready": 22,
+"wait": 20
+},
+{
+"id": "jboss--CVE-2017-12149",
+"path": "jboss/CVE-2017-12149",
+"product": "JBoss Application Server",
+"family": "jboss",
+"version": "6.1.0",
+"main": "jboss",
+"ready": 8080,
+"wait": 150
+},
+{
+"id": "next.js--CVE-2025-29927",
+"path": "next.js/CVE-2025-29927",
+"product": "Next.js",
+"family": "nextjs",
+"version": "15.2.2",
+"main": "web",
+"ready": 3000,
+"wait": 30
+},
+{
+"id": "skywalking--8.3.0-sqli",
+"path": "skywalking/8.3.0-sqli",
+"product": "Apache SkyWalking UI",
+"family": "skywalking",
+"version": "8.3.0",
+"main": "web",
+"ready": 8080,
+"wait": 90
+},
+{
+"id": "webmin--CVE-2019-15107",
+"path": "webmin/CVE-2019-15107",
+"product": "Webmin",
+"family": "webmin",
+"version": "1.910",
+"main": "web",
+"ready": 10000,
+"wait": 30
+},
+{
+"id": "dns--dns-zone-transfer",
+"path": "dns/dns-zone-transfer",
+"product": "BIND (zone transfer allowed)",
+"family": "bind",
+"version": "9.10.3",
+"main": "dns",
+"ready": 53,
+"wait": 15
+},
+{
+"id": "v2board--1.6-privilege-escalation",
+"path": "v2board/1.6-privilege-escalation",
+"product": "V2Board",
+"family": "v2board",
+"version": "1.6.1",
+"main": "web",
+"ready": 80,
+"wait": 90
+},
+{
+"id": "1panel--CVE-2024-39907",
+"path": "1panel/CVE-2024-39907",
+"product": "1Panel",
+"family": "1panel",
+"version": "1.10.10",
+"main": "1panel",
+"ready": 10086,
+"wait": 40
+},
+{
+"id": "hugegraph--CVE-2024-27348",
+"path": "hugegraph/CVE-2024-27348",
+"product": "Apache HugeGraph",
+"family": "hugegraph",
+"version": "1.2.0",
+"main": "web",
+"ready": 8080,
+"wait": 90
+},
+{
+"id": "php--CVE-2019-11043",
+"path": "php/CVE-2019-11043",
+"product": "nginx with PHP-FPM",
+"family": "php",
+"version": "7.2.10",
+"main": "nginx",
+"ready": 80,
+"wait": 20
+},
+{
+"id": "samba--CVE-2017-7494",
+"path": "samba/CVE-2017-7494",
+"product": "Samba",
+"family": "samba",
+"version": "4.6.3",
+"main": "samba",
+"ready": 445,
+"wait": 15
+},
+{
+"id": "struts2--s2-045",
+"path": "struts2/s2-045",
+"product": "Apache Struts",
+"family": "struts2",
+"version": "2.3.30",
+"main": "struts2",
+"ready": 8080,
+"wait": 60
+},
+{
+"id": "django--CVE-2018-14574",
+"path": "django/CVE-2018-14574",
+"product": "Django",
+"family": "django",
+"version": "2.0.7",
+"main": "web",
+"ready": 8000,
+"wait": 30
+},
+{
+"id": "joomla--CVE-2023-23752",
+"path": "joomla/CVE-2023-23752",
+"product": "Joomla!",
+"family": "joomla",
+"version": "4.2.7",
+"main": "web",
+"ready": 80,
+"wait": 90
+},
+{
+"id": "spring--CVE-2022-22965",
+"path": "spring/CVE-2022-22965",
+"product": "Spring Framework (Spring MVC)",
+"family": "spring",
+"version": "5.3.17",
+"main": "spring",
+"ready": 8080,
+"wait": 60
+},
+{
+"id": "mongo-express--CVE-2019-10758",
+"path": "mongo-express/CVE-2019-10758",
+"product": "mongo-express",
+"family": "mongo-express",
+"version": "0.53.0",
+"main": "web",
+"ready": 8081,
+"wait": 40
+}
+]
+}
