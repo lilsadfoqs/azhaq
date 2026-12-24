@@ -42,7 +42,7 @@ var greets = []voice{
 	{want: re(`^SSH-[\d.]+-OpenSSH[_-]([\w.]+)`), name: "ssh", product: "OpenSSH"},
 	{want: re(`^SSH-[\d.]+-libssh[_-]([\w.]+)`), name: "ssh", product: "libssh"},
 	{want: re(`^SSH-[\d.]+-dropbear_([\w.]+)`), name: "ssh", product: "Dropbear"},
-	{want: re(`^SSH-[\d.]+-([A-Za-z][A-Za-z.]*)[-_ /]?v?([\d.]*\w*)`), name: "ssh", product: "$1"},
+	{want: re(`^SSH-[\d.]+-([A-Za-z][A-Za-z.]*(?:[-_][A-Za-z]+)*)[-_ /]?v?(\d[\w.]*)?`), name: "ssh", product: "$1"},
 	{want: re(`^.{3}\x00\x0a(?:5\.5\.5-)?([\d.]+)-MariaDB`), name: "mysql", product: "MariaDB"},
 	{want: re(`^.{3}\x00\x0a([\d.]+)[^\x00]*\x00`), name: "mysql", product: "MySQL"},
 	{want: re(`^.{3}\x00\xff..(?:#HY000)?Host .*(?:MariaDB)`), name: "mysql", product: "MariaDB"},
@@ -53,6 +53,9 @@ var greets = []voice{
 	{want: re(`^220[ -].*SMTP`), name: "smtp"},
 	{want: re(`^220[ -].*?(ProFTPD|vsFTPd|Pure-FTPd|FileZilla Server|Microsoft FTP Service)[ /]?([\d.]*\w*)`), name: "ftp", product: "$1"},
 	{want: re(`^220[ -].*FTP`), name: "ftp"},
+	{want: re(`^101 (imqbroker) (\d+)`), name: "jms", product: "$1"},
+	{want: re(`^.{3}\x00\x0b\x08\x05\x1a\x00`), name: "mysqlx", product: "MySQL X Protocol"},
+	{want: re(`^\xac\xed\x00\x05`), name: "java-object", product: "Java Object Serialization"},
 	{want: re(`^RFB (\d{3}\.\d{3})`), name: "vnc"},
 	{want: re(`^\+OK (Dovecot)?`), name: "pop3", product: "$1"},
 	{want: re(`^\* OK .*?(Dovecot|Cyrus IMAP)?`), name: "imap", product: "$1"},
@@ -150,8 +153,10 @@ func latin(b []byte) string {
 
 // Teller asks a port what it is.
 type Teller struct {
-	Wait time.Duration // for an answer
-	Dial func(ctx context.Context, to string) (net.Conn, error)
+	// Known tells the product by what a service of a kind says; nil: do not.
+	Known func(kind, said string) (product, version string)
+	Wait  time.Duration // for an answer
+	Dial  func(ctx context.Context, to string) (net.Conn, error)
 }
 
 func NewTeller() *Teller {
@@ -198,9 +203,7 @@ func (t *Teller) Tell(ctx context.Context, at netip.AddrPort) Service {
 	to := at.String()
 	first := t.say(ctx, to, "", false)
 	if len(first) > 0 {
-		s, _, _ := hear(first, greets)
-		s.Said = plain(first)
-		return s
+		return t.greeted(first)
 	}
 	const get = "GET / HTTP/1.0\r\n\r\n"
 	got := t.say(ctx, to, get, false)
@@ -225,6 +228,40 @@ func (t *Teller) Tell(ctx context.Context, at netip.AddrPort) Service {
 		return s
 	}
 	return Service{Said: plain(got)}
+}
+
+var reVersionOf = map[string]*regexp.Regexp{
+	"ssh":    re(`^SSH-[\d.]+-([^\r\n]+)`),
+	"ftp":    re(`^220[ -]([^\r\n]+)`),
+	"smtp":   re(`^220[ -]([^\r\n]+)`),
+	"pop3":   re(`^\+OK ([^\r\n]+)`),
+	"imap":   re(`^\* OK ([^\r\n]+)`),
+	"mysql":  re(`^.{3}\x00\x0a([^\x00]+)\x00`),
+	"telnet": re(`([\x20-\x7e][\x20-\x7e\s]{3,})`),
+}
+
+// greeted reads a service that speaks first.
+func (t *Teller) greeted(first []byte) Service {
+	s, _, _ := hear(first, greets)
+	s.Said = plain(first)
+	if t.Known == nil || s.Version != "" {
+		return s
+	}
+	kinds := []string{s.Name}
+	if s.Name == "" || s.Name == "ftp" || s.Name == "smtp" { // both begin with 220
+		kinds = []string{"ftp", "smtp", "telnet"}
+	}
+	for _, k := range kinds {
+		if x := reVersionOf[k]; x != nil {
+			if m := x.FindStringSubmatch(latin(first)); m != nil {
+				if p, v := t.Known(k, m[1]); p != "" && (s.Product == "" || v != "") {
+					s.Name, s.Product, s.Version = k, p, v
+					break
+				}
+			}
+		}
+	}
+	return s
 }
 
 func wantsTLS(b []byte) bool {
@@ -260,8 +297,8 @@ func (t *Teller) secure(ctx context.Context, to, get string) (s Service, ok bool
 		return s, true
 	}
 	if first := t.say(ctx, to, "", true); len(first) > 0 {
-		h, _, _ := hear(first, greets)
-		h.TLS, h.Names, h.Said = true, s.Names, plain(first)
+		h := t.greeted(first)
+		h.TLS, h.Names = true, s.Names
 		return h, true
 	}
 	s.Name = "tls"

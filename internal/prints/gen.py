@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""gen.py TEMPLATES TECHNOLOGIES OUT: writes prints.json.gz, what tells a
+"""gen.py TEMPLATES TECHNOLOGIES RECOG OUT: writes prints.json.gz, what tells a
 product by its answers, from nuclei-templates (http/technologies and
-http/exposed-panels) and the technology list of wappalyzergo, both MIT.
+http/exposed-panels) and the technology list of wappalyzergo, both MIT, and
+the fingerprints of Recog, BSD-2-Clause.
 
 Kept are the templates that ask plain addresses and look at one answer.
 """
@@ -12,6 +13,7 @@ import json
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 import yaml
 
@@ -82,7 +84,45 @@ def one(f):
     return [p]
 
 
-def main(templates, tech, out):
+KINDS = {"ssh_banners": "ssh", "ftp_banners": "ftp", "smtp_banners": "smtp", "pop_banners": "pop3", "imap_banners": "imap", "nntp_banners": "nntp",
+         "mysql_banners": "mysql", "dns_versionbind": "dns", "smb_native_lm": "smb", "telnet_banners": "telnet", "rtsp_servers": "rtsp",
+         "http_servers": "server", "http_wwwauth": "www-authenticate", "http_cookies": "set-cookie", "http_xpoweredby": "x-powered-by",
+         "html_title": "title", "favicons": "icon"}
+
+
+def recog(where):
+    out = {}
+    for name, kind in KINDS.items():
+        rows = []
+        for x in ET.parse(os.path.join(where, "xml", name + ".xml")).getroot().iter("fingerprint"):
+            p = {q.get("name"): (int(q.get("pos") or 0), q.get("value") or "") for q in x.findall("param")}
+            row = {"re": x.get("pattern")}
+            flags = x.get("flags") or ""
+            if "ICASE" in flags or "IGNORECASE" in flags:
+                row["i"] = True
+            if "DOT_NEWLINE" in flags or "MULTILINE" in flags:
+                row["s"] = True
+            tells = []
+            for a in ("service", "service.component"):
+                if a + ".product" in p:
+                    pos, value = p[a + ".product"]
+                    maker = p.get(a + ".vendor", (0, ""))[1]
+                    if re.fullmatch(r"(?i)(web|http|https|ftp|ssh|smtp|mail|telnet|pop3?|imap4?|dns|sql)[a-z ]{0,8}", value):
+                        if not maker:
+                            continue  # what it speaks, not what it is
+                        value = maker + " " + value
+                    vpos, version = p.get(a + ".version", (0, ""))
+                    tells.append([value, pos, version, vpos])
+            if not tells and "hw.product" in p:
+                pos, value = p["hw.product"]
+                tells.append([((p.get("hw.vendor") or (0, ""))[1] + " " + value).strip() if not pos else "", pos, "", 0])
+            if tells:
+                rows.append({**row, "t": tells})
+        out[kind] = rows
+    return out
+
+
+def main(templates, tech, fingers, out):
     prints, n = [], collections.Counter()
     for d in ("http/technologies", "http/exposed-panels"):
         for f in sorted(glob.glob(os.path.join(templates, d, "**", "*.yaml"), recursive=True)):
@@ -96,7 +136,7 @@ def main(templates, tech, out):
     techs = {k: {x: v[x] for x in ("headers", "cookies", "html", "scripts", "scriptSrc", "meta") if v.get(x)} for k, v in apps.items()}
     techs = {k: v for k, v in techs.items() if v}
     with gzip.GzipFile(out, "wb", 9, mtime=0) as f:
-        f.write(json.dumps({"templates": prints, "techs": techs}, separators=(",", ":"), sort_keys=True).encode())
+        f.write(json.dumps({"templates": prints, "techs": techs, "recog": recog(fingers)}, separators=(",", ":"), sort_keys=True).encode())
     print(dict(n), "templates kept", len(prints), "technologies", len(techs), "bytes", os.path.getsize(out))
     print("names", [p["name"] for p in prints[::97]])
 

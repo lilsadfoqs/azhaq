@@ -241,6 +241,15 @@ def panel(out, truth, dst):
             t, j["seconds"], len(r["ports"]), sum(len(x["ports"]) for x in truth.values()), r["ports_false"], len(r["named"]), sum(x["main"] for x in truth.values()), len(r["versions"]), r["versions_false"]))
 
 
+def within(v, w):
+    """9.4.28 is said by whoever says 9.4.28.v20200408."""
+    return v == w or len(v) == 3 == len(w) and v[:2] == w[:2] and w[2].startswith(v[2]) and not w[2][len(v[2])].isdigit()
+
+
+def longest(vs):
+    return {v for v in vs if not any(v != w and within(v, w) for w in vs)}
+
+
 def count(src, facts, truth, name=""):
     with open(src) as f:
         tools = json.load(f)
@@ -266,11 +275,14 @@ def count(src, facts, truth, name=""):
     us, others = judge(mine, truth, heard), {t: judge(j, truth, heard) for t, j in tools.items()}
     real = {(ip, p) for ip, x in truth.items() for p in x["ports"]}
     ref = {k: set().union(*[o[k] for o in others.values()]) for k in ("named", "versions")}
-    left = {"ports": real - us["ports"], "named": ref["named"] - us["named"], "versions": ref["versions"] - us["versions"]}
+    ref["versions"] = longest(ref["versions"])
+    has = {v for v in ref["versions"] if any(within(v, w) for w in us["versions"])}
+    more = {w for w in longest(us["versions"]) if not any(within(w, v) or within(v, w) for v in ref["versions"])}
+    left = {"ports": real - us["ports"], "named": ref["named"] - us["named"], "versions": ref["versions"] - has}
     print(json.dumps({"name": name, "seconds": secs, "others_seconds": sum(j["seconds"] for j in tools.values()),
                       "ports": [len(us["ports"]), len(real)], "ports_others": len(set().union(*[o["ports"] for o in others.values()])),
                       "named": [len(us["named"] & ref["named"]), len(ref["named"])], "machines": sum(x["main"] for x in truth.values()), "named_adds": len(us["named"] - ref["named"]),
-                      "versions": [len(us["versions"] & ref["versions"]), len(ref["versions"])], "versions_adds": len(us["versions"] - ref["versions"]),
+                      "versions": [len(has), len(ref["versions"])], "versions_adds": len(more),
                       "false": [us["ports_false"], us["versions_false"]], "false_others": [max(o[k] for o in others.values()) for k in ("ports_false", "versions_false")],
                       "missing_by_tool": {t: sum(len(left[k] & o[k]) for k in left) for t, o in others.items()}}))
     return left

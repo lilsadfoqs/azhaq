@@ -5,7 +5,9 @@ package prints
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/md5"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -80,8 +82,56 @@ type tech struct {
 
 // Set holds the data, ready for use.
 type Set struct {
-	at    map[string][]*template
-	techs []*tech
+	at     map[string][]*template
+	techs  []*tech
+	voices map[string][]*voice
+}
+
+// A voice is what a service says of itself, and the products that tells.
+type voice struct {
+	Re    string  `json:"re"`
+	Fold  bool    `json:"i"`
+	Lines bool    `json:"s"`
+	Tells [][]any `json:"t"` // name, or its group; version, or its group
+	once  sync.Once
+	re    *regexp.Regexp
+}
+
+// Voice reads what a service of a kind (ssh, ftp, mysql, server, title...)
+// says of itself. The first that fits is the one: they are in that order.
+func (s *Set) Voice(kind, text string) (out []Found) {
+	for _, v := range s.voices[kind] {
+		v.once.Do(func() {
+			x := v.Re
+			if v.Fold {
+				x = "(?i)" + x
+			}
+			if v.Lines {
+				x = "(?s)" + x
+			}
+			v.re, _ = regexp.Compile(x)
+		})
+		if v.re == nil {
+			continue
+		}
+		m := v.re.FindStringSubmatch(text)
+		if m == nil {
+			continue
+		}
+		pick := func(value, pos any) string {
+			if n := int(pos.(float64)); n > 0 && n < len(m) {
+				return strings.TrimSpace(m[n])
+			}
+			return value.(string)
+		}
+		for _, t := range v.Tells {
+			if name := pick(t[0], t[1]); name != "" {
+				out = append(out, Found{name, pick(t[2], t[3]), kind})
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // Load reads the data once.
@@ -96,6 +146,7 @@ var Load = sync.OnceValue(func() *Set {
 			ScriptSrc []string            `json:"scriptSrc"`
 			Meta      map[string][]string `json:"meta"`
 		} `json:"techs"`
+		Recog map[string][]*voice `json:"recog"`
 	}
 	z, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
@@ -104,7 +155,7 @@ var Load = sync.OnceValue(func() *Set {
 	if err := json.NewDecoder(z).Decode(&j); err != nil {
 		panic(err)
 	}
-	s := &Set{at: map[string][]*template{}}
+	s := &Set{at: map[string][]*template{}, voices: j.Recog}
 	for _, t := range j.Templates {
 		for _, p := range t.Get {
 			s.at[p] = append(s.at[p], t)
@@ -310,6 +361,7 @@ var (
 	reMeta   = regexp.MustCompile(`(?is)<meta\s[^>]*>`)
 	reAttr   = regexp.MustCompile(`(?is)([a-z-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
 	reScript = regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script>`)
+	reOwn    = regexp.MustCompile(`^X-([A-Za-z][\w-]*)-Version$`)
 	reNamed  = regexp.MustCompile(`([A-Za-z][\w.+-]*)[/(](\d[\w.+-]*)`)
 	reNumber = regexp.MustCompile(`\d+(?:\.\d+)+[\w.+-]*`)
 )
@@ -420,13 +472,56 @@ func (s *Set) Read(a Answer) []Found {
 			}
 		}
 	}
-	// What a server says of itself as Name/1.2, when nothing above knows it.
+	near := func(name string) bool { // Apache HTTP Server, Apache HTTPD: one product
+		for k := range got {
+			a, _, _ := strings.Cut(strings.ToLower(k), " ")
+			b, _, _ := strings.Cut(strings.ToLower(name), " ")
+			if a == b {
+				return true
+			}
+		}
+		return false
+	}
+	voices := func(kind, text string) {
+		for _, f := range s.Voice(kind, text) {
+			if f.Version != "" || !near(f.Product) {
+				add(f.Product, f.Version, f.By)
+			}
+		}
+	}
+	for _, k := range []string{"server", "www-authenticate", "x-powered-by", "set-cookie"} {
+		for _, x := range a.Header.Values(k) {
+			voices(k, x)
+		}
+	}
+	if html {
+		if t := title(a.Body); t != "" {
+			voices("title", t)
+		}
+	}
+	if strings.HasPrefix(a.Header.Get("Content-Type"), "image/") {
+		sum := md5.Sum(a.Body)
+		voices("icon", hex.EncodeToString(sum[:]))
+	}
+	for k, x := range a.Header { // X-Influxdb-Version: 1.6.6
+		if m := reOwn.FindStringSubmatch(k); m != nil && reNumber.MatchString(x[0]) {
+			add(m[1], reNumber.FindString(x[0]), "header "+strings.ToLower(k))
+		}
+	}
+	// What a server says of itself as Name/1.2, when nothing above knows it;
+	// of one that is known, the longer version stays.
 	for _, k := range []string{"Server", "X-Powered-By", "X-Generator", "Via"} {
 		for _, x := range a.Header.Values(k) {
 			for _, m := range reNamed.FindAllStringSubmatch(x, -1) {
 				known := false
-				for _, f := range got {
-					known = known || f.Version != "" && (strings.HasPrefix(m[2], f.Version) || strings.HasPrefix(f.Version, m[2]))
+				for name, f := range got {
+					if f.Version != "" && (strings.HasPrefix(m[2], f.Version) || strings.HasPrefix(f.Version, m[2])) {
+						known = true
+						if len(m[2]) > len(f.Version) && strings.HasPrefix(f.By, "header") {
+							f.Version = m[2]
+							got[name] = f
+						}
+					}
 				}
 				if !known && !strings.EqualFold(m[1], "HTTP") {
 					add(m[1], m[2], "header "+strings.ToLower(k))

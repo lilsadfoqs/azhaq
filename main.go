@@ -131,7 +131,14 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	left := 0
-	r := &hosts.Run{Scan: hosts.NewScan(2000, c.Rate), Teller: hosts.NewTeller(), Webs: 8,
+	teller := hosts.NewTeller()
+	teller.Known = func(kind, said string) (string, string) {
+		for _, f := range prints.Load().Voice(kind, said) {
+			return f.Product, f.Version
+		}
+		return "", ""
+	}
+	r := &hosts.Run{Scan: hosts.NewScan(2000, c.Rate), Teller: teller, Webs: 8,
 		Emit: func(f hosts.Fact) { _ = enc.Encode(f); count(f.Kind, 1) },
 		Web: func(ctx context.Context, u *url.URL) {
 			sink := web.NewSink(w)

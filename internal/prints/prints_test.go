@@ -29,6 +29,14 @@ func TestRead(t *testing.T) {
 	if !has(got, "WSGIServer", "0.2") || !has(got, "CPython", "3.7.3") {
 		t.Errorf("%v", got)
 	}
+	got = s.Read(Answer{Path: "/x", Status: 200, Header: http.Header{"Server": {"Jetty(9.4.28.v20200408)"}, "X-Influxdb-Version": {"1.6.6"}}})
+	if !has(got, "Jetty", "9.4.28.v20200408") || !has(got, "Influxdb", "1.6.6") {
+		t.Errorf("%v", got)
+	}
+	got = s.Read(Answer{Path: "/x", Status: 200, Header: http.Header{"Server": {"MiniServ/1.910"}}})
+	if !has(got, "MiniServ", "1.910") || has(got, "HTTP", "1.910") {
+		t.Errorf("%v", got)
+	}
 	got = s.Read(Answer{Path: "*", Status: 404, Header: http.Header{"Content-Type": {"text/html"}}, Body: []byte(`<h1>HTTP Status 404</h1><h3>Apache Tomcat/8.0.43</h3>`)})
 	if !has(got, "Tomcat", "8.0.43") {
 		t.Errorf("%v", got)
@@ -85,4 +93,30 @@ func TestExpr(t *testing.T) {
 			t.Errorf("%s was read", x)
 		}
 	}
+}
+
+func TestVoice(t *testing.T) {
+	s, bad, all := Load(), 0, 0
+	for _, c := range [][4]string{
+		{"ssh", "OpenSSH_7.9p1 Debian-10+deb10u2", "OpenSSH", "7.9p1"},
+		{"ftp", "ProFTPD 1.3.5 Server (Debian) [::ffff:192.0.2.1]", "ProFTPD", "1.3.5"},
+		{"mysql", "5.7.44", "MySQL", "5.7.44"},
+		{"dns", "9.10.3-P4-Debian", "BIND", "9.10.3-P4"},
+	} {
+		if got := s.Voice(c[0], c[1]); !has(got, c[2], c[3]) {
+			t.Errorf("%v: %v", c, got)
+		}
+	}
+	for k, vs := range s.voices {
+		s.Voice(k, "\x00")
+		for _, v := range vs {
+			if all++; v.re == nil {
+				bad++
+			}
+		}
+	}
+	if all < 2000 || bad > all/50 {
+		t.Errorf("%d of %d cannot be read", bad, all)
+	}
+	t.Logf("%d voices, %d cannot be read", all, bad)
 }
