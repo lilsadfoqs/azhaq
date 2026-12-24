@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/prints"
@@ -65,12 +66,12 @@ func only(g map[string][]string) map[string][]string {
 // run starts with what pays. A rule that is not here starts even.
 var before = map[string]Tally{
 	"known":              {Asked: 3987, Paid: 40},
-	"product":            {Asked: 4000, Paid: 1}, // chosen: after the common names
-	"open":               {Asked: 4000, Paid: 1}, // chosen: as those
-	"listen":             {Asked: 100, Paid: 1},  // chosen: one is some fifty requests
-	"listen alike":       {Asked: 400, Paid: 1},  // chosen: after those
+	"product":            {Asked: 8110, Paid: 1},
+	"open":               {Asked: 1057, Paid: 12},
+	"listen":             {Asked: 731, Paid: 70, Sent: 731 * 50},
+	"listen alike":       {Asked: 176, Sent: 176 * 50},
 	"listen singly":      {Asked: 1000, Paid: 1}, // chosen: here an ask is a name
-	"listen more":        {Asked: 800, Paid: 1},  // chosen: last, one is some two hundred requests
+	"listen more":        {Asked: 412, Paid: 14, Sent: 412 * 200},
 	"probe":              {Asked: 6000, Paid: 1}, // chosen: after what tells a product
 	"plugin":             {Asked: 100, Paid: 1},  // chosen: only asked of WordPress
 	"word":               {Asked: 71244, Paid: 132},
@@ -142,8 +143,11 @@ type group struct {
 
 type Tally struct {
 	Asked int `json:"asked"`
+	Sent  int `json:"requests,omitempty"`
 	Paid  int `json:"paid"`
 	Left  int `json:"left,omitempty"`
+
+	done int // asks that are over, whose requests are in Sent
 }
 
 // A Run maps one origin.
@@ -307,10 +311,13 @@ func (r *Run) work(ctx context.Context) {
 		}
 		r.busy++
 		r.mu.Unlock()
-		paid := r.one(ctx, a)
+		sent := &atomic.Int64{}
+		paid := r.one(context.WithValue(ctx, sentKey{}, sent), a)
 		r.mu.Lock()
 		r.busy--
-		if t := r.rules[g.rule]; paid {
+		t := r.rules[g.rule]
+		t.Sent, t.done = t.Sent+int(sent.Load()), t.done+1
+		if paid {
 			g.paid++
 			t.Paid++
 			g.dry = 0
@@ -347,8 +354,9 @@ func (r *Run) lookAgain() bool {
 	return len(all) > 0
 }
 
-// score is how likely the next ask of a group is to pay, judged by its own
-// record on top of one hit at the rate of its rule. Below 0: nothing to ask.
+// score is how much a request of a group's next ask is likely to pay, judged by
+// its own record on top of one hit at the rate of its rule, and by how many
+// requests an ask of the rule takes. Below 0: nothing to ask.
 func (r *Run) score(x *group) float64 {
 	limit := dryLimit
 	switch x.rule {
@@ -374,7 +382,11 @@ func (r *Run) score(x *group) float64 {
 	if x.dir != nil && x.dir.Path != "/" && s < r.floor {
 		return -1
 	}
-	return s
+	cost := 1.0
+	if b.Sent > 0 {
+		cost = float64(b.Sent) / float64(b.Asked)
+	}
+	return s / max(1, (float64(t.Sent)+cost)/float64(t.done+1))
 }
 
 // best is the group with the best score. There may be thousands: all are

@@ -1105,3 +1105,26 @@ func TestOddAddresses(t *testing.T) {
 		t.Errorf("%v, not %v", got["route"], want)
 	}
 }
+
+// Listening takes many requests an ask, so a page that may take a name waits
+// for the likely addresses, and one that gave some goes first.
+func TestScoreCountsRequests(t *testing.T) {
+	u, _ := url.Parse("http://example.com/")
+	listen, word := &group{rule: "listen more", asks: make([]ask, 9)}, &group{rule: "word", dir: u, names: []string{"a"}}
+	r := &Run{rules: map[string]*Tally{"listen more": {}, "word": {}}}
+	if l, w := r.score(listen), r.score(word); l >= w {
+		t.Errorf("before anything is known: %f and %f", l, w)
+	}
+	r.rules["listen more"] = &Tally{Asked: 60, Paid: 30, Sent: 10 * 200, done: 10} // fifty are on their way
+	listen.asked, listen.paid = 60, 30
+	r.rules["word"] = &Tally{Asked: 4000, Sent: 4000, done: 4000}
+	word.asked = 4000
+	if l, w := r.score(listen), r.score(word); l <= w {
+		t.Errorf("a rule that pays: %f and %f", l, w)
+	}
+	listen.paid, r.rules["listen more"].Paid = 0, 0
+	r.rules["word"], word.asked = &Tally{}, 0
+	if l, w := r.score(listen), r.score(word); l >= w {
+		t.Errorf("a rule that does not: %f and %f", l, w)
+	}
+}

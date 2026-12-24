@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/prints"
@@ -74,7 +75,13 @@ func NewClient(conns int, rate float64, h http.Header) *Client {
 	}}
 }
 
+// sentKey is where a context holds the count of the requests made with it.
+type sentKey struct{}
+
 func (c *Client) turn(ctx context.Context) error {
+	if n, ok := ctx.Value(sentKey{}).(*atomic.Int64); ok {
+		n.Add(1)
+	}
 	c.mu.Lock()
 	now := time.Now()
 	at := now
