@@ -387,15 +387,17 @@ func TestProducts(t *testing.T) {
 		case "/two":
 			w.Header().Set("X-Powered-By", "PHP/7.2.1")
 			fmt.Fprint(w, `<meta name="generator" content="WordPress 4.6">`)
+		case "/\\":
+			w.WriteHeader(400)
+			fmt.Fprint(w, "<h3>Apache Tomcat/8.0.43</h3>")
 		default:
 			w.WriteHeader(404)
-			fmt.Fprint(w, "<h3>Apache Tomcat/8.0.43</h3>")
 		}
 	}))
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL + "/")
 	var out bytes.Buffer
-	r := &Run{Client: NewClient(4, 0, http.Header{}), Sink: NewSink(&out), Prints: prints.Load(), Threads: 4, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r := &Run{Client: NewClient(4, 0, http.Header{}), Sink: NewSink(&out), Prints: prints.Load(), Guesses: map[string][]string{"product": prints.Load().Paths()}, Threads: 4, In: func(x *url.URL) bool { return x.Host == u.Host }}
 	r.Do(context.Background(), u)
 	n := map[string]int{}
 	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {

@@ -81,6 +81,7 @@ var (
 )
 
 type ask struct {
+	name  string // the guess, as its list writes it
 	u     *url.URL
 	rule  string
 	from  string
@@ -297,8 +298,8 @@ func (r *Run) take(g *group) (a ask) {
 		if p, err := url.PathUnescape(u.Path); err == nil && p != u.Path {
 			u.Path, u.RawPath = p, u.Path
 		}
+		a = ask{u: &u, rule: g.rule, from: g.dir.String(), name: g.names[g.next]}
 		g.next++
-		a = ask{u: &u, rule: g.rule, from: g.dir.String()}
 		r.seen[address(&u)] = true
 	} else {
 		a, g.asks = g.asks[0], g.asks[1:]
@@ -453,7 +454,9 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	if f.Kind != "" {
 		paid = r.Sink.Add(Route(a.URL), f)
 	}
-	if real {
+	if q.rule == "product" { // some tell themselves in a refusal
+		r.products(a, q.name)
+	} else if real {
 		r.products(a, a.URL.RequestURI())
 	}
 	r.mu.Lock()
