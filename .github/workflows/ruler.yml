@@ -112,7 +112,7 @@ jobs:
           chmod +x azhaq && mkdir -p out
           url=$(python3 -I ruler/apps.py up ${{ matrix.slot }} "$RUNNER_TEMP/vulhub")
           ./azhaq "$url" -time 20m > out/facts.jsonl 2> out/err || true
-          RULER_RATE=100 python3 -I ruler/web.py verify "$url" out/facts.jsonl out/verified.json > /dev/null
+          RULER_RATE=100 python3 -I ruler/web.py verify "$url" out/facts.jsonl out/verified.json panel.json > /dev/null
           n=app-${{ matrix.slot }}
           python3 -I ruler/web.py count panel.json out/facts.jsonl out/verified.json "$n" | tee "$n.json"
           files=("$n.json")

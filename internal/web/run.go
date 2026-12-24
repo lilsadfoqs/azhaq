@@ -16,7 +16,8 @@ import (
 // words.txt is SecLists common.txt (MIT) in its own order: on the first sites
 // measured, sorting it by how common each name is met the hits later, not
 // sooner. known.txt holds the paths that two or more nuclei templates (MIT)
-// ask for, the most asked first; rare.txt those that one asks for.
+// ask for, the most asked first; rare.txt those that one asks for. long.txt is
+// what SecLists raft-medium-directories.txt (MIT) has beyond these.
 var (
 	//go:embed words.txt
 	wordsList string
@@ -24,12 +25,15 @@ var (
 	knownList string
 	//go:embed rare.txt
 	rareList string
+	//go:embed long.txt
+	longList string
 )
 
 // Guesses are the names tried without having been seen, by rule. "known",
-// "word" and "rare" are tried at the root, "word" in every directory.
+// "word", "rare" and "long" are tried at the root, "word" and "long" in every
+// directory.
 func Guesses() map[string][]string {
-	return map[string][]string{"known": strings.Fields(knownList), "word": strings.Fields(wordsList), "rare": strings.Fields(rareList)}
+	return map[string][]string{"known": strings.Fields(knownList), "word": strings.Fields(wordsList), "rare": strings.Fields(rareList), "long": strings.Fields(longList)}
 }
 
 // before is what each rule gave on the open sites, so that a run starts with
@@ -40,6 +44,9 @@ var before = map[string]tally{
 	"rare":               {Asked: 31988, Paid: 18},
 	"word in directory":  {Asked: 28413, Paid: 39},
 	"word beside static": {Asked: 14900},
+	// Not measured yet; put after the shorter lists by choice.
+	"long":              {Asked: 20000},
+	"long in directory": {Asked: 200000},
 }
 
 const (
@@ -54,6 +61,7 @@ const (
 
 var (
 	reStatic = regexp.MustCompile(`(?i)\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3)$`)
+	reOdd    = regexp.MustCompile(`[^\w.~-]`)
 	reNumber = regexp.MustCompile(`[0-9a-fA-F]{8,}|\d+`)
 )
 
@@ -276,6 +284,8 @@ func (r *Run) guess(d *url.URL, static bool) {
 		if g == nil {
 			g = r.group("guess", address(d))
 			g.dir, g.names = d, r.Guesses["word"]
+			l := r.group("long in directory", address(d))
+			l.dir, l.names = d, r.Guesses["long"]
 		} else if static || g.rule == rule {
 			return
 		}
@@ -285,7 +295,7 @@ func (r *Run) guess(d *url.URL, static bool) {
 		}
 		return
 	}
-	for _, rule := range []string{"known", "word", "rare"} {
+	for _, rule := range []string{"known", "word", "rare", "long"} {
 		if g := r.group(rule, address(d)); g.dir == nil {
 			g.dir, g.names = d, r.Guesses[rule]
 		}
@@ -299,7 +309,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	guess := q.rule == "parent" || before[q.rule].Asked > 0
 	if real && guess {
 		again := r.Client.Get(ctx, q.u) // a guess has to answer twice
-		real = again.Status == a.Status && again.goes() == a.goes()
+		real = again.Status == a.Status && again.goes() == a.goes() && !r.anywhere(ctx, a)
 	}
 	if !real && q.rule == "parent" && !strings.HasSuffix(q.u.Path, "/") && a.Status != 0 {
 		v := *q.u
@@ -398,12 +408,9 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 	if len(ext) > 6 {
 		ext = ""
 	}
+	odd := reOdd.FindString(name) // a server may refuse any name with such a character
 	made := func() *Answer {
-		b := make([]byte, 12)
-		for i := range b {
-			b[i] = byte('a' + rand.IntN(26))
-		}
-		n := string(b) + ext
+		n := letters(12) + odd + ext
 		if dot {
 			n = "." + n
 		}
@@ -412,13 +419,34 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 		}
 		return r.Client.Get(ctx, &url.URL{Scheme: a.URL.Scheme, Host: a.URL.Host, Path: dir + n})
 	}
-	key := a.URL.Host + dir + "|" + ext
+	key := a.URL.Host + dir + "|" + ext + "|" + odd
 	if dot {
 		key += "|dot"
 	}
 	if slash {
 		key += "|slash"
 	}
+	return !r.same(a, key, made) && ctx.Err() == nil
+}
+
+// anywhere says whether a name gets this answer in directories that are not
+// there: some servers look at the end of the path only.
+func (r *Run) anywhere(ctx context.Context, a *Answer) bool {
+	p, slash := strings.CutSuffix(a.URL.Path, "/")
+	dir, name := path.Split(p)
+	if dir == "/" {
+		return false
+	}
+	if slash {
+		name += "/"
+	}
+	return r.same(a, a.URL.Host+"|anywhere|"+name, func() *Answer {
+		return r.Client.Get(ctx, &url.URL{Scheme: a.URL.Scheme, Host: a.URL.Host, Path: "/" + letters(12) + "/" + name})
+	})
+}
+
+// same compares an answer with two made-up ones, asked once for each key.
+func (r *Run) same(a *Answer, key string, made func() *Answer) bool {
 	r.mu.Lock()
 	s := r.beside[key]
 	if s == nil {
@@ -430,7 +458,15 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 		s.a, s.b = made(), made()
 		s.drift = apart(s.a, s.b)
 	})
-	return ctx.Err() == nil && !a.like(s.a, s.drift) && !a.like(s.b, s.drift)
+	return a.like(s.a, s.drift) || a.like(s.b, s.drift)
+}
+
+func letters(n int) string {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte('a' + rand.IntN(26))
+	}
+	return string(b)
 }
 
 // address is one spelling of an address, for asking it once.

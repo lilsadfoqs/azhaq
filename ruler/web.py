@@ -8,7 +8,7 @@ other tools still have that azhaq does not?
   web.py pool DIR URL PANEL        what the tools of tools.sh found under DIR, asked again -> PANEL
   web.py whole PANEL               exit 1 when it cannot be used (a blind tool, a made-up route, under 5 routes)
   web.py count PANEL FACTS VERIFIED NAME   counts of one application, and nothing else, as JSON
-  web.py verify URL FACTS OUT      asks every route azhaq reported, and made-up ones, again
+  web.py verify URL FACTS OUT [PANEL]   asks every route azhaq reported, made-up ones, and those of PANEL
   web.py score PANEL RUNS          RUNS/<site>/{facts.jsonl,verified.json} against PANEL
   web.py score PANEL --tool NAME   the same for a tool that is already in PANEL
 
@@ -128,7 +128,9 @@ def made_up(url, size=12):
     base = u.rstrip("/").rsplit("/", 1)[0] if urlsplit(u).path not in ("", "/") else u.rstrip("/")
     ext = re.search(r"\.[A-Za-z0-9]{1,5}$", urlsplit(u).path)
     dot = "." if urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1].startswith(".") else ""
-    name = dot + "".join(random.choice(string.ascii_lowercase) for _ in range(size))
+    # The odd characters stay: a server may refuse any name that has them.
+    odd = "".join(re.findall(r"%[0-9A-Fa-f]{2}|[^\w.~%-]", urlsplit(u).path.rstrip("/").rsplit("/", 1)[-1]))
+    name = dot + "".join(random.choice(string.ascii_lowercase) for _ in range(size)) + odd
     return base + "/" + name + (ext.group(0) if ext else "") + slash
 
 
@@ -146,18 +148,31 @@ def fakes(ask, url, urls, each):
 def judge(ask, url):
     first, a, b, second = ask(url), ask(made_up(url)), ask(made_up(url)), ask(url)
     root = urlsplit(url).path in ("", "/")
+    if not root and urlsplit(url).path.strip("/").count("/"):
+        # The same name in a directory that is not there: some servers look at the end of the path only.
+        s = urlsplit(url.split("?")[0])
+        c = ask("%s://%s/%s/%s" % (s.scheme, s.netloc, "".join(random.choices(string.ascii_lowercase, k=12)), re.search(r"[^/]+/*$", s.path).group(0)))
+        if same(first, c, near(a, b)):
+            return {"status": first[0], "confirmed": False, "location": first[1]}
     usual = near(a, b)
     ok = first[0] not in (0, 404, 410) and same(first, second, min(usual, 0.9)) and (root or not same(first, a, usual) and not same(first, b, usual))
     return {"status": first[0], "confirmed": ok, "location": first[1]}
 
 
-def verify(url, facts, out, rate=RATE):
+def verify(url, facts, out, panel=None, rate=RATE):
     urls = {}
+    if panel:  # what the others found is asked on the same day by the same rules
+        with open(panel) as h:
+            for r in next(iter(json.load(h).values()))["routes"]:
+                urls[r] = url.split("://")[0] + "://" + r
+        theirs = set(urls)
+    mine = set()
     with open(facts) as h:
         for line in h:
             j = json.loads(line)
             if j.get("kind") in ("route", "file") and of_url(j["url"]):
-                urls.setdefault(of_url(j["url"]), j["url"].split("?")[0])
+                urls[of_url(j["url"])] = j["url"].split("?")[0]
+                mine.add(of_url(j["url"]))
     ask = Asker(rate)
     # The ruler is checked too: made-up routes go through the same judge, and
     # any that is confirmed means that this site cannot be read this way.
@@ -166,8 +181,8 @@ def verify(url, facts, out, rate=RATE):
         res = dict(zip(urls, ex.map(lambda u: judge(ask, u), urls.values())))
         lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, u), fake))
     with open(out, "w") as h:
-        json.dump({"routes": res, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
-    print("reported %d, confirmed %d, made-up routes confirmed %d of %d" % (len(res), sum(x["confirmed"] for x in res.values()), lies, len(fake)))
+        json.dump({"routes": {r: res[r] for r in mine}, "panel": {r: res[r] for r in theirs} if panel else None, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
+    print("reported %d, confirmed %d, made-up routes confirmed %d of %d" % (len(mine), sum(res[r]["confirmed"] for r in mine), lies, len(fake)))
 
 
 def pool(src, url, dst):
@@ -218,8 +233,8 @@ def count(panel, facts, verified, name):
         v = json.load(h)
     with open(facts) as h:
         run = json.loads(h.read().strip().rsplit("\n", 1)[-1])
-    ref = set().union(*map(set, p["tools"].values()))
-    mine = {r for r, x in v["routes"].items() if x["confirmed"] or r in p["routes"]}
+    ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
+    mine = {r for r, x in v["routes"].items() if x["confirmed"]}
     print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
                       "wrong": len(v["routes"]) - len(mine), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
                       "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
@@ -283,7 +298,7 @@ if __name__ == "__main__":
     elif a[:1] == ["count"]:
         count(*a[1:5])
     elif a[:1] == ["verify"]:
-        verify(a[1], a[2], a[3])
+        verify(*a[1:5])
     elif a[:1] == ["score"] and a[2] == "--tool":
         score(a[1], tool=a[3])
     elif a[:1] == ["score"]:

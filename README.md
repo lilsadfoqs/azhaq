@@ -16,4 +16,4 @@ Every fact is one line of JSON on standard output, with the command that shows i
 
 ## Data of others
 
-`internal/web/words.txt` is `common.txt` from [SecLists](https://github.com/danielmiessler/SecLists), MIT, copyright Daniel Miessler. `known.txt` and `rare.txt` are the paths that [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates) ask for, MIT, copyright ProjectDiscovery, Inc.
+`internal/web/words.txt` is `common.txt`, and `long.txt` is taken from `raft-medium-directories.txt`, both of [SecLists](https://github.com/danielmiessler/SecLists), MIT, copyright Daniel Miessler. `known.txt` and `rare.txt` are the paths that [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates) ask for, MIT, copyright ProjectDiscovery, Inc.

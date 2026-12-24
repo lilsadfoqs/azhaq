@@ -270,3 +270,24 @@ func TestOnePageOrTwo(t *testing.T) {
 		t.Errorf("%v", got["route"])
 	}
 }
+
+// A server that looks at the end of the path only, and one that refuses odd
+// characters: neither answer is a route.
+func TestAnswersThatFollowTheShapeOfAName(t *testing.T) {
+	h := func(w http.ResponseWriter, q *http.Request) {
+		switch p := q.URL.Path; {
+		case p == "/" || p == "/admin/panel.jsp":
+			fmt.Fprint(w, "this one is here")
+		case strings.ContainsAny(p, "[]$"):
+			w.WriteHeader(400)
+		case strings.HasSuffix(p, "/login.jsp"):
+			http.Redirect(w, q, "/", 302)
+		default:
+			w.WriteHeader(404)
+		}
+	}
+	got, _, _ := facts(t, http.HandlerFunc(h), []string{"x[1]", "a]", "$b", "admin/login.jsp", "tmui/login.jsp", "admin/panel.jsp", "login.jsp"})
+	if fmt.Sprint(got["route"]) != "[/ /admin/panel.jsp /login.jsp]" {
+		t.Errorf("%v", got["route"])
+	}
+}
