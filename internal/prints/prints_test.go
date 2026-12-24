@@ -120,3 +120,28 @@ func TestVoice(t *testing.T) {
 	}
 	t.Logf("%d voices, %d cannot be read", all, bad)
 }
+
+// What an answer says of itself is read without knowing the product.
+func TestOwnWords(t *testing.T) {
+	for _, c := range []struct{ header, value, body, product, version string }{
+		{"X-Shelfwise", "2.4.1", "", "Shelfwise", "2.4.1"},
+		{"X-Shelfwise-Version", "2.4", "", "Shelfwise", "2.4"},
+		{"Shelfwise-Version", "v2.4.0", "", "Shelfwise", "2.4.0"},
+		{"X-Made-With", "Shelfwise/3.1.2", "", "Shelfwise", "3.1.2"},
+		{"Content-Type", "text/html", "<title>Shelfwise 3.1.2 - Sign in</title>", "Shelfwise", "3.1.2"},
+		{"Content-Type", "text/html", "<title>Shelfwise Server v3.1</title>", "Shelfwise Server", "3.1"},
+		{"Content-Type", "application/json", `{"name":"shelfwise","version":"3.1.2-rc1"}`, "shelfwise", "3.1.2-rc1"},
+		{"Content-Type", "text/html", "<title>Section 1.10.32 of a long text</title>", "", ""},
+		{"Content-Type", "text/html", "<title>Files in /lib/boots-4.1/</title>", "", ""},
+		{"X-Runtime", "0.012", "", "", ""},
+		{"X-Backend-Server", "10.1.2.3", "", "", ""},
+		{"X-Node", "10.1.2.3", "", "", ""},
+		{"X-Request-Id", "1.2.3", "", "", ""},
+		{"Access-Control-Allow-Origin", "Shelfwise/3.1.2", "", "", ""},
+	} {
+		got := Load().Read(Answer{Path: "/", Status: 200, Header: http.Header{c.header: {c.value}}, Body: []byte(c.body)})
+		if c.product == "" && len(got) > 0 || c.product != "" && !has(got, c.product, c.version) {
+			t.Errorf("%s: %s %s: %+v", c.header, c.value, c.body, got)
+		}
+	}
+}

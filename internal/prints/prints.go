@@ -9,8 +9,10 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -432,7 +434,11 @@ var (
 	reMeta   = regexp.MustCompile(`(?is)<meta\s[^>]*>`)
 	reAttr   = regexp.MustCompile(`(?is)([a-z-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
 	reScript = regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script>`)
-	reOwn    = regexp.MustCompile(`^X-([A-Za-z][\w-]*)-Version$`)
+	reOwn    = regexp.MustCompile(`^(?:X-)?([A-Za-z][\w-]*?)-?Version$`)
+	reWhole  = regexp.MustCompile(`^v?\d+(?:\.\d+){1,3}(?:[-_.+]?[A-Za-z]+[\w.-]*)?$`)
+	reTitled = regexp.MustCompile(`^\s*([A-Za-z][\w.+&'-]*(?: [A-Za-z][\w.+&'-]*){0,4}?)(?: -)?[ /]+(?:[Vv]ersion |[Vv]\.? ?)?(\d+(?:\.\d+)+[\w.-]*)\s*(?:$|[-|–—:(\[])`)
+	// Headers that say what a message is, and words that name no product.
+	reOfAll  = regexp.MustCompile(`(?i)^(?:x-)?(?:mime|http|api|app|application|build|release|protocol|content|request|response|runtime|schema|client|min|max|latest|current|service|site|web|ua|sec|tls|ssl|cache|asset|frontend|backend|server|real|forwarded|remote|frame|xss|total|page|per)(?:-.*)?$|^(?:accept|access|content|cache|date|etag|expires|last|link|location|vary|set|strict|alt|report|nel|p3p|age|connection|keep|permissions|referrer|feature|cross|origin|retry|allow|dav|public|timing|cf|cdn|pragma|refresh|transfer|upgrade|trailer|warning|digest|www|proxy)(?:-.*)?$`)
 	reNamed  = regexp.MustCompile(`([A-Za-z][\w.+-]*)[/(](\d[\w.+-]*)`)
 	reNumber = regexp.MustCompile(`\d+(?:\.\d+)+[\w.+-]*`)
 )
@@ -588,14 +594,43 @@ func (s *Set) Read(a Answer) []Found {
 		sum := md5.Sum(a.Body)
 		voices("icon", hex.EncodeToString(sum[:]))
 	}
-	for k, x := range a.Header { // X-Influxdb-Version: 1.6.6
-		if m := reOwn.FindStringSubmatch(k); m != nil && reNumber.MatchString(x[0]) {
-			add(m[1], reNumber.FindString(x[0]), "header "+strings.ToLower(k))
+	keys := make([]string, 0, len(a.Header))
+	for k := range a.Header {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	named := []string{"Server", "X-Powered-By", "X-Generator", "Via"}
+	for _, k := range keys {
+		x := strings.TrimSpace(a.Header.Get(k))
+		if len(x) > 200 || reOfAll.MatchString(k) || net.ParseIP(x) != nil {
+			continue
+		}
+		if m := reOwn.FindStringSubmatch(k); m != nil && reNumber.MatchString(x) { // X-Influxdb-Version: 1.6.6
+			add(m[1], reNumber.FindString(x), "header "+strings.ToLower(k))
+		} else if name, own := strings.CutPrefix(k, "X-"); own && reWhole.MatchString(x) { // X-Jenkins: 2.441
+			add(name, strings.TrimPrefix(x, "v"), "header "+strings.ToLower(k))
+		} else if !slices.Contains(named, k) {
+			named = append(named, k)
+		}
+	}
+	if m := reTitled.FindStringSubmatch(title(a.Body)); html && m != nil {
+		add(m[1], m[2], "title")
+	}
+	if strings.Contains(a.Header.Get("Content-Type"), "json") && len(a.Body) < 1<<16 { // {"name": "x", "version": "1.2.3"}
+		var j map[string]any
+		if json.Unmarshal(a.Body, &j) == nil {
+			v, _ := j["version"].(string)
+			for _, k := range []string{"name", "product", "productName", "app", "application", "service", "serviceName"} {
+				if n, _ := j[k].(string); n != "" && len(n) < 60 && reWhole.MatchString(v) {
+					add(n, strings.TrimPrefix(v, "v"), "page")
+					break
+				}
+			}
 		}
 	}
 	// What a server says of itself as Name/1.2, when nothing above knows it;
 	// of one that is known, the longer version stays.
-	for _, k := range []string{"Server", "X-Powered-By", "X-Generator", "Via"} {
+	for _, k := range named {
 		for _, x := range a.Header.Values(k) {
 			for _, m := range reNamed.FindAllStringSubmatch(x, -1) {
 				known := false
