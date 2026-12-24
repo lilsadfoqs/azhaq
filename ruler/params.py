@@ -32,6 +32,7 @@ import web  # noqa: E402
 
 PAGES = 40  # a choice: the tools need up to a minute for each
 VALUES = ("zqkwvtrb", "1", "'")
+TURNS = 6  # of a name among made-up ones, a choice: by chance one page of two kinds passes once in 2,000
 
 
 class Asker(web.Asker):
@@ -75,9 +76,30 @@ def differs(a, b, still, usual):
 
 
 def listens(ask, method, url, name, how=None):
-    """Twice over: of hundreds of names asked, one may fit by chance."""
+    """Of hundreds of names asked, some fit by chance where a page changes by
+    itself. So the value that told is sent again among made-up names, in any
+    order, and has to tell the two apart each time."""
+    how = [] if how is None else how
     first = hears(ask, method, url, name, how)
-    return hears(ask, method, url, name) if first else first
+    if not first:
+        return first
+    value, got = how.pop(), {True: [], False: []}
+    for real in random.sample([True] * TURNS + [False] * TURNS, 2 * TURNS):
+        n = name if real else "".join(random.choices(string.ascii_lowercase, k=max(4, len(name))))
+        r = ask.send(method, url, [(n, value)])
+        if r is None:
+            return None
+        got[real].append((look(r, n), value.encode() in r[2] or value in r[1]))
+    if how[-1] == "shows the value":
+        ok = all(x[1] for x in got[True]) and not any(x[1] for x in got[False])
+    else:
+        mine, theirs = [x[0] for x in got[True]], [x[0] for x in got[False]]
+        still = len({x[2] for x in mine}) == 1 == len({x[2] for x in theirs})
+        usual = min(near(l[0], x) for l in (mine, theirs) for x in l)
+        ok = all(len({x[:2] for x in l}) == 1 for l in (mine, theirs)) and all(differs(x, y, still, usual) for x in mine for y in theirs)
+    if not ok:
+        how.append("by chance, " + how[-1])
+    return ok
 
 
 def hears(ask, method, url, name, how=None):
@@ -97,14 +119,14 @@ def hears(ask, method, url, name, how=None):
         a, x, b, y = got
         kind = "a word" if len(value) > 4 else "a number" if value.isdigit() else "a quote"
         if len(value) > 4 and shown[0] and shown[2] and not shown[1] and not shown[3]:
-            how.append("shows the value")  # the page shows what it was given under this name only
+            how += ["shows the value", value]  # what was given under this name only
             return True
         if a[:2] != b[:2] or x[:2] != y[:2]:
             how.append("status or place changes by itself")
             continue
         still, usual = a[2] == b[2] and x[2] == y[2], min(near(a, b), near(x, y))
         if differs(a, x, still, usual) and differs(b, y, still, usual):
-            how.append("%s: %s" % (kind, "status %d to %d" % (x[0], a[0]) if a[0] != x[0] else "place" if a[1] != x[1] else "bytes" if still else "words"))
+            how += ["%s: %s" % (kind, "status %d to %d" % (x[0], a[0]) if a[0] != x[0] else "place" if a[1] != x[1] else "bytes" if still else "words"), value]
             return True
         how.append("still" if still else "changes by itself, %d%% alike" % (usual * 10 // 1 * 10))
     return False

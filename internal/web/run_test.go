@@ -786,3 +786,20 @@ func TestWhatARunHolds(t *testing.T) {
 		t.Errorf("%d words of %d answers are held", r.words, n)
 	}
 }
+
+// The parameters a link names are told when its address is there.
+func TestParametersOfAnAddressThatIsNotThere(t *testing.T) {
+	got, _, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<a href="/list?sort=up">x</a><script>get("/gone.php?id=" + 1); get("/list?page=2")</script><form action="/send" method="post"><input name="note"></form>`)
+		case "/list":
+			fmt.Fprint(w, "the list ", q.URL.RawQuery)
+		default:
+			w.WriteHeader(404)
+		}
+	}), nil)
+	if want := []string{"/list", "/list", "/send"}; !slices.Equal(got["param"], want) {
+		t.Errorf("%v, not %v", got["param"], want)
+	}
+}

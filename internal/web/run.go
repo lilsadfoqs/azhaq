@@ -185,6 +185,8 @@ type Run struct {
 	faces   map[[32]byte]int  // pages listened to
 	strict  int               // of those, pages that refuse unknown names
 	forms   map[string]bool   // names seen in links and forms
+	there   map[string]bool   // routes that are there
+	told    map[string][]Fact // parameters of routes that may not be
 	read    map[string]page   // pages with links, and the start, as they were
 	looks   int               // times they were looked at again
 	news    bool              // the last look showed an address not seen before
@@ -217,6 +219,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	r.known, r.faces, r.forms, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
+	r.there, r.told = map[string]bool{}, map[string][]Fact{}
 	r.products(r.first.a, "*")
 	r.mu.Lock()
 	for _, u := range start {
@@ -618,6 +621,12 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		r.hear(a)
 	}
 	if real {
+		k := Route(a.URL)
+		r.there[k] = true
+		for _, p := range r.told[k] {
+			r.Sink.Add(p.Method+" "+k+" "+p.In+" "+strings.Join(p.Params, ","), p)
+		}
+		delete(r.told, k)
 		r.dirs(a.URL, true)
 		// One that leads to itself with a slash is a directory, whatever the
 		// directory itself answers.
@@ -748,7 +757,14 @@ func (r *Run) params(u *url.URL, l Lead, from string) {
 	}
 	v := *u
 	v.RawQuery = ""
-	r.Sink.Add(m+" "+Route(u)+" "+l.In+" "+strings.Join(names, ","), Fact{Kind: "param", URL: v.String(), Method: m, In: l.In, Params: names, Rule: l.Rule, From: from})
+	f := Fact{Kind: "param", URL: v.String(), Method: m, In: l.In, Params: names, Rule: l.Rule, From: from}
+	// A form or a description of an API says where it sends; a link or a
+	// script may be old.
+	if k := Route(u); l.Rule == "form" || l.Rule == "api" || r.there[k] {
+		r.Sink.Add(m+" "+k+" "+l.In+" "+strings.Join(names, ","), f)
+	} else if len(r.told[k]) < 20 {
+		r.told[k] = append(r.told[k], f)
+	}
 }
 
 // unwell puts an ask back, to be made again when the target is well. With

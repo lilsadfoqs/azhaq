@@ -172,7 +172,7 @@ def count(src, facts, truth, name=""):
             j = json.loads(line)
             if j["kind"] == "hole":
                 ip = j.get("host") or urllib.parse.urlsplit(j["url"]).hostname
-                holes |= {(ip, c) for c in j["cve"]}
+                holes |= {(ip, c) for c in j.get("cve") or []}
             elif j["kind"] == "open":
                 opens[j["url"]] = j.get("name")
             elif j["kind"] == "run":
