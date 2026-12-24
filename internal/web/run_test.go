@@ -204,6 +204,17 @@ func TestGuessesStartWhereTheyPay(t *testing.T) {
 	}
 }
 
+// One page under every name, with links relative to it: they are followed from
+// the first place only.
+func TestTheSamePageIsReadOnce(t *testing.T) {
+	got, _, asked := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		fmt.Fprint(w, `<a href="a/b">x</a><a href="c/d/">y</a>`)
+	}), nil)
+	if len(got["client-route"]) > 6 || asked > 40 {
+		t.Errorf("%d requests, %v", asked, got["client-route"])
+	}
+}
+
 func refs(l []Lead) string {
 	var s []string
 	for _, x := range l {

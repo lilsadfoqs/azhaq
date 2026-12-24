@@ -96,6 +96,7 @@ type Run struct {
 	rules  map[string]*tally
 	seen   map[string]bool // addresses queued
 	shapes map[string]bool
+	bodies map[[32]byte]bool // pages read; the same page elsewhere only misplaces its links
 	busy   int
 	over   bool
 	beside map[string]*sibling
@@ -111,7 +112,7 @@ type sibling struct {
 // rule asked, what it gave and what it left.
 func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	r.cond = sync.NewCond(&r.mu)
-	r.groups, r.rules, r.seen, r.shapes, r.beside = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}
+	r.groups, r.rules, r.seen, r.shapes, r.beside, r.bodies = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]bool{}
 	r.mu.Lock()
 	for _, u := range start {
 		for _, p := range []string{"", "/", "/robots.txt", "/sitemap.xml"} {
@@ -330,6 +331,13 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		r.dirs(a.URL)
 	}
 	fresh := false
+	if len(a.Body) > 0 && r.bodies[a.sum] {
+		leads = nil
+		if a.Location != "" {
+			leads = []Lead{{Ref: a.Location, Rule: "redirect"}}
+		}
+	}
+	r.bodies[a.sum] = true
 	for _, l := range leads {
 		u := resolve(a.URL, l)
 		if u == nil {
