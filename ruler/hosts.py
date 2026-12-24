@@ -250,6 +250,36 @@ def longest(vs):
     return {v for v in vs if not any(v != w and within(v, w) for w in vs)}
 
 
+def how_missing(left, truth, heard, said):
+    """Signs of what is missing that name nothing: the kind of port, what azhaq
+    told of it, and where the version stands in what the port sends."""
+    c = collections.Counter()
+    for v in left["versions"]:
+        ports = [v[1]] if len(v) == 3 else truth[v[0]]["ports"]
+        ver = v[2] if len(v) == 3 else truth[v[0]]["version"].lower()
+        told = [t for ip, p, t in said if ip == v[0] and p in ports]
+        where = "not in what it sends"
+        for p in ports:
+            text = heard["%s:%s" % (v[0], p)]
+            m = re.search(r"(?<![\d.])" + re.escape(ver) + r"(?![\d]|\.\d)", text, re.I)
+            if m:
+                line = text[text.rfind("\n", 0, m.start()) + 1:m.end()]
+                h = re.match(r"([\w-]+): ", line)
+                where = "http, " + ("header " + (h[1].lower() if h[1].lower() in ("server", "x-powered-by", "www-authenticate", "set-cookie") else "of its own") if h and len(line) < 400 else
+                                    "comment" if text.rfind("<!--", 0, m.start()) > text.rfind("-->", 0, m.start()) else
+                                    "address of a file" if re.search(r"(?:href|src)\s*=\s*[\"']?[^\"'<>]*$", text[max(0, m.start() - 300):m.start()]) else
+                                    "meta" if re.search(r"<meta[^>]*$", text[max(0, m.start() - 300):m.start()]) else "text") if "HTTP/1" in text else "banner"
+                break
+        c["version%s: %s; azhaq told %s" % (" of the machine" if len(v) == 2 else "", where, "nothing there" if not told else "a product and a version" if any(VERSION.search(t) for t in told) else "a product only")] += 1
+    for ip in left["named"]:
+        told = [t for i, p, t in said if i == ip]
+        c["product: %s; azhaq told %s" % ("http" if any("HTTP/1" in heard["%s:%s" % (ip, p)] for p in truth[ip]["ports"]) else "no http", "others there" if told else "nothing there")] += 1
+    for ip, p in left["ports"]:
+        text = heard.get("%s:%s" % (ip, p), "")
+        c["port: %s, %s" % ("the main one" if truth[ip]["main"] and p == truth[ip]["ready"] else "another", "http" if "HTTP/1" in text else "sends something" if text else "silent")] += 1
+    return dict(c)
+
+
 def count(src, facts, truth, name=""):
     with open(src) as f:
         tools = json.load(f)
@@ -284,6 +314,7 @@ def count(src, facts, truth, name=""):
                       "named": [len(us["named"] & ref["named"]), len(ref["named"])], "machines": sum(x["main"] for x in truth.values()), "named_adds": len(us["named"] - ref["named"]),
                       "versions": [len(has), len(ref["versions"])], "versions_adds": len(more),
                       "false": [us["ports_false"], us["versions_false"]], "false_others": [max(o[k] for o in others.values()) for k in ("ports_false", "versions_false")],
+                      "missing_how": how_missing(left, truth, heard, mine["said"]),
                       "missing_by_tool": {t: sum(len(left[k] & o[k]) for k in left) for t, o in others.items()}}))
     return left
 
