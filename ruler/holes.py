@@ -168,13 +168,36 @@ def probes():
     with open(os.path.join(here, "left.json")) as f:
         out = {c: "no probe: " + why for c, why in json.load(f).items()}
     with gzip.open(os.path.join(here, "..", "internal", "prints", "holes.json.gz")) as f:
-        numbered = {"CVE-" + h[0] for hs in json.load(f).values() for h in hs}
+        numbered = collections.defaultdict(set)
+        for product, hs in json.load(f).items():
+            for h in hs:
+                numbered["CVE-" + h[0]].add(product)
     with gzip.open(os.path.join(here, "..", "internal", "prints", "probes.json.gz")) as f:
         for p in json.load(f):
             asks = all(r["m"] in ("GET", "HEAD", "OPTIONS") for b in p["b"] for r in b["r"])
             for c in p.get("cve") or []:
                 out[c] = "a probe that asks" if asks or out.get(c) == "a probe that asks" else "a probe that writes"
         return out, numbered
+
+
+def goes_by(product, cpes):
+    """The identifiers a product told by azhaq may have in the version data."""
+    bare = lambda s: re.sub(r"[^a-z0-9]", "", s.lower())  # noqa: E731
+    return set(cpes.get(product.lower()) or ()), bare(product)
+
+
+def its(hole, told, numbered, cpes):
+    """Whether the product that has a hole was told, and its version: this
+    names neither."""
+    best = 0
+    for product, version in told:
+        ids, name = goes_by(product, cpes)
+        for i in numbered.get(hole, ()):
+            maker, _, p = i.partition(":")
+            p, m = (re.sub(r"[^a-z0-9]", "", x) for x in (p, maker))
+            if i in ids or name in (p, m + p):
+                best = max(best, 2 if version else 1)
+    return ["its product is not told", "its product is told without a version", "its product is told with a version"][best]
 
 
 def count(src, facts, truth, name=""):
@@ -193,7 +216,7 @@ def count(src, facts, truth, name=""):
                 if j["rule"] != "version":
                     shown["anywhere" if j.get("anywhere") else "without a number" if not j.get("cve") else "the machine's" if any((ip, c) in real for c in j["cve"]) else "another"] += 1
             elif j["kind"] == "product":
-                versions[j.get("host") or urllib.parse.urlsplit(j["url"]).hostname].add(bool(j.get("version")))
+                versions[j.get("host") or urllib.parse.urlsplit(j["url"]).hostname].add((j["product"], j.get("version") or ""))
             elif j["kind"] == "open":
                 opens[j["url"]] = j.get("name")
             elif j["kind"] == "run":
@@ -205,8 +228,10 @@ def count(src, facts, truth, name=""):
     ref_h, ref_o = set().union(*by_h.values()), set().union(*by_o.values())
     kinds = collections.Counter(seen[s] for s in ref_o - mine)
     can, numbered = probes()
+    with gzip.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "internal", "prints", "prints.json.gz")) as f:
+        cpes = json.load(f)["cpes"]
     signs = collections.Counter("%s; %s; %s version data; %s" % (" and ".join(sorted(n for n, x in by_h.items() if k in x)) or "no tool names it", can.get(k[1], "no template"), "in the" if k[1] in numbered else "not in the",
-                                                "a version is told there" if True in versions[k[0]] else "a product is told there" if versions[k[0]] else "nothing is told there") for k in real - holes)
+                                                "nothing is told there" if not versions[k[0]] else its(k[1], versions[k[0]], numbered, cpes) if k[1] in numbered else "something is told there") for k in real - holes)
     print(json.dumps({"name": name, "signs": dict(signs), "shown": dict(shown), "holes": len(real), "holes_others": len(ref_h), "holes_has": len(real & holes), "holes_missing": len(ref_h - holes), "holes_more": len(holes - real),
                       "holes_more_others": {n: len(set(map(tuple, j["holes"])) - real) for n, j in tools.items()},
                       "open_others": len(ref_o), "open_has": len(ref_o & mine), "open_adds": len(mine - ref_o), "open_not_judged": len({spot(u) for u in opens} - mine),
