@@ -287,7 +287,7 @@ func (r *Run) work(ctx context.Context) {
 		var g *group
 		var a ask
 		for {
-			if r.over {
+			if r.over = r.over || ctx.Err() != nil; r.over {
 				r.mu.Unlock()
 				return
 			}
@@ -318,6 +318,10 @@ func (r *Run) work(ctx context.Context) {
 		r.busy--
 		t := r.rules[g.rule]
 		t.Sent, t.done = t.Sent+int(sent.Load()), t.done+1
+		if ctx.Err() != nil && !paid { // the time was over before this one was
+			t.Asked--
+			t.Left++
+		}
 		if paid {
 			g.paid++
 			t.Paid++

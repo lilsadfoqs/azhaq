@@ -79,6 +79,9 @@ func NewClient(conns int, rate float64, h http.Header) *Client {
 type sentKey struct{}
 
 func (c *Client) turn(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if n, ok := ctx.Value(sentKey{}).(*atomic.Int64); ok {
 		n.Add(1)
 	}

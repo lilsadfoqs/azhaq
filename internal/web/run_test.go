@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"path"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1126,5 +1128,34 @@ func TestScoreCountsRequests(t *testing.T) {
 	r.rules["word"], word.asked = &Tally{}, 0
 	if l, w := r.score(listen), r.score(word); l >= w {
 		t.Errorf("a rule that does not: %f and %f", l, w)
+	}
+}
+
+// What the time did not reach is left, not asked.
+func TestTimeOver(t *testing.T) {
+	var asked atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked.Add(1)
+		time.Sleep(2 * time.Millisecond)
+		if q.URL.Path != "/" {
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	names := make([]string, 300_000)
+	for i := range names {
+		names[i] = "n" + strconv.Itoa(i)
+	}
+	ctx, stop := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer stop()
+	c := NewClient(16, 0, http.Header{})
+	r := &Run{Client: c, Sink: NewSink(io.Discard), Threads: 16, Guesses: map[string][]string{"word": names}, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	w := r.Do(ctx, u)["word"]
+	if n := int(asked.Load()); w.Asked > n || c.Asked > n+16 {
+		t.Errorf("%d requests came, %d names and %d requests are told as asked", n, w.Asked, c.Asked)
+	}
+	if w.Asked+w.Left != len(names) {
+		t.Errorf("%d asked and %d left of %d", w.Asked, w.Left, len(names))
 	}
 }
