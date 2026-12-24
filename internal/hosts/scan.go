@@ -185,10 +185,12 @@ func (s *Scan) Ports(ctx context.Context, machines []netip.Addr, found func(neti
 		}
 	}
 	wg.Wait()
-	for a, ports := range quiet {
+	for a := range quiet {
 		if !spoke[a] {
-			continue
+			delete(quiet, a)
 		}
+	}
+	for a, ports := range quiet { // the calls below write to spoke
 		for _, p := range ports {
 			if ctx.Err() != nil {
 				left++
