@@ -1,0 +1,1 @@
+{"name": "app-40", "others": 5, "has": 5, "missing": 0, "adds": 3, "why": {}, "written": {}, "by_tool": {"feroxbuster": 0, "ffuf": 0, "ffuf-common": 0, "katana": 0, "nuclei": 0, "zap": 0}, "others_answers": 4, "adds_answers": 2, "wrong": 0, "lies": 0, "seconds": 15, "requests": 98127, "not_asked": 0, "others_seconds": 93}
