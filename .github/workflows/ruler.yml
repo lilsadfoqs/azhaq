@@ -51,7 +51,7 @@ jobs:
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 4 # some of the sites share a host
+      max-parallel: 11 # at most four of the sites share a host, as when four ran at once
       matrix:
         site: ${{ fromJSON(needs.test.outputs.sites) }}
     steps:
