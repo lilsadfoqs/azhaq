@@ -34,7 +34,7 @@ func TestRead(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 	got = s.Read(Answer{Path: "/x", Status: 200, Header: http.Header{"Server": {"MiniServ/1.910"}}})
-	if !has(got, "MiniServ", "1.910") || has(got, "HTTP", "1.910") {
+	if !has(got, "MiniServ", "1.910") || !has(got, "Webmin", "") || has(got, "HTTP", "1.910") {
 		t.Errorf("%v", got)
 	}
 	got = s.Read(Answer{Path: "*", Status: 404, Header: http.Header{"Content-Type": {"text/html"}}, Body: []byte(`<h1>HTTP Status 404</h1><h3>Apache Tomcat/8.0.43</h3>`)})

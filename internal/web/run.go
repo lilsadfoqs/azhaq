@@ -90,6 +90,9 @@ const (
 	full   = 5 * time.Minute
 	worth  = 50000
 	minute = 60.0
+	// Pages looked at a second time at the end, the shallowest first; all when
+	// one of these shows something new. A choice.
+	glance = 200
 	// How long to wait for a target that stopped answering. A choice.
 	patience = 5 * time.Minute
 )
@@ -165,6 +168,14 @@ type Run struct {
 	known  map[string]string // products: version
 	faces  map[[32]byte]int  // pages listened to
 	forms  map[string]bool   // names seen in links and forms
+	read   map[string]page   // pages with links, and the start, as they were
+	looks  int               // times they were looked at again
+	news   bool              // the last look showed an address not seen before
+}
+
+type page struct {
+	u    *url.URL
+	face [32]byte
 }
 
 // A reading is where a set of links was read: how many times, and how deep the
@@ -188,7 +199,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
-	r.known, r.faces, r.forms = map[string]string{}, map[[32]byte]int{}, map[string]bool{}
+	r.known, r.faces, r.forms, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
 	r.products(r.first.a, "*")
 	r.mu.Lock()
 	for _, u := range start {
@@ -244,6 +255,9 @@ func (r *Run) work(ctx context.Context) {
 				break
 			}
 			if r.busy == 0 {
+				if r.lookAgain() {
+					continue
+				}
 				r.over = true
 				r.cond.Broadcast()
 				r.mu.Unlock()
@@ -260,12 +274,37 @@ func (r *Run) work(ctx context.Context) {
 			g.paid++
 			t.Paid++
 			g.dry = 0
-		} else if g.rule != "again" {
+		} else if g.rule != "again" && g.rule != "second look" {
 			g.dry++
 		}
 		r.cond.Broadcast()
 		r.mu.Unlock()
 	}
+}
+
+// lookAgain queues the pages read once more when nothing else is left: a site
+// may change while it is mapped, and one that has just started shows little.
+func (r *Run) lookAgain() bool {
+	if r.looks > 0 && !r.news || r.looks > 3 {
+		return false
+	}
+	all := make([]page, 0, len(r.read))
+	for _, p := range r.read {
+		all = append(all, p)
+	}
+	slices.SortFunc(all, func(a, b page) int {
+		return cmp.Or(cmp.Compare(strings.Count(a.u.Path, "/"), strings.Count(b.u.Path, "/")), cmp.Compare(a.u.String(), b.u.String()))
+	})
+	if r.looks == 0 {
+		all = all[:min(len(all), glance)]
+	}
+	r.looks, r.news, r.stale = r.looks+1, false, 0
+	g := r.group("second look", "")
+	for _, p := range all {
+		g.asks = append(g.asks, ask{u: p.u, rule: "second look"})
+	}
+	r.cond.Broadcast()
+	return len(all) > 0
 }
 
 // score is how likely the next ask of a group is to pay, judged by its own
@@ -504,6 +543,12 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if at, now := address(a.URL), face(a); real && (len(leads) > 0 || q.rule == "start") {
+		if old, ok := r.read[at]; ok && old.face != now {
+			delete(r.faces, sha256.Sum256([]byte(shape(a.URL)))) // to be listened to anew
+		}
+		r.read[at] = page{a.URL, now}
+	}
 	if f.Kind == "route" && a.Status/100 != 3 && len(r.Names) > 0 {
 		r.hear(a)
 	}
@@ -546,7 +591,9 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		if s := shape(u); !r.shapes[s] {
 			r.shapes[s], fresh = true, true
 		}
-		r.push(ask{u: u, rule: l.Rule, from: f.URL})
+		if r.push(ask{u: u, rule: l.Rule, from: f.URL}) && q.rule == "second look" {
+			r.news = true
+		}
 		r.dirs(u, false)
 	}
 	if guess {

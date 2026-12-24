@@ -76,6 +76,7 @@ type pattern struct {
 
 type tech struct {
 	name                 string
+	implies              []string
 	headers, cookies     map[string]pattern
 	meta                 map[string][]pattern
 	html, scripts, links []pattern
@@ -87,6 +88,7 @@ type Set struct {
 	opens  map[string][]*template
 	techs  []*tech
 	voices map[string][]*voice
+	cpes   map[string][]string // the identifiers a name goes by
 }
 
 // A voice is what a service says of itself, and the products that tells.
@@ -197,8 +199,10 @@ var Load = sync.OnceValue(func() *Set {
 			Scripts   []string            `json:"scripts"`
 			ScriptSrc []string            `json:"scriptSrc"`
 			Meta      map[string][]string `json:"meta"`
+			Implies   []string            `json:"implies"`
 		} `json:"techs"`
 		Recog map[string][]*voice `json:"recog"`
+		CPEs  map[string][]string `json:"cpes"`
 	}
 	z, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
@@ -207,7 +211,7 @@ var Load = sync.OnceValue(func() *Set {
 	if err := json.NewDecoder(z).Decode(&j); err != nil {
 		panic(err)
 	}
-	s := &Set{at: map[string][]*template{}, opens: map[string][]*template{}, voices: j.Recog}
+	s := &Set{at: map[string][]*template{}, opens: map[string][]*template{}, voices: j.Recog, cpes: j.CPEs}
 	for _, t := range j.Opens {
 		for _, p := range t.Get {
 			s.opens[p] = append(s.opens[p], t)
@@ -246,6 +250,11 @@ var Load = sync.OnceValue(func() *Set {
 		}
 		for k, x := range v.Meta {
 			t.meta[strings.ToLower(k)] = many(x)
+		}
+		for _, x := range v.Implies { // "PHP", "Perl;confidence:50"
+			if x, sure, ok := strings.Cut(x, `\;`); !ok || !strings.HasPrefix(sure, "confidence:") {
+				t.implies = append(t.implies, x)
+			}
 		}
 		t.html, t.scripts, t.links = many(v.HTML), many(v.Scripts), many(v.ScriptSrc)
 		s.techs = append(s.techs, t)
@@ -525,6 +534,20 @@ func (s *Set) Read(a Answer) []Found {
 					if v, ok := p.match(x); ok {
 						add(t.name, v, in.by)
 					}
+				}
+			}
+		}
+	}
+	for more := true; more; { // what is there because another is
+		more = false
+		for _, t := range s.techs {
+			if _, ok := got[t.name]; !ok {
+				continue
+			}
+			for _, x := range t.implies {
+				if _, ok := got[x]; !ok {
+					add(x, "", "comes with "+t.name)
+					more = true
 				}
 			}
 		}

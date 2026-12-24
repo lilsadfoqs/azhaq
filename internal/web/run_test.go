@@ -217,11 +217,11 @@ func TestGuessesStartWhereTheyPay(t *testing.T) {
 
 // One page under every name, with links relative to it: they are followed from
 // the first place only.
-func TestTheSamePageIsReadOnce(t *testing.T) {
+func TestTheSamePageDoesNotBreed(t *testing.T) {
 	got, _, asked := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		fmt.Fprint(w, `<a href="a/b">x</a><a href="c/d/">y</a>`)
 	}), nil)
-	if len(got["client-route"]) > 6 || asked > 40 {
+	if len(got["client-route"]) > 8 || asked > 60 { // read three times, and once more at the end
 		t.Errorf("%d requests, %v", asked, got["client-route"])
 	}
 }
@@ -604,5 +604,36 @@ func TestOpen(t *testing.T) {
 	}
 	if n := strings.Count(out.String(), `"kind":"open"`); n > 4 {
 		t.Errorf("%d stand open:\n%s", n, out.String())
+	}
+}
+
+// An application that is still starting shows another page a little later.
+func TestSecondLook(t *testing.T) {
+	var asked atomic.Int32
+	h := http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		ready := asked.Add(1) > 40
+		switch p := q.URL.Path; {
+		case p == "/" && !ready:
+			fmt.Fprint(w, "<p>please wait while we start</p>")
+		case p == "/":
+			fmt.Fprint(w, `<a href="shop.jsp">come in</a><p>open now</p>`)
+		case p == "/shop.jsp" && ready:
+			fmt.Fprint(w, `<a href="cart.jsp">your cart</a><p>all we sell</p>`)
+		case p == "/cart.jsp" && ready:
+			fmt.Fprint(w, "<p>nothing in it yet</p>")
+		default:
+			http.NotFound(w, q)
+		}
+	})
+	words := make([]string, 60)
+	for i := range words {
+		words[i] = "w" + letters(6)
+	}
+	got, rules, n := facts(t, h, words)
+	if want := []string{"/", "/cart.jsp", "/shop.jsp"}; !slices.Equal(got["route"], want) {
+		t.Errorf("%v, want %v; %v", got["route"], want, rules)
+	}
+	if n > 120 {
+		t.Errorf("%d asks", n)
 	}
 }

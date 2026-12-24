@@ -74,14 +74,16 @@ def differs(a, b, still, usual):
     return a[2] != b[2] if still else near(a, b) < (usual if usual == 1.0 else usual - 0.05)
 
 
-def listens(ask, method, url, name):
+def listens(ask, method, url, name, how=None):
     """Twice over: of hundreds of names asked, one may fit by chance."""
-    first = hears(ask, method, url, name)
+    first = hears(ask, method, url, name, how)
     return hears(ask, method, url, name) if first else first
 
 
-def hears(ask, method, url, name):
-    """True, False, or None when the server did not answer."""
+def hears(ask, method, url, name, how=None):
+    """True, False, or None when the server did not answer. HOW takes what
+    told, or why nothing did."""
+    how = [] if how is None else how
     for value in VALUES:
         got, shown = [], []
         for _ in range(2):
@@ -93,13 +95,18 @@ def hears(ask, method, url, name):
                 got.append(look(r, n))
                 shown.append(value.encode() in r[2] or value in r[1])
         a, x, b, y = got
+        kind = "a word" if len(value) > 4 else "a number" if value.isdigit() else "a quote"
         if len(value) > 4 and shown[0] and shown[2] and not shown[1] and not shown[3]:
-            return True  # the page shows what it was given under this name only
+            how.append("shows the value")  # the page shows what it was given under this name only
+            return True
         if a[:2] != b[:2] or x[:2] != y[:2]:
-            continue  # it changes by itself
+            how.append("status or place changes by itself")
+            continue
         still, usual = a[2] == b[2] and x[2] == y[2], min(near(a, b), near(x, y))
         if differs(a, x, still, usual) and differs(b, y, still, usual):
+            how.append("%s: %s" % (kind, "status" if a[0] != x[0] else "place" if a[1] != x[1] else "bytes" if still else "words"))
             return True
+        how.append("still" if still else "changes by itself, %d%% alike" % (usual * 10 // 1 * 10))
     return False
 
 
@@ -214,13 +221,13 @@ def verify(url, facts, panel_file, out):
                 n = urllib.parse.urlsplit(u).path.rstrip("/").rpartition("/")[2] or "/"
                 page[u] = hashlib.sha256(repr((got[0], sorted(look(got, n)[3]))).encode()).hexdigest()[:12]
                 told |= {k for m, to, x in declared(u, got[2]) for k in [key(m, to, x)] if k}
-        todo = sorted(at)
-        res = dict(zip(todo, ex.map(lambda k: "declared" if k in told else listens(ask, k.split(" ")[0], at[k], k.split(" ", 2)[2]), todo)))
+        todo, how = sorted(at), {k: [] for k in at}
+        res = dict(zip(todo, ex.map(lambda k: "declared" if k in told else listens(ask, k.split(" ")[0], at[k], k.split(" ", 2)[2], how[k]), todo)))
         fake = [(random.choice("GP"), random.choice(p["pages"]), "".join(random.choices(string.ascii_lowercase, k=random.randint(3, 12)))) for _ in range(30)]
         lies = sum(x is True for x in ex.map(lambda t: listens(ask, "GET" if t[0] == "G" else "POST", t[1], t[2]), fake))
     who = {k: "%s %s %s" % (k.split(" ")[0], page.get(at[k], at[k]), k.split(" ", 2)[2]) for k in at}
     with open(out, "w") as f:
-        json.dump({"names": {k: res[k] for k in mine}, "panel": {k: res[k] for k in theirs}, "is": who, "status": {k: status.get(at[k], 0) for k in at}, "declared": len(told), "made_up_asked": len(fake), "made_up_confirmed": lies}, f)
+        json.dump({"names": {k: res[k] for k in mine}, "panel": {k: res[k] for k in theirs}, "is": who, "how": {k: "declared" if res[k] == "declared" else (x or ["no answer"])[-1] for k, x in how.items()}, "status": {k: status.get(at[k], 0) for k in at}, "declared": len(told), "made_up_asked": len(fake), "made_up_confirmed": lies}, f)
 
 
 def count(verified, facts, panel_file, name):
@@ -237,8 +244,8 @@ def count(verified, facts, panel_file, name):
     wrong = sum(x is False for x in v["names"].values())
     told = {v["is"][k] for k, x in {**v["panel"], **v["names"]}.items() if x == "declared"}
     # Why a name is missing, without the name: a page azhaq does not have, or one it does.
-    lost = collections.Counter("status %s; %s" % (v["status"][k], "azhaq has the page" if k.split(" ")[1] in routes else "azhaq does not have the page") for k, x in v["panel"].items() if x and v["is"][k] in ref - mine)
-    print(json.dumps({"name": name, "missing_pages": dict(lost), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
+    lost = collections.Counter("status %s; %s" % (v["status"][k], ("azhaq has the page" if k.split(" ")[1] in routes else "azhaq does not have the page") + "; " + v["how"][k]) for k, x in v["panel"].items() if x and v["is"][k] in ref - mine)
+    print(json.dumps({"name": name, "missing_pages": dict(lost), "wrong_how": dict(collections.Counter(v["how"][k] for k, x in v["names"].items() if x is False).most_common(6)), "wrong_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["names"].items() if x is False}), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
                       "names_unheard": run.get("names_unheard"), "listened": (run.get("rules") or {}).get("listen"), "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
                       "wrong": wrong, "wrong_others": {t: sum(v["panel"][k] is False for k in x) for t, x in p["tools"].items()},
                       "silent": sum(x is None for x in list(v["names"].values()) + list(v["panel"].values())),

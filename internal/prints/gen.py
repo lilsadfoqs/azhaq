@@ -123,6 +123,35 @@ def recog(where):
     return out
 
 
+def maker(cpe):
+    """vendor:product of an identifier in either of its spellings."""
+    p = re.split(r"(?<!\\):", cpe or "")
+    p = p[2:] if p[1:2] == ["2.3"] else p[1:]
+    return (p[1] + ":" + p[2]).lower() if len(p) > 2 and p[0] in ("a", "/a") and p[2] not in ("", "*") else None
+
+
+def cpes(templates, apps, fingers):
+    """The identifiers each product name goes by."""
+    out = collections.defaultdict(set)
+    for k, v in apps.items():
+        out[k.lower()].add(maker(v.get("cpe")))
+    for f in glob.glob(os.path.join(fingers, "xml", "*.xml")):
+        for x in ET.parse(f).getroot().iter("fingerprint"):
+            p = {q.get("name"): q.get("value") or "" for q in x.findall("param")}
+            for a in ("service", "service.component"):
+                out[p.get(a + ".product", "").lower()].add(maker(p.get(a + ".cpe23")))
+    for d in ("http/technologies", "http/exposed-panels"):
+        for f in glob.glob(os.path.join(templates, d, "**", "*.yaml"), recursive=True):
+            with open(f, encoding="utf-8", errors="replace") as h:
+                i = (yaml.load(h, LOAD) or {}).get("info") or {}
+            m, c = i.get("metadata") or {}, maker((i.get("classification") or {}).get("cpe"))
+            if not c and m.get("vendor") and m.get("product"):
+                c = ("%s:%s" % (m["vendor"], m["product"])).lower()
+            for p in one(f):
+                out[p["name"].lower()].add(c)
+    return {k: sorted(v - {None}) for k, v in out.items() if k and v - {None}}
+
+
 def main(templates, tech, fingers, out):
     prints, n = [], collections.Counter()
     for d in ("http/technologies", "http/exposed-panels"):
@@ -146,10 +175,10 @@ def main(templates, tech, fingers, out):
                 n[type(e).__name__] += 1
     with open(tech) as f:
         apps = json.load(f)["apps"]
-    techs = {k: {x: v[x] for x in ("headers", "cookies", "html", "scripts", "scriptSrc", "meta") if v.get(x)} for k, v in apps.items()}
+    techs = {k: {x: v[x] for x in ("headers", "cookies", "html", "scripts", "scriptSrc", "meta", "implies") if v.get(x)} for k, v in apps.items()}
     techs = {k: v for k, v in techs.items() if v}
     with gzip.GzipFile(out, "wb", 9, mtime=0) as f:
-        f.write(json.dumps({"templates": prints, "opens": opens, "techs": techs, "recog": recog(fingers)}, separators=(",", ":"), sort_keys=True).encode())
+        f.write(json.dumps({"templates": prints, "opens": opens, "techs": techs, "recog": recog(fingers), "cpes": cpes(templates, apps, fingers)}, separators=(",", ":"), sort_keys=True).encode())
     print(dict(n), "templates kept", len(prints), "of what stands open", len(opens), "technologies", len(techs), "bytes", os.path.getsize(out))
     print("names", [p["name"] for p in prints[::97]])
 
