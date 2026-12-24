@@ -76,18 +76,25 @@ def when(first, ref):
     return [dict(sorted(x.items())) for x in c]
 
 
-def handler(route):
+def handler(route, seen=None):
     """What answers a route: addresses that differ only in a number between
-    slashes are one."""
+    slashes are one. So is a name that the server completes (/sam sends on to
+    /sample-page/, and so does /s): that is the page it leads to."""
+    to = ((seen or {}).get(route) or {}).get("to")
+    if to and of_url(to) and of_url(to).partition("/")[0] == route.partition("/")[0]:
+        name = re.sub(r"[^\w.-]", "", unquote(route.rstrip("/").rpartition("/")[2])).lower()
+        full = unquote(of_url(to).rstrip("/").rpartition("/")[2]).lower() if "/" in of_url(to).rstrip("/") else ""
+        if full and full.startswith(name) and of_url(to).rstrip("/") != route.rstrip("/"):
+            route = of_url(to)
     return re.sub(r"(?<=/)\d+(?=/|$)", "N", route)
 
 
-def handlers(ref, mine):
+def handlers(ref, mine, seen=None):
     """One route of ref for each handler, those of them mine lacks, and how many
     handlers only mine has."""
-    has, one = {handler(r) for r in mine}, {}
+    has, one = {handler(r, seen) for r in mine}, {}
     for r in sorted(ref):
-        one.setdefault(handler(r), r)
+        one.setdefault(handler(r, seen), r)
     return set(one.values()), {r for h, r in one.items() if h not in has}, len(has - set(one))
 
 
@@ -141,7 +148,7 @@ class Asker:
         except urllib.error.HTTPError as e:
             return self.shape(url, e.code, e.headers, e.read(1 << 21))
         except Exception:  # noqa: BLE001 - no answer is an answer here
-            return (0, "", "", frozenset(), frozenset())
+            return (0, "", "", frozenset(), frozenset(), "")
 
     @staticmethod
     def shape(url, status, headers, body):
@@ -152,7 +159,7 @@ class Asker:
         for n in {name, unquote(name)} - {""}:
             loc = loc.replace(n, "")
         words = {w.lower() for w in re.findall(r"[A-Za-z]+", body[:1 << 18].decode("latin-1"))}
-        return (status, loc, hashlib.sha256(body).hexdigest(), frozenset(words), frozenset(own))
+        return (status, loc, hashlib.sha256(body).hexdigest(), frozenset(words), frozenset(own), urljoin(url, headers.get("Location") or "") if status // 100 == 3 else "")
 
 
 def near(a, b):
@@ -208,7 +215,7 @@ def judge(ask, url):
     ok = first[0] not in (0, 404, 410) and same(first, second, min(usual, 0.9)) and (root or not same(first, a, usual) and not same(first, b, usual))
     # Which answer this is: many routes with one answer are one handler.
     page = hashlib.sha256(repr((first[0], first[1], sorted(first[3] - first[4]))).encode()).hexdigest()[:12]
-    out = {"status": first[0], "confirmed": ok, "location": first[1], "page": page}
+    out = {"status": first[0], "confirmed": ok, "location": first[1], "to": first[5], "page": page}
     if not ok:
         # Told without a name or an address: this may be read of a check slot.
         out["not"] = ("not there" if first[0] in (0, 404, 410) else "not the same twice" if not same(first, second, min(usual, 0.9))
@@ -309,16 +316,16 @@ def count(panel, facts, verified, name):
             wrong["%s; %s, asked again %s; %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size, v["routes"][r].get("not", ""))] += 1
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
-    first = {}
+    first, seen = {}, {**v["panel"], **v["routes"]}
     for j in lines:
         r = of_url(j["url"]) if j.get("kind") in ("route", "file") else None
         if r in mine:
-            first.setdefault(handler(r), j.get("at", 0))
-    ref, left, more = handlers(ref, mine)
+            first.setdefault(handler(r, seen), j.get("at", 0))
+    ref, left, more = handlers(ref, mine, seen)
     print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(ref) - len(left), "missing": len(left), "adds": more,
                       "why": why(left, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: len(left & set(x)) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
-                      "when": when(first, {handler(r) for r in ref}), "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
+                      "when": when(first, {handler(r, seen) for r in ref}), "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
                       "seconds": run.get("seconds"), "spent": spent(run), "no_answer": run.get("no_answer"), "at_once": run.get("at_once"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
 
 
@@ -419,7 +426,7 @@ def score(panels, runs, tool=None):
         said = set(p["tools"][tool]) if tool else set(v["routes"])
         mine = said & ok if tool else {r for r, x in v["routes"].items() if x["confirmed"]}
         wrong += len(said - mine)
-        ref, lacks, more = handlers(ref, mine)
+        ref, lacks, more = handlers(ref, mine, {**v["panel"], **v["routes"]})
         for r in lacks:
             left[cause(r, mine)] += 1
             for t, x in others.items():
