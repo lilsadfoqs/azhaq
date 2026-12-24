@@ -19,7 +19,8 @@ func Names() []string { return strings.Fields(paramsList) }
 const (
 	together = 250 // names in one ask, a choice: some 4 kB of address
 	fewest   = 8
-	alike    = 5 // addresses with one page that are listened to: an error may hide what is behind it
+	alike    = 5  // addresses with one page that are listened to at once: an error may hide what is behind it
+	silent   = 25 // and after those, how many may be silent in a row before the rest is left. Both are choices
 )
 
 // hearing is what a page answers to names it does not know.
@@ -246,7 +247,7 @@ func (r *Run) unheard(n int) {
 // address.
 func (r *Run) hear(a *Answer) {
 	k, s := face(a), sha256.Sum256([]byte(shape(a.URL)))
-	if r.faces[k] >= alike || r.faces[s] > 0 {
+	if r.faces[s] > 0 {
 		return
 	}
 	r.faces[k]++
@@ -258,7 +259,10 @@ func (r *Run) hear(a *Answer) {
 	for _, m := range []string{"GET", "POST"} {
 		if m == "GET" || r.Post {
 			g := r.group("listen", m+" "+address(a.URL))
-			g.asks = append(g.asks, ask{u: a.URL, rule: "listen", name: m, own: own})
+			if r.faces[k] > alike {
+				g = r.group("listen alike", m+string(k[:]))
+			}
+			g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, own: own})
 			r.stale = 0
 			r.cond.Signal()
 		}

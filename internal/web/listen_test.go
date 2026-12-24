@@ -80,3 +80,39 @@ func TestListen(t *testing.T) {
 	}
 	t.Logf("%d requests", r.Client.Asked)
 }
+
+// Many addresses of an interface give one and the same error; each may listen
+// to other names.
+func TestListenBehindOneError(t *testing.T) {
+	const pages = 12
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path == "/" {
+			for i := range pages {
+				fmt.Fprintf(w, "<a href='/api/%s'>x</a>", strings.Repeat(string(rune('a'+i)), 3))
+			}
+			return
+		}
+		name, ok := strings.CutPrefix(q.URL.Path, "/api/")
+		if !ok || len(name) != 3 || name[0] != name[1] || name[0] >= 'a'+pages {
+			http.NotFound(w, q)
+			return
+		}
+		if v := q.URL.Query().Get("key" + name); v != "" {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		fmt.Fprint(w, "something is missing")
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	names := Names()[:500]
+	for i := range pages {
+		names = append(names, "key"+strings.Repeat(string(rune('a'+i)), 3))
+	}
+	var out bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&out), Names: names, Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	if n := strings.Count(out.String(), `"rule":"listen"`); n != pages {
+		t.Errorf("%d of %d names heard\n%s", n, pages, out.String())
+	}
+}

@@ -67,6 +67,7 @@ var before = map[string]tally{
 	"product":            {Asked: 4000, Paid: 1}, // chosen: after the common names
 	"open":               {Asked: 4000, Paid: 1}, // chosen: as those
 	"listen":             {Asked: 100, Paid: 1},  // chosen: one is some fifty requests
+	"listen alike":       {Asked: 400, Paid: 1},  // chosen: after those
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
 	"long":               {Asked: 26450, Paid: 1},
@@ -310,7 +311,11 @@ func (r *Run) lookAgain() bool {
 // score is how likely the next ask of a group is to pay, judged by its own
 // record on top of one hit at the rate of its rule. Below 0: nothing to ask.
 func (r *Run) score(x *group) float64 {
-	if x.dir == nil && (len(x.asks) == 0 || x.dry >= dryLimit) || x.dir != nil && x.next >= len(x.names) {
+	limit := dryLimit
+	if x.rule == "listen alike" {
+		limit = silent
+	}
+	if x.dir == nil && (len(x.asks) == 0 || x.dry >= limit) || x.dir != nil && x.next >= len(x.names) {
 		return -1
 	}
 	// All 46 finds of the long list on the open applications were in
@@ -484,7 +489,7 @@ func (r *Run) guess(d *url.URL, static bool) {
 
 // one asks one address, records what it shows and queues what it leads to.
 func (r *Run) one(ctx context.Context, q ask) (paid bool) {
-	if q.rule == "listen" {
+	if q.rule == "listen" || q.rule == "listen alike" {
 		return r.listen(ctx, q.u, q.name, q.own)
 	}
 	a := r.Client.Get(ctx, q.u)
