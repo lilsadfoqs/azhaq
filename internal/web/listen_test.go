@@ -299,6 +299,11 @@ func TestListenWhereNoPostIsTaken(t *testing.T) {
 			return
 		}
 		asked.Add(1)
+		if q.URL.Path == "/" { // a file: the web server says no, not the application
+			w.WriteHeader(405)
+			fmt.Fprint(w, "<h1>405 Not Allowed</h1><hr>server")
+			return
+		}
 		if q.ParseForm(); q.Form.Has("_method") {
 			http.NotFound(w, q)
 			return
@@ -320,12 +325,12 @@ func TestListenWhereNoPostIsTaken(t *testing.T) {
 			heard[strings.TrimPrefix(f.URL, s.URL)+" "+strings.Join(f.Params, ",")] = true
 		}
 	}
-	for _, p := range pages {
+	for _, p := range pages[1:] {
 		if !heard[p+" _method"] {
 			t.Errorf("not heard at %s: %v", p, heard)
 		}
 	}
-	if len(heard) != len(pages) {
+	if len(heard) != len(pages)-1 {
 		t.Error(heard)
 	}
 	if n := asked.Load(); n > 600 {

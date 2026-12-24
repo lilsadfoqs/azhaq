@@ -216,7 +216,7 @@ type Run struct {
 	spent    float64             // seconds of all threads
 	sent     int                 // requests in that time
 	places   map[string]*url.URL // routes that are there, as they were asked first
-	denied   map[bool]*denial    // to names of the first lists, and of the last
+	denied   map[string]*denial  // to names of the first lists, and of the last
 	watching sync.WaitGroup      // of the session
 	ways     *ways               // which page leads where; nil: not kept
 	alike    map[string]int      // of those, how many differ only in numbers, or only in values

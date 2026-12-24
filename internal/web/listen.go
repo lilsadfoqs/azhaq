@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	_ "embed"
+	"fmt"
 	"maps"
 	"math/rand/v2"
 	"net/url"
@@ -278,7 +279,7 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 			}
 			if method == "POST" && (plain.Status == 405 || plain.Status == 404 || plain.Status == 501) && !denied {
 				denied = true
-				if names = r.denies(ctx, u, names, len(r.More) > 0 && len(ask) > 0 && ask[0] == r.More[0], found, &after); len(names) == 0 {
+				if names = r.denies(ctx, plain, u, names, len(r.More) > 0 && len(ask) > 0 && ask[0] == r.More[0], found, &after); len(names) == 0 {
 					return paid
 				}
 			}
@@ -341,18 +342,20 @@ type denial struct {
 }
 
 // denies gives the names to try at a page that takes no POST: all of them at
-// the first such page, and what was heard there at the others.
-func (r *Run) denies(ctx context.Context, u *url.URL, names []string, more bool, found map[string]bool, after *func()) []string {
+// the first page that refuses in this way, and what was heard there at the
+// others. A web server refuses for its files and an application for its pages.
+func (r *Run) denies(ctx context.Context, no sent, u *url.URL, names []string, more bool, found map[string]bool, after *func()) []string {
+	k := fmt.Sprintf("%v %d %x", more, no.Status, face(no.Answer))
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	d := r.denied[more]
+	d := r.denied[k]
 	switch {
 	case d == nil:
 		if r.denied == nil {
-			r.denied = map[bool]*denial{}
+			r.denied = map[string]*denial{}
 		}
 		d = &denial{}
-		r.denied[more] = d
+		r.denied[k] = d
 		*after = func() {
 			r.mu.Lock()
 			for n := range found {
