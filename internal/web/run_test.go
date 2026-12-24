@@ -75,12 +75,12 @@ func site() http.Handler {
 	})
 }
 
-func facts(t *testing.T, h http.Handler, words []string) (map[string][]string, map[string]tally, int) {
+func facts(t *testing.T, h http.Handler, words []string) (map[string][]string, map[string]Tally, int) {
 	t.Helper()
 	return factsOf(t, h, map[string][]string{"word": words})
 }
 
-func factsOf(t *testing.T, h http.Handler, guesses map[string][]string) (map[string][]string, map[string]tally, int) {
+func factsOf(t *testing.T, h http.Handler, guesses map[string][]string) (map[string][]string, map[string]Tally, int) {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	defer srv.Close()
@@ -213,7 +213,7 @@ func TestGuessesStartWhereTheyPay(t *testing.T) {
 	if !(at("/k1") < at("/w1") && at("/w2") < at("/doc/k1") && at("/doc/k1") < at("/doc/w1")) {
 		t.Errorf("order: %v", asked)
 	}
-	if slices.Contains(asked, "/img/w1") || rules["word in directory"].Asked != 3 || rules["word beside static"] != (tally{Left: 3}) {
+	if slices.Contains(asked, "/img/w1") || rules["word in directory"].Asked != 3 || rules["word beside static"] != (Tally{Left: 3}) {
 		t.Errorf("rules: %v", rules)
 	}
 }
@@ -773,7 +773,7 @@ func TestRefusalsWithANumber(t *testing.T) {
 func TestWhatARunHolds(t *testing.T) {
 	r := &Run{}
 	r.cond = sync.NewCond(&r.mu)
-	r.groups, r.rules, r.seen, r.beside = map[string]*group{}, map[string]*tally{}, map[uint64]bool{}, map[string]*sibling{}
+	r.groups, r.rules, r.seen, r.beside = map[string]*group{}, map[string]*Tally{}, map[uint64]bool{}, map[string]*sibling{}
 	for i := range 3 * room {
 		u, _ := url.Parse(fmt.Sprintf("http://example.com/a/b/c/%s", letters(8)))
 		r.push(ask{u: u, rule: "link"})

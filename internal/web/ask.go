@@ -49,6 +49,11 @@ type Client struct {
 	Header http.Header
 	Rate   float64 // requests a second, 0 for no limit
 
+	*pace
+}
+
+// A pace is kept by all who ask one target.
+type pace struct {
 	mu    sync.Mutex
 	next  time.Time
 	Asked int
@@ -62,7 +67,7 @@ func NewClient(conns int, rate float64, h http.Header) *Client {
 		MaxConnsPerHost:     conns,
 		IdleConnTimeout:     30 * time.Second,
 	}
-	return &Client{Rate: rate, Header: h, HTTP: &http.Client{
+	return &Client{pace: &pace{}, Rate: rate, Header: h, HTTP: &http.Client{
 		Transport:     t,
 		Timeout:       20 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

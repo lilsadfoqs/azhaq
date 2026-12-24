@@ -239,7 +239,7 @@ func word(n string) string { return letters(7) }
 func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []string) (paid bool) {
 	names, seen := make([]string, 0, len(ask)), map[string]bool{}
 	for _, n := range ask {
-		if !seen[n] {
+		if !seen[n] && !(r.Keep && reEnds.MatchString(n)) {
 			seen[n] = true
 			names = append(names, n)
 		}

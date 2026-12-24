@@ -63,7 +63,7 @@ func only(g map[string][]string) map[string][]string {
 
 // before is what each rule gave on the open sites and applications, so that a
 // run starts with what pays. A rule that is not here starts even.
-var before = map[string]tally{
+var before = map[string]Tally{
 	"known":              {Asked: 3987, Paid: 40},
 	"product":            {Asked: 4000, Paid: 1}, // chosen: after the common names
 	"open":               {Asked: 4000, Paid: 1}, // chosen: as those
@@ -139,7 +139,7 @@ type group struct {
 	dry   int
 }
 
-type tally struct {
+type Tally struct {
 	Asked int `json:"asked"`
 	Paid  int `json:"paid"`
 	Left  int `json:"left,omitempty"`
@@ -162,12 +162,15 @@ type Run struct {
 	Full     time.Duration       // 0: full
 	Pause    time.Duration       // before a target that is unwell is asked again; 0: a second
 	Stopped  string              // why the run ended before its time
+	Keep     bool                // somebody's session: do not ask what ends it, or takes things away
+	Watch    time.Duration       // how often to see whether the session still holds
+	Left     []string            // what was not asked for that
 
 	mu      sync.Mutex
 	cond    *sync.Cond
 	groups  map[string]*group
 	order   []*group
-	rules   map[string]*tally
+	rules   map[string]*Tally
 	seen    map[uint64]bool // addresses queued, by their hash: there may be millions
 	shapes  map[string]bool
 	nested  []string
@@ -181,20 +184,23 @@ type Run struct {
 	over    bool
 	sick    bool // it gives every name one refusal, or no answer
 	beside  map[string]*sibling
-	kept    []string          // keys of beside, the oldest first
-	words   int               // that they hold
-	waiting int               // asks in groups
-	swept   int               // what was asked at the last sweep
-	first   sibling           // made-up names at the root, before anything else
-	known   map[string]string // products: version
-	faces   map[[32]byte]int  // pages listened to
-	strict  int               // of those, pages that refuse unknown names
-	forms   map[string]bool   // names seen in links and forms
-	there   map[string]bool   // routes that are there
-	told    map[string][]Fact // parameters of routes that may not be
-	read    map[string]page   // pages with links, and the start, as they were
-	looks   int               // times they were looked at again
-	news    bool              // the last look showed an address not seen before
+	kept    []string            // keys of beside, the oldest first
+	words   int                 // that they hold
+	waiting int                 // asks in groups
+	swept   int                 // what was asked at the last sweep
+	first   sibling             // made-up names at the root, before anything else
+	known   map[string]string   // products: version
+	faces   map[[32]byte]int    // pages listened to
+	strict  int                 // of those, pages that refuse unknown names
+	forms   map[string]bool     // names seen in links and forms
+	there   map[string]bool     // routes that are there
+	told    map[string][]Fact   // parameters of routes that may not be
+	places  map[string]*url.URL // routes that are there, as they were asked first
+	linked  map[string]bool     // those that a page leads to
+	role    *Role               // whose session to watch
+	read    map[string]page     // pages with links, and the start, as they were
+	looks   int                 // times they were looked at again
+	news    bool                // the last look showed an address not seen before
 }
 
 type page struct {
@@ -214,17 +220,23 @@ type sibling struct {
 
 // Do runs until nothing is left to ask or ctx ends, and returns what each
 // rule asked, what it gave and what it left.
-func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
+func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	r.cond, r.begin, r.floor = sync.NewCond(&r.mu), time.Now(), 0
 	if r.Full == 0 {
 		r.Full = full
 	}
-	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*tally{}, map[uint64]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]*reading{}
+	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*Tally{}, map[uint64]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]*reading{}
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	r.known, r.faces, r.forms, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
 	r.there, r.told = map[string]bool{}, map[string][]Fact{}
+	r.places, r.linked = map[string]*url.URL{}, map[string]bool{}
+	if r.role != nil {
+		ctx, stop := context.WithCancel(ctx)
+		defer stop()
+		go r.watch(ctx, r.role)
+	}
 	r.products(r.first.a, "*")
 	r.mu.Lock()
 	for _, u := range start {
@@ -246,7 +258,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 		wg.Go(func() { r.work(ctx) })
 	}
 	wg.Wait()
-	out := map[string]tally{}
+	out := map[string]Tally{}
 	for _, g := range r.order {
 		n := len(g.asks)
 		if g.dir != nil {
@@ -255,7 +267,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 		r.rules[g.rule].Left += n
 	}
 	for k, t := range r.rules {
-		if *t != (tally{}) {
+		if *t != (Tally{}) {
 			out[k] = *t
 		}
 	}
@@ -431,7 +443,7 @@ func (r *Run) group(rule, key string) *group {
 		r.groups[g.key] = g
 		r.order = append(r.order, g)
 		if r.rules[rule] == nil {
-			r.rules[rule] = &tally{}
+			r.rules[rule] = &Tally{}
 		}
 	}
 	return g
@@ -473,7 +485,7 @@ func (r *Run) push(a ask) bool {
 	// A site may lead to new addresses without end.
 	if r.waiting >= room && (strings.Count(a.u.Path, "/") > 3 || r.waiting >= 2*room) {
 		if r.rules[a.rule] == nil {
-			r.rules[a.rule] = &tally{}
+			r.rules[a.rule] = &Tally{}
 		}
 		r.rules[a.rule].Left++
 		return false
@@ -545,7 +557,7 @@ func (r *Run) guess(d *url.URL, static bool) {
 		}
 		g.rule = rule // a directory that holds a page is not a static one
 		if r.rules[rule] == nil {
-			r.rules[rule] = &tally{}
+			r.rules[rule] = &Tally{}
 		}
 		return
 	}
@@ -567,6 +579,16 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		return r.single(ctx, q.h, q.name)
 	case "probe":
 		return r.probe(ctx, q.u, q.probe)
+	}
+	if r.Keep && !keeps(q.u) {
+		if before[q.rule].Asked == 0 {
+			r.mu.Lock()
+			if at := Route(q.u); !slices.Contains(r.Left, at) {
+				r.Left = append(r.Left, at)
+			}
+			r.mu.Unlock()
+		}
+		return false
 	}
 	a := r.Client.Get(ctx, q.u)
 	real := r.real(ctx, a)
@@ -636,6 +658,12 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	if real {
 		k := Route(a.URL)
 		r.there[k] = true
+		if f.Kind == "route" {
+			if r.places[k] == nil {
+				r.places[k] = a.URL
+			}
+			r.linked[k] = r.linked[k] || !guess
+		}
 		for _, p := range r.told[k] {
 			r.Sink.Add(p.Method+" "+k+" "+p.In+" "+strings.Join(p.Params, ","), p)
 		}

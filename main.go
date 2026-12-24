@@ -39,6 +39,29 @@ func (h headers) Set(s string) error {
 	return nil
 }
 
+// roles are the values of -as: NAME=Header: value, one name as often as needed.
+type roles []role
+
+type role struct {
+	name string
+	h    headers
+}
+
+func (r *roles) String() string { return "" }
+func (r *roles) Set(s string) error {
+	name, h, ok := strings.Cut(s, "=")
+	if !ok || name == "" || name == web.Nobody || strings.ContainsAny(name, ": ") {
+		return fmt.Errorf("%q is not NAME=Header: value", s)
+	}
+	for _, x := range *r {
+		if x.name == name {
+			return x.h.Set(h)
+		}
+	}
+	*r = append(*r, role{name, headers{}})
+	return (*r)[len(*r)-1].h.Set(h)
+}
+
 func main() {
 	if to := os.Getenv("AZHAQ_HEAP"); to != "" {
 		go heap(to)
@@ -61,6 +84,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 	threads := fs.Int("threads", 40, "requests in flight")
 	ua := fs.String("ua", "", "User-Agent")
 	fs.Var(h, "H", "header `Name: value`, for every request; may be repeated")
+	var as roles
+	fs.Var(&as, "as", "somebody who is signed in, as `NAME=Header: value` (admin=Cookie: s=1f3); repeat it for others: what each of them and nobody gets is then compared")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "usage: azhaq TARGET [flags]\nOne JSON fact a line on stdout; the summary on stderr.")
 		fs.PrintDefaults()
@@ -120,12 +145,38 @@ func run(args []string, stdout, stderr io.Writer) error {
 	sink := web.NewSink(flushing{w})
 	begin := time.Now()
 	r := &web.Run{Client: c, Sink: sink, Guesses: web.Guesses(), Prints: prints.Load(), Probes: probes(*probe), Names: web.Names(), More: web.MoreNames(), Post: *post, Threads: *threads, In: inside(u)}
-	rules := r.Do(ctx, u)
+	// A session given with -H is somebody's as well.
+	if len(as) == 0 && (http.Header(h).Get("Cookie") != "" || http.Header(h).Get("Authorization") != "") {
+		me := headers{}
+		for _, k := range []string{"Cookie", "Authorization"} {
+			if v := h[k]; len(v) > 0 {
+				me[k] = v
+			}
+			delete(h, k)
+		}
+		as = roles{{"me", me}}
+	}
+	rules, notes := map[string]web.Tally(nil), []string(nil)
+	if len(as) == 0 {
+		rules = r.Do(ctx, u)
+	} else {
+		all := make([]*web.Role, len(as))
+		for i, x := range as {
+			all[i] = &web.Role{Name: x.name, Client: c.As(http.Header(x.h))}
+		}
+		rules, notes = web.Roles(ctx, r, all, u)
+	}
 	left := 0
 	for _, t := range rules {
 		left += t.Left
 	}
 	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "memory_mb": memory(), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard, "listened": listened(r.Listened)}
+	if len(as) > 0 {
+		sum["sessions"], sum["not_asked_to_keep_the_session"] = notes, r.Left
+		for _, x := range notes {
+			fmt.Fprintln(stderr, "azhaq:", x)
+		}
+	}
 	if r.Stopped != "" {
 		sum["stopped"] = r.Stopped
 		fmt.Fprintln(stderr, "stopped early:", r.Stopped)

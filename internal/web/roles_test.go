@@ -1,0 +1,94 @@
+package web
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// A shop with an administrator and a customer. The report of the first is not
+// locked for the second.
+func shop(over *atomic.Bool, asked *atomic.Value) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		who := ""
+		if c, err := q.Cookie("s"); err == nil && !over.Load() {
+			who = c.Value
+		}
+		switch p := q.URL.Path; {
+		case p == "/logout" || p == "/users/delete" || q.URL.Query().Has("logout"):
+			if who != "" {
+				over.Store(true)
+				asked.Store(q.URL.String())
+			}
+		case p == "/" && who == "admin":
+			fmt.Fprint(w, `Good day admin <a href="/admin/users">u</a> <a href="/admin/report">r</a> <a href="/profile">p</a> <a href="/logout">out</a> <a href="/users/delete?id=3">x</a>`)
+		case p == "/" && who == "customer":
+			fmt.Fprint(w, `Good day customer <a href="/profile">p</a> <a href="/logout">out</a>`)
+		case p == "/":
+			fmt.Fprint(w, `Please <a href="/login">sign in</a>`)
+		case p == "/login":
+			fmt.Fprint(w, `<form method="post"><input name="user"></form>`)
+		case p != "/admin/users" && p != "/admin/report" && p != "/profile":
+			w.WriteHeader(404)
+		case who == "":
+			http.Redirect(w, q, "/login", 302)
+		case p == "/profile":
+			fmt.Fprintf(w, "address and telephone of %s", who)
+		case p == "/admin/users" && who != "admin":
+			w.WriteHeader(403)
+		default:
+			fmt.Fprintf(w, "the page %s", strings.Trim(p, "/"))
+		}
+	})
+}
+
+func TestRoles(t *testing.T) {
+	run := func(end bool) (got map[string]Fact, notes []string, over *atomic.Bool, asked atomic.Value) {
+		over = &atomic.Bool{}
+		s := httptest.NewServer(shop(over, &asked))
+		defer s.Close()
+		u, _ := url.Parse(s.URL + "/")
+		c := NewClient(8, 0, http.Header{})
+		var b bytes.Buffer
+		r := &Run{Client: c, Sink: NewSink(&b), Threads: 8, Guesses: map[string][]string{"word": {"logout", "signout", "x"}}, Names: []string{"logout", "page"}, In: func(x *url.URL) bool { return x.Host == u.Host }}
+		all := []*Role{{Name: "admin", Client: c.As(http.Header{"Cookie": {"s=admin"}})}, {Name: "customer", Client: c.As(http.Header{"Cookie": {"s=customer"}})}}
+		if end {
+			time.AfterFunc(20*time.Millisecond, func() { over.Store(true) })
+		}
+		_, notes = Roles(context.Background(), r, all, u)
+		got = map[string]Fact{}
+		for d := json.NewDecoder(&b); ; {
+			var f Fact
+			if d.Decode(&f) != nil {
+				return
+			}
+			if f.Kind == "access" {
+				got[f.URL[len(s.URL):]] = f
+			}
+		}
+	}
+	got, notes, over, asked := run(false)
+	if over.Load() || len(notes) > 0 {
+		t.Fatalf("the run ended its own session with %v; %v", asked.Load(), notes)
+	}
+	for at, want := range map[string]string{"/admin/users": "refused to some", "/admin/report": "given without a link", "/profile": "a page of one's own", "/": "a page of one's own", "/login": ""} {
+		if got[at].Rule != want {
+			t.Errorf("%s: %+v, not %q", at, got[at], want)
+		}
+	}
+	if f := got["/admin/report"]; !slices.Equal(f.Linked, []string{"admin"}) || len(f.Same) != 2 || !slices.Equal(f.Same[0], []string{"admin", "customer"}) || f.As[Nobody] != "302 /login" {
+		t.Errorf("%+v", f)
+	}
+	if _, notes, _, _ = run(true); len(notes) == 0 || !strings.Contains(notes[0], "admin") {
+		t.Errorf("a session that ended was not noticed: %v", notes)
+	}
+}

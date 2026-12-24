@@ -10,26 +10,29 @@ import (
 
 // A Fact is one thing the target showed, with what is needed to see it again.
 type Fact struct {
-	Kind     string   `json:"kind"` // route, file, client-route, param, host, product, open, hole
-	URL      string   `json:"url"`
-	In       string   `json:"in,omitempty"` // where the params go when not in the query or a form: json
-	Method   string   `json:"method,omitempty"`
-	Status   int      `json:"status,omitempty"`
-	Length   int      `json:"length,omitempty"`
-	Type     string   `json:"type,omitempty"`
-	Title    string   `json:"title,omitempty"`
-	Location string   `json:"location,omitempty"`
-	Params   []string `json:"params,omitempty"`
-	Product  string   `json:"product,omitempty"`
-	Version  string   `json:"version,omitempty"`
-	Name     string   `json:"name,omitempty"`      // of what stands open
-	Severity string   `json:"severity,omitempty"`  // as the template rates it
-	CVE      []string `json:"cve,omitempty"`       // known holes of the version, those that were used first
-	Used     []string `json:"exploited,omitempty"` // of those, the ones known to have been used
-	Anywhere bool     `json:"anywhere,omitempty"`  // a made-up address answers so too: it is no hole of a known product
-	Rule     string   `json:"rule"`                // the rule that asked
-	From     string   `json:"from,omitempty"`      // the answer that led to it
-	Check    string   `json:"check,omitempty"`
+	Kind     string            `json:"kind"` // route, file, client-route, param, host, product, open, hole, access
+	URL      string            `json:"url"`
+	In       string            `json:"in,omitempty"` // where the params go when not in the query or a form: json
+	Method   string            `json:"method,omitempty"`
+	Status   int               `json:"status,omitempty"`
+	Length   int               `json:"length,omitempty"`
+	Type     string            `json:"type,omitempty"`
+	Title    string            `json:"title,omitempty"`
+	Location string            `json:"location,omitempty"`
+	Params   []string          `json:"params,omitempty"`
+	Product  string            `json:"product,omitempty"`
+	Version  string            `json:"version,omitempty"`
+	Name     string            `json:"name,omitempty"`      // of what stands open
+	Severity string            `json:"severity,omitempty"`  // as the template rates it
+	CVE      []string          `json:"cve,omitempty"`       // known holes of the version, those that were used first
+	Used     []string          `json:"exploited,omitempty"` // of those, the ones known to have been used
+	As       map[string]string `json:"as,omitempty"`        // what each role got: the status, and where it was sent
+	Same     [][]string        `json:"same,omitempty"`      // the roles that got the same
+	Linked   []string          `json:"linked,omitempty"`    // the roles whose pages lead there
+	Anywhere bool              `json:"anywhere,omitempty"`  // a made-up address answers so too: it is no hole of a known product
+	Rule     string            `json:"rule"`                // the rule that asked
+	From     string            `json:"from,omitempty"`      // the answer that led to it
+	Check    string            `json:"check,omitempty"`
 }
 
 // Sink writes each fact once, as it is found.
