@@ -210,6 +210,20 @@ func apart(a, b *Answer) (n int) {
 	return n
 }
 
+// steady counts the words that two answers of one address have and two of
+// others have not, and the other way round.
+func steady(a, again, x, y *Answer) (n int) {
+	names := strings.ToLower(a.URL.Path + " " + x.URL.Path + " " + y.URL.Path)
+	for _, p := range [][4]map[string]bool{{a.words(), again.words(), x.words(), y.words()}, {x.words(), y.words(), a.words(), again.words()}} {
+		for w := range p[0] {
+			if p[1][w] && !p[2][w] && !p[3][w] && !strings.Contains(names, w) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // like says whether two answers are one page, given how many words differ
 // between two answers that are known to be one.
 func (a *Answer) like(b *Answer, drift int) bool {

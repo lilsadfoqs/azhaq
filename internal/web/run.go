@@ -855,7 +855,15 @@ func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answ
 		s.a.slim()
 		s.b.slim()
 	})
-	return a.like(s.a, s.drift) || a.like(s.b, s.drift)
+	if a.like(s.a, s.drift) || a.like(s.b, s.drift) {
+		return true
+	}
+	if a.Status != s.a.Status || a.goes() != s.a.goes() || a.bin || s.a.bin {
+		return false
+	}
+	// A number that is new in each answer is at times a word. What sets a page
+	// apart is there when it is asked for again.
+	return steady(a, r.Client.Get(ctx, a.URL), s.a, s.b) == 0
 }
 
 func letters(n int) string {

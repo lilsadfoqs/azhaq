@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -727,5 +728,31 @@ func TestAPIDescription(t *testing.T) {
 	want := []string{"GET /v2/pets/1  page,sort", "POST /v1/login  ", "POST /v1/login  user", "POST /v1/login json count", "POST /v2/pets/1  page", "POST /v2/pets/1 json friends,name,owner"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+// A refusal with a number of its own, that is at times a word, is the same
+// refusal for every address.
+func TestRefusalsWithANumber(t *testing.T) {
+	got, rules, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path == "/" {
+			for i := range 26 {
+				fmt.Fprintf(w, "<a href='/api/%s'>x</a>", strings.Repeat(string(rune('a'+i)), 4))
+			}
+			return
+		}
+		id := "4f3a9c"
+		if rand.IntN(3) == 0 {
+			id = letters(6)
+		}
+		w.WriteHeader(401)
+		if q.URL.Path == "/api/cccc" {
+			fmt.Fprintf(w, `{"error":"a key of an owner is wanted","path":"%s","id":"%s"}`, q.URL.Path, id)
+			return
+		}
+		fmt.Fprintf(w, `{"error":"unauthorized","path":"%s","id":"%s"}`, q.URL.Path, id)
+	}), nil)
+	if want := []string{"/", "/api/cccc"}; !slices.Equal(got["route"], want) {
+		t.Errorf("%v, not %v: %v", got["route"], want, rules)
 	}
 }
