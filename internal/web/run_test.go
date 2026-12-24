@@ -305,7 +305,7 @@ func TestAPageUnderAnyAddressBelowIt(t *testing.T) {
 		case n.Add(1) > 5000:
 			w.WriteHeader(404)
 		case p == "/":
-			fmt.Fprint(w, `<a href="index.php">in</a>`)
+			fmt.Fprint(w, `<a href="index.php/start">in</a>`)
 		case strings.HasPrefix(p, "/index.php"):
 			fmt.Fprintf(w, `<title>Sign in</title><form action="%s"><input name=user></form>key %s
 				<a href="js/one/x?key=%s">one</a> <a href="view/two/?key=%s">two</a> <a href="help/three">three</a>`, p, letters(20), letters(20), letters(20))
