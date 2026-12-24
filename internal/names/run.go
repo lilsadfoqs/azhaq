@@ -27,7 +27,8 @@ type Fact struct {
 	Name  string       `json:"name"`
 	Addr  []netip.Addr `json:"addr,omitempty"`
 	Alias []string     `json:"alias,omitempty"`
-	By    string       `json:"by"` // the rule that gave it first
+	Rule  string       `json:"rule"` // the one that gave it first
+	Check string       `json:"check"`
 }
 
 // Tally is what one rule gave.
@@ -156,14 +157,14 @@ func (r *Run) met(ctx context.Context, name, rule string, a Reply) {
 	_, up, _ := strings.Cut(name, ".")
 	if !r.own(ctx, up, a) {
 		if rule != "word" {
-			r.Emit(Fact{Kind: "lead", Name: name, Addr: a.Addr, Alias: a.Alias, By: rule})
+			r.Emit(Fact{Kind: "lead", Name: name, Addr: a.Addr, Alias: a.Alias, Rule: rule, Check: "dig +short " + name})
 		}
 		return
 	}
 	r.mu.Lock()
 	r.there[name] = true
 	r.mu.Unlock()
-	r.Emit(Fact{Kind: "name", Name: name, Addr: a.Addr, Alias: a.Alias, By: rule})
+	r.Emit(Fact{Kind: "name", Name: name, Addr: a.Addr, Alias: a.Alias, Rule: rule, Check: "dig +short " + name})
 	for _, x := range a.Alias {
 		r.read(ctx, x, "alias")
 	}

@@ -169,6 +169,9 @@ func TestNames(t *testing.T) {
 	if k := kinds(got); !slices.Equal(k, want) {
 		t.Errorf("got  %v\nwant %v", k, want)
 	}
+	if f := got["gone.example.com"]; f.Rule != "rapiddns" || f.Check != "dig +short gone.example.com" || !slices.Equal(f.Alias, []string{"no.where.test"}) {
+		t.Errorf("%+v", f)
+	}
 	if rules["word"] != (Tally{Gave: 2, There: 1, Alone: 1}) || rules["reverse beside"].Alone != 1 {
 		t.Errorf("rules: %v", rules)
 	}

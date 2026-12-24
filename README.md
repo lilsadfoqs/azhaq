@@ -1,19 +1,21 @@
 # azhaq
 
-The only recon tool you need. This branch is a new start; it maps web routes, and nothing else yet.
+The only recon tool you need. This branch is a new start; it maps the web routes of a host and finds the names under a domain, and nothing else yet.
 
-    azhaq TARGET
+    azhaq https://example.com     the web routes of one host
+    azhaq '*.example.com'         the names under a domain
 
 Every fact is one line of JSON on standard output, with the command that shows it again. The last line says what was asked, what each rule found, and what was not asked.
 
 ## How it is measured
 
-`ruler/web.py` answers one question: after azhaq ran once, which confirmed routes do the other tools still have that azhaq does not? The aim is none.
+The ruler answers one question: after azhaq ran once, which confirmed facts do the other tools still have that azhaq does not? The aim is none. `ruler/web.py` reads routes, `ruler/names.py` reads names.
 
-- The other tools (katana, ffuf, ZAP, nuclei, arjun) ran on the same sites; their confirmed routes are kept.
+- The other tools ran on the same targets: katana, ffuf, feroxbuster, ZAP, nuclei and arjun for routes; subfinder with dnsx, amass, bbot and assetfinder for names. What they reported is asked again on the day of the reading.
 - A route is confirmed when it answers twice the same way, and not the way two made-up names beside it are answered.
-- The ruler asks made-up routes too. If it confirms one, that site is not read.
+- A name is confirmed when two sets of public resolvers know it. Where a zone answers any name, it must also have an address that made-up names beside it do not get.
+- The ruler asks made-up routes and names too. If it confirms one, that target is not read.
 
 ## Data of others
 
-`internal/web/words.txt` is `common.txt`, and `long.txt` is taken from `raft-medium-directories.txt`, both of [SecLists](https://github.com/danielmiessler/SecLists), MIT, copyright Daniel Miessler. `known.txt` and `rare.txt` are the paths that [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates) ask for, MIT, copyright ProjectDiscovery, Inc.
+`internal/web/words.txt` is `common.txt`, `long.txt` is taken from `raft-medium-directories.txt`, and `internal/names/words.txt` is `subdomains-top1million-110000.txt`, all of [SecLists](https://github.com/danielmiessler/SecLists), MIT, copyright Daniel Miessler. `known.txt` and `rare.txt` are the paths that [nuclei-templates](https://github.com/projectdiscovery/nuclei-templates) ask for, MIT, copyright ProjectDiscovery, Inc.
