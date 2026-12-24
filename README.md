@@ -6,7 +6,7 @@ The only recon tool you need. This branch is a new start; it finds the names und
     azhaq 192.0.2.0/24            machines, all their ports, products and versions
     azhaq https://example.com     the routes and parameters of one web server
 
-Every fact is one line of JSON on standard output, with the command that shows it again. The last line says what was asked, what each rule found, and what was not asked.
+Every fact is one line of JSON on standard output, with the command that shows it again. The last line, `run`, says what was asked, what each rule found, and what was left out: `not_asked` are addresses the time did not reach, `listened` what became of the pages asked for parameters, and `names_unheard` how many names could not be told apart there, by the reason.
 
 | `kind` | What it says |
 |---|---|
@@ -28,8 +28,10 @@ The ruler answers one question: after azhaq ran once, which confirmed facts do t
 - A route is confirmed when it answers twice the same way, and not the way two made-up names beside it are answered.
 - A name is confirmed when two sets of public resolvers know it. Where a zone answers any name, it must also have an address that made-up names beside it do not get.
 - A port is open when the machine itself lists it. A version is confirmed when it is the one the machine was built with, or when the port says it.
-- A parameter is confirmed when the page answers it differently from a made-up one of the same length, twice, or when a form declares it.
+- A parameter is confirmed when the page answers it differently from made-up ones of the same length, six times each and in any order, or when a form declares it. Both names are taken out of the answers before they are compared.
 - The ruler asks made-up routes, names and parameters too. If it confirms one, that target is not read.
+
+To see where the memory of a long run goes, set `AZHAQ_HEAP=heap`: azhaq then writes a profile when it holds 1, 2, 4 and 8 GB.
 
 ## Data of others
 
