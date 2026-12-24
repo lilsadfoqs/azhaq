@@ -1,0 +1,164 @@
+{
+  "domains": 12,
+  "names": {
+    "amass": {
+      "reported": 458,
+      "confirmed": 440,
+      "unique_confirmed": 12,
+      "recall": 0.117,
+      "precision": 0.961,
+      "unverified_share": 0.039,
+      "seconds": 5751.1,
+      "max_peak_mb": 412.3,
+      "failed_runs": 0,
+      "runs": 12,
+      "per_domain": [
+        65,
+        17,
+        11,
+        23,
+        2,
+        6,
+        191,
+        2,
+        33,
+        19,
+        59,
+        12
+      ]
+    },
+    "assetfinder": {
+      "reported": 756,
+      "confirmed": 413,
+      "unique_confirmed": 6,
+      "recall": 0.109,
+      "precision": 0.546,
+      "unverified_share": 0.454,
+      "seconds": 60.3,
+      "max_peak_mb": 10.2,
+      "failed_runs": 0,
+      "runs": 12,
+      "per_domain": [
+        1,
+        48,
+        48,
+        52,
+        0,
+        26,
+        110,
+        7,
+        50,
+        0,
+        59,
+        12
+      ]
+    },
+    "azhaq-subs": {
+      "reported": 3095,
+      "confirmed": 3070,
+      "unique_confirmed": 467,
+      "recall": 0.814,
+      "precision": 0.992,
+      "unverified_share": 0.008,
+      "seconds": 1142.8,
+      "max_peak_mb": 1291.1,
+      "failed_runs": 4,
+      "runs": 12,
+      "per_domain": [
+        405,
+        344,
+        106,
+        1081,
+        88,
+        22,
+        314,
+        50,
+        72,
+        33,
+        539,
+        16
+      ]
+    },
+    "bbot": {
+      "reported": 3019,
+      "confirmed": 2532,
+      "unique_confirmed": 74,
+      "recall": 0.671,
+      "precision": 0.839,
+      "unverified_share": 0.161,
+      "seconds": 1980.6,
+      "max_peak_mb": 399.3,
+      "failed_runs": 0,
+      "runs": 12,
+      "per_domain": [
+        334,
+        297,
+        80,
+        784,
+        39,
+        21,
+        311,
+        96,
+        72,
+        17,
+        467,
+        14
+      ]
+    },
+    "subfinder": {
+      "reported": 14172,
+      "confirmed": 1650,
+      "unique_confirmed": 580,
+      "recall": 0.437,
+      "precision": 0.116,
+      "unverified_share": 0.884,
+      "seconds": 3837.9,
+      "max_peak_mb": 105.7,
+      "failed_runs": 3,
+      "runs": 12,
+      "per_domain": [
+        377,
+        85,
+        24,
+        246,
+        2,
+        573,
+        126,
+        39,
+        19,
+        4,
+        149,
+        6
+      ]
+    }
+  },
+  "urls": {
+    "azhaq-urls": {
+      "reported": 4121526,
+      "unique": 4081250,
+      "seconds": 6854.0,
+      "max_peak_mb": 1409.6,
+      "failed_runs": 7,
+      "runs": 12
+    },
+    "gau": {
+      "reported": 40323,
+      "unique": 47,
+      "seconds": 1435.6,
+      "max_peak_mb": 136.3,
+      "failed_runs": 0,
+      "runs": 12
+    },
+    "waybackurls": {
+      "reported": 0,
+      "unique": 0,
+      "seconds": 32.0,
+      "max_peak_mb": 4.3,
+      "failed_runs": 0,
+      "runs": 12
+    }
+  },
+  "kind": "passive",
+  "commit": "c67af3ba26af156c85f340c9a7c30d140053d54a",
+  "started": 1798110938
+}
