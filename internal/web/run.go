@@ -696,16 +696,6 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	return fresh || paid && !reNumber.MatchString(a.URL.Path)
 }
 
-// opens records what stands open at an address.
-func (r *Run) opens(a *Answer) {
-	if r.Prints == nil {
-		return
-	}
-	for _, o := range r.Prints.Opens(prints.Answer{Path: a.URL.RequestURI(), Status: a.Status, Header: a.Header, Body: a.Body}) {
-		r.Sink.Add(o.ID+" "+Route(a.URL), Fact{Kind: "open", URL: a.URL.String(), Status: a.Status, Name: o.Name, Severity: o.Severity, Rule: o.ID, Check: "curl -ski '" + strings.ReplaceAll(a.URL.String(), "'", "%27") + "'"})
-	}
-}
-
 // products records what an answer tells about the software behind it: each
 // product once, and again when its version shows.
 func (r *Run) products(a *Answer, at string) {

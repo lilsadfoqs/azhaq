@@ -15,7 +15,7 @@ Every fact is one line of JSON on standard output, with the command that shows i
 | `port`, `product` | an open port; a product, and its version when something says it |
 | `route`, `file`, `client-route` | an address that is there; `client-route` is one that only the browser tells apart |
 | `param` | names a page takes, in the query, in a form or (`in`) in JSON |
-| `open` | what stands open and should not, `name` and `severity` as its template rates it |
+| `open` | what stands open and should not, wherever it is: a listing, a key, a log, a debugger; `severity` is that of the template, else a choice |
 | `hole` | known holes: by the version (`rule` is `version`; `exploited` are those known to have been used), or shown by the target's answer (`rule` is the template). `anywhere` marks an answer that a made-up address gets as well |
 
 Two things are only done when asked for: `-probe` sends the requests that show known holes and tries factory passwords (each is told only when a made-up one does not open the door as well), and `-post` tries names of parameters in POST bodies and lets `-probe` send requests that write. Use them where the rules of the target allow it.
