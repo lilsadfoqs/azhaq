@@ -10,7 +10,7 @@ import (
 
 // A Fact is one thing the target showed, with what is needed to see it again.
 type Fact struct {
-	Kind     string   `json:"kind"` // route, file, client-route, param, host
+	Kind     string   `json:"kind"` // route, file, client-route, param, host, product
 	URL      string   `json:"url"`
 	Method   string   `json:"method,omitempty"`
 	Status   int      `json:"status,omitempty"`
@@ -19,6 +19,8 @@ type Fact struct {
 	Title    string   `json:"title,omitempty"`
 	Location string   `json:"location,omitempty"`
 	Params   []string `json:"params,omitempty"`
+	Product  string   `json:"product,omitempty"`
+	Version  string   `json:"version,omitempty"`
 	Rule     string   `json:"rule"`           // the rule that asked
 	From     string   `json:"from,omitempty"` // the answer that led to it
 	Check    string   `json:"check,omitempty"`

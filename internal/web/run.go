@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/lilsadfoqs/azhaq/internal/prints"
 )
 
 // words.txt is SecLists common.txt (MIT) in its own order: on the first sites
@@ -109,6 +111,7 @@ type Run struct {
 	Guesses map[string][]string
 	Threads int
 	In      func(*url.URL) bool // what belongs to the target
+	Prints  *prints.Set         // tells products by answers; nil: do not
 	Full    time.Duration       // 0: full
 	Pause   time.Duration       // before a target that is unwell is asked again; 0: a second
 	Stopped string              // why the run ended before its time
@@ -131,7 +134,8 @@ type Run struct {
 	over   bool
 	sick   bool // it gives every name one refusal, or no answer
 	beside map[string]*sibling
-	first  sibling // made-up names at the root, before anything else
+	first  sibling           // made-up names at the root, before anything else
+	known  map[string]string // products: version
 }
 
 type sibling struct {
@@ -151,6 +155,8 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
+	r.known = map[string]string{}
+	r.products(r.first.a, "*")
 	r.mu.Lock()
 	for _, u := range start {
 		for _, p := range []string{"", "/", "/robots.txt", "/sitemap.xml"} {
@@ -442,10 +448,18 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	if f.Kind != "" {
 		paid = r.Sink.Add(Route(a.URL), f)
 	}
+	if real {
+		r.products(a, a.URL.RequestURI())
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if real {
 		r.dirs(a.URL, true)
+		// One that leads to itself with a slash is a directory, whatever the
+		// directory itself answers.
+		if to := resolve(a.URL, Lead{Ref: a.Location}); a.Location != "" && to != nil && to.Path == a.URL.Path+"/" && hostPort(to) == hostPort(a.URL) {
+			r.dirs(to, true)
+		}
 	}
 	fresh := false
 	k := links(a, leads)
@@ -478,6 +492,26 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	// A page pays when it shows a kind of address not seen before; one more
 	// number in a known shape is not that.
 	return fresh || paid && !reNumber.MatchString(a.URL.Path)
+}
+
+// products records what an answer tells about the software behind it: each
+// product once, and again when its version shows.
+func (r *Run) products(a *Answer, at string) {
+	if r.Prints == nil || a.Status == 0 {
+		return
+	}
+	for _, p := range r.Prints.Read(prints.Answer{Path: at, Status: a.Status, Header: a.Header, Body: a.Body}) {
+		r.mu.Lock()
+		old, seen := r.known[p.Product]
+		news := !seen || p.Version != "" && old != p.Version
+		if news {
+			r.known[p.Product] = p.Version
+		}
+		r.mu.Unlock()
+		if news {
+			r.Sink.Add(p.Product+" "+p.Version, Fact{Kind: "product", URL: a.URL.String(), Product: p.Product, Version: p.Version, Rule: p.By, Check: "curl -ski '" + strings.ReplaceAll(a.URL.String(), "'", "%27") + "'"})
+		}
+	}
 }
 
 // links is what a page leads to as it is written there, without what changes

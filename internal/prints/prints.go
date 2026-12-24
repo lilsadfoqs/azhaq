@@ -1,0 +1,428 @@
+// Package prints tells products and versions by what a web server answers.
+// The data are other people's (see gen.py); this reads them.
+package prints
+
+import (
+	"bytes"
+	"compress/gzip"
+	_ "embed"
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+)
+
+//go:embed prints.json.gz
+var data []byte
+
+// Answer is one answer of a web server.
+type Answer struct {
+	Path   string // "*": a name that is not there
+	Status int
+	Header http.Header
+	Body   []byte
+}
+
+// Found is a product an answer tells, with its version when it says one.
+type Found struct {
+	Product string
+	Version string
+	By      string
+}
+
+type matcher struct {
+	T    string            `json:"t"`
+	V    []json.RawMessage `json:"v"`
+	And  bool              `json:"and"`
+	Not  bool              `json:"not"`
+	Fold bool              `json:"i"`
+	Part string            `json:"p"`
+	Name string            `json:"n"`
+
+	words  []string
+	res    []*regexp.Regexp
+	status []int
+	exprs  []node
+}
+
+type extractor struct {
+	Re    []string `json:"re"`
+	Group int      `json:"g"`
+	Part  string   `json:"p"`
+	res   []*regexp.Regexp
+}
+
+type template struct {
+	ID      string      `json:"id"`
+	Name    string      `json:"name"`
+	Product string      `json:"product"`
+	Get     []string    `json:"get"`
+	And     bool        `json:"and"`
+	M       []*matcher  `json:"m"`
+	X       []extractor `json:"x"`
+	once    sync.Once
+	bad     bool
+}
+
+type pattern struct {
+	re      *regexp.Regexp
+	version string
+}
+
+type tech struct {
+	name                 string
+	headers, cookies     map[string]pattern
+	meta                 map[string][]pattern
+	html, scripts, links []pattern
+}
+
+// Set holds the data, ready for use.
+type Set struct {
+	at    map[string][]*template
+	techs []*tech
+}
+
+// Load reads the data once.
+var Load = sync.OnceValue(func() *Set {
+	var j struct {
+		Templates []*template `json:"templates"`
+		Techs     map[string]struct {
+			Headers   map[string]string   `json:"headers"`
+			Cookies   map[string]string   `json:"cookies"`
+			HTML      []string            `json:"html"`
+			Scripts   []string            `json:"scripts"`
+			ScriptSrc []string            `json:"scriptSrc"`
+			Meta      map[string][]string `json:"meta"`
+		} `json:"techs"`
+	}
+	z, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		panic(err)
+	}
+	if err := json.NewDecoder(z).Decode(&j); err != nil {
+		panic(err)
+	}
+	s := &Set{at: map[string][]*template{}}
+	for _, t := range j.Templates {
+		for _, p := range t.Get {
+			s.at[p] = append(s.at[p], t)
+		}
+	}
+	names := make([]string, 0, len(j.Techs))
+	for n := range j.Techs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		v, t := j.Techs[n], &tech{name: n, headers: map[string]pattern{}, cookies: map[string]pattern{}, meta: map[string][]pattern{}}
+		one := func(m map[string]pattern, k, x string) {
+			if p, ok := compile(x); ok {
+				m[strings.ToLower(k)] = p
+			}
+		}
+		for k, x := range v.Headers {
+			one(t.headers, k, x)
+		}
+		for k, x := range v.Cookies {
+			one(t.cookies, k, x)
+		}
+		many := func(xs []string) (out []pattern) {
+			for _, x := range xs {
+				if p, ok := compile(x); ok {
+					out = append(out, p)
+				}
+			}
+			return out
+		}
+		for k, x := range v.Meta {
+			t.meta[strings.ToLower(k)] = many(x)
+		}
+		t.html, t.scripts, t.links = many(v.HTML), many(v.Scripts), many(v.ScriptSrc)
+		s.techs = append(s.techs, t)
+	}
+	return s
+})
+
+// compile reads a pattern with its tags: the expression, then what gives the
+// version. Those that Go's expressions cannot say are left out.
+func compile(x string) (pattern, bool) {
+	parts := strings.Split(x, `\;`)
+	re, err := regexp.Compile("(?i)" + parts[0])
+	if err != nil {
+		return pattern{}, false
+	}
+	p := pattern{re: re}
+	for _, t := range parts[1:] {
+		if v, ok := strings.CutPrefix(t, "version:"); ok {
+			p.version = v
+		}
+	}
+	return p, true
+}
+
+var reGroup = regexp.MustCompile(`\\(\d)`)
+
+func (p pattern) match(s string) (version string, ok bool) {
+	m := p.re.FindStringSubmatch(s)
+	if m == nil {
+		return "", false
+	}
+	v := p.version
+	if at := strings.IndexByte(v, '?'); at > 0 { // \1?this:that
+		yes, no, _ := strings.Cut(v[at+1:], ":")
+		if g := reGroup.FindStringSubmatch(v[:at]); g != nil && int(g[1][0]-'0') < len(m) && m[g[1][0]-'0'] != "" {
+			v = yes
+		} else {
+			v = no
+		}
+	}
+	return strings.TrimSpace(reGroup.ReplaceAllStringFunc(v, func(g string) string {
+		if n := int(g[1] - '0'); n < len(m) {
+			return m[n]
+		}
+		return ""
+	})), true
+}
+
+// Paths are the addresses some product shows itself at.
+func (s *Set) Paths() []string {
+	var out []string
+	for p := range s.at {
+		if p != "*" {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func header(h http.Header) string {
+	var b strings.Builder
+	h.Write(&b)
+	return b.String()
+}
+
+func part(name string, a *Answer, head string) string {
+	switch name {
+	case "", "body", "body_1":
+		return string(a.Body)
+	case "header", "all_headers", "header_1":
+		return head
+	case "response", "all":
+		return head + "\n" + string(a.Body)
+	}
+	return strings.Join(a.Header.Values(strings.ReplaceAll(name, "_", "-")), "\n")
+}
+
+func (t *template) ready() bool {
+	t.once.Do(func() {
+		for _, m := range t.M {
+			for _, raw := range m.V {
+				var err error
+				switch m.T {
+				case "status":
+					var n int
+					err = json.Unmarshal(raw, &n)
+					m.status = append(m.status, n)
+				default:
+					var x string
+					err = json.Unmarshal(raw, &x)
+					switch m.T {
+					case "word":
+						if m.Fold {
+							x = strings.ToLower(x)
+						}
+						m.words = append(m.words, x)
+					case "regex":
+						var re *regexp.Regexp
+						if m.Fold {
+							x = "(?i)" + x
+						}
+						if re, err = regexp.Compile(x); err == nil {
+							m.res = append(m.res, re)
+						}
+					case "dsl":
+						var n node
+						if n, err = parseExpr(x); err == nil {
+							m.exprs = append(m.exprs, n)
+						}
+					}
+				}
+				if err != nil {
+					t.bad = true
+				}
+			}
+		}
+		for i := range t.X {
+			for _, x := range t.X[i].Re {
+				if re, err := regexp.Compile(x); err == nil {
+					t.X[i].res = append(t.X[i].res, re)
+				}
+			}
+		}
+	})
+	return !t.bad
+}
+
+func (m *matcher) match(a *Answer, head string) bool {
+	hits, all := 0, 0
+	switch m.T {
+	case "status":
+		all = len(m.status)
+		for _, n := range m.status {
+			if n == a.Status {
+				hits++
+			}
+		}
+	case "word":
+		s := part(m.Part, a, head)
+		if m.Fold {
+			s = strings.ToLower(s)
+		}
+		all = len(m.words)
+		for _, w := range m.words {
+			if strings.Contains(s, w) {
+				hits++
+			}
+		}
+	case "regex":
+		s := part(m.Part, a, head)
+		all = len(m.res)
+		for _, re := range m.res {
+			if re.MatchString(s) {
+				hits++
+			}
+		}
+	case "dsl":
+		all = len(m.exprs)
+		for _, n := range m.exprs {
+			if truth(n.eval(a, head)) {
+				hits++
+			}
+		}
+	}
+	return (hits > 0 && (!m.And || hits == all)) != m.Not
+}
+
+var (
+	reMeta   = regexp.MustCompile(`(?is)<meta\s[^>]*>`)
+	reAttr   = regexp.MustCompile(`(?is)([a-z-]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
+	reScript = regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script>`)
+	reNumber = regexp.MustCompile(`\d+(?:\.\d+)+[\w.+-]*`)
+)
+
+// Read tells the products one answer shows.
+func (s *Set) Read(a Answer) []Found {
+	head, got := header(a.Header), map[string]Found{}
+	add := func(name, version, by string) {
+		if old, ok := got[name]; !ok || old.Version == "" && version != "" {
+			got[name] = Found{name, version, by}
+		}
+	}
+	for _, t := range s.at[a.Path] {
+		if !t.ready() {
+			continue
+		}
+		hits, name := 0, t.Name
+		for _, m := range t.M {
+			if m.match(&a, head) {
+				hits++
+				if m.Name != "" && !t.And {
+					name = m.Name
+				}
+			}
+		}
+		if hits == 0 || t.And && hits < len(t.M) {
+			continue
+		}
+		version := ""
+		for _, x := range t.X {
+			for _, re := range x.res {
+				if m := re.FindStringSubmatch(part(x.Part, &a, head)); m != nil && x.Group < len(m) && version == "" {
+					version = reNumber.FindString(m[x.Group])
+				}
+			}
+		}
+		add(name, version, t.ID)
+	}
+	cookies := map[string]string{}
+	for _, c := range (&http.Response{Header: a.Header}).Cookies() {
+		cookies[strings.ToLower(c.Name)] = c.Value
+	}
+	body, html := string(a.Body[:min(len(a.Body), 1<<18)]), strings.Contains(strings.ToLower(a.Header.Get("Content-Type")), "html")
+	meta := map[string][]string{}
+	var links, scripts []string
+	if html {
+		for _, m := range reMeta.FindAllString(body, -1) {
+			k, v := "", ""
+			for _, x := range reAttr.FindAllStringSubmatch(m, -1) {
+				switch val := strings.Trim(x[2], `"'`); strings.ToLower(x[1]) {
+				case "name", "property":
+					k = strings.ToLower(val)
+				case "content":
+					v = val
+				}
+			}
+			meta[k] = append(meta[k], v)
+		}
+		for _, m := range reScript.FindAllStringSubmatch(body, -1) {
+			for _, x := range reAttr.FindAllStringSubmatch(m[1], -1) {
+				if strings.EqualFold(x[1], "src") {
+					links = append(links, strings.Trim(x[2], `"'`))
+				}
+			}
+			if strings.TrimSpace(m[2]) != "" {
+				scripts = append(scripts, m[2])
+			}
+		}
+	}
+	for _, t := range s.techs {
+		for k, p := range t.headers {
+			for _, x := range a.Header.Values(k) {
+				if v, ok := p.match(x); ok {
+					add(t.name, v, "header "+k)
+				}
+			}
+		}
+		for k, p := range t.cookies {
+			if x, there := cookies[k]; there {
+				if v, ok := p.match(x); ok {
+					add(t.name, v, "cookie "+k)
+				}
+			}
+		}
+		if !html {
+			continue
+		}
+		for k, ps := range t.meta {
+			for _, x := range meta[k] {
+				for _, p := range ps {
+					if v, ok := p.match(x); ok {
+						add(t.name, v, "meta "+k)
+					}
+				}
+			}
+		}
+		for _, in := range []struct {
+			by   string
+			ps   []pattern
+			text []string
+		}{{"page", t.html, []string{body}}, {"script", t.scripts, scripts}, {"script address", t.links, links}} {
+			for _, x := range in.text {
+				for _, p := range in.ps {
+					if v, ok := p.match(x); ok {
+						add(t.name, v, in.by)
+					}
+				}
+			}
+		}
+	}
+	out := make([]Found, 0, len(got))
+	for _, f := range got {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Product < out[j].Product })
+	return out
+}

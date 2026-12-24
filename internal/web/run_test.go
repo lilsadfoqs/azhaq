@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/lilsadfoqs/azhaq/internal/prints"
 )
 
 // site answers like the ones people meet: a page for every name under /app/, a
@@ -369,5 +371,63 @@ func TestATargetThatShutsItsDoor(t *testing.T) {
 	r.Do(context.Background(), u)
 	if r.Stopped != "the target stopped answering, or refuses every name" {
 		t.Errorf("%q", r.Stopped)
+	}
+}
+
+// Products are told by the front page, by an address some product answers at,
+// and by the page of a name that is not there; each once for a version.
+func TestProducts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		switch q.URL.Path {
+		case "/":
+			w.Header().Set("X-Powered-By", "PHP/7.2.1")
+			fmt.Fprint(w, `<a href="/two">two</a>`)
+		case "/two":
+			w.Header().Set("X-Powered-By", "PHP/7.2.1")
+			fmt.Fprint(w, `<meta name="generator" content="WordPress 4.6">`)
+		default:
+			w.WriteHeader(404)
+			fmt.Fprint(w, "<h3>Apache Tomcat/8.0.43</h3>")
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	var out bytes.Buffer
+	r := &Run{Client: NewClient(4, 0, http.Header{}), Sink: NewSink(&out), Prints: prints.Load(), Threads: 4, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	n := map[string]int{}
+	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var f Fact
+		json.Unmarshal([]byte(l), &f)
+		if f.Kind == "product" {
+			n[f.Product+" "+f.Version]++
+		}
+	}
+	for _, want := range []string{"PHP 7.2.1", "WordPress 4.6", "Tomcat 8.0.43"} {
+		if n[want] != 1 {
+			t.Errorf("%s: %d times in %v", want, n[want], n)
+		}
+	}
+}
+
+// A directory that does not show itself still holds what it holds.
+func TestADirectoryThatHidesItself(t *testing.T) {
+	got, rules, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, "front")
+		case "/pub":
+			http.Redirect(w, q, "/pub/", 301)
+		case "/pub/img":
+			http.Redirect(w, q, "/pub/img/", 301)
+		case "/pub/img/logo":
+			fmt.Fprint(w, "a logo")
+		default:
+			w.WriteHeader(404)
+		}
+	}), []string{"img", "logo", "pub"})
+	if want := []string{"/", "/pub", "/pub/img", "/pub/img/logo"}; !slices.Equal(got["route"], want) {
+		t.Errorf("%v, want %v; %v", got["route"], want, rules)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/names"
+	"github.com/lilsadfoqs/azhaq/internal/prints"
 	"github.com/lilsadfoqs/azhaq/internal/web"
 )
 
@@ -90,7 +91,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	w := bufio.NewWriter(stdout)
 	sink := web.NewSink(flushing{w})
 	begin := time.Now()
-	r := &web.Run{Client: c, Sink: sink, Guesses: web.Guesses(), Threads: *threads, In: inside(u)}
+	r := &web.Run{Client: c, Sink: sink, Guesses: web.Guesses(), Prints: prints.Load(), Threads: *threads, In: inside(u)}
 	rules := r.Do(ctx, u)
 	left := 0
 	for _, t := range rules {
@@ -106,7 +107,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
-	fmt.Fprintf(stderr, "%s: %d routes, %d files, %d sets of parameters; %d requests in %ds; not asked: %d\n", u, sink.N["route"], sink.N["file"], sink.N["param"], c.Asked, int(time.Since(begin).Seconds()), left)
+	fmt.Fprintf(stderr, "%s: %d routes, %d files, %d sets of parameters, %d products; %d requests in %ds; not asked: %d\n", u, sink.N["route"], sink.N["file"], sink.N["param"], sink.N["product"], c.Asked, int(time.Since(begin).Seconds()), left)
 	return nil
 }
 
