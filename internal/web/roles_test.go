@@ -22,6 +22,9 @@ func shop(over *atomic.Bool, asked *atomic.Value) http.Handler {
 		if c, err := q.Cookie("s"); err == nil && !over.Load() {
 			who = c.Value
 		}
+		if who != "" && q.URL.Path != "/" { // each page greets
+			w = &greeting{w, fmt.Sprintf("Good day %s, your key is %x%s. ", who, who, map[string]string{"admin": " Settings"}[who])}
+		}
 		switch p := q.URL.Path; {
 		case p == "/logout" || p == "/users/delete" || q.URL.Query().Has("logout"):
 			if who != "" {
@@ -45,13 +48,23 @@ func shop(over *atomic.Bool, asked *atomic.Value) http.Handler {
 		case who == "":
 			http.Redirect(w, q, "/login", 302)
 		case p == "/profile":
-			fmt.Fprintf(w, "address and telephone of %s", who)
+			fmt.Fprintf(w, "you owe us %d", len(who)*7)
 		case p == "/admin/users" && who != "admin":
 			w.WriteHeader(403)
 		default:
 			fmt.Fprintf(w, "the page %s", strings.Trim(p, "/"))
 		}
 	})
+}
+
+type greeting struct {
+	http.ResponseWriter
+	text string
+}
+
+func (g *greeting) Write(b []byte) (int, error) {
+	n, err := g.ResponseWriter.Write(append([]byte(g.text), b...))
+	return min(n, len(b)), err
 }
 
 func TestRoles(t *testing.T) {

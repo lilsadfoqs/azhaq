@@ -134,26 +134,33 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	next := make(chan string)
+	all := append(slices.Clone(roles), nobody)
+	views := make([]*view, len(keys))
+	next := make(chan int)
 	done := make(chan bool)
 	for range max(1, base.Threads) {
 		go func() {
-			for k := range next {
-				compare(ctx, base.Sink, append(slices.Clone(roles), nobody), k, places[k])
+			for i := range next {
+				views[i] = look(ctx, all, keys[i], places[keys[i]])
 			}
 			done <- true
 		}()
 	}
-	for _, k := range keys {
+	for i := range keys {
 		if ctx.Err() != nil {
 			notes = append(notes, "the time was over before every address was compared")
 			break
 		}
-		next <- k
+		next <- i
 	}
 	close(next)
 	for range max(1, base.Threads) {
 		<-done
+	}
+	views = slices.DeleteFunc(views, func(v *view) bool { return v == nil })
+	frame := frames(views, len(all))
+	for _, v := range views {
+		v.tell(base.Sink, all, frame)
 	}
 	return first, notes
 }
@@ -210,59 +217,162 @@ func refused(a *Answer) bool {
 
 var reSignIn = regexp.MustCompile(`(?i)log[_-]?[io]n|sign[_-]?[io]n|auth|sso|account/session`)
 
-// compare asks one address as everybody and writes who got what, when that
-// differs or somebody got what only the pages of another lead to.
-func compare(ctx context.Context, sink *Sink, all []*Role, key string, u *url.URL) {
-	got := make([][2]*Answer, len(all))
+// A view is what everybody was given at one address.
+type view struct {
+	key    string
+	u      *url.URL
+	first  []*Answer  // without their bodies
+	unlike [][]bool   // they differ in more than words
+	own    [][]string // the words that i got both times and j never: own[i*n+j]
+	steady bool
+}
+
+// Of the words that set two pages apart this many are kept; a page with more
+// of them is another. A choice.
+const ownWords = 400
+
+// look asks one address as everybody, twice.
+func look(ctx context.Context, all []*Role, key string, u *url.URL) *view {
+	n := len(all)
+	v := &view{key: key, u: u, steady: true, own: make([][]string, n*n)}
+	got, words := make([][2]*Answer, n), make([][2]map[string]bool, n)
 	for i, p := range all {
 		got[i] = [2]*Answer{p.Client.Get(ctx, u), p.Client.Get(ctx, u)}
 		if got[i][0].Status == 0 || got[i][0].Status != got[i][1].Status {
-			sink.Add(key, Fact{Kind: "access", URL: u.String(), Rule: "not the same twice"})
-			return
+			v.steady = false
+			return v
+		}
+		words[i] = [2]map[string]bool{content(got[i][0]), content(got[i][1])}
+	}
+	for i, a := range got {
+		row := make([]bool, n)
+		for j, b := range got {
+			switch x, y := a[0], b[0]; {
+			case i == j || x.Status == y.Status && x.sum == y.sum && x.Location == y.Location:
+				continue
+			case x.Status != y.Status || x.Location != y.Location && x.goes() != y.goes() || x.bin != y.bin || x.bin && x.size != y.size:
+				row[j] = true
+				continue
+			}
+			var own []string
+			for w := range words[i][0] {
+				if words[i][1][w] && !words[j][0][w] && !words[j][1][w] {
+					own = append(own, w)
+				}
+			}
+			if row[j] = len(own) > ownWords; !row[j] {
+				v.own[i*n+j] = own
+			}
+		}
+		v.unlike = append(v.unlike, row)
+	}
+	for _, a := range got {
+		v.first = append(v.first, &Answer{URL: a[0].URL, Status: a[0].Status, Location: a[0].Location})
+	}
+	return v
+}
+
+var reContent = regexp.MustCompile(`[\pL\pN_]+`)
+
+// content is the words and numbers of an answer. A long one with letters and
+// digits is a key.
+func content(a *Answer) map[string]bool {
+	set := map[string]bool{}
+	if a.bin {
+		return set
+	}
+	for _, w := range reContent.FindAll(a.Body[:min(len(a.Body), 1<<20)], -1) {
+		if len(w) < 8 || !strings.ContainsAny(string(w), "0123456789") {
+			set[strings.ToLower(string(w))] = true
 		}
 	}
-	as, linked := map[string]string{}, []string{}
-	var same [][]string // who got the same
+	return set
+}
+
+// frames finds the words that set two roles apart on many pages: a name, a
+// menu. They are not what an address gives. On three pages and on a fifth of
+// those both were let in to: a choice.
+func frames(views []*view, n int) []map[string]bool {
+	out := make([]map[string]bool, n*n)
+	for k := range out {
+		count, pages := map[string]int{}, 0
+		for _, v := range views {
+			if v.steady && v.first[k/n].Status/100 == 2 && v.first[k%n].Status/100 == 2 && len(v.own[k]) > 0 {
+				pages++
+				for _, w := range v.own[k] {
+					count[w]++
+				}
+			}
+		}
+		out[k] = map[string]bool{}
+		for w, c := range count {
+			if c >= 3 && c*5 >= pages {
+				out[k][w] = true
+			}
+		}
+	}
+	return out
+}
+
+// tell writes who got what at one address.
+func (v *view) tell(sink *Sink, all []*Role, frame []map[string]bool) {
+	f := Fact{Kind: "access", URL: v.u.String()}
+	if !v.steady {
+		f.Rule = "not the same twice"
+		sink.Add(v.key, f)
+		return
+	}
+	n := len(all)
+	like := func(i, j int) bool {
+		for _, k := range []int{i*n + j, j*n + i} {
+			for _, w := range v.own[k] {
+				if !frame[k][w] {
+					return false
+				}
+			}
+		}
+		return !v.unlike[i][j] && !v.unlike[j][i]
+	}
+	f.As, f.Linked = map[string]string{}, []string{}
 	var heads []int
 	given, kept := map[int]int{}, 0            // of those that got the same, how many were not kept out
 	led, not := map[int]bool{}, map[int]bool{} // and whether the pages of one lead there, and those of one do not
 	for i, p := range all {
-		a := got[i][0]
-		if as[p.Name] = strconv.Itoa(a.Status); a.Status/100 == 3 {
-			as[p.Name] += " " + a.Location
+		a := v.first[i]
+		if f.As[p.Name] = strconv.Itoa(a.Status); a.Status/100 == 3 {
+			f.As[p.Name] += " " + a.Location
 		}
-		if p.links[key] {
-			linked = append(linked, p.Name)
+		if p.links[v.key] {
+			f.Linked = append(f.Linked, p.Name)
 		}
-		at := slices.IndexFunc(heads, func(h int) bool { return onePage(got[h], got[i]) })
+		at := slices.IndexFunc(heads, func(h int) bool { return like(h, i) })
 		if at < 0 {
-			at, heads, same = len(heads), append(heads, i), append(same, nil)
+			at, heads, f.Same = len(heads), append(heads, i), append(f.Same, nil)
 		}
-		same[at] = append(same[at], p.Name)
+		f.Same[at] = append(f.Same[at], p.Name)
 		if refused(a) {
 			kept++
 			continue
 		}
 		given[at]++
-		led[at], not[at] = led[at] || p.links[key], not[at] || !p.links[key]
+		led[at], not[at] = led[at] || p.links[v.key], not[at] || !p.links[v.key]
 	}
 	open := false
 	for at := range given {
 		open = open || led[at] && not[at]
 	}
-	public := slices.Contains(linked, Nobody)
-	rule := ""
 	switch {
-	case open && !public:
-		rule = "given without a link"
+	case open && !slices.Contains(f.Linked, Nobody):
+		f.Rule = "given without a link"
 	case len(given) > 1:
-		rule = "a page of one's own"
+		f.Rule = "a page of one's own"
 	case len(given) > 0 && kept > 0:
-		rule = "refused to some"
+		f.Rule = "refused to some"
 	case len(given) == 0:
-		rule = "kept from all"
+		f.Rule = "kept from all"
 	default:
-		rule = "the same for all"
+		f.Rule = "the same for all"
 	}
-	sink.Add(key, Fact{Kind: "access", URL: u.String(), As: as, Same: same, Linked: linked, Rule: rule, Check: "curl -ski '" + strings.ReplaceAll(u.String(), "'", "%27") + "'"})
+	f.Check = "curl -ski '" + strings.ReplaceAll(v.u.String(), "'", "%27") + "'"
+	sink.Add(v.key, f)
 }

@@ -16,7 +16,7 @@ Every fact is one line of JSON on standard output, with the command that shows i
 | `route`, `file`, `client-route` | an address that is there; `client-route` is one that only the browser tells apart |
 | `param` | names a page takes, in the query, in a form or (`in`) in JSON |
 | `open` | what stands open and should not, wherever it is: a listing, a key, a log, a debugger; `severity` is that of the template, else a choice |
-| `access` | an address that not everybody is given the same way: `as` is the status each role got, `same` who got the same page, `linked` whose pages lead there. The rule `given without a link` is the one to look at first; `the same for all` and `kept from all` say that an address was compared. Addresses with a query are compared one by one, at most 3 that differ only in numbers |
+| `access` | an address that not everybody is given the same way: `as` is the status each role got, `same` who got the same page (what sets two roles apart on many pages, a name or a menu, does not count), `linked` whose pages lead there. The rule `given without a link` is the one to look at first; `the same for all` and `kept from all` say that an address was compared. Addresses with a query are compared one by one, at most 3 that differ only in numbers |
 | `hole` | known holes: by the version (`rule` is `version`; `exploited` are those known to have been used), or shown by the target's answer (`rule` is the template). `anywhere` marks an answer that a made-up address gets as well |
 
 With a session, azhaq says who gets what:
