@@ -13,6 +13,20 @@ run() { # NAME MINUTES COMMAND
   echo "{\"seconds\": $((SECONDS - t0)), \"exit\": $?}" > "$out/$1/took.json"
 }
 run katana 10 "'$BIN/katana' -u '$url' -d 5 -jc -kf all -fx -fs fqdn -c 10 -p 10 -rl 500 -silent -jsonl -o katana.jsonl"
+mkdir -p "$out/zap"
+cat > "$out/zap/plan.yaml" << PLAN
+env:
+  contexts:
+  - name: app
+    urls: ["$url"]
+  parameters: {failOnError: false, failOnWarning: false, progressToStdout: false}
+jobs:
+- type: spider
+  parameters: {context: app, url: "$url", maxDuration: 5}
+- type: export
+  parameters: {context: app, type: url, source: all, fileName: /zap/wrk/urls.txt}
+PLAN
+run zap 10 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -silent -port 17999 -autorun /zap/wrk/plan.yaml"
 for m in GET POST; do
   # A page that stops arjun would end the whole list, so each has its own run.
   run "arjun-$m" 15 "n=0; while read -r u; do n=\$((n + 1)); timeout 180 arjun -u \"\$u\" -m $m -t 10 -oJ \"p\$n.json\"; done < '$pages'"

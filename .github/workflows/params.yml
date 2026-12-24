@@ -44,6 +44,7 @@ jobs:
           echo "b3e54da4c0cc62163a3485addea6671368ee69342ea5740e56d6d6112196bd0e  x8.gz" | sha256sum -c --quiet && gunzip -c x8.gz > "$HOME/bin/x8"
           chmod +x "$HOME"/bin/{katana,x8}
           pipx install -q arjun==2.2.7
+          docker pull -q ghcr.io/zaproxy/zaproxy:stable > /dev/null
           curl -fsSL --retry 3 -o "$HOME/words/params.txt" https://raw.githubusercontent.com/danielmiessler/SecLists/61060549893d61b428d2184bb719abf23b4b3f13/Discovery/Web-Content/burp-parameter-names.txt
       - name: panel
         env:

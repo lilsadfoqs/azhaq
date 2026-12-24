@@ -130,10 +130,13 @@ def pages(panel, url, out):
 
 def panel(src, pages_file, out):
     tools, secs = collections.defaultdict(set), {}
+    with open(pages_file) as f:
+        listed = f.read().split()
+    home = web.of_url(listed[0]).partition("/")[0]
 
     def add(tool, method, url, names):
         for n in names:
-            if key(method, url, n):
+            if (key(method, url, n) or "").split(" ")[1:2] and key(method, url, n).split(" ")[1].partition("/")[0] == home:
                 tools[tool].add(key(method, url, n))
 
     def urls(tool, lines):
@@ -168,8 +171,6 @@ def panel(src, pages_file, out):
         took = [json.load(open(f)) for f in glob.glob(os.path.join(src, t + "*", "took.json"))]
         secs[t] = sum(x["seconds"] for x in took)
         tools[t] = sorted(tools[t])
-    with open(pages_file) as f:
-        listed = f.read().split()
     with open(out, "w") as f:
         json.dump({"tools": tools, "seconds": secs, "pages": listed}, f)
     print(", ".join("%s %d names in %ds" % (t, len(tools[t]), secs[t]) for t in secs), "| pages", len(listed))
