@@ -30,7 +30,7 @@ func MoreNames() []string { return strings.Fields(moreList) }
 const (
 	together = 250 // names in one ask, a choice: some 4 kB of address
 	fewest   = 8
-	turns    = 5  // of a name and of made-up ones on a page that changes, a choice: by chance one page of two kinds passes once in 1,000
+	turns    = 7  // of a name and of made-up ones on a page that changes, a choice: by chance one page of two kinds passes once in 16,000
 	alike    = 5  // addresses with one page that are listened to at once: an error may hide what is behind it
 	silent   = 25 // and after those, how many may be silent in a row before the rest is left. Both are choices
 )
