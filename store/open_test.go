@@ -230,3 +230,53 @@ func TestABusyWorkspaceOpensWithoutWaiting(t *testing.T) {
 		t.Errorf("opening a workspace under a write lock took %v", d)
 	}
 }
+
+// Processes may open one new path together: each gets a whole workspace.
+func TestANewWorkspaceOpenedByManyAtOnce(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "new.db")
+	errs := make(chan error, 4)
+	for i := range cap(errs) {
+		go func() {
+			s, err := Open(path)
+			if err == nil {
+				err = s.BeginRun(string(rune('a'+i)), 1, 1)
+				_ = s.Close()
+			}
+			errs <- err
+		}()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// A workspace of an earlier version that cannot be written still opens.
+func TestAnUnstampedReadOnlyWorkspaceOpens(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BeginRun("r1", 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`PRAGMA user_version = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	s, err = OpenExisting(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if runs, err := s.Runs(); err != nil || len(runs) != 1 {
+		t.Errorf("runs %v, %v", runs, err)
+	}
+}

@@ -237,6 +237,8 @@ type runOut struct {
 	estimated                            bool     // the command already said the estimate: run does not say it again
 	planInto                             *runPlan // plan: the plan is put here, not printed
 	axfr                                 bool     // plan: also the zone transfers of dns -axfr
+	keepOpen                             bool     // leave the workspace of a run without an error open, in st: its command reads it
+	st                                   *store.Store
 	// progress is how a drop-in wants the lines of a long run: "json" for
 	// its -json, which hushes the run itself; empty, as run's own flags say.
 	progress string
@@ -631,7 +633,13 @@ func mapTarget(args []string, rep *report, out *runOut) (runErr error) {
 	if err != nil {
 		return err
 	}
-	defer st.Close() //nolint:errcheck // Release the database handle after the operation.
+	defer func() {
+		if out.keepOpen && runErr == nil {
+			out.st = st
+			return
+		}
+		st.Close() //nolint:errcheck // Release the database handle after the operation.
+	}()
 	if input != "" && !*runOpts.output.demo {
 		if err := st.SaveInput(input); err != nil {
 			return err

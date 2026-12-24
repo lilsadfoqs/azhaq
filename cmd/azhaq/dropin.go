@@ -233,7 +233,7 @@ func runPreset(c *common, args []string, rep *report, see func(types.Entity, typ
 		args = append(args, "-quiet")
 	}
 	observer = see
-	out := runOut{embedded: true, dropin: true, scratch: dir != "", retryOnce: rep.Command != "crawl"}
+	out := runOut{embedded: true, dropin: true, keepOpen: true, scratch: dir != "", retryOnce: rep.Command != "crawl"}
 	if c.json && !c.silent {
 		out.progress = "json" // the run is hushed; a long one still says it is working
 	}
@@ -252,13 +252,17 @@ func runPreset(c *common, args []string, rep *report, see func(types.Entity, typ
 		}
 		return nil, nil, err
 	}
-	reopen := store.OpenExisting
-	if dir != "" {
-		reopen = store.OpenExistingScratch
-	}
-	st, err := reopen(db)
-	if err != nil {
-		return nil, nil, err
+	// The run left its workspace open. A run that ended before it had one
+	// (nothing to map) leaves none.
+	st := out.st
+	if st == nil {
+		reopen := store.OpenExisting
+		if dir != "" {
+			reopen = store.OpenExistingScratch
+		}
+		if st, err = reopen(db); err != nil {
+			return nil, nil, err
+		}
 	}
 	if runs, err := st.Runs(); err == nil && len(runs) > 0 {
 		st.UseRun(runs[len(runs)-1].ID)

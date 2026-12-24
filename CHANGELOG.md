@@ -90,6 +90,7 @@
   - `README.md`, `ARCHITECTURE.md`, `CONCEPTS.md` and `TROUBLESHOOTING.md` state one rule for state-changing requests, and a test keeps them on it.
   - `CONCEPTS.md` and `OUTPUT.md` follow the lead tiers and the 20 Azure suffixes, and say what the advisory table leaves out and why.
   - The fit page and the README use the same passing bench checks.
+- **The advisory note counts the listeners of every product it looked up.** A run with two confirmed products and no matching advisory said `0 listeners`.
 
 ### Bench and tests
 

@@ -129,7 +129,7 @@ func TestAdvisoryStagePart1SendsNothing(t *testing.T) {
 	if byID["CVE-TEST-0002"].label != "conditional" {
 		t.Errorf("conditional lead %+v", byID["CVE-TEST-0002"])
 	}
-	if !strings.Contains(note, "1 leads, one for each of 1 confirmed products on 1 listeners, holding 2 distinct advisories (1 version-only, 1 conditional, 0 not affected;") {
+	if !strings.Contains(note, "1 leads, one for each product an advisory names, of 1 confirmed products on 1 listeners, holding 2 distinct advisories (1 version-only, 1 conditional, 0 not affected;") {
 		t.Errorf("note %q does not count the advisories by label", note)
 	}
 	// The leads are stored rows, so the summary's counts derive from them.
@@ -376,5 +376,27 @@ func TestAdvisoriesRunEndToEnd(t *testing.T) {
 		if hit == "GET /version" {
 			t.Fatalf("Part 1 sent a confirmation read: %v", cs.requests())
 		}
+	}
+}
+
+// Products no advisory names were looked up all the same: the note counts them
+// and the listeners they were seen on.
+func TestAdvisoryNoteCountsTheListenersOfProductsWithoutALead(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "w.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	raw, _ := json.Marshal(map[string]any{"host": "127.0.0.1", "ip": "127.0.0.1", "services": []map[string]any{
+		{"port": 10161, "proto": "udp", "service": "snmp", "product": "Unlisted Agent", "version": "1.0"},
+		{"port": 21211, "proto": "udp", "service": "memcached", "product": "Unlisted Cache", "version": "2.0"},
+	}})
+	obs := []types.StoredObservation{{Observation: types.Observation{Collector: "azhaq-ports", Kind: "ports", Payload: raw}}}
+	leads, failures, note := advisoryStage(context.Background(), st, obs, advisoryFlags{on: true, source: writeAdvFixture(t, advFixture)})
+	if len(leads) != 0 || len(failures) != 0 {
+		t.Fatalf("leads %+v, failures %v", leads, failures)
+	}
+	if want := "advisories: 0 leads, one for each product an advisory names, of 2 confirmed products on 2 listeners,"; !strings.HasPrefix(note, want) {
+		t.Errorf("note %q, want it to start with %q", note, want)
 	}
 }

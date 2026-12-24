@@ -180,7 +180,7 @@ func open(path string, scratch bool) (*Store, error) {
 	if scratch {
 		durable = "OFF"
 	}
-	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous("+durable+")")
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous("+durable+")&_pragma=journal_mode(WAL)")
 	if err != nil {
 		return nil, err
 	}
@@ -190,21 +190,42 @@ func open(path string, scratch bool) (*Store, error) {
 		s.ensureErrorIndex()
 		return s, nil
 	}
-	// A new database gives back the pages freed when a run's kept answers
-	// are dropped (DropResponses); the mode can only be set before the
-	// first table.
 	var tables int
-	if !scratch && db.QueryRow(`SELECT COUNT(*) FROM sqlite_master`).Scan(&tables) == nil && tables == 0 {
-		_, _ = db.Exec(`PRAGMA auto_vacuum = INCREMENTAL`)
+	fresh := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master`).Scan(&tables) == nil && tables == 0
+	if fresh {
+		if !scratch {
+			// A new database gives back the pages freed when a run's kept
+			// answers are dropped (DropResponses); the mode can only be set
+			// before the first table.
+			_, _ = db.Exec(`PRAGMA auto_vacuum = INCREMENTAL`)
+		}
+		// One transaction for all its tables: a commit for each was a good part
+		// of a small run's time. A file that has tables may be read-only.
+		db.SetMaxOpenConns(1)
+		_, err = db.Exec(`BEGIN IMMEDIATE`)
 	}
-	if err := s.migrate(); err != nil {
+	if err == nil {
+		err = s.migrate()
+	}
+	if fresh && err == nil {
+		_, err = db.Exec(errorIndex + `; ` + stampVersion + `; COMMIT`)
+	}
+	if err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	_, _ = db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion))
+	if fresh {
+		db.SetMaxOpenConns(0)
+	} else {
+		_, _ = db.Exec(stampVersion)
+	}
 	s.ensureErrorIndex()
 	return s, nil
 }
+
+var stampVersion = fmt.Sprintf(`PRAGMA user_version = %d`, schemaVersion)
+
+const errorIndex = `CREATE INDEX IF NOT EXISTS observations_errors ON observations (entity_id, collector, run_id) WHERE kind = 'error'`
 
 // ensureErrorIndex gives the workspace the index a task's start reads its
 // earlier errors by (DropErrors; without it every task reads all the rows
@@ -227,7 +248,7 @@ func (s *Store) ensureErrorIndex() {
 		return
 	}
 	defer func() { _, _ = conn.ExecContext(ctx, `PRAGMA busy_timeout = 5000`) }()
-	_, _ = conn.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS observations_errors ON observations (entity_id, collector, run_id) WHERE kind = 'error'`)
+	_, _ = conn.ExecContext(ctx, errorIndex)
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -351,6 +372,7 @@ func (s *Store) ensureColumn(table, col, decl string) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	_ = rows.Close() // its connection may be the only one
 	_, err = s.db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + col + ` ` + decl)
 	if err != nil && !strings.Contains(err.Error(), "duplicate column") {
 		return err
