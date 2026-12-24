@@ -1,20 +1,23 @@
 # azhaq
 
-The only recon tool you need. This branch is a new start; it maps the web routes of a host and finds the names under a domain, and nothing else yet.
+The only recon tool you need. This branch is a new start; it finds the names under a domain, the machines of a range with what runs on them, and the routes and parameters of a web server. Each is a command of its own for now.
 
-    azhaq https://example.com     the web routes of one host
     azhaq '*.example.com'         the names under a domain
+    azhaq 192.0.2.0/24            machines, all their ports, products and versions
+    azhaq https://example.com     the routes and parameters of one web server
 
 Every fact is one line of JSON on standard output, with the command that shows it again. The last line says what was asked, what each rule found, and what was not asked.
 
 ## How it is measured
 
-The ruler answers one question: after azhaq ran once, which confirmed facts do the other tools still have that azhaq does not? The aim is none. `ruler/web.py` reads routes, `ruler/names.py` reads names.
+The ruler answers one question: after azhaq ran once, which confirmed facts do the other tools still have that azhaq does not? The aim is none. `ruler/web.py` reads routes, `ruler/names.py` names, `ruler/hosts.py` machines and `ruler/params.py` parameters.
 
-- The other tools ran on the same targets: katana, ffuf, feroxbuster, ZAP, nuclei and arjun for routes; subfinder with dnsx, amass, bbot and assetfinder for names. What they reported is asked again on the day of the reading.
+- The other tools ran on the same targets: katana, ffuf, feroxbuster, ZAP, nuclei and arjun for routes; subfinder with dnsx, amass, bbot and assetfinder for names; nmap, naabu, httpx and nuclei for machines; arjun, x8, katana and ZAP for parameters. What they reported is asked again on the day of the reading.
 - A route is confirmed when it answers twice the same way, and not the way two made-up names beside it are answered.
 - A name is confirmed when two sets of public resolvers know it. Where a zone answers any name, it must also have an address that made-up names beside it do not get.
-- The ruler asks made-up routes and names too. If it confirms one, that target is not read.
+- A port is open when the machine itself lists it. A version is confirmed when it is the one the machine was built with, or when the port says it.
+- A parameter is confirmed when the page answers it differently from a made-up one of the same length, twice, or when a form declares it.
+- The ruler asks made-up routes, names and parameters too. If it confirms one, that target is not read.
 
 ## Data of others
 
