@@ -169,7 +169,9 @@ def metabase_sign(url):
 # me: where a session shows. frame: a page whose content is the same for both
 # accounts, so what differs there is who they are and their menus.
 APPS = {
-    "juice-shop": {"image": "bkimminich/juice-shop:v20.5.0", "port": 3000, "ready": "rest/admin/application-version", "make": juice_make, "sign": juice_sign, "me": "rest/user/whoami"},
+    "juice-shop": {"image": "bkimminich/juice-shop:v20.5.0", "port": 3000, "ready": "rest/admin/application-version",
+                   # It keeps some 0.5 MB for each address that is not there: any tool that guesses fills the usual 4 GB.
+                   "env": {"NODE_OPTIONS": "--max-old-space-size=12000"}, "make": juice_make, "sign": juice_sign, "me": "rest/user/whoami"},
     "vampi": {"image": "erev0s/vampi:latest", "port": 5000, "ready": "", "env": {"vulnerable": "1", "tokentimetolive": "86400"}, "make": lambda u: call(u + "createdb"), "sign": vampi_sign, "me": "me", "spec": "openapi.json"},
     "couchdb": {"image": "couchdb:3.5.4", "port": 5984, "ready": "_up", "env": {"COUCHDB_USER": USERS[HIGH][0], "COUCHDB_PASSWORD": USERS[HIGH][1]}, "make": couch_make, "sign": both_basic, "me": "_session"},
     "nextcloud": {"image": "nextcloud:35.0.4", "port": 80, "ready": "status.php", "env": {"SQLITE_DATABASE": "nc", "NEXTCLOUD_ADMIN_USER": USERS[HIGH][0], "NEXTCLOUD_ADMIN_PASSWORD": USERS[HIGH][1]},
@@ -296,6 +298,19 @@ def sign(high, other, frame):
         return "nothing but the frame"
     n = len(apart)
     return "%s%s of %s words" % ("1-2" if n < 3 else "3-9" if n < 10 else "10-49" if n < 50 else "50 or more", ", all numbers" if all(re.fullmatch(r"[\d_]+", w) for w in apart) else "", "< 100" if len(h[4]) < 100 else "< 1000" if len(h[4]) < 1000 else "more")
+
+
+def as_made_up(high, fake, path, name):
+    """Whether the high account gets there what any made-up name gets: then
+    nothing is there, whoever asks. The words of either name do not count."""
+    if 0 in (high[0][0], fake[0][0]) or high[0][0] != fake[0][0] or high[0][0] >= 400:
+        return False
+    if high[0][0] // 100 == 3:
+        return high[0][1] == fake[0][1]
+    if high[0][3] == fake[0][3]:
+        return True
+    own = set(re.findall(r"\w{2,}", urllib.parse.unquote(path + " " + name).lower()))
+    return not ((high[0][4] & high[1][4]) - fake[0][4] - fake[1][4] - own or (fake[0][4] & fake[1][4]) - high[0][4] - high[1][4] - own)
 
 
 def looks(at, known):
@@ -442,13 +457,24 @@ def verify(app, url, facts, panel_, out):
         got = {w: [ask(w, urls[at])] for w in (HIGH, LOW, NOBODY)}
         for w in got:
             got[w].append(ask(w, urls[at]))
+        s = urllib.parse.urlsplit(urls[at])
+        if s.path.strip("/"):  # one made-up name for each directory and ending
+            fake = web.made_up(urls[at])
+            k = re.sub(r"[a-z]{12}", "", fake)
+            with lock:
+                name, twice = fakes.setdefault(k, (fake, []))
+                if not twice:
+                    twice.extend(ask(HIGH, name) for _ in range(2))
+            if as_made_up(got[HIGH], twice, s.path, name):
+                nothing.append(at)
+                return {w: None for w in (LOW, NOBODY)}
         by[at] = {w: sign(got[HIGH], got[w], frame) for w in (LOW, NOBODY)}
         return {w: verdict(got[HIGH], got[w], frame) for w in (LOW, NOBODY)}
-    by = {}
+    by, fakes, nothing, lock = {}, {}, [], threading.Lock()
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         is_ = dict(zip(urls, ex.map(judge, urls)))
     with open(out, "w") as f:
-        json.dump({"is": is_, "by": by, "alive": [before, signed()], "frame": sorted(frame)}, f, indent=1)
+        json.dump({"is": is_, "by": by, "nothing": nothing, "alive": [before, signed()], "frame": sorted(frame)}, f, indent=1)
 
 
 def count(panel_, facts, verified, name):
@@ -482,7 +508,7 @@ def count(panel_, facts, verified, name):
     unseen = collections.Counter(looks(ref[f], known) for f in missing if f[0] not in compared)
     why = collections.Counter("%s %s; %s" % (w, x, "told otherwise" if any(kind(a) == k and w in t for a, (_, t, _) in mine.items()) else "address not compared") for k, w, x in missing)
     by = lambda s: dict(collections.Counter("%s %s" % (w, x) for _, w, x in s))  # noqa: E731
-    print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why), "wrong_signs": dict(signs.most_common(12)), "unseen": dict(unseen.most_common(14)), "compared": len(mine),
+    print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why), "wrong_signs": dict(signs.most_common(12)), "unseen": dict(unseen.most_common(14)), "compared": len(mine), "as_made_up": {"others": len(set(p["said"]) & set(v.get("nothing") or [])), "azhaq": len(set(mine) & set(v.get("nothing") or []))},
                       "facts": by(ref), "azhaq": by(have), "led": len(led), "led_missing": len(led - have),
                       "wrong": sum(wrong.values()), "wrong_why": dict(wrong.most_common(8)), "others_wrong": sum(theirs.values()), "others_wrong_why": dict(theirs.most_common(8)),
                       "alive": v["alive"], "frame": len(v["frame"]), "sessions": run.get("sessions"), "seconds": run.get("seconds"), "others_seconds": sum(p["seconds"].values()), "requests": run.get("requests")}))
