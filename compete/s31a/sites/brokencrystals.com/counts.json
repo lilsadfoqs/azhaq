@@ -1,0 +1,111 @@
+{
+  "site_routes_confirmed": 52,
+  "pooled": 85,
+  "asked": 85,
+  "reference_routes": 27,
+  "matched_routes": 16,
+  "tools": {
+    "arjun": {
+      "reported": 6,
+      "confirmed": 6,
+      "unique_confirmed": 0,
+      "params": 6,
+      "recall": 0.115,
+      "precision": 1.0,
+      "seconds": 616.7,
+      "peak_mb": 34.5,
+      "tcp_connections": 954
+    },
+    "azhaq-crawl": {
+      "reported": 49,
+      "confirmed": 36,
+      "unique_confirmed": 0,
+      "params": 7,
+      "recall": 0.692,
+      "precision": 0.735,
+      "seconds": 12.2,
+      "peak_mb": 157.2,
+      "tcp_connections": 4
+    },
+    "azhaq-dirs": {
+      "reported": 9,
+      "confirmed": 9,
+      "unique_confirmed": 0,
+      "params": 0,
+      "recall": 0.173,
+      "precision": 1.0,
+      "seconds": 471.2,
+      "peak_mb": 45.8,
+      "tcp_connections": 17
+    },
+    "azhaq-params": {
+      "reported": 7,
+      "confirmed": 7,
+      "unique_confirmed": 0,
+      "params": 7,
+      "recall": 0.135,
+      "precision": 1.0,
+      "seconds": 31.8,
+      "peak_mb": 29.4,
+      "tcp_connections": 3
+    },
+    "azhaq-run": {
+      "reported": 42,
+      "confirmed": 41,
+      "unique_confirmed": 3,
+      "params": 16,
+      "recall": 0.788,
+      "precision": 0.976,
+      "seconds": 214.2,
+      "peak_mb": 185.6,
+      "tcp_connections": 8
+    },
+    "ffuf": {
+      "reported": 9,
+      "confirmed": 9,
+      "unique_confirmed": 0,
+      "params": 0,
+      "recall": 0.173,
+      "precision": 1.0,
+      "seconds": 476.1,
+      "peak_mb": 10.8,
+      "tcp_connections": 6
+    },
+    "katana": {
+      "reported": 16,
+      "confirmed": 14,
+      "unique_confirmed": 0,
+      "params": 5,
+      "recall": 0.269,
+      "precision": 0.875,
+      "seconds": 16.8,
+      "peak_mb": 59.2,
+      "tcp_connections": 7
+    },
+    "nuclei": {
+      "reported": 5,
+      "confirmed": 3,
+      "unique_confirmed": 1,
+      "params": 0,
+      "recall": 0.058,
+      "precision": 0.6,
+      "seconds": 557.4,
+      "peak_mb": 434.7,
+      "tcp_connections": 2636
+    },
+    "zap": {
+      "reported": 26,
+      "confirmed": 7,
+      "unique_confirmed": 3,
+      "params": 0,
+      "recall": 0.135,
+      "precision": 0.269,
+      "seconds": 18.6,
+      "peak_mb": 1068.1,
+      "tcp_connections": 1
+    }
+  },
+  "kind": "sites",
+  "commit": "c67af3ba26af156c85f340c9a7c30d140053d54a",
+  "started": 1798110934
+}
