@@ -41,6 +41,13 @@ UA = "Mozilla/5.0 (compatible; recon-comparison)"
 RATE = float(os.environ.get("RULER_RATE", "5"))  # requests a second for one site: a choice
 
 
+def spent(run):
+    """Where the time went: for each rule the seconds of all threads together,
+    requests, asks, what they gave and what is left. No names."""
+    r = run.get("rules") or {}
+    return {k: [round(x.get("seconds", 0)), x.get("requests", 0), x.get("asked", 0), x.get("paid", 0), x.get("left", 0)] for k, x in sorted(r.items(), key=lambda x: -x[1].get("seconds", 0))[:12]}
+
+
 def norm(route):
     """One spelling per route; None for a static file."""
     host, _, path = route.partition("/")
@@ -312,7 +319,7 @@ def count(panel, facts, verified, name):
                       "why": why(left, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: len(left & set(x)) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
                       "when": when(first, {handler(r) for r in ref}), "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
-                      "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
+                      "seconds": run.get("seconds"), "spent": spent(run), "no_answer": run.get("no_answer"), "at_once": run.get("at_once"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
 
 
 def points(page, text):

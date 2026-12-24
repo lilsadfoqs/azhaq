@@ -1238,3 +1238,75 @@ func TestCommonNamesHaveTheirShare(t *testing.T) {
 		t.Errorf("%d common names left, %d pages with parameters", got["word"].Left, got["listen"].Paid)
 	}
 }
+
+func TestActs(t *testing.T) {
+	for at, want := range map[string]bool{
+		"/?action=stopall": true, "/index.html?action=restartall": true, "/index.html?processname=a&action=restart": true, "/admin/reboot": true, "/?do=delete&id=3": true, "/cache?op=clear_all": true, "/logout": true,
+		"/?start=20": false, "/start": false, "/list?start=20&stop=40": false, "/docs/restarting": false, "/?action=refresh": false, "/shop?page=2": false, "/stopwords": false,
+	} {
+		u, _ := url.Parse("http://192.0.2.1" + at)
+		if got := acts(u); got != want {
+			t.Errorf("%s: %v", at, got)
+		}
+	}
+}
+
+// An address that makes the target do something is asked as a visitor asks it,
+// and not once for each lot of names.
+func TestListenNotWhereItActs(t *testing.T) {
+	var stops atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Query().Get("action") == "stopall" {
+			stops.Add(1)
+		}
+		if q.URL.Path != "/" {
+			w.WriteHeader(404)
+			return
+		}
+		fmt.Fprintf(w, `<a href="/?action=stopall">stop</a> you look for %s`, html.EscapeString(q.URL.Query().Get("query")))
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	names := make([]string, 2000)
+	for i := range names {
+		names[i] = letters(8)
+	}
+	names[7] = "query"
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Names: names, Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	got := r.Do(context.Background(), u)
+	if n := stops.Load(); n > 5 || got["listen"].Left == 0 || !strings.Contains(b.String(), `"query"`) {
+		t.Errorf("stopped %d times, %+v", n, got)
+	}
+}
+
+// Where pages are slow and what is not there is quick, the names go first:
+// what counts is the time an ask takes, not the number of requests.
+func TestSlowPagesWait(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch {
+		case q.URL.Path == "/":
+			for i := range 60 {
+				fmt.Fprintf(w, `<a href="/shop%c%c">s</a>`, 'a'+i%26, 'a'+i/26)
+			}
+		case strings.HasPrefix(q.URL.Path, "/shop"):
+			time.Sleep(60 * time.Millisecond)
+			fmt.Fprintf(w, "<title>%s</title> you look for %s", strings.Repeat(q.URL.Path[5:], 3), html.EscapeString(q.URL.Query().Get("query")))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	rare, names := make([]string, 3000), make([]string, 3000)
+	for i := range rare {
+		rare[i], names[i] = letters(9), letters(8)
+	}
+	names[7] = "query"
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"rare": rare}, Names: names, Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	if got := r.Do(ctx, u); got["rare"].Left > 0 || got["listen"].Paid == 0 {
+		t.Errorf("%+v", got)
+	}
+}

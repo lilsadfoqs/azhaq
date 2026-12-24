@@ -53,6 +53,14 @@ func keeps(u *url.URL) bool {
 	return !reEnds.MatchString(at) && !reAlters.MatchString(at)
 }
 
+// reActs is what makes the target do something each time it is asked:
+// ?action=stopall, /restart. A page with ?start=20 only shows another part.
+var reActs = regexp.MustCompile(`(?i)(?:=(?:start|clear|flush|run|execute)|[/=](?:stop|restart|reboot|shutdown|kill|halt|poweroff))(?:[_-]?all)?(?:$|[/&?#])`)
+
+// acts says whether an address is to be asked no more often than a visitor
+// does who follows the link to it.
+func acts(u *url.URL) bool { return !keeps(u) || reActs.MatchString(u.Path+"?"+u.RawQuery) }
+
 // shows says whether the session makes a difference at an address.
 func (p *Role) shows(ctx context.Context, at *url.URL) bool {
 	mine := [2]*Answer{p.Client.Get(ctx, at), p.Client.Get(ctx, at)}

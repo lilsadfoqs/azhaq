@@ -154,6 +154,8 @@ type Tally struct {
 	Paid  int `json:"paid"`
 	Left  int `json:"left,omitempty"`
 
+	Seconds float64 `json:"seconds,omitempty"` // of all threads together
+
 	done int // asks that are over, whose requests are in Sent
 }
 
@@ -211,6 +213,8 @@ type Run struct {
 	told     map[string][]Fact // parameters of routes that may not be
 	start    *url.URL
 	late     bool                // the common names at the root are to be asked now
+	spent    float64             // seconds of all threads
+	sent     int                 // requests in that time
 	places   map[string]*url.URL // routes that are there, as they were asked first
 	denied   map[bool]*denial    // to names of the first lists, and of the last
 	watching sync.WaitGroup      // of the session
@@ -247,7 +251,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*Tally{}, map[uint64]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]*reading{}
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
-	r.start, r.late = start[0], false
+	r.start, r.late, r.spent, r.sent = start[0], false, 0, 0
 	if end, ok := ctx.Deadline(); ok {
 		late := time.AfterFunc(time.Duration(tillCommon*float64(time.Until(end))), func() {
 			r.mu.Lock()
@@ -344,12 +348,14 @@ func (r *Run) work(ctx context.Context) {
 		}
 		r.busy++
 		r.mu.Unlock()
-		sent := &atomic.Int64{}
+		sent, begin := &atomic.Int64{}, time.Now()
 		paid := r.one(context.WithValue(ctx, sentKey{}, sent), a)
+		took := time.Since(begin).Seconds()
 		r.mu.Lock()
 		r.busy--
 		t := r.rules[g.rule]
 		t.Sent, t.done = t.Sent+int(sent.Load()), t.done+1
+		t.Seconds, r.spent, r.sent = t.Seconds+took, r.spent+took, r.sent+int(sent.Load())
 		if ctx.Err() != nil && !paid { // the time was over before this one was
 			t.Asked--
 			t.Left++
@@ -374,7 +380,9 @@ func (r *Run) lookAgain() bool {
 	}
 	all := make([]page, 0, len(r.read))
 	for _, p := range r.read {
-		all = append(all, p)
+		if !acts(p.u) {
+			all = append(all, p)
+		}
 	}
 	slices.SortFunc(all, func(a, b page) int {
 		return cmp.Or(cmp.Compare(strings.Count(a.u.Path, "/"), strings.Count(b.u.Path, "/")), cmp.Compare(a.u.String(), b.u.String()))
@@ -423,7 +431,10 @@ func (r *Run) score(x *group) float64 {
 	if b.Sent > 0 {
 		cost = float64(b.Sent) / float64(b.Asked)
 	}
-	s /= max(1, (float64(t.Sent)+cost)/float64(t.done+1))
+	// What an ask takes, in requests that take as long as most do here: where
+	// pages are slow, a name that is not there costs little beside them.
+	each := (r.spent + 1e-3) / float64(r.sent+1)
+	s /= max(0.01, (t.Seconds/each+cost)/float64(t.done+1))
 	if x.rule == "word" && r.late {
 		s = max(s, ahead)
 	}
@@ -723,7 +734,11 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	to := resolve(a.URL, Lead{Ref: a.Location})
 	slashed := a.Location != "" && to != nil && to.Path == a.URL.Path+"/" && hostPort(to) == hostPort(a.URL)
 	if f.Kind == "route" && !slashed && len(r.Names) > 0 {
-		r.hear(a)
+		if acts(a.URL) {
+			r.tally("listen").Left++
+		} else {
+			r.hear(a)
+		}
 	}
 	if real {
 		k := Route(a.URL)
