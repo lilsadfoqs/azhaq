@@ -174,44 +174,45 @@ type Run struct {
 	Watch    time.Duration       // how often to see whether the session still holds
 	Left     []string            // what was not asked for that
 
-	mu      sync.Mutex
-	cond    *sync.Cond
-	groups  map[string]*group
-	order   []*group
-	rules   map[string]*Tally
-	seen    map[uint64]bool // addresses queued, by their hash: there may be millions
-	shapes  map[string]bool
-	nested  []string
-	pages   map[[32]byte]*reading // sets of links read, and where
-	hot     []*group              // the groups most likely to pay, best first, as of late
-	stale   int                   // asks until hot is made again
-	begin   time.Time
-	asked   int
-	floor   float64
-	busy    int
-	calls   int // ports that wait for the target to call
-	over    bool
-	sick    bool // it gives every name one refusal, or no answer
-	beside  map[string]*sibling
-	kept    []string            // keys of beside, the oldest first
-	words   int                 // that they hold
-	waiting int                 // asks in groups
-	swept   int                 // what was asked at the last sweep
-	first   sibling             // made-up names at the root, before anything else
-	known   map[string]string   // products: version
-	faces   map[[32]byte]int    // pages listened to
-	strict  int                 // of those, pages that refuse unknown names
-	forms   map[string]bool     // names seen in links and forms
-	there   map[string]bool     // routes that are there
-	told    map[string][]Fact   // parameters of routes that may not be
-	places  map[string]*url.URL // routes that are there, as they were asked first
-	denied  map[bool]*denial    // to names of the first lists, and of the last
-	ways    *ways               // which page leads where; nil: not kept
-	alike   map[string]int      // of those, how many differ only in numbers, or only in values
-	role    *Role               // whose session to watch
-	read    map[string]page     // pages with links, and the start, as they were
-	looks   int                 // times they were looked at again
-	news    bool                // the last look showed an address not seen before
+	mu       sync.Mutex
+	cond     *sync.Cond
+	groups   map[string]*group
+	order    []*group
+	rules    map[string]*Tally
+	seen     map[uint64]bool // addresses queued, by their hash: there may be millions
+	shapes   map[string]bool
+	nested   []string
+	pages    map[[32]byte]*reading // sets of links read, and where
+	hot      []*group              // the groups most likely to pay, best first, as of late
+	stale    int                   // asks until hot is made again
+	begin    time.Time
+	asked    int
+	floor    float64
+	busy     int
+	calls    int // ports that wait for the target to call
+	over     bool
+	sick     bool // it gives every name one refusal, or no answer
+	beside   map[string]*sibling
+	kept     []string            // keys of beside, the oldest first
+	words    int                 // that they hold
+	waiting  int                 // asks in groups
+	swept    int                 // what was asked at the last sweep
+	first    sibling             // made-up names at the root, before anything else
+	known    map[string]string   // products: version
+	faces    map[[32]byte]int    // pages listened to
+	strict   int                 // of those, pages that refuse unknown names
+	forms    map[string]bool     // names seen in links and forms
+	there    map[string]bool     // routes that are there
+	told     map[string][]Fact   // parameters of routes that may not be
+	places   map[string]*url.URL // routes that are there, as they were asked first
+	denied   map[bool]*denial    // to names of the first lists, and of the last
+	watching sync.WaitGroup      // of the session
+	ways     *ways               // which page leads where; nil: not kept
+	alike    map[string]int      // of those, how many differ only in numbers, or only in values
+	role     *Role               // whose session to watch
+	read     map[string]page     // pages with links, and the start, as they were
+	looks    int                 // times they were looked at again
+	news     bool                // the last look showed an address not seen before
 }
 
 type page struct {
@@ -246,7 +247,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	if r.role != nil {
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
-		go r.watch(ctx, r.role)
+		r.watching.Go(func() { r.watch(ctx, r.role) })
 	}
 	r.products(r.first.a, "*")
 	r.mu.Lock()

@@ -20,10 +20,12 @@ type Role struct {
 	Name   string
 	Client *Client
 
-	at    *url.URL // where the session shows
-	mine  [2]*Answer
-	other [2]*Answer // what nobody gets there
-	links map[string]bool
+	at     *url.URL // where the session shows; nil: nowhere yet
+	mine   [2]*Answer
+	other  [2]*Answer // what nobody gets there
+	nobody *Client
+	tried  map[string]bool // where it did not
+	links  map[string]bool
 }
 
 // Nobody is the name of who has no session.
@@ -51,12 +53,51 @@ func keeps(u *url.URL) bool {
 	return !reEnds.MatchString(at) && !reAlters.MatchString(at)
 }
 
-// shows looks where the session makes a difference: at the start.
-func (p *Role) shows(ctx context.Context, nobody *Client, at *url.URL) bool {
-	p.at = at
-	p.mine = [2]*Answer{p.Client.Get(ctx, at), p.Client.Get(ctx, at)}
-	p.other = [2]*Answer{nobody.Get(ctx, at), nobody.Get(ctx, at)}
-	return !onePage(p.mine, p.other)
+// shows says whether the session makes a difference at an address.
+func (p *Role) shows(ctx context.Context, at *url.URL) bool {
+	mine := [2]*Answer{p.Client.Get(ctx, at), p.Client.Get(ctx, at)}
+	other := [2]*Answer{p.nobody.Get(ctx, at), p.nobody.Get(ctx, at)}
+	for _, a := range []*Answer{mine[0], mine[1], other[0], other[1]} {
+		if a.Status == 0 {
+			return false
+		}
+	}
+	if mine[0].Status != mine[1].Status || other[0].Status != other[1].Status || onePage(mine, other) {
+		return false
+	}
+	p.at, p.mine, p.other = at, mine, other
+	return true
+}
+
+// So many addresses are looked at in one go for a difference, and in all when
+// the run is over. Choices.
+const (
+	seekAtOnce = 10
+	seekAtEnd  = 200
+	batch      = 50 // addresses compared before the sessions are looked at again
+)
+
+// seek looks for an address where the session shows among those found: the
+// first page of an application that a script draws is the same for all.
+func (p *Role) seek(ctx context.Context, r *Run) {
+	r.mu.Lock()
+	var keys []string
+	for k := range r.places {
+		if !p.tried[k] {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	at := make([]*url.URL, 0, seekAtOnce)
+	for _, k := range keys[:min(len(keys), seekAtOnce)] {
+		p.tried[k], at = true, append(at, r.places[k])
+	}
+	r.mu.Unlock()
+	for _, u := range at {
+		if p.shows(ctx, u) {
+			return
+		}
+	}
 }
 
 // onePage: two answers one got and two another got are the same page. What
@@ -77,7 +118,9 @@ func (r *Run) watch(ctx context.Context, p *Role) {
 			return
 		case <-time.After(r.Watch):
 		}
-		if p.ended(ctx) {
+		if p.at == nil {
+			p.seek(ctx, r)
+		} else if p.ended(ctx) {
 			r.mu.Lock()
 			r.over, r.Stopped = true, "the session of "+p.Name+" ended"
 			r.cond.Broadcast()
@@ -106,18 +149,24 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 			r.Client, r.ways, r.Keep, r.Watch = p.Client, newWays(), true, 20*time.Second
 		}
 		if p != nobody {
-			if !p.shows(ctx, nobody.Client, start) {
-				notes = append(notes, "the session of "+p.Name+" makes no difference at "+start.String()+": it cannot be told whether it holds")
-			} else {
-				r.role = p
-			}
+			p.nobody, p.tried, r.role = nobody.Client, map[string]bool{}, p
+			p.shows(ctx, start)
 		}
 		rules := r.Do(ctx, start)
 		if i == 0 {
 			first = rules
 		}
-		if r.role != nil && r.Stopped == "" && p.ended(ctx) {
-			r.Stopped = "the session of " + p.Name + " ended"
+		if r.role != nil {
+			r.watching.Wait()
+			for n := -1; p.at == nil && ctx.Err() == nil && n != len(p.tried) && n < seekAtEnd; {
+				n = len(p.tried)
+				p.seek(ctx, r)
+			}
+			if p.at == nil {
+				notes = append(notes, "the session of "+p.Name+" made no difference anywhere: it may not have held")
+			} else if r.Stopped == "" && p.ended(ctx) {
+				r.Stopped = "the session of " + p.Name + " ended"
+			}
 		}
 		if r.Stopped != "" {
 			notes = append(notes, r.Stopped)
@@ -137,28 +186,49 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	all := append(slices.Clone(roles), nobody)
-	views := make([]*view, len(keys))
-	next := make(chan int)
-	done := make(chan bool)
-	for range max(1, base.Threads) {
-		go func() {
-			for i := range next {
-				views[i] = look(ctx, all, keys[i], places[keys[i]])
+	ended := func() (over []*Role) {
+		for _, p := range roles {
+			if p.at != nil && p.ended(ctx) {
+				over = append(over, p)
+				if n := "the session of " + p.Name + " ended"; !slices.Contains(notes, n) {
+					notes = append(notes, n)
+				}
 			}
-			done <- true
-		}()
+		}
+		return over
 	}
-	for i := range keys {
+	// Who is signed out by now would only show what nobody gets.
+	out := ended()
+	all := append(slices.DeleteFunc(slices.Clone(roles), func(p *Role) bool { return slices.Contains(out, p) }), nobody)
+	if len(all) == 1 {
+		return first, notes
+	}
+	views := make([]*view, len(keys))
+	for from := 0; from < len(keys); from += batch {
+		to := min(len(keys), from+batch)
 		if ctx.Err() != nil {
 			notes = append(notes, "the time was over before every address was compared")
 			break
 		}
-		next <- i
-	}
-	close(next)
-	for range max(1, base.Threads) {
-		<-done
+		next := make(chan int)
+		var wg sync.WaitGroup
+		for range max(1, base.Threads) {
+			wg.Go(func() {
+				for i := range next {
+					views[i] = look(ctx, all, keys[i], places[keys[i]])
+				}
+			})
+		}
+		for i := from; i < to; i++ {
+			next <- i
+		}
+		close(next)
+		wg.Wait()
+		if ctx.Err() == nil && len(ended()) > len(out) {
+			clear(views[from:to])
+			notes = append(notes, strconv.Itoa(len(keys)-from)+" addresses were not compared")
+			break
+		}
 	}
 	views = slices.DeleteFunc(views, func(v *view) bool { return v == nil })
 	// One page may change what another shows, and everybody at once may be too

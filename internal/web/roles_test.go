@@ -141,3 +141,41 @@ func TestRoles(t *testing.T) {
 		t.Errorf("a session that ended was not noticed: %v", notes)
 	}
 }
+
+// An application that a script draws: its first page is the same for all, and
+// only what the script asks for tells who is there.
+func TestRolesWhereTheStartTellsNothing(t *testing.T) {
+	run := func(ends bool) (notes []string) {
+		var asked atomic.Int64
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+			in := q.Header.Get("Authorization") == "Bearer a"
+			switch p := q.URL.Path; {
+			case p == "/":
+				fmt.Fprint(w, `<html><div id="app"></div><script src="/app.js"></script>`)
+			case p == "/app.js":
+				w.Header().Set("Content-Type", "text/javascript")
+				fmt.Fprint(w, `get("/api/news");get("/api/me");get("/api/orders")`)
+			case p == "/api/news":
+				fmt.Fprint(w, `{"news":["we are open"]}`)
+			case p != "/api/me" && p != "/api/orders":
+				w.WriteHeader(404)
+			case !in || ends && asked.Add(1) > 12:
+				w.WriteHeader(401)
+			default:
+				fmt.Fprintf(w, `{"at":%q,"name":"ada"}`, p)
+			}
+		}))
+		defer s.Close()
+		u, _ := url.Parse(s.URL + "/")
+		c := NewClient(8, 0, http.Header{})
+		r := &Run{Client: c, Sink: NewSink(&bytes.Buffer{}), Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+		_, notes = Roles(context.Background(), r, []*Role{{Name: "ada", Client: c.As(http.Header{"Authorization": {"Bearer a"}})}}, u)
+		return notes
+	}
+	if notes := run(false); len(notes) > 0 {
+		t.Errorf("%v", notes)
+	}
+	if notes := run(true); len(notes) == 0 || notes[0] != "the session of ada ended" {
+		t.Errorf("%v", notes)
+	}
+}
