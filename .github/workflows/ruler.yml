@@ -1,7 +1,7 @@
 name: ruler
 
 # A push to this branch runs the tests. A tag ruler-NAME also measures; its
-# message says what: "web", "apps" or both. "web" runs azhaq once on
+# message says what: "web", "apps", "names" or several. "web" runs azhaq once on
 # each site of ruler/sites.txt, at 10 requests a second for at most 20 minutes,
 # asks what it reported again, and publishes both, encrypted, under
 # ruler/NAME/ on the ruler-results branch. The log shows counts only.
@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       sites: ${{ steps.s.outputs.sites }}
+      domains: ${{ steps.s.outputs.domains }}
       slots: ${{ steps.s.outputs.slots }}
       what: ${{ steps.s.outputs.what }}
     steps:
@@ -33,6 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "sites=$(grep -v '^#' ruler/sites.txt | jq -Rsc 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
+          echo "domains=$(grep -v '^#' ruler/domains.txt | jq -Rsc 'split("\n") | map(select(. != ""))')" >> "$GITHUB_OUTPUT"
           list=$(gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel?ref=ruler-results" --jq '[.[].name | capture("^app-(?<n>[0-9]+)[.]enc$").n | tonumber] | sort' 2> /dev/null) || list='[]'
           echo "slots=$list" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
@@ -129,3 +131,37 @@ jobs:
             files+=("$n.tgz.age")
           fi
           ruler/publish.sh "ruler/${GITHUB_REF_NAME#ruler-}" "${files[@]}"
+  # The names under the domains of ruler/domains.txt, asked of public resolvers.
+  names:
+    needs: test
+    if: contains(needs.test.outputs.what, ' names ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        domain: ${{ fromJSON(needs.test.outputs.domains) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: azhaq
+      - run: sudo apt-get update -q && sudo apt-get install -y -q age
+      - name: run
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          d=${{ matrix.domain }}
+          mkdir -p out && : > out/facts.jsonl
+          gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/names-$d.age?ref=ruler-results" -H "Accept: application/vnd.github.raw" |
+            age -d -i <(printf '%s\n' "$CODEX_AUTH_KEY") > "$RUNNER_TEMP/panel.json"
+          python3 -I ruler/names.py verify "$d" out/facts.jsonl out/verified.json "$RUNNER_TEMP/panel.json"
+      - name: publish
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tar -C out -czf - . | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "${{ matrix.domain }}.tgz.age"
+          ruler/publish.sh "ruler/${GITHUB_REF_NAME#ruler-}" "${{ matrix.domain }}.tgz.age"

@@ -1,0 +1,14 @@
+# Domains of public bug bounty programs. Only names are asked for, from public resolvers and
+# third-party sources; no request reaches the domains' own hosts.
+shopify.com
+gitlab.net
+wolt.com
+playstation.com
+yelp.com
+reddit.com
+semrush.com
+kayak.com
+indrive.com
+wordpress.org
+tesla.com
+hackerone.com
