@@ -653,7 +653,10 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		}
 		r.read[at] = page{a.URL, now}
 	}
-	if f.Kind == "route" && a.Status/100 != 3 && len(r.Names) > 0 {
+	// A page that only sends on to itself with a slash takes nothing.
+	to := resolve(a.URL, Lead{Ref: a.Location})
+	slashed := a.Location != "" && to != nil && to.Path == a.URL.Path+"/" && hostPort(to) == hostPort(a.URL)
+	if f.Kind == "route" && !slashed && len(r.Names) > 0 {
 		r.hear(a)
 	}
 	if real {
@@ -672,7 +675,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		r.dirs(a.URL, true)
 		// One that leads to itself with a slash is a directory, whatever the
 		// directory itself answers.
-		if to := resolve(a.URL, Lead{Ref: a.Location}); a.Location != "" && to != nil && to.Path == a.URL.Path+"/" && hostPort(to) == hostPort(a.URL) {
+		if slashed {
 			r.dirs(to, true)
 		}
 	}

@@ -258,3 +258,28 @@ func TestListenToANumber(t *testing.T) {
 		t.Errorf("heard %q, %d asked", heard, asked)
 	}
 }
+
+// A front page that sends everybody on, and listens before it does.
+func TestListenToARedirect(t *testing.T) {
+	heard, asked := listenTo(t, func(w http.ResponseWriter, q *http.Request) {
+		switch v := q.URL.Query(); {
+		case q.URL.Path == "/web/":
+			fmt.Fprint(w, "the application")
+		case q.URL.Path == "/web":
+			http.Redirect(w, q, "/web/", 301)
+		case q.URL.Path != "/":
+			http.NotFound(w, q)
+		case v.Has("module"):
+			fmt.Fprint(w, "no such module")
+		case v.Has("action"):
+			w.WriteHeader(500)
+		default:
+			w.Header().Set("Location", "./web/")
+			w.WriteHeader(302)
+		}
+	})
+	if want := []string{"action", "module"}; !slices.Equal(heard, want) {
+		t.Errorf("heard %v, not %v", heard, want)
+	}
+	t.Logf("%d asked", asked)
+}

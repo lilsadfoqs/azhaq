@@ -493,5 +493,5 @@ func face(a *Answer) [32]byte {
 		}
 	}
 	sort.Strings(ws)
-	return sha256.Sum256([]byte(a.Header.Get("Content-Type") + strings.Join(ws, " ")))
+	return sha256.Sum256([]byte(a.Header.Get("Content-Type") + strings.Join(ws, " ") + "|" + a.goes()))
 }
