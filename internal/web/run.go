@@ -68,6 +68,7 @@ var before = map[string]tally{
 	"open":               {Asked: 4000, Paid: 1}, // chosen: as those
 	"listen":             {Asked: 100, Paid: 1},  // chosen: one is some fifty requests
 	"listen alike":       {Asked: 400, Paid: 1},  // chosen: after those
+	"listen more":        {Asked: 800, Paid: 1},  // chosen: last, one is some two hundred requests
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
 	"long":               {Asked: 26450, Paid: 1},
@@ -141,6 +142,7 @@ type Run struct {
 	In      func(*url.URL) bool // what belongs to the target
 	Prints  *prints.Set         // tells products by answers; nil: do not
 	Names   []string            // of parameters, tried on each page; nil: do not
+	More    []string            // rarer ones, tried after everything else
 	Post    bool                // try them in the body of a POST as well
 	Unheard int                 // of those, without an answer
 	Full    time.Duration       // 0: full
@@ -312,7 +314,7 @@ func (r *Run) lookAgain() bool {
 // record on top of one hit at the rate of its rule. Below 0: nothing to ask.
 func (r *Run) score(x *group) float64 {
 	limit := dryLimit
-	if x.rule == "listen alike" {
+	if x.rule == "listen alike" || x.rule == "listen more" {
 		limit = silent
 	}
 	if x.dir == nil && (len(x.asks) == 0 || x.dry >= limit) || x.dir != nil && x.next >= len(x.names) {
@@ -489,8 +491,11 @@ func (r *Run) guess(d *url.URL, static bool) {
 
 // one asks one address, records what it shows and queues what it leads to.
 func (r *Run) one(ctx context.Context, q ask) (paid bool) {
-	if q.rule == "listen" || q.rule == "listen alike" {
-		return r.listen(ctx, q.u, q.name, q.own)
+	switch q.rule {
+	case "listen", "listen alike":
+		return r.listen(ctx, q.u, q.name, append(slices.Clone(q.own), r.Names...))
+	case "listen more":
+		return r.listen(ctx, q.u, q.name, r.More)
 	}
 	a := r.Client.Get(ctx, q.u)
 	real := r.real(ctx, a)

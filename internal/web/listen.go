@@ -16,6 +16,13 @@ var paramsList string
 // Names are the names of parameters most often seen in web applications.
 func Names() []string { return strings.Fields(paramsList) }
 
+//go:embed more.txt
+var moreList string
+
+// MoreNames are those that follow, by how many sites of the public Common
+// Crawl index use them (names.py).
+func MoreNames() []string { return strings.Fields(moreList) }
+
 const (
 	together = 250 // names in one ask, a choice: some 4 kB of address
 	fewest   = 8
@@ -146,14 +153,12 @@ func word(n string) string { return letters(7) }
 // listen finds the names a page answers to: many at once, then the half that
 // made a difference, and in the end each by itself, twice, beside a made-up
 // name of the same length with the same value.
-func (r *Run) listen(ctx context.Context, u *url.URL, method string, own []string) (paid bool) {
-	names, seen := []string{}, map[string]bool{}
-	for _, l := range [][]string{own, r.Names} {
-		for _, n := range l {
-			if !seen[n] {
-				seen[n] = true
-				names = append(names, n)
-			}
+func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []string) (paid bool) {
+	names, seen := make([]string, 0, len(ask)), map[string]bool{}
+	for _, n := range ask {
+		if !seen[n] {
+			seen[n] = true
+			names = append(names, n)
 		}
 	}
 	found := map[string]bool{}
@@ -295,6 +300,10 @@ func (r *Run) hear(a *Answer) {
 				g = r.group("listen alike", m+string(k[:]))
 			}
 			g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, own: own})
+			if len(r.More) > 0 {
+				g = r.group("listen more", m)
+				g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m})
+			}
 			r.stale = 0
 			r.cond.Signal()
 		}

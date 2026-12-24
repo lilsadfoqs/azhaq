@@ -81,7 +81,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           name=$(echo "${{ matrix.site }}" | sed 's|.*://||; s|/$||; s|:|_|')
-          gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/web-$name.age?ref=ruler-results" -H "Accept: application/vnd.github.raw" |
+          ruler/fetch.sh "web-$name.age" |
             age -d -i <(printf '%s\n' "$CODEX_AUTH_KEY") > "$RUNNER_TEMP/panel.json"
           python3 -I ruler/web.py verify "${{ matrix.site }}" out/facts.jsonl out/verified.json "$RUNNER_TEMP/panel.json"
       - name: publish
@@ -115,7 +115,7 @@ jobs:
           CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/app-${{ matrix.slot }}.enc?ref=ruler-results" -H "Accept: application/vnd.github.raw" > p.enc; then
+          if ruler/fetch.sh "app-${{ matrix.slot }}.enc" > p.enc; then
             ruler/seal.sh open < p.enc > panel.json
             echo "ok=1" >> "$GITHUB_OUTPUT"
           else
@@ -165,7 +165,7 @@ jobs:
           chmod +x azhaq && mkdir -p out
           ./azhaq "*.$d" -time 20m > out/facts.jsonl 2> out/err || true
           tail -3 out/err | grep names || true
-          gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/names-$d.age?ref=ruler-results" -H "Accept: application/vnd.github.raw" |
+          ruler/fetch.sh "names-$d.age" |
             age -d -i <(printf '%s\n' "$CODEX_AUTH_KEY") > "$RUNNER_TEMP/panel.json"
           python3 -I ruler/names.py verify "$d" out/facts.jsonl out/verified.json "$RUNNER_TEMP/panel.json"
       - name: publish
@@ -198,13 +198,13 @@ jobs:
           CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/hosts-${{ matrix.group }}.enc?ref=ruler-results" -H "Accept: application/vnd.github.raw" > p.enc; then
+          if ruler/fetch.sh "hosts-${{ matrix.group }}.enc" > p.enc; then
             ruler/seal.sh open < p.enc > panel.json
             echo "ok=1" >> "$GITHUB_OUTPUT"
           else
             echo "::warning title=ruler::group ${{ matrix.group }} has no panel"
           fi
-          if gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/holes-${{ matrix.group }}.enc?ref=ruler-results" -H "Accept: application/vnd.github.raw" > p.enc; then
+          if ruler/fetch.sh "holes-${{ matrix.group }}.enc" > p.enc; then
             ruler/seal.sh open < p.enc > holes.json
           fi
       - name: start
@@ -256,7 +256,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           n=params-${{ matrix.slot }}
-          gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/$n.enc?ref=ruler-results" -H "Accept: application/vnd.github.raw" | ruler/seal.sh open > panel.json
+          ruler/fetch.sh "$n.enc" | ruler/seal.sh open > panel.json
           chmod +x azhaq && mkdir -p out
           url=$(python3 -I ruler/apps.py up ${{ matrix.slot }} "$RUNNER_TEMP/vulhub")
           ./azhaq "$url" -post -time 20m > out/facts.jsonl 2> out/err || true

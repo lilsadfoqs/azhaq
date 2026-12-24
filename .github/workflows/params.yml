@@ -51,7 +51,7 @@ jobs:
           CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/app-${{ matrix.slot }}.enc?ref=ruler-results" -H "Accept: application/vnd.github.raw" | ruler/seal.sh open > app.json
+          ruler/fetch.sh "app-${{ matrix.slot }}.enc" | ruler/seal.sh open > app.json
       - name: start
         run: echo "URL=$(python3 -I ruler/apps.py up ${{ matrix.slot }} "$RUNNER_TEMP/vulhub")" >> "$GITHUB_ENV"; echo "::add-mask::$(tail -1 "$GITHUB_ENV" | cut -d= -f2)"
       - name: look
