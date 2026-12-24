@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -36,17 +37,16 @@ func Guesses() map[string][]string {
 	return map[string][]string{"known": strings.Fields(knownList), "word": strings.Fields(wordsList), "rare": strings.Fields(rareList), "long": strings.Fields(longList)}
 }
 
-// before is what each rule gave on the open sites, so that a run starts with
-// what pays. A rule that is not here starts even.
+// before is what each rule gave on the open sites and applications, so that a
+// run starts with what pays. A rule that is not here starts even.
 var before = map[string]tally{
-	"known":              {Asked: 2959, Paid: 26},
-	"word":               {Asked: 52228, Paid: 97},
-	"rare":               {Asked: 31988, Paid: 18},
-	"word in directory":  {Asked: 28413, Paid: 39},
-	"word beside static": {Asked: 14900},
-	// Not measured yet; put after the shorter lists by choice.
-	"long":              {Asked: 20000},
-	"long in directory": {Asked: 200000},
+	"known":              {Asked: 3987, Paid: 40},
+	"word":               {Asked: 71244, Paid: 132},
+	"rare":               {Asked: 43164, Paid: 28},
+	"long":               {Asked: 26450, Paid: 1},
+	"word in directory":  {Asked: 525330, Paid: 52},
+	"word beside static": {Asked: 35714},
+	"long in directory":  {Asked: 1507650},
 }
 
 const (
@@ -54,9 +54,12 @@ const (
 	// led to no new shape this many times in a row is a trap (a calendar, a
 	// filter); the rest of it is left and counted. A choice.
 	dryLimit = 200
-	// How many asks what is in before counts for against what this target
-	// shows. A choice.
-	trust = 200
+	// What before says counts for as much as half a hit here: a target soon
+	// shows its own rate. A choice.
+	trust = 0.5
+	// Below this many hits an ask, names are not tried in a directory any
+	// more; what is left is counted. Those at the root are all tried. A choice.
+	floor = 1.0 / 50000
 )
 
 var (
@@ -104,6 +107,7 @@ type Run struct {
 	rules  map[string]*tally
 	seen   map[string]bool // addresses queued
 	shapes map[string]bool
+	nested []string
 	bodies map[[32]byte]bool // pages read; the same page elsewhere only misplaces its links
 	busy   int
 	over   bool
@@ -203,12 +207,12 @@ func (r *Run) best() (g *group) {
 		if x.dir == nil && (len(x.asks) == 0 || x.dry >= dryLimit) || x.dir != nil && x.next >= len(x.names) {
 			continue
 		}
-		t, b, n := r.rules[x.rule], before[x.rule], 1.0
-		if b.Asked > 0 {
-			n = trust
-		}
-		rate := (float64(t.Paid) + n*(float64(b.Paid)+0.5)/(float64(b.Asked)+1)) / (float64(t.Asked) + n)
+		t, b := r.rules[x.rule], before[x.rule]
+		rate := (float64(t.Paid) + trust) / (float64(t.Asked) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
 		s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
+		if x.dir != nil && x.dir.Path != "/" && s < floor {
+			continue
+		}
 		if s > top {
 			top, g = s, x
 		}
@@ -274,6 +278,25 @@ func (r *Run) dirs(u *url.URL) {
 	}
 }
 
+// inside is the list for a directory: the plain names that templates ask for
+// most, then the words.
+func (r *Run) inside() []string {
+	if r.nested == nil {
+		for _, w := range r.Guesses["known"] {
+			if !strings.Contains(strings.TrimSuffix(w, "/"), "/") {
+				r.nested = append(r.nested, w)
+			}
+		}
+		first := len(r.nested)
+		for _, w := range r.Guesses["word"] {
+			if !slices.Contains(r.nested[:first], w) {
+				r.nested = append(r.nested, w)
+			}
+		}
+	}
+	return r.nested
+}
+
 func (r *Run) guess(d *url.URL, static bool) {
 	if d.Path != "/" {
 		rule := "word in directory"
@@ -283,7 +306,7 @@ func (r *Run) guess(d *url.URL, static bool) {
 		g := r.groups["guess "+address(d)]
 		if g == nil {
 			g = r.group("guess", address(d))
-			g.dir, g.names = d, r.Guesses["word"]
+			g.dir, g.names = d, r.inside()
 			l := r.group("long in directory", address(d))
 			l.dir, l.names = d, r.Guesses["long"]
 		} else if static || g.rule == rule {

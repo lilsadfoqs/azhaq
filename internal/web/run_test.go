@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -168,7 +169,8 @@ func TestResolve(t *testing.T) {
 	}
 }
 
-// The root's names come before those of a directory of pictures, and a
+// The root's names come before those of a directory. Beside pictures nothing
+// was ever found: names are not tried there, and they are counted as left. A
 // directory that also holds a page is not one of those.
 func TestGuessesStartWhereTheyPay(t *testing.T) {
 	var asked []string
@@ -196,10 +198,10 @@ func TestGuessesStartWhereTheyPay(t *testing.T) {
 		t.Fatalf("%s was not asked: %v", p, asked)
 		return 0
 	}
-	if !(at("/k1") < at("/w1") && at("/w2") < at("/doc/w1") && at("/doc/w1") < at("/img/w1")) {
+	if !(at("/k1") < at("/w1") && at("/w2") < at("/doc/k1") && at("/doc/k1") < at("/doc/w1")) {
 		t.Errorf("order: %v", asked)
 	}
-	if rules["word in directory"].Asked != 2 || rules["word beside static"].Asked != 2 {
+	if slices.Contains(asked, "/img/w1") || rules["word in directory"].Asked != 3 || rules["word beside static"] != (tally{Left: 3}) {
 		t.Errorf("rules: %v", rules)
 	}
 }
