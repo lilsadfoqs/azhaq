@@ -76,7 +76,8 @@ jobs:
           [ "$count" -ge 1 ] && [ "$count" -le 4 ] || { echo "::error title=compete::count=$count: it is 1 to 4"; exit 1; }
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "minutes=$minutes" >> "$GITHUB_OUTPUT"
-          echo "estates=${estates:+compete-$estates}" >> "$GITHUB_OUTPUT"
+          [ -z "$estates" ] || estates=$(.github/ci/parity/range-tag.sh compete "$estates")
+          echo "estates=$estates" >> "$GITHUB_OUTPUT"
           echo "samples_json=[$(seq -s, 1 "$count")]" >> "$GITHUB_OUTPUT"
           echo "sites_json=$(grep -v -e '^#' -e '^$' .github/ci/compete/sites.txt | jq -Rsc --arg w "$sites" \
             'split("\n") | map(select(. != "")) | map(select(. as $u | $w == "" or any($w | split(",")[]; . as $x | $x != "" and ($u | contains($x)))))')" >> "$GITHUB_OUTPUT"

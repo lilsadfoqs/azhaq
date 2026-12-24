@@ -143,13 +143,15 @@ def tech_text(tech):
     return [t.replace(":", " ", 1) for t in tech if isinstance(t, str) and t]
 
 
-def lead(t, kind, severity, host, port, title, product="", cve="", evidence="", how="", url=""):
+def lead(t, kind, severity, host, port, title, product="", cve="", evidence="", how="", url="", names=""):
     d = {"phase": 1, "time": stamp(t), "kind": kind, "severity": severity, "host": host}
     if port:
         d["port"] = port
     if url:
         d["url"] = url
     d.update({"product": product, "cve": cve, "title": title, "evidence": evidence, "how": how})
+    if names:  # the product without its version: summary.py counts a listener and a product once
+        d["names"] = names
     d["_t"] = t
     return d
 
@@ -307,7 +309,7 @@ def ident_lead(d, t, evidence):
     title = "%s: %s" % (d.get("label") or "identified", pv or d.get("key", "")) + (" (%s)" % adv if adv else "")
     return lead(t, VERIFY_KINDS.get(d.get("what"), "vulnerable-software"), d.get("severity") or "info", host,
                 d.get("port"), title[:140], product=pv, cve=adv if CVE.fullmatch(adv) else "",
-                evidence=evidence, how="azhaq hunt")
+                evidence=evidence, how="azhaq hunt", names=str(d.get("product") or ""))
 
 
 def hunt_leads(path, times, fallback):
@@ -387,7 +389,8 @@ def worklist_leads(path, times, fallback):
             score = d.get("score", 0)
             sev = "high" if score >= 70 else "medium" if score >= 40 else "low"
             out.append(lead(t, kind, sev, host, port, ("%s: %s" % (r.get("signal", d.get("tier", "lead")), r.get("detail", "")))[:140],
-                            evidence=evidence, how="azhaq hunt", url=key if "://" in key else ""))
+                            evidence=evidence, how="azhaq hunt", url=key if "://" in key else "",
+                            names=str(d.get("product") or "")))
     return out
 
 

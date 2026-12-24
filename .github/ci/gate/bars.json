@@ -50,10 +50,10 @@
     },
     {
       "id": "T31-2",
-      "metric": "parity: headline precision (matched leads over leads)",
+      "metric": "parity: headline precision (matched leads over leads, a listener and product once)",
       "source": "parity",
       "check": "not_below_previous",
-      "args": {"file": "summary-worklist.json", "metric": "precision"},
+      "args": {"file": "summary-worklist.json", "metric": "precision_once"},
       "bound": "not below the previous release on the same ranges, beyond the repeat spread",
       "from": "v0.31.0",
       "plan": "T31-2",
