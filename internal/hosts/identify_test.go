@@ -2,6 +2,7 @@ package hosts
 
 import (
 	"context"
+	"crypto/tls"
 	"io"
 	"net"
 	"net/http"
@@ -144,5 +145,36 @@ func TestAddresses(t *testing.T) {
 	}
 	if _, err := Addresses("10.0.0.0/8"); err == nil {
 		t.Error("a range too large was taken")
+	}
+}
+
+// Behind TLS the same questions are asked.
+func TestTellBehindTLS(t *testing.T) {
+	web := httptest.NewTLSServer(http.NotFoundHandler())
+	defer web.Close()
+	l, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: web.TLS.Certificates})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				b := make([]byte, 64)
+				if n, _ := c.Read(b); strings.HasPrefix(string(b[:n]), "JRMI") {
+					io.WriteString(c, "\x4e\x00\x09127.0.0.1\x00\x00\x80\x01")
+				}
+			}()
+		}
+	}()
+	x := NewTeller()
+	x.Wait = 200 * time.Millisecond
+	if s := x.Tell(context.Background(), netip.MustParseAddrPort(l.Addr().String())); s.Product != "Java RMI" || !s.TLS || len(s.Names) == 0 {
+		t.Errorf("%+v", s)
 	}
 }

@@ -216,7 +216,7 @@ func (t *Teller) Tell(ctx context.Context, at netip.AddrPort) Service {
 		return Service{Name: "http"}
 	}
 	if other {
-		if v := t.ask(ctx, to, s.Name); v.Version != "" {
+		if v := t.ask(ctx, to, s.Name, false); v.Version != "" {
 			return v
 		}
 		return s
@@ -224,7 +224,7 @@ func (t *Teller) Tell(ctx context.Context, at netip.AddrPort) Service {
 	if s, ok := t.secure(ctx, to, get); ok {
 		return s
 	}
-	if s := t.ask(ctx, to, ""); s.Name != "" {
+	if s := t.ask(ctx, to, "", false); s.Name != "" {
 		return s
 	}
 	return Service{Said: plain(got)}
@@ -301,13 +301,17 @@ func (t *Teller) secure(ctx context.Context, to, get string) (s Service, ok bool
 		h.TLS, h.Names = true, s.Names
 		return h, true
 	}
+	if h := t.ask(ctx, to, "", true); h.Name != "" {
+		h.TLS, h.Names = true, s.Names
+		return h, true
+	}
 	s.Name = "tls"
 	return s, true
 }
 
 // ask puts the questions one after the other, each on a line of its own; only
 // those of one service when it is named.
-func (t *Teller) ask(ctx context.Context, to, name string) (best Service) {
+func (t *Teller) ask(ctx context.Context, to, name string, secure bool) (best Service) {
 	last, got := "", []byte(nil)
 	for i := range answers {
 		v := &answers[i]
@@ -319,6 +323,9 @@ func (t *Teller) ask(ctx context.Context, to, name string) (best Service) {
 			c, err := t.Dial(ctx, to)
 			if err != nil {
 				return best
+			}
+			if secure {
+				c = tls.Client(c, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10})
 			}
 			c.SetWriteDeadline(time.Now().Add(t.Wait))
 			io.WriteString(c, v.send)
