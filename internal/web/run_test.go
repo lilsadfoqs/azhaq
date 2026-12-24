@@ -322,7 +322,7 @@ func TestAPageUnderAnyAddressBelowIt(t *testing.T) {
 			w.WriteHeader(404)
 		}
 	}), []string{"w1", "w2", "w3", "w4", "w5"})
-	if asked > 100 {
+	if asked > 150 { // each set of links is read three times, and once more at the end
 		t.Errorf("%d asked: %v", asked, rules)
 	}
 	for _, u := range got["route"] {

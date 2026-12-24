@@ -195,7 +195,7 @@ def panel(src, pages_file, out):
 def verify(url, facts, panel_file, out):
     with open(panel_file) as f:
         p = json.load(f)
-    mine, real = set(), {}
+    mine, real, rule = set(), {}, {}
     with open(facts) as f:
         for line in f:
             j = json.loads(line)
@@ -205,6 +205,7 @@ def verify(url, facts, panel_file, out):
                     if k:
                         mine.add(k)
                         real[k] = j["url"].split("?")[0]
+                        rule.setdefault(k, j["rule"])
     theirs = {k for x in p["tools"].values() for k in x}
     base = url.split("://")[0] + "://"
     at = {k: real.get(k) or base + k.split(" ", 2)[1] for k in mine | theirs}
@@ -227,7 +228,7 @@ def verify(url, facts, panel_file, out):
         lies = sum(x is True for x in ex.map(lambda t: listens(ask, "GET" if t[0] == "G" else "POST", t[1], t[2]), fake))
     who = {k: "%s %s %s" % (k.split(" ")[0], page.get(at[k], at[k]), k.split(" ", 2)[2]) for k in at}
     with open(out, "w") as f:
-        json.dump({"names": {k: res[k] for k in mine}, "panel": {k: res[k] for k in theirs}, "is": who, "how": {k: "declared" if res[k] == "declared" else (x or ["no answer"])[-1] for k, x in how.items()}, "status": {k: status.get(at[k], 0) for k in at}, "declared": len(told), "made_up_asked": len(fake), "made_up_confirmed": lies}, f)
+        json.dump({"names": {k: res[k] for k in mine}, "panel": {k: res[k] for k in theirs}, "is": who, "rule": rule, "how": {k: "declared" if res[k] == "declared" else (x or ["no answer"])[-1] for k, x in how.items()}, "status": {k: status.get(at[k], 0) for k in at}, "declared": len(told), "made_up_asked": len(fake), "made_up_confirmed": lies}, f)
 
 
 def count(verified, facts, panel_file, name):
@@ -245,8 +246,8 @@ def count(verified, facts, panel_file, name):
     told = {v["is"][k] for k, x in {**v["panel"], **v["names"]}.items() if x == "declared"}
     # Why a name is missing, without the name: a page azhaq does not have, or one it does.
     lost = collections.Counter("status %s; %s" % (v["status"][k], ("azhaq has the page" if k.split(" ")[1] in routes else "azhaq does not have the page") + "; " + v["how"][k]) for k, x in v["panel"].items() if x and v["is"][k] in ref - mine)
-    print(json.dumps({"name": name, "missing_pages": dict(lost), "wrong_how": dict(collections.Counter(v["how"][k] for k, x in v["names"].items() if x is False).most_common(6)), "wrong_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["names"].items() if x is False}), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
-                      "names_unheard": run.get("names_unheard"), "listened": (run.get("rules") or {}).get("listen"), "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
+    print(json.dumps({"name": name, "missing_pages": dict(lost), "wrong_how": dict(collections.Counter(v["rule"][k] + ": " + v["how"][k] for k, x in v["names"].items() if x is False).most_common(6)), "wrong_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["names"].items() if x is False}), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
+                      "memory_mb": run.get("memory_mb"), "names_unheard": run.get("names_unheard"), "listened": (run.get("rules") or {}).get("listen"), "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
                       "wrong": wrong, "wrong_others": {t: sum(v["panel"][k] is False for k in x) for t, x in p["tools"].items()},
                       "silent": sum(x is None for x in list(v["names"].values()) + list(v["panel"].values())),
                       "missing_declared": len((ref - mine) & told), "missing_methods": dict(collections.Counter(k.split(" ")[0] for k in ref - mine)),

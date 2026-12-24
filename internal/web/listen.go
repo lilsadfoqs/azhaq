@@ -117,12 +117,19 @@ func (h *hearing) learn(x sent) {
 			return
 		}
 	}
+	like := 0
 	for _, y := range h.pool {
 		if h.still = false; x.Status == y.Status && place(x) == place(y) {
 			h.drift = max(h.drift, h.other(x, y))
+			like++
 		}
 	}
-	h.pool = append(h.pool, x)
+	// Three of a kind tell how much a page changes by itself; a page that is
+	// never the same would fill the memory.
+	if like < 3 {
+		x.slim()
+		h.pool = append(h.pool, x)
+	}
 }
 
 func madeUpNames(n int) []string {
