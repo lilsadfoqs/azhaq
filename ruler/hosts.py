@@ -28,6 +28,9 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import alive  # noqa: E402
+
 SIZE, NET = 8, "10.77.0"  # machines a group: a choice
 VERSION = re.compile(r"\d+(?:\.\d+)+(?:[-_.]?(?:p|rc|beta|alpha|b|m|r|sp)\.?\d+|[a-z](?![a-z]))?", re.I)
 
@@ -321,7 +324,7 @@ def count(src, facts, truth, name=""):
     has = {v for v in ref["versions"] if any(within(v, w) for w in us["versions"])}
     more = {w for w in longest(us["versions"]) if not any(within(w, v) or within(v, w) for v in ref["versions"])}
     left = {"ports": real - us["ports"], "named": ref["named"] - us["named"], "versions": ref["versions"] - has}
-    print(json.dumps({"name": name, "seconds": secs, "others_seconds": sum(j["seconds"] for j in tools.values()),
+    print(json.dumps({"name": name, "died": alive.died(facts), "seconds": secs, "others_seconds": sum(j["seconds"] for j in tools.values()),
                       "ports": [len(us["ports"]), len(real)], "ports_others": len(set().union(*[o["ports"] for o in others.values()])),
                       "named": [len(us["named"] & ref["named"]), len(ref["named"])], "machines": sum(x["main"] for x in truth.values()), "named_adds": len(us["named"] - ref["named"]),
                       "versions": [len(has), len(ref["versions"])], "versions_adds": len(more),

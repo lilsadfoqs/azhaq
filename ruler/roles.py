@@ -34,6 +34,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import alive  # noqa: E402
 import web  # noqa: E402
 
 HIGH, LOW, NOBODY = "high", "low", "nobody"
@@ -410,8 +411,8 @@ def verify(app, url, facts, panel_, out):
     urls = {**p["urls"], **{a: u for a, (u, _, _) in mine.items()}}
     ask = Asker(APPS[app]["sign"](url))
     me = url + APPS[app]["me"]
-    alive = lambda: verdict([ask(HIGH, me)] * 2, [ask(NOBODY, me)] * 2, frozenset()) in ("kept", "own")  # noqa: E731
-    before, frame = alive(), frame_of(ask, app, url)
+    signed = lambda: verdict([ask(HIGH, me)] * 2, [ask(NOBODY, me)] * 2, frozenset()) in ("kept", "own")  # noqa: E731
+    before, frame = signed(), frame_of(ask, app, url)
 
     def judge(at):
         got = {w: [ask(w, urls[at])] for w in (HIGH, LOW, NOBODY)}
@@ -421,7 +422,7 @@ def verify(app, url, facts, panel_, out):
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         is_ = dict(zip(urls, ex.map(judge, urls)))
     with open(out, "w") as f:
-        json.dump({"is": is_, "alive": [before, alive()], "frame": sorted(frame)}, f, indent=1)
+        json.dump({"is": is_, "alive": [before, signed()], "frame": sorted(frame)}, f, indent=1)
 
 
 def count(panel_, facts, verified, name):
@@ -447,7 +448,7 @@ def count(panel_, facts, verified, name):
     missing = set(ref) - have
     why = collections.Counter("%s %s; %s" % (w, x, "told otherwise" if any(kind(a) == k and w in t for a, (_, t, _) in mine.items()) else "address not compared") for k, w, x in missing)
     by = lambda s: dict(collections.Counter("%s %s" % (w, x) for _, w, x in s))  # noqa: E731
-    print(json.dumps({"name": name, "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why),
+    print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why),
                       "facts": by(ref), "azhaq": by(have), "led": len(led), "led_missing": len(led - have),
                       "wrong": sum(wrong.values()), "wrong_why": dict(wrong.most_common(8)), "others_wrong": sum(theirs.values()), "others_wrong_why": dict(theirs.most_common(8)),
                       "alive": v["alive"], "frame": len(v["frame"]), "sessions": run.get("sessions"), "seconds": run.get("seconds"), "others_seconds": sum(p["seconds"].values()), "requests": run.get("requests")}))

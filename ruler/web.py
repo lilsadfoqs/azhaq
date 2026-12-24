@@ -33,6 +33,9 @@ import urllib.error
 import urllib.request
 from urllib.parse import quote, unquote, urlsplit, urljoin
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import alive  # noqa: E402
+
 STATIC = re.compile(r"\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|eot|otf|mp4|webm|mp3)$", re.I)
 UA = "Mozilla/5.0 (compatible; recon-comparison)"
 RATE = float(os.environ.get("RULER_RATE", "5"))  # requests a second for one site: a choice
@@ -291,7 +294,7 @@ def count(panel, facts, verified, name):
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
     ref, left, more = handlers(ref, mine)
-    print(json.dumps({"name": name, "others": len(ref), "has": len(ref) - len(left), "missing": len(left), "adds": more,
+    print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(ref) - len(left), "missing": len(left), "adds": more,
                       "why": why(left, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: len(left & set(x)) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
                       "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),

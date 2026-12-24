@@ -28,6 +28,7 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import alive  # noqa: E402
 import web  # noqa: E402
 
 PAGES = 40  # a choice: the tools need up to a minute for each
@@ -336,12 +337,16 @@ def verify(url, facts, panel_file, out):
         # answer to POST only.
         plain = web.Asker(ask_rate())
         spots = sorted({(k.split(" ")[0], at[k]) for k in at})
-        there = dict(zip(spots, ex.map(lambda x: web.judge(plain, x[1])["confirmed"] or x[0] == "POST" and takes_post(ask, x[1]), spots)))
+
+        def stands(x):
+            j = web.judge(plain, x[1])
+            return "" if j["confirmed"] or x[0] == "POST" and takes_post(ask, x[1]) else "%s %s" % (j["status"], j["not"])
+        there = dict(zip(spots, ex.map(stands, spots)))
 
         def one(k):
             method, _, name = k.split(" ", 2)
-            if not there[method, at[k]] and k not in wrote:
-                how[k].append("the page is not there")
+            if there[method, at[k]] and k not in wrote:
+                how[k].append("the page is not there: " + there[method, at[k]])
                 return False
             return "declared" if k in told else listens(ask, method, at[k], name, how[k])
         res = dict(zip(todo, ex.map(one, todo)))
@@ -377,7 +382,7 @@ def count(verified, facts, panel_file, name):
     heard = {x.split(" ")[0] + " " + str(web.of_url("http://" + x.split(" ", 1)[1].split("://")[-1])) for x in run.get("listened") or []}
     saw = {web.of_url(j["url"]): j["status"] for j in lines if j["kind"] == "route"}
     lost = collections.Counter("name in %s; status %s, %s when azhaq read it; %s" % (lists.get(k.split(" ", 2)[2], "no list"), v["status"][k], saw.get(k.split(" ")[1]), (("azhaq has the page and listened" if k.split(" ")[0] + " " + k.split(" ")[1] in heard else "azhaq has the page") if k.split(" ")[1] in routes else "azhaq does not have the page") + "; " + v["how"][k]) for k, x in v["panel"].items() if x and v["is"][k] in ref - mine)
-    print(json.dumps({"name": name, "missing_pages": dict(lost), "led": v.get("led"), "wrong_how": dict(collections.Counter(v["rule"][k] + ": " + v["how"][k] for k, x in v["names"].items() if x is False).most_common(6)), "wrong_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["names"].items() if x is False}), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
+    print(json.dumps({"name": name, "died": alive.died(facts), "missing_pages": dict(lost), "led": v.get("led"), "wrong_how": dict(collections.Counter(v["rule"][k] + ": " + v["how"][k] for k, x in v["names"].items() if x is False).most_common(6)), "wrong_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["names"].items() if x is False}), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
                       "memory_mb": run.get("memory_mb"), "names_unheard": run.get("names_unheard"), "listened": (run.get("rules") or {}).get("listen"), "listened_to": len(run.get("listened") or []), "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
                       "wrong": wrong, "wrong_others": {t: sum(v["panel"][k] is False for k in x) for t, x in p["tools"].items()},
                       "silent": sum(x is None for x in list(v["names"].values()) + list(v["panel"].values())),
