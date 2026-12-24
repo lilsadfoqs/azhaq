@@ -479,3 +479,44 @@ func TestAnAddressRepeatedEscaped(t *testing.T) {
 		t.Errorf("%v, want %v; %v", got["route"], want, rules)
 	}
 }
+
+// Two processes serve the target, and each writes its own key in its errors.
+func TestErrorsWithAKey(t *testing.T) {
+	var n atomic.Int64
+	got, rules, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch name, in := strings.CutPrefix(q.URL.Path, "/post/"); {
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<a href="/post/1">1</a>`)
+		case name == "1":
+			fmt.Fprint(w, "the first post")
+		case in && name != "":
+			key := []string{"kQz7RtpWmxBv3YhnLc", "Jw5DgsUeXoAf9TiKqb", "Zr2NvyHdMuCj6PaGlE"}[n.Add(1)/7%3]
+			w.WriteHeader(500)
+			fmt.Fprintf(w, "no such column: %s SECRET = %q; at 0x7f%08xab in run", name, key, n.Load())
+		default:
+			w.WriteHeader(404)
+		}
+	}), []string{"alpha", "beta", "gamma", "delta", "travel", "news", "about", "admin", "index", "agenda", "aff", "blog"})
+	if want := []string{"/", "/post/1"}; !slices.Equal(got["route"], want) {
+		t.Errorf("%v, want %v; %v", got["route"], want, rules)
+	}
+}
+
+// Two short pages that differ by a word are two pages.
+func TestShortPages(t *testing.T) {
+	got, rules, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<a href="/one.html">1</a><a href="/two.html">2</a>`)
+		case "/one.html":
+			fmt.Fprint(w, "<p>the menu</p>")
+		case "/two.html":
+			fmt.Fprint(w, "<p>the header</p>")
+		default:
+			fmt.Fprint(w, "<p>the start</p>")
+		}
+	}), nil)
+	if want := []string{"/", "/one.html", "/two.html"}; !slices.Equal(got["route"], want) {
+		t.Errorf("%v, want %v; %v", got["route"], want, rules)
+	}
+}

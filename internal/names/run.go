@@ -85,6 +85,13 @@ func (r *Run) Do(ctx context.Context) map[string]Tally {
 		}
 	})
 	r.wg.Wait()
+	for last := -1; len(r.there) > last && ctx.Err() == nil; { // as long as it gives new names
+		last = len(r.there)
+		for _, n := range r.pieces() {
+			r.try(ctx, n, "piece")
+		}
+		r.wg.Wait()
+	}
 	// Once all is calm, those without an answer are asked again.
 	for last := 0; len(r.quiet) > 0 && len(r.quiet) != last && ctx.Err() == nil; {
 		again := r.quiet
@@ -113,6 +120,9 @@ func (r *Run) Do(ctx context.Context) map[string]Tally {
 }
 
 func (r *Run) spawn(f func()) { r.wg.Go(f) }
+
+// guess: a rule that gives names nobody wrote down.
+func guess(rule string) bool { return rule == "word" || rule == "piece" }
 
 var escapes = regexp.MustCompile(`\\u[0-9a-f]{4}|\\[nrt"/]|%[0-9a-f]{2}`)
 
@@ -149,14 +159,14 @@ func (r *Run) try(ctx context.Context, name, rule string) {
 }
 
 func (r *Run) ask(ctx context.Context, name, rule string) {
-	if rule != "word" {
+	if !guess(rule) {
 		r.open.Add(1)
 	}
 	r.room <- struct{}{}
 	r.spawn(func() {
 		a := r.DNS.Look(ctx, name)
 		<-r.room
-		if rule != "word" {
+		if !guess(rule) {
 			r.open.Add(-1)
 		}
 		if !a.OK || !r.met(ctx, name, rule, a) {
@@ -179,7 +189,7 @@ func (r *Run) met(ctx context.Context, name, rule string, a Reply) bool {
 		return false
 	}
 	if !own {
-		if rule != "word" {
+		if !guess(rule) {
 			r.Emit(Fact{Kind: "lead", Name: name, Addr: a.Addr, Alias: a.Alias, Rule: rule, Check: "dig +short " + name})
 		}
 		return true

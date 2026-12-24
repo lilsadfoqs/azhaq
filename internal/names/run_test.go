@@ -197,6 +197,42 @@ func TestNames(t *testing.T) {
 	}
 }
 
+// Names that no source and no list has are put together from the pieces of
+// those that are there.
+func TestPieces(t *testing.T) {
+	there := []string{"origin-shop", "origin-pay", "api", "api-stg", "pay-stg", "web05", "eu.shop", "us.shop", "pay.shop",
+		"origin-api", "shop-stg", "web06", "api.shop", "origin-shop-stg"} // the last five are told by nobody
+	has := map[string]bool{}
+	for _, n := range there {
+		has[n+".example.com"] = true
+	}
+	good := serve(t, func(name string, kind dnsmessage.Type) (dnsmessage.RCode, []string) {
+		if has[name] && kind == dnsmessage.TypeA {
+			return 0, []string{"192.0.2.9"}
+		}
+		if has[name] || name == "shop.example.com" {
+			return 0, nil
+		}
+		return dnsmessage.RCodeNameError, nil
+	})
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		for _, n := range there[:9] {
+			fmt.Fprintln(w, n+".example.com")
+		}
+	}))
+	defer web.Close()
+	a := &Asker{HTTP: web.Client(), Wait: time.Millisecond, List: []source{{name: "x", url: web.URL}}}
+	got, rules, _ := find(t, a, []string{"www"}, good)
+	var want []string
+	for _, n := range there {
+		want = append(want, "name "+n+".example.com")
+	}
+	slices.Sort(want)
+	if k := kinds(got); !slices.Equal(k, want) || rules["piece"].Alone != 5 {
+		t.Errorf("got  %v\nwant %v; %v", k, want, rules)
+	}
+}
+
 // A source that draws at random is asked until it has almost nothing new; one
 // that gives all it has is asked twice.
 func TestDraws(t *testing.T) {

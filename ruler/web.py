@@ -168,10 +168,12 @@ def verify(url, facts, out, panel=None, rate=RATE):
         for r in p["routes"]:
             urls[r] = p.get("urls", {}).get(r) or url.split("://")[0] + "://" + r
         theirs = set(urls)
-    mine = set()
+    mine, else_ = set(), {}
     with open(facts) as h:
         for line in h:
             j = json.loads(line)
+            if "url" in j and j.get("kind") not in ("route", "file") and of_url(j["url"]):
+                else_[of_url(j["url"])] = j["kind"]
             if j.get("kind") in ("route", "file") and of_url(j["url"]):
                 urls[of_url(j["url"])] = j["url"].split("?")[0]
                 mine.add(of_url(j["url"]))
@@ -185,7 +187,7 @@ def verify(url, facts, out, panel=None, rate=RATE):
     left = {r for r in theirs if res[r]["confirmed"]} - {r for r in mine if res[r]["confirmed"]} if panel else set()
     pages = [urls[r] for r in sorted(mine) if res[r]["confirmed"] and res[r]["status"] == 200][:300]
     with open(out, "w") as h:
-        json.dump({"written": written(ask, left, pages, urls) if left else {}, "routes": {r: res[r] for r in mine}, "panel": {r: res[r] for r in theirs} if panel else None, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
+        json.dump({"written": written(ask, left, pages, urls, else_) if left else {}, "routes": {r: res[r] for r in mine}, "panel": {r: res[r] for r in theirs} if panel else None, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
     print("reported %d, confirmed %d, made-up routes confirmed %d of %d" % (len(mine), sum(res[r]["confirmed"] for r in mine), lies, len(fake)))
 
 
@@ -246,7 +248,7 @@ def count(panel, facts, verified, name):
                       "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
 
 
-def written(ask, left, pages, urls):
+def written(ask, left, pages, urls, said):
     """Where the pages azhaq did read write the routes it did not report, and
     where the other pages that are missing do, in counts that name none."""
     c, texts = collections.Counter(), {"azhaq's pages": [], "missing pages": []}
@@ -266,7 +268,7 @@ def written(ask, left, pages, urls):
                     place = "a comment" if b.rfind("<!--") > b.rfind("-->") else "attribute " + q[1].lower() if q and b.rfind("<") > b.rfind(">") else "a quoted string" if re.search(r"[\"'`][^\"'`\s<>]*$", b) else "text"
                     found = "%s, %s, in %s" % (k, how, place)
         shape = "%d deep%s%s" % (path.strip("/").count("/") + 1, ", digits" if re.search(r"\d", last) else "", ", with an ending" if "." in last else "")
-        c[found + "; " + shape] += 1
+        c[found + "; " + shape + ("; azhaq calls it " + said[r] if r in said else "")] += 1
     return dict(c.most_common(12))
 
 

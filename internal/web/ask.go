@@ -144,15 +144,23 @@ func (a *Answer) name() string {
 	return p[strings.LastIndexByte(p, '/')+1:]
 }
 
-var reWord = regexp.MustCompile(`[A-Za-z]{2,}`)
+var reWord = regexp.MustCompile(`[A-Za-z0-9_]{2,}`)
+
+// eachWord gives the words of a text. What has a digit in it is none: keys and
+// addresses in memory differ between two processes of one server.
+func eachWord(b []byte, f func(string)) {
+	for _, w := range reWord.FindAll(b, -1) {
+		if !bytes.ContainsAny(w, "0123456789") {
+			f(strings.ToLower(string(w)))
+		}
+	}
+}
 
 // words is the set of words of an answer.
 func (a *Answer) words() map[string]bool {
 	a.once.Do(func() {
 		a.set = map[string]bool{}
-		for _, w := range reWord.FindAll(a.Body[:min(len(a.Body), 1<<18)], -1) {
-			a.set[strings.ToLower(string(w))] = true
-		}
+		eachWord(a.Body[:min(len(a.Body), 1<<18)], func(w string) { a.set[w] = true })
 	})
 	return a.set
 }
@@ -207,6 +215,8 @@ func (a *Answer) like(b *Answer, drift int) bool {
 	if a.binary() || b.binary() {
 		return a.binary() == b.binary() && len(a.Body) == len(b.Body)
 	}
-	const slack = 2 // words; a choice
+	// One word in twenty may differ by chance, but no more than two: a choice.
+	// Two short pages differ by a word or not at all.
+	slack := min(2, (len(a.words())+len(b.words()))/40)
 	return apart(a, b) <= 2*drift+slack
 }

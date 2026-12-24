@@ -59,9 +59,7 @@ func spoken(a *Answer) (out []string) {
 func (r *Run) send(ctx context.Context, h *hearing, names []string, value func(string) string) sent {
 	q, s := url.Values{}, sent{names: map[string]bool{}, values: map[string]bool{}}
 	add := func(to map[string]bool, text string) {
-		for _, w := range reWord.FindAllString(text, -1) {
-			to[strings.ToLower(w)] = true
-		}
+		eachWord([]byte(text), func(w string) { to[w] = true })
 	}
 	for _, n := range names {
 		v := value(n)
