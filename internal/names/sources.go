@@ -19,6 +19,7 @@ type source struct {
 	name, url string
 	next      func(url string, n int, body []byte) string
 	body      func(domain, state string) string // a POST
+	draws     bool                              // each answer is a list drawn at random from a longer one
 }
 
 var (
@@ -43,7 +44,7 @@ var sources = []source{
 	{name: "scanmalware hosts", url: "https://scanmalware.com/api/v1/hosts/%s?subdomains_only=true"},
 	{name: "shodanct", url: "https://ctl.shodan.io/api/v1/domain/%s/hostnames"},
 	{name: "anubis", url: "https://anubisdb.com/anubis/subdomains/%s"},
-	{name: "subdomaincenter", url: "https://api.subdomain.center/?domain=%s"},
+	{name: "subdomaincenter", url: "https://api.subdomain.center/?domain=%s", draws: true},
 	{name: "certspotter", url: "https://api.certspotter.com/v1/issuances?domain=%s&include_subdomains=true&expand=dns_names", next: func(u string, _ int, b []byte) string {
 		var j []struct {
 			ID string `json:"id"`
@@ -125,6 +126,7 @@ func (a *Asker) All(ctx context.Context, domain string, got func(source, text st
 
 func (a *Asker) one(ctx context.Context, s source, domain string, got func(string)) error {
 	u, state := strings.ReplaceAll(s.url, "%s", domain), ""
+	drawn := map[string]bool{}
 	for n := 1; ; n++ {
 		method, body := "GET", ""
 		if s.body != nil {
@@ -135,6 +137,22 @@ func (a *Asker) one(ctx context.Context, s source, domain string, got func(strin
 			return err
 		}
 		got(string(b))
+		if s.draws {
+			var list []string
+			if err := json.Unmarshal(b, &list); err != nil {
+				return err
+			}
+			before := len(drawn)
+			for _, x := range list {
+				drawn[x] = true
+			}
+			// Asked one after the other until an answer holds almost nothing
+			// new: under one in twenty, a choice.
+			if (len(drawn)-before)*20 <= len(list) {
+				return nil
+			}
+			continue
+		}
 		if s.next == nil {
 			return nil
 		}

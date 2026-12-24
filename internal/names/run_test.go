@@ -3,8 +3,10 @@ package names
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -192,6 +194,40 @@ func TestNames(t *testing.T) {
 	}
 	if len(r.Bad) != 1 || r.Bad["refuses"] != "status 403" {
 		t.Errorf("not finished: %v", r.Bad)
+	}
+}
+
+// A source that draws at random is asked until it has almost nothing new; one
+// that gives all it has is asked twice.
+func TestDraws(t *testing.T) {
+	asked := map[string]int{}
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked[q.URL.Path]++
+		var list []string
+		for i := range 200 {
+			if q.URL.Path == "/all" || rand.IntN(4) == 0 {
+				list = append(list, fmt.Sprintf("n%d.example.com", i))
+			}
+		}
+		json.NewEncoder(w).Encode(list)
+	}))
+	defer web.Close()
+	for path, least := range map[string]int{"/all": 200, "/some": 170} {
+		got := map[string]bool{}
+		a := &Asker{HTTP: web.Client(), Wait: time.Millisecond, List: []source{{name: "x", url: web.URL + path, draws: true}}}
+		bad := a.All(context.Background(), "example.com", func(_, text string) {
+			var list []string
+			json.Unmarshal([]byte(text), &list)
+			for _, x := range list {
+				got[x] = true
+			}
+		})
+		if len(got) < least || len(bad) != 0 {
+			t.Errorf("%s: %d names after %d asks; %v", path, len(got), asked[path], bad)
+		}
+	}
+	if asked["/all"] != 2 || asked["/some"] < 5 || asked["/some"] > 40 {
+		t.Errorf("asked %v", asked)
 	}
 }
 
