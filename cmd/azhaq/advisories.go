@@ -269,8 +269,8 @@ func advisoryStage(ctx context.Context, st *store.Store, obs []types.StoredObser
 	kev := tally.KEV
 	observed, inferred, claimed := tally.ByConf[advisory.Observed], tally.ByConf[advisory.Inferred], tally.ByConf[advisory.Claimed]
 	listeners := map[string]bool{}
-	for _, l := range leads {
-		listeners[l.Listener()] = true
+	for _, svc := range services { // not the leads: a product no advisory names was looked up too
+		listeners[svc.Listener()] = true
 	}
 	against := ""
 	if ix != nil {
@@ -283,7 +283,7 @@ func advisoryStage(ctx context.Context, st *store.Store, obs []types.StoredObser
 		}
 		against += fmt.Sprintf("%d advisory records of %s", len(advs), fl.source)
 	}
-	note = fmt.Sprintf("advisories: %d leads, one for each of %d confirmed products on %d listeners, holding %d distinct advisories (%s; %d of those that apply on the CISA KEV catalogue) against %s; each lead is a stored advisory row and a line of the output, never a proven finding",
+	note = fmt.Sprintf("advisories: %d leads, one for each product an advisory names, of %d confirmed products on %d listeners, holding %d distinct advisories (%s; %d of those that apply on the CISA KEV catalogue) against %s; each lead is a stored advisory row and a line of the output, never a proven finding",
 		len(leads), len(services), len(listeners), matches, tally.WordsText(), kev, against)
 	if quiet > 0 {
 		note += fmt.Sprintf("; %d more not-affected records of the index matched a product seen and are not listed (the version is outside their ranges and none is on the CISA KEV catalogue)", quiet)
