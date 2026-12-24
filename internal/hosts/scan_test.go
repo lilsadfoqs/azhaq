@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+var errShut error = syscall.ECONNREFUSED
+
 // A network that loses some of the first calls, a machine that hides all but
 // one port, one that is not there.
 func TestScan(t *testing.T) {

@@ -1,7 +1,7 @@
 name: ruler
 
 # A push to this branch runs the tests. A tag ruler-NAME also measures; its
-# message says what: "web", "apps", "names" or several. "web" runs azhaq once on
+# message says what: "web", "apps", "names", "hosts" or several. "web" runs azhaq once on
 # each site of ruler/sites.txt, at 10 requests a second for at most 20 minutes,
 # asks what it reported again, and publishes both, encrypted, under
 # ruler/NAME/ on the ruler-results branch. The log shows counts only.
@@ -167,3 +167,51 @@ jobs:
         run: |
           tar -C out -czf - . | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "${{ matrix.domain }}.tgz.age"
           ruler/publish.sh "ruler/${GITHUB_REF_NAME#ruler-}" "${{ matrix.domain }}.tgz.age"
+  # The machines of ruler/hosts.json, eight at a time, in one range. Only counts
+  # leave this job for the check groups (ruler/hosts.py).
+  machines:
+    needs: test
+    if: contains(needs.test.outputs.what, ' hosts ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        group: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: azhaq
+      - name: panel
+        id: panel
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/hosts-${{ matrix.group }}.enc?ref=ruler-results" -H "Accept: application/vnd.github.raw" > p.enc; then
+            ruler/seal.sh open < p.enc > panel.json
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=ruler::group ${{ matrix.group }} has no panel"
+          fi
+      - name: start
+        if: steps.panel.outputs.ok
+        run: python3 -I ruler/hosts.py up ${{ matrix.group }} "$RUNNER_TEMP/vulhub" truth.json
+      - name: run
+        if: steps.panel.outputs.ok
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x azhaq && mkdir -p out && cp truth.json out/
+          ./azhaq 10.77.0.0/24 -time 20m > out/facts.jsonl 2> out/err || true
+          n=hosts-${{ matrix.group }}
+          python3 -I ruler/hosts.py count panel.json out/facts.jsonl truth.json "$n" | tee "$n.json"
+          files=("$n.json")
+          if python3 -I ruler/hosts.py open ${{ matrix.group }}; then
+            sudo apt-get update -q > /dev/null && sudo apt-get install -y -q age > /dev/null
+            tar -C out -czf - . | age -r age10llepsf6tflh3wjlfu8awk203049vfsn5vxw9uc3y23qlq9dhy7sm20pex > "$n.tgz.age"
+            files+=("$n.tgz.age")
+          fi
+          ruler/publish.sh "ruler/${GITHUB_REF_NAME#ruler-}" "${files[@]}"

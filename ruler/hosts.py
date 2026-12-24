@@ -24,6 +24,7 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.parse
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -252,6 +253,9 @@ def count(src, facts, truth, name=""):
             if j["kind"] == "port":
                 mine["ports"].add((j["host"], j["port"]))
             elif j["kind"] == "product":
+                if "url" in j:
+                    u = urllib.parse.urlsplit(j["url"])
+                    j["host"], j["port"] = u.hostname, u.port or {"http": 80, "https": 443}[u.scheme]
                 mine["said"].append((j["host"], j["port"], j["product"] + " " + j.get("version", "")))
             elif j["kind"] == "run":
                 secs = j["seconds"]

@@ -8,7 +8,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -16,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lilsadfoqs/azhaq/internal/hosts"
 	"github.com/lilsadfoqs/azhaq/internal/names"
 	"github.com/lilsadfoqs/azhaq/internal/prints"
 	"github.com/lilsadfoqs/azhaq/internal/web"
@@ -84,6 +87,13 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return under(ctx, strings.ToLower(strings.TrimSuffix(d, ".")), stdout, stderr)
 	}
 	c := web.NewClient(*threads, *rate, http.Header(h))
+	if _, err := netip.ParsePrefix(target); err == nil || net.ParseIP(target) != nil {
+		all, err := hosts.Addresses(target)
+		if err != nil {
+			return err
+		}
+		return machines(ctx, target, all, c, *threads, stdout, stderr)
+	}
 	u, err := origin(ctx, c, target)
 	if err != nil {
 		return err
@@ -109,6 +119,50 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stderr, "%s: %d routes, %d files, %d sets of parameters, %d products; %d requests in %ds; not asked: %d\n", u, sink.N["route"], sink.N["file"], sink.N["param"], sink.N["product"], c.Asked, int(time.Since(begin).Seconds()), left)
 	return nil
+}
+
+// machines finds the open ports of the addresses and what runs there. Web
+// servers are read by their links and by the addresses products answer at.
+func machines(ctx context.Context, target string, all []netip.Addr, c *web.Client, threads int, stdout, stderr io.Writer) error {
+	begin, w, found := time.Now(), &locked{w: stdout}, map[string]int{}
+	var mu sync.Mutex
+	count := func(kind string, n int) { mu.Lock(); found[kind] += n; mu.Unlock() }
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	left := 0
+	r := &hosts.Run{Scan: hosts.NewScan(2000, c.Rate), Teller: hosts.NewTeller(), Webs: 8,
+		Emit: func(f hosts.Fact) { _ = enc.Encode(f); count(f.Kind, 1) },
+		Web: func(ctx context.Context, u *url.URL) {
+			sink := web.NewSink(w)
+			x := &web.Run{Client: c, Sink: sink, Prints: prints.Load(), Guesses: map[string][]string{"product": prints.Load().Paths()}, Threads: threads, In: inside(u)}
+			for _, t := range x.Do(ctx, u) {
+				mu.Lock()
+				left += t.Left
+				mu.Unlock()
+			}
+			for k, n := range sink.N {
+				count(k, n)
+			}
+		}}
+	sum := r.Do(ctx, all)
+	secs := int(time.Since(begin).Seconds())
+	if err := enc.Encode(map[string]any{"kind": "run", "target": target, "machines": sum.Machines, "quiet": sum.Quiet, "calls": sum.Calls, "requests": c.Asked, "seconds": secs, "found": found, "ports_not_called": sum.NotAsked, "not_asked": left}); err != nil {
+		return err
+	}
+	fmt.Fprintf(stderr, "%s: %d machines (%d addresses quiet), %d open ports, %d products, %d routes; %d calls and %d requests in %ds; not called: %d, not asked: %d\n", target, sum.Machines, sum.Quiet, found["port"], found["product"], found["route"], sum.Calls, c.Asked, secs, sum.NotAsked, left)
+	return nil
+}
+
+// locked lets several write whole lines to one place.
+type locked struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *locked) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // under finds the names under a domain.

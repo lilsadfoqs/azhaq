@@ -1,0 +1,121 @@
+package hosts
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"sync"
+)
+
+// Fact is an open port, or the product behind one.
+type Fact struct {
+	Kind    string   `json:"kind"` // port, product
+	Host    string   `json:"host"`
+	Port    int      `json:"port"`
+	Service string   `json:"service,omitempty"`
+	TLS     bool     `json:"tls,omitempty"`
+	Names   []string `json:"names,omitempty"` // in its certificate
+	Said    string   `json:"said,omitempty"`
+	Product string   `json:"product,omitempty"`
+	Version string   `json:"version,omitempty"`
+	Rule    string   `json:"rule"`
+	Check   string   `json:"check"`
+}
+
+// Run finds the machines, their ports and what runs there.
+type Run struct {
+	Scan   *Scan
+	Teller *Teller
+	Emit   func(Fact)
+	Web    func(ctx context.Context, u *url.URL) // called for each web server; nil: nothing more
+	Webs   int                                   // of those, at the same time
+}
+
+// Sum says what was done.
+type Sum struct {
+	Machines int // that showed themselves
+	Quiet    int // that did not
+	Ports    int // open
+	Calls    int
+	NotAsked int // ports not called before the time was over
+}
+
+// Do looks at the addresses.
+func (r *Run) Do(ctx context.Context, all []netip.Addr) (sum Sum) {
+	alive := all
+	if len(all) > 1 {
+		// Of a range, only the machines that show themselves are called on
+		// every port; the others are counted.
+		alive = nil
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		room := make(chan struct{}, 256)
+		for _, a := range all {
+			room <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-room }()
+				if r.Scan.Alive(ctx, a) {
+					mu.Lock()
+					alive = append(alive, a)
+					mu.Unlock()
+				}
+			})
+		}
+		wg.Wait()
+	}
+	sum.Machines, sum.Quiet = len(alive), len(all)-len(alive)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	webs := make(chan struct{}, max(1, r.Webs))
+	sum.NotAsked = r.Scan.Ports(ctx, alive, func(at netip.AddrPort) {
+		mu.Lock()
+		sum.Ports++
+		mu.Unlock()
+		wg.Go(func() {
+			s := r.Teller.Tell(ctx, at)
+			name, port := at.Addr().String(), int(at.Port())
+			check := fmt.Sprintf("nc -zv %s %d", name, port)
+			r.Emit(Fact{Kind: "port", Host: name, Port: port, Service: s.Name, TLS: s.TLS, Names: s.Names, Said: s.Said, Rule: "scan", Check: check})
+			if s.Product != "" {
+				r.Emit(Fact{Kind: "product", Host: name, Port: port, Product: s.Product, Version: s.Version, Rule: "says " + s.Name, Check: check})
+			}
+			if s.Name == "http" && r.Web != nil {
+				u := &url.URL{Scheme: "http", Host: net.JoinHostPort(name, strconv.Itoa(port)), Path: "/"}
+				if s.TLS {
+					u.Scheme = "https"
+				}
+				webs <- struct{}{}
+				defer func() { <-webs }()
+				r.Web(ctx, u)
+			}
+		})
+	})
+	wg.Wait()
+	sum.Calls = r.Scan.Calls
+	return sum
+}
+
+// Addresses reads an address or a range.
+func Addresses(s string) (all []netip.Addr, err error) {
+	if a, err := netip.ParseAddr(s); err == nil {
+		return []netip.Addr{a}, nil
+	}
+	p, err := netip.ParsePrefix(s)
+	if err != nil {
+		return nil, err
+	}
+	p = p.Masked()
+	if n := p.Addr().BitLen() - p.Bits(); n > 16 {
+		return nil, fmt.Errorf("%s holds more than 65,536 addresses: name a smaller range", s)
+	}
+	for a := p.Addr(); p.Contains(a); a = a.Next() {
+		all = append(all, a)
+	}
+	if p.Addr().Is4() && p.Bits() < 31 { // the first and the last are nobody's
+		all = all[1 : len(all)-1]
+	}
+	return all, nil
+}

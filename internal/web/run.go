@@ -39,13 +39,14 @@ var (
 // "word", "rare" and "long" are tried at the root, "word" and "long" in every
 // directory.
 func Guesses() map[string][]string {
-	return map[string][]string{"known": strings.Fields(knownList), "word": strings.Fields(wordsList), "rare": strings.Fields(rareList), "long": strings.Fields(longList)}
+	return map[string][]string{"known": strings.Fields(knownList), "word": strings.Fields(wordsList), "rare": strings.Fields(rareList), "long": strings.Fields(longList), "product": prints.Load().Paths()}
 }
 
 // before is what each rule gave on the open sites and applications, so that a
 // run starts with what pays. A rule that is not here starts even.
 var before = map[string]tally{
 	"known":              {Asked: 3987, Paid: 40},
+	"product":            {Asked: 4000, Paid: 1}, // chosen: after the common names
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
 	"long":               {Asked: 26450, Paid: 1},
@@ -291,7 +292,11 @@ func (r *Run) best() (g *group) {
 func (r *Run) take(g *group) (a ask) {
 	if g.dir != nil {
 		u := *g.dir
-		u.Path, u.RawPath = g.dir.Path+strings.TrimPrefix(g.names[g.next], "/"), ""
+		name, query, _ := strings.Cut(strings.TrimPrefix(g.names[g.next], "/"), "?")
+		u.Path, u.RawPath, u.RawQuery = g.dir.Path+name, "", query
+		if p, err := url.PathUnescape(u.Path); err == nil && p != u.Path {
+			u.Path, u.RawPath = p, u.Path
+		}
 		g.next++
 		a = ask{u: &u, rule: g.rule, from: g.dir.String()}
 		r.seen[address(&u)] = true
@@ -393,7 +398,7 @@ func (r *Run) guess(d *url.URL, static bool) {
 		}
 		return
 	}
-	for _, rule := range []string{"known", "word", "rare", "long"} {
+	for _, rule := range []string{"known", "product", "word", "rare", "long"} {
 		if g := r.group(rule, address(d)); g.dir == nil {
 			g.dir, g.names = d, r.Guesses[rule]
 		}

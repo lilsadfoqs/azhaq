@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -429,5 +430,27 @@ func TestADirectoryThatHidesItself(t *testing.T) {
 	}), []string{"img", "logo", "pub"})
 	if want := []string{"/", "/pub", "/pub/img", "/pub/img/logo"}; !slices.Equal(got["route"], want) {
 		t.Errorf("%v, want %v; %v", got["route"], want, rules)
+	}
+}
+
+// Names with a question or with escapes in them are asked as they are written.
+func TestNamesAreAskedAsWritten(t *testing.T) {
+	var mu sync.Mutex
+	asked := map[string]bool{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		mu.Lock()
+		asked[q.RequestURI] = true
+		mu.Unlock()
+		http.NotFound(w, q)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	names := []string{"/a?b=c&d", "/x%2fy", "/plain"}
+	r := &Run{Client: NewClient(2, 0, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"product": names}, Threads: 2, In: func(*url.URL) bool { return true }}
+	r.Do(context.Background(), u)
+	for _, n := range names {
+		if !asked[n] {
+			t.Errorf("%s was not asked as written", n)
+		}
 	}
 }
