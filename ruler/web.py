@@ -97,8 +97,8 @@ class Asker:
     @staticmethod
     def shape(url, status, headers, body):
         name = urlsplit(url).path.rstrip("/").rsplit("/", 1)[-1]
-        loc, own = headers.get("Location") or "", {w.lower() for w in re.findall(r"[A-Za-z]+", unquote(urlsplit(url).path))}
-        above = urlsplit(url).path.rstrip("/").rpartition("/")[0] + "/"
+        loc, own = unquote(unquote(headers.get("Location") or "")), {w.lower() for w in re.findall(r"[A-Za-z]+", unquote(urlsplit(url).path))}
+        above = unquote(urlsplit(url).path).rstrip("/").rpartition("/")[0] + "/"
         loc = loc.replace(above, "/") if above != "/" else loc
         for n in {name, unquote(name)} - {""}:
             loc = loc.replace(n, "")

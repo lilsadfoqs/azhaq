@@ -456,3 +456,26 @@ func TestNamesAreAskedAsWritten(t *testing.T) {
 		}
 	}
 }
+
+// A server that sends every X/login to one place and repeats the address there,
+// escaped, has one such page, not one in every directory.
+func TestAnAddressRepeatedEscaped(t *testing.T) {
+	got, rules, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch p := q.URL.Path; {
+		case p == "/":
+			fmt.Fprint(w, `<a href="/one/page">1</a>`)
+		case p == "/one/page":
+			fmt.Fprint(w, "a page")
+		case p == "/login":
+			fmt.Fprint(w, "who are you")
+		case strings.HasSuffix(p, "/login"):
+			w.Header().Set("Location", "/login?url="+url.QueryEscape(p))
+			w.WriteHeader(302)
+		default:
+			w.WriteHeader(404)
+		}
+	}), []string{"login", "two/login"})
+	if want := []string{"/", "/login", "/one/page"}; !slices.Equal(got["route"], want) {
+		t.Errorf("%v, want %v; %v", got["route"], want, rules)
+	}
+}

@@ -156,11 +156,16 @@ func (a *Answer) words() map[string]bool {
 // for.
 func (a *Answer) goes() string {
 	loc := a.Location
+	for range 2 { // it may be repeated in an escaped form, even twice
+		if x, err := url.PathUnescape(loc); err == nil {
+			loc = x
+		}
+	}
 	if dir := a.URL.Path[:strings.LastIndexByte(strings.TrimSuffix(a.URL.Path, "/"), '/')+1]; len(dir) > 1 {
 		loc = strings.ReplaceAll(loc, dir, "/")
 	}
 	if n := a.name(); n != "" {
-		loc = strings.ReplaceAll(strings.ReplaceAll(loc, n, ""), url.PathEscape(n), "")
+		loc = strings.ReplaceAll(loc, n, "")
 	}
 	return loc
 }
