@@ -21,6 +21,9 @@ CHECKS = {
 }
 
 
+COUNTED = "TCP connections to the targets are counted by the runner's packet filter, the same way for each tool; the requests inside TLS are not visible there."
+
+
 def read(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
@@ -75,9 +78,10 @@ def pairs(kind, samples):
 def totals(rows, field):
     count = sum(r[field] for r in rows)
     seconds = sum(r["seconds"] for r in rows)
-    peak = max(r.get("peak_mb", r.get("max_peak_mb")) for r in rows)
-    requests = sum(r["requests"] for r in rows) if all("requests" in r for r in rows) else None
-    return count, seconds, peak, requests
+    peaks = [r.get("peak_mb", r.get("max_peak_mb")) for r in rows]
+    peak = None if None in peaks else max(peaks)
+    connections = sum(r["tcp_connections"] for r in rows) if all("tcp_connections" in r for r in rows) else None
+    return count, seconds, peak, connections
 
 
 def comparisons():
@@ -91,15 +95,15 @@ def comparisons():
              "Latest successful run on file for each group. Tool links open the command lines at the measured commit. "
              "Counts and seconds are totals across samples, memory is the highest peak. "
              "**Behind** marks a lower count or higher cost than a reference in the same comparison. "
-             "Route totals overlap across tools. A dash means unreported. Request totals were unavailable. The logs counted TCP connections separately.", ""]
-    claims = []
+             f"Route totals overlap across tools. {COUNTED} A dash means unreported.", ""]
+    claims = [f"readme.compete-connections\tREADME.md\t{COUNTED}\tfile:.github/ci/compete/targets.sh"]
     for kind in ("passive", "sites", "estate"):
         run, path = runs[kind]
         commit = run["commit"]
         label = f"[{kind} {run['tag']}]({REPO}/actions/runs/{run['run']})"
         source = f"{label} · {run['date'][:10]} · {run['version']} · [{commit[:8]}]({path})"
         claims.append(f"readme.compete-{kind}\tREADME.md\t{source}\tfile:{path}")
-        lines.extend([source, "", "| Job | Command | Count | Seconds | Peak MB | Requests | Failed runs |",
+        lines.extend([source, "", "| Job | Command | Count | Seconds | Peak MB | TCP connections | Failed runs |",
                       "| --- | --- | ---: | ---: | ---: | ---: | ---: |"])
         for job, field, group in pairs(kind, run["samples"]):
             values = {name: totals(rows, field) for name, rows in group.items()}

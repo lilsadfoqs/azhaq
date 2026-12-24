@@ -297,6 +297,23 @@ class PublicCounts(unittest.TestCase):
             counts.counts("estate", summary)
 
 
+class ContainerPeak(unittest.TestCase):
+    def test_the_containers_own_peak_or_none(self):
+        import container_peak
+        for text, want in (("536870912\n", 512.0), (None, None), ("", None)):
+            with tempfile.TemporaryDirectory() as d:
+                measure = os.path.join(d, "step.measure.json")
+                with open(measure, "w") as f:
+                    json.dump({"exit": 0, "seconds": 9.5, "peak_mb": 12.4, "cpu_seconds": 0.1}, f)
+                if text is not None:
+                    with open(os.path.join(d, "memory.peak"), "w") as f:
+                        f.write(text)
+                container_peak.fix(d)
+                with open(measure) as f:
+                    got = json.load(f)
+                self.assertEqual((got["peak_mb"], got["cpu_seconds"], got["seconds"]), (want, None, 9.5))
+
+
 class Wildcards(unittest.TestCase):
     def test_wildcard_answers_left_out(self):
         with tempfile.TemporaryDirectory() as d:

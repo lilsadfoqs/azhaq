@@ -74,7 +74,9 @@ jobs:
   parameters: {context: site, type: har, source: all, fileName: /zap/wrk/requests.har}
 PLAN
 # To check the plan without a request: the same command with -autocheck /zap/wrk/plan.yaml in place of -autorun.
-run zap 20 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable zap.sh -cmd -silent -configfile /zap/wrk/zap.properties -autorun /zap/wrk/plan.yaml > zap.log 2>&1"
+# measure.sh sees the docker command, not the container: ZAP's own peak memory is read inside it.
+run zap 20 "docker run --rm --network host -u root -v '$out/zap:/zap/wrk:rw' ghcr.io/zaproxy/zaproxy:stable sh -c 'zap.sh -cmd -silent -configfile /zap/wrk/zap.properties -autorun /zap/wrk/plan.yaml; rc=\$?; cat /sys/fs/cgroup/memory.peak > /zap/wrk/memory.peak; exit \$rc' > zap.log 2>&1"
+python3 -I "$here/container_peak.py" "$out/zap"
 run azhaq-crawl 20 "'$azhaq' crawl -u '$url' -d 3 -fs fqdn -rl 10 -silent -jsonl > crawl.jsonl"
 run azhaq-dirs 20 "'$azhaq' dirs -u '$url' -w '$words/common.txt' -rate 10 -json > dirs.jsonl"
 run azhaq-params 25 "'$azhaq' params -i '$out/endpoints.txt' -t 2 -d 0.5 -rate 10 -oJ params.json > /dev/null"
