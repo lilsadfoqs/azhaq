@@ -205,6 +205,7 @@ type Run struct {
 	there   map[string]bool     // routes that are there
 	told    map[string][]Fact   // parameters of routes that may not be
 	places  map[string]*url.URL // routes that are there, as they were asked first
+	denied  map[bool]*denial    // to names of the first lists, and of the last
 	ways    *ways               // which page leads where; nil: not kept
 	alike   map[string]int      // of those, how many differ only in numbers, or only in values
 	role    *Role               // whose session to watch

@@ -179,7 +179,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	for _, t := range rules {
 		left += t.Left
 	}
-	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "memory_mb": memory(), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard, "listened": listened(r.Listened)}
+	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "memory_mb": memory(), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard, "no_answer": c.Failed, "at_once": c.AtOnce(u.Host), "listened": listened(r.Listened)}
 	if len(as) > 0 {
 		sum["sessions"], sum["not_asked_to_keep_the_session"] = notes, r.Left
 		for _, x := range notes {
@@ -249,7 +249,7 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 	sum := r.Do(ctx, all)
 	secs := int(time.Since(begin).Seconds())
 	slices.SortFunc(webs, func(a, b taken) int { return cmp.Compare(b.Seconds, a.Seconds) })
-	if err := enc.Encode(map[string]any{"kind": "run", "target": target, "machines": sum.Machines, "quiet": sum.Quiet, "calls": sum.Calls, "requests": c.Asked, "seconds": secs, "memory_mb": memory(), "found": found, "ports_not_called": sum.NotAsked, "not_asked": left, "webs": webs}); err != nil {
+	if err := enc.Encode(map[string]any{"kind": "run", "target": target, "machines": sum.Machines, "quiet": sum.Quiet, "calls": sum.Calls, "requests": c.Asked, "seconds": secs, "memory_mb": memory(), "found": found, "no_answer": c.Failed, "ports_not_called": sum.NotAsked, "not_asked": left, "webs": webs}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stderr, "%s: %d machines (%d addresses quiet), %d open ports, %d products, %d routes; %d calls and %d requests in %ds; not called: %d, not asked: %d\n", target, sum.Machines, sum.Quiet, found["port"], found["product"], found["route"], sum.Calls, c.Asked, secs, sum.NotAsked, left)

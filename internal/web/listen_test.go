@@ -283,3 +283,54 @@ func TestListenToARedirect(t *testing.T) {
 	}
 	t.Logf("%d asked", asked)
 }
+
+// An application may take the method from a name before it looks at anything
+// else; its pages take no POST otherwise.
+func TestListenWhereNoPostIsTaken(t *testing.T) {
+	pages := []string{"/", "/a", "/b", "/c", "/d"}
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if !slices.Contains(pages, q.URL.Path) {
+			http.NotFound(w, q)
+			return
+		}
+		if q.Method != "POST" {
+			fmt.Fprintf(w, "<title>%s</title>the page %s of the application <a href=/a>1</a> <a href=/b>2</a> <a href=/c>3</a> <a href=/d>4</a>", q.URL.Path, strings.Repeat(q.URL.Path+" word"+q.URL.Path[1:], 3))
+			return
+		}
+		asked.Add(1)
+		if q.ParseForm(); q.Form.Has("_method") {
+			http.NotFound(w, q)
+			return
+		}
+		w.WriteHeader(405)
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: Names(), Post: true, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	heard := map[string]bool{}
+	for d := json.NewDecoder(&b); ; {
+		var f Fact
+		if d.Decode(&f) != nil {
+			break
+		}
+		if f.Kind == "param" && f.Method == "POST" {
+			heard[strings.TrimPrefix(f.URL, s.URL)+" "+strings.Join(f.Params, ",")] = true
+		}
+	}
+	for _, p := range pages {
+		if !heard[p+" _method"] {
+			t.Errorf("not heard at %s: %v", p, heard)
+		}
+	}
+	if len(heard) != len(pages) {
+		t.Error(heard)
+	}
+	if n := asked.Load(); n > 600 {
+		t.Errorf("%d asked", n)
+	} else {
+		t.Logf("%d asked", n)
+	}
+}

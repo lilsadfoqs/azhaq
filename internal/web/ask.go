@@ -57,7 +57,11 @@ type Client struct {
 type pace struct {
 	mu    sync.Mutex
 	next  time.Time
-	Asked int
+	gates map[string]*gate
+	conns int // at most, to one server
+
+	Asked  int
+	Failed map[string]int // requests without an answer, by why
 }
 
 func NewClient(conns int, rate float64, h http.Header) *Client {
@@ -68,7 +72,7 @@ func NewClient(conns int, rate float64, h http.Header) *Client {
 		MaxConnsPerHost:     conns,
 		IdleConnTimeout:     30 * time.Second,
 	}
-	return &Client{pace: &pace{}, Rate: rate, Header: h, HTTP: &http.Client{
+	return &Client{pace: &pace{conns: conns}, Rate: rate, Header: h, HTTP: &http.Client{
 		Transport:     t,
 		Timeout:       20 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -183,9 +187,13 @@ func (c *Client) get(ctx context.Context, method string, u *url.URL, body string
 		req.Header = req.Header.Clone()
 		change(req)
 	}
+	g := c.gateOf(u.Host)
+	g.enter()
 	begin := time.Now()
+	defer func() { g.leave(a.Status != 0, ctx.Err() == nil && time.Since(begin) > c.HTTP.Timeout/5) }() // a choice
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
+		c.failed(ctx, err)
 		return a
 	}
 	defer resp.Body.Close()

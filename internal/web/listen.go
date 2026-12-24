@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -244,7 +245,8 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 			names = append(names, n)
 		}
 	}
-	found := map[string]bool{}
+	found, denied, after := map[string]bool{}, false, func() {}
+	defer func() { after() }()
 	defer func() {
 		if ctx.Err() == nil {
 			r.mu.Lock()
@@ -274,8 +276,11 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 				r.singly(h, names)
 				return paid
 			}
-			if method == "POST" && (plain.Status == 405 || plain.Status == 404 || plain.Status == 501) {
-				return paid
+			if method == "POST" && (plain.Status == 405 || plain.Status == 404 || plain.Status == 501) && !denied {
+				denied = true
+				if names = r.denies(ctx, u, names, len(r.More) > 0 && len(ask) > 0 && ask[0] == r.More[0], found, &after); len(names) == 0 {
+					return paid
+				}
 			}
 			if a.Status == plain.Status && b.Status == plain.Status && c.Status == plain.Status {
 				if fits = max(fits, h.size); h.alike(plain, again, a, b, c) {
@@ -325,6 +330,48 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 		}
 	}
 	return paid
+}
+
+// A denial is what pages that take no POST do with names. An application may
+// listen to some everywhere (_method=PUT), before it looks who is asked.
+type denial struct {
+	names []string // those it listens to
+	pages []*url.URL
+	done  bool
+}
+
+// denies gives the names to try at a page that takes no POST: all of them at
+// the first such page, and what was heard there at the others.
+func (r *Run) denies(ctx context.Context, u *url.URL, names []string, more bool, found map[string]bool, after *func()) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d := r.denied[more]
+	switch {
+	case d == nil:
+		if r.denied == nil {
+			r.denied = map[bool]*denial{}
+		}
+		d = &denial{}
+		r.denied[more] = d
+		*after = func() {
+			r.mu.Lock()
+			for n := range found {
+				d.names = append(d.names, n)
+			}
+			d.done = true
+			r.mu.Unlock()
+			for _, u := range d.pages {
+				if len(d.names) > 0 {
+					r.listen(ctx, u, "POST", d.names)
+				}
+			}
+		}
+		return names
+	case !d.done:
+		d.pages = append(d.pages, u)
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(d.names), func(n string) bool { return !slices.Contains(names, n) })
 }
 
 // tell gives the address as it was asked: a page may take a name only beside
