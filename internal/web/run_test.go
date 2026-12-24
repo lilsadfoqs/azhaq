@@ -942,3 +942,36 @@ func TestListenToAPageWithPairsOfItsOwn(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// On a page that is never the same twice a name is still heard, and no other of
+// thousands.
+func TestListenToAPageThatChanges(t *testing.T) {
+	said := make([]string, 400)
+	for i := range said {
+		said[i] = letters(6)
+	}
+	names := []string{"debug"}
+	for range 3000 {
+		names = append(names, letters(5))
+	}
+	for range 3 {
+		got := listening(t, func(w http.ResponseWriter, q *http.Request) {
+			if q.URL.Path != "/" {
+				w.WriteHeader(404)
+				return
+			}
+			fmt.Fprint(w, "<title>quote of the day</title>")
+			for range rand.IntN(4) * rand.IntN(4) {
+				fmt.Fprint(w, " ", said[rand.IntN(len(said))])
+			}
+			if q.URL.Query().Has("debug") {
+				for i := range 60 {
+					fmt.Fprint(w, " trace", said[i])
+				}
+			}
+		}, names...)
+		if n := strings.Count(got, `"param"`); n != 1 || !strings.Contains(got, `["debug"]`) {
+			t.Fatalf("%d names, not debug alone:\n%s", n, got)
+		}
+	}
+}

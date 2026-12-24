@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"maps"
+	"math/rand/v2"
 	"net/url"
 	"regexp"
 	"sort"
@@ -29,6 +30,7 @@ func MoreNames() []string { return strings.Fields(moreList) }
 const (
 	together = 250 // names in one ask, a choice: some 4 kB of address
 	fewest   = 8
+	turns    = 5  // of a name and of made-up ones on a page that changes, a choice: by chance one page of two kinds passes once in 1,000
 	alike    = 5  // addresses with one page that are listened to at once: an error may hide what is behind it
 	silent   = 25 // and after those, how many may be silent in a row before the rest is left. Both are choices
 )
@@ -370,6 +372,37 @@ func (r *Run) sure(ctx context.Context, h *hearing, name, v string) bool {
 			}
 		}
 		if len(is[x.Status]) == 3 {
+			return h.still || r.certain(ctx, h, name, v)
+		}
+	}
+	return false
+}
+
+// certain asks for a name and for made-up ones in any order, on a page that
+// changes by itself: of thousands of names some fit by chance. A made-up one
+// that is heard teaches how much the page changes, and all begins again.
+func (r *Run) certain(ctx context.Context, h *hearing, name, v string) bool {
+	same := func(string) string { return v }
+	for range 3 {
+		clear := true
+		for _, i := range rand.Perm(2 * turns) {
+			n := name
+			if i < turns {
+				n = letters(max(4, len(name)))
+			}
+			x := r.send(ctx, h, []string{n}, same)
+			if x.Status == 0 {
+				return false
+			}
+			if heard := h.heard(x); i >= turns && !heard {
+				return false
+			} else if i < turns && heard {
+				h.learn(x)
+				clear = false
+				break
+			}
+		}
+		if clear {
 			return true
 		}
 	}
