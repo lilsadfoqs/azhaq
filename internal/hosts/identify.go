@@ -212,7 +212,12 @@ func (t *Teller) Tell(ctx context.Context, at netip.AddrPort) Service {
 		body = b
 	}
 	s, _, other := hear(body, mistaken) // some say it as a web page
-	if web && !other && !wantsTLS(got) {
+	if web && !other {
+		if wantsTLS(got) {
+			if s, ok := t.secure(ctx, to, get); ok {
+				return s
+			}
+		}
 		return Service{Name: "http"}
 	}
 	if other {
@@ -264,6 +269,11 @@ func (t *Teller) greeted(first []byte) Service {
 	return s
 }
 
+var reTLS = regexp.MustCompile(`(?i)\b(?:https|ssl|tls)\b`)
+
+// wantsTLS: a server may answer a plain question only to say, with any status,
+// that it is to be asked over TLS. That a short answer speaks of it is reason
+// enough to try.
 func wantsTLS(b []byte) bool {
 	r, err := http.ReadResponse(bufio.NewReader(bytes.NewReader(b)), nil)
 	if err != nil {
@@ -271,7 +281,7 @@ func wantsTLS(b []byte) bool {
 	}
 	defer r.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
-	return r.StatusCode == 400 && (bytes.Contains(body, []byte("HTTPS port")) || bytes.Contains(body, []byte("requires TLS")) || bytes.Contains(body, []byte("SSL-enabled")) || bytes.Contains(body, []byte("HTTPS server")))
+	return r.StatusCode == 400 || len(body) < 4096 && reTLS.Match(body) || strings.HasPrefix(r.Header.Get("Location"), "https://")
 }
 
 func (t *Teller) secure(ctx context.Context, to, get string) (s Service, ok bool) {

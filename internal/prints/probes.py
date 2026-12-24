@@ -201,6 +201,8 @@ def matchers(h, w):
         if not v or m.get("encoding"):
             raise Not("matcher %s" % t)
         x = {"t": t, "v": [dsl(e, w) for e in v] if t == "dsl" else v if t == "status" else [w.fill(e, later=False) for e in v]}
+        if t == "word" and m.get("condition") != "and":  # //host is another site as much as https://host
+            x["v"] += sorted({re.sub(r"^(Location: )https?:", r"\1", v) for v in x["v"] if re.match(r"Location: https?://", v)} - set(x["v"]))
         p = m.get("part", "body")
         if t not in ("dsl", "status"):
             base = re.sub(r"_\d+$", "", p)

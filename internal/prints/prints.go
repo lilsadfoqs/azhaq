@@ -182,6 +182,10 @@ func (s *Set) Copies(host string) []string {
 	return out
 }
 
+// versionOf are the parts that carry the version of what they are part of, as
+// Nmap has them.
+var versionOf = map[string]string{"MiniServ": "Webmin"}
+
 var reNumbers = regexp.MustCompile(`^[\d.]+$`)
 
 // Voice reads what a service of a kind (ssh, ftp, mysql, server, title...)
@@ -598,6 +602,11 @@ func (s *Set) Read(a Answer) []Found {
 					more = true
 				}
 			}
+		}
+	}
+	for part, whole := range versionOf {
+		if p, ok := got[part]; ok && p.Version != "" && got[whole].Version == "" {
+			got[whole] = Found{whole, p.Version, "version of " + part}
 		}
 	}
 	near := func(name string) bool { // Apache HTTP Server, Apache HTTPD: one product

@@ -1,8 +1,10 @@
 package hosts
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -56,6 +58,14 @@ func speak(t *testing.T, greet string, answers map[string]string) netip.AddrPort
 	return netip.MustParseAddrPort(l.Addr().String())
 }
 
+// held is a connection of which some was read ahead.
+type held struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (h held) Read(b []byte) (int, error) { return h.r.Read(b) }
+
 func TestTell(t *testing.T) {
 	x := NewTeller()
 	x.Wait = 200 * time.Millisecond
@@ -69,31 +79,64 @@ func TestTell(t *testing.T) {
 	defer web.Close()
 	safe := httptest.NewTLSServer(http.NotFoundHandler())
 	defer safe.Close()
+	both := func(notice string, secure bool) netip.AddrPort {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { l.Close() })
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				go func() {
+					defer c.Close()
+					r := bufio.NewReader(c)
+					if b, err := r.Peek(1); err != nil || b[0] != 0x16 {
+						fmt.Fprintf(c, "HTTP/1.0 200 Document follows\r\nContent-Type: text/html\r\n\r\n%s", notice)
+						return
+					}
+					if secure {
+						x := tls.Server(held{c, r}, &tls.Config{Certificates: safe.TLS.Certificates})
+						if _, err := x.Read(make([]byte, 100)); err == nil {
+							io.WriteString(x, "HTTP/1.0 200 OK\r\n\r\nhello")
+						}
+						x.Close()
+					}
+				}()
+			}
+		}()
+		return netip.MustParseAddrPort(l.Addr().String())
+	}
 	at := func(u string) netip.AddrPort { p, _ := url.Parse(u); return netip.MustParseAddrPort(p.Host) }
 	for name, c := range map[string]struct {
 		at   netip.AddrPort
 		want Service
 	}{
-		"web":         {at(web.URL), Service{Name: "http"}},
-		"safe web":    {at(safe.URL), Service{Name: "http", TLS: true, Names: []string{"example.com", "*.example.com"}}},
-		"ssh":         {speak(t, "SSH-2.0-OpenSSH_7.2p2 Ubuntu-4ubuntu2.8\r\n", nil), Service{Name: "ssh", Product: "OpenSSH", Version: "7.2p2", Said: "SSH-2.0-OpenSSH_7.2p2 Ubuntu-4ubuntu2.8"}},
-		"other ssh":   {speak(t, "SSH-2.0-libssh_0.8.1\r\n", nil), Service{Name: "ssh", Product: "libssh", Version: "0.8.1", Said: "SSH-2.0-libssh_0.8.1"}},
-		"mysql":       {speak(t, "J\x00\x00\x00\x0a5.7.44\x00\x02\x00\x00\x00", nil), Service{Name: "mysql", Product: "MySQL", Version: "5.7.44"}},
-		"mariadb":     {speak(t, "Z\x00\x00\x00\x0a5.5.5-10.3.22-MariaDB-1\x00\x02\x00", nil), Service{Name: "mysql", Product: "MariaDB", Version: "10.3.22"}},
-		"mail":        {speak(t, "220 box ESMTP OpenSMTPD\r\n", nil), Service{Name: "smtp", Product: "OpenSMTPD", Said: "220 box ESMTP OpenSMTPD"}},
-		"broker":      {speak(t, "\x00\x00\x01\x4d\x01ActiveMQ\x00\x00\x00\x0c\x0fProviderVersion\x09\x00\x065.11.1", nil), Service{Name: "openwire", Product: "ActiveMQ", Version: "5.11.1"}},
-		"redis":       {speak(t, "", map[string]string{"*1": "$99\r\n# Server\r\nredis_version:4.0.14\r\n"}), Service{Name: "redis", Product: "Redis", Version: "4.0.14"}},
-		"redis shut":  {speak(t, "", map[string]string{"*1": "-NOAUTH Authentication required.\r\n", "GET": "-ERR wrong number of arguments for 'get' command\r\n"}), Service{Name: "redis", Product: "Redis"}},
-		"mongo":       {speak(t, "", map[string]string{"GET": "It looks like you are trying to access MongoDB over HTTP on the native driver port.\r\n", mongo("query")[:4]: "xx\x02version\x00\x07\x00\x00\x003.4.24\x00\x02git"}), Service{Name: "mongodb", Product: "MongoDB", Version: "3.4.24"}},
-		"mongo, web":  {speak(t, "", map[string]string{"GET": "HTTP/1.0 200 OK\r\nContent-Length: 85\r\n\r\nIt looks like you are trying to access MongoDB over HTTP on the native driver port.\r\n", mongo("query")[:4]: "xx\x02version\x00\x07\x00\x00\x003.4.24\x00\x02git"}), Service{Name: "mongodb", Product: "MongoDB", Version: "3.4.24"}},
-		"postgres":    {speak(t, "", map[string]string{"\x00\x00\x00\x08": "N"}), Service{Name: "postgresql", Product: "PostgreSQL"}},
-		"debugger":    {speak(t, "", map[string]string{"JDWP": "JDWP-Handshake", "\x00\x00\x00\x0b": "\x00\x00\x00\x99\x00\x00\x00\x01\x80\x00\x00JVM Debug Interface version 1.2 JVM version 1.8.0_102 (OpenJDK)"}), Service{Name: "jdwp", Product: "Java Debug Wire Protocol", Version: "1.8.0_102"}},
-		"files":       {speak(t, "", map[string]string{"\x00\x00\x00\x85": "\x00\x00\x00\x55\xffSMBr", "\x00\x00\x00\x4b": "\x00\x00\x00\x55\xffSMBsUnix\x00Samba 4.6.3\x00"}), Service{Name: "smb", Product: "Samba", Version: "4.6.3"}},
-		"names":       {speak(t, "", map[string]string{"\x00\x1e\x12\x34": "\x00\x3e\x12\x34\x85\x80\x00\x01\x00\x01\x00\x00\x00\x00\x07version\x04bind\x00\x00\x10\x00\x03\xc0\x0c\x00\x10\x00\x03\x00\x00\x00\x00\x00\x10\x0f9.9.5-9+deb8u19"}), Service{Name: "dns", Product: "BIND", Version: "9.9.5-9"}},
-		"by its data": {speak(t, "SSH-2.0-SSHD-CORE-0.14.0\r\n", nil), Service{Name: "ssh", Product: "SSHD-CORE", Version: "0.14.0", Said: "SSH-2.0-SSHD-CORE-0.14.0"}},
-		"mail, data":  {speak(t, "220 box Some Mailer ready\r\n", nil), Service{Name: "smtp", Product: "Some Mailer", Version: "9.1", Said: "220 box Some Mailer ready"}},
-		"x protocol":  {speak(t, "\x05\x00\x00\x00\x0b\x08\x05\x1a\x00", nil), Service{Name: "mysqlx", Product: "MySQL X Protocol"}},
-		"stranger":    {speak(t, "", map[string]string{"GET": "what?\r\n"}), Service{Said: "what?"}},
+		"web":          {at(web.URL), Service{Name: "http"}},
+		"safe web":     {at(safe.URL), Service{Name: "http", TLS: true, Names: []string{"example.com", "*.example.com"}}},
+		"asks for TLS": {both("This web server is running in SSL mode. Try the URL https://box:10000/ instead.", true), Service{Name: "http", TLS: true, Names: []string{"example.com", "*.example.com"}}},
+		"tells of TLS": {both("We sell TLS certificates", false), Service{Name: "http"}},
+		"ssh":          {speak(t, "SSH-2.0-OpenSSH_7.2p2 Ubuntu-4ubuntu2.8\r\n", nil), Service{Name: "ssh", Product: "OpenSSH", Version: "7.2p2", Said: "SSH-2.0-OpenSSH_7.2p2 Ubuntu-4ubuntu2.8"}},
+		"other ssh":    {speak(t, "SSH-2.0-libssh_0.8.1\r\n", nil), Service{Name: "ssh", Product: "libssh", Version: "0.8.1", Said: "SSH-2.0-libssh_0.8.1"}},
+		"mysql":        {speak(t, "J\x00\x00\x00\x0a5.7.44\x00\x02\x00\x00\x00", nil), Service{Name: "mysql", Product: "MySQL", Version: "5.7.44"}},
+		"mariadb":      {speak(t, "Z\x00\x00\x00\x0a5.5.5-10.3.22-MariaDB-1\x00\x02\x00", nil), Service{Name: "mysql", Product: "MariaDB", Version: "10.3.22"}},
+		"mail":         {speak(t, "220 box ESMTP OpenSMTPD\r\n", nil), Service{Name: "smtp", Product: "OpenSMTPD", Said: "220 box ESMTP OpenSMTPD"}},
+		"broker":       {speak(t, "\x00\x00\x01\x4d\x01ActiveMQ\x00\x00\x00\x0c\x0fProviderVersion\x09\x00\x065.11.1", nil), Service{Name: "openwire", Product: "ActiveMQ", Version: "5.11.1"}},
+		"redis":        {speak(t, "", map[string]string{"*1": "$99\r\n# Server\r\nredis_version:4.0.14\r\n"}), Service{Name: "redis", Product: "Redis", Version: "4.0.14"}},
+		"redis shut":   {speak(t, "", map[string]string{"*1": "-NOAUTH Authentication required.\r\n", "GET": "-ERR wrong number of arguments for 'get' command\r\n"}), Service{Name: "redis", Product: "Redis"}},
+		"mongo":        {speak(t, "", map[string]string{"GET": "It looks like you are trying to access MongoDB over HTTP on the native driver port.\r\n", mongo("query")[:4]: "xx\x02version\x00\x07\x00\x00\x003.4.24\x00\x02git"}), Service{Name: "mongodb", Product: "MongoDB", Version: "3.4.24"}},
+		"mongo, web":   {speak(t, "", map[string]string{"GET": "HTTP/1.0 200 OK\r\nContent-Length: 85\r\n\r\nIt looks like you are trying to access MongoDB over HTTP on the native driver port.\r\n", mongo("query")[:4]: "xx\x02version\x00\x07\x00\x00\x003.4.24\x00\x02git"}), Service{Name: "mongodb", Product: "MongoDB", Version: "3.4.24"}},
+		"postgres":     {speak(t, "", map[string]string{"\x00\x00\x00\x08": "N"}), Service{Name: "postgresql", Product: "PostgreSQL"}},
+		"debugger":     {speak(t, "", map[string]string{"JDWP": "JDWP-Handshake", "\x00\x00\x00\x0b": "\x00\x00\x00\x99\x00\x00\x00\x01\x80\x00\x00JVM Debug Interface version 1.2 JVM version 1.8.0_102 (OpenJDK)"}), Service{Name: "jdwp", Product: "Java Debug Wire Protocol", Version: "1.8.0_102"}},
+		"files":        {speak(t, "", map[string]string{"\x00\x00\x00\x85": "\x00\x00\x00\x55\xffSMBr", "\x00\x00\x00\x4b": "\x00\x00\x00\x55\xffSMBsUnix\x00Samba 4.6.3\x00"}), Service{Name: "smb", Product: "Samba", Version: "4.6.3"}},
+		"names":        {speak(t, "", map[string]string{"\x00\x1e\x12\x34": "\x00\x3e\x12\x34\x85\x80\x00\x01\x00\x01\x00\x00\x00\x00\x07version\x04bind\x00\x00\x10\x00\x03\xc0\x0c\x00\x10\x00\x03\x00\x00\x00\x00\x00\x10\x0f9.9.5-9+deb8u19"}), Service{Name: "dns", Product: "BIND", Version: "9.9.5-9"}},
+		"by its data":  {speak(t, "SSH-2.0-SSHD-CORE-0.14.0\r\n", nil), Service{Name: "ssh", Product: "SSHD-CORE", Version: "0.14.0", Said: "SSH-2.0-SSHD-CORE-0.14.0"}},
+		"mail, data":   {speak(t, "220 box Some Mailer ready\r\n", nil), Service{Name: "smtp", Product: "Some Mailer", Version: "9.1", Said: "220 box Some Mailer ready"}},
+		"x protocol":   {speak(t, "\x05\x00\x00\x00\x0b\x08\x05\x1a\x00", nil), Service{Name: "mysqlx", Product: "MySQL X Protocol"}},
+		"stranger":     {speak(t, "", map[string]string{"GET": "what?\r\n"}), Service{Said: "what?"}},
 	} {
 		got := x.Tell(context.Background(), c.at)
 		if got.Name != c.want.Name || got.Product != c.want.Product || got.Version != c.want.Version || got.TLS != c.want.TLS || got.Said != c.want.Said || !slices.Equal(got.Names, c.want.Names) {
