@@ -55,10 +55,11 @@ class Asker(web.Asker):
             return None
 
 
-def look(got, name):
-    """An answer without the name asked for, as it is or escaped."""
+def look(got, *names):
+    """An answer without the name asked for, as it is or escaped, and without
+    the one it is compared with: that may be a word of the page itself."""
     status, loc, body = got
-    for n in {name, urllib.parse.quote(name), urllib.parse.quote_plus(name), html.escape(name)}:
+    for n in sorted({f(n) for n in names for f in (str, urllib.parse.quote, urllib.parse.quote_plus, html.escape)}, key=lambda n: (-len(n), n)):
         loc, body = loc.replace(n, ""), body.replace(n.encode(), b"")
     return status, loc, hashlib.sha256(body).hexdigest(), frozenset(re.findall(rb"[A-Za-z]{2,}", body[:1 << 18]))
 
@@ -89,7 +90,7 @@ def listens(ask, method, url, name, how=None):
         r = ask.send(method, url, [(n, value)])
         if r is None:
             return None
-        got[real].append((look(r, n), value.encode() in r[2] or value in r[1]))
+        got[real].append((look(r, n, name), value.encode() in r[2] or value in r[1]))
     if how[-1] == "shows the value":
         ok = all(x[1] for x in got[True]) and not any(x[1] for x in got[False])
     else:
@@ -114,7 +115,7 @@ def hears(ask, method, url, name, how=None):
                 r = ask.send(method, url, [(n, value)])
                 if r is None:
                     return None
-                got.append(look(r, n))
+                got.append(look(r, n, name))
                 shown.append(value.encode() in r[2] or value in r[1])
         a, x, b, y = got
         kind = "a word" if len(value) > 4 else "a number" if value.isdigit() else "a quote"
