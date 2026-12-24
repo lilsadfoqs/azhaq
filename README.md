@@ -2,7 +2,7 @@
 
 The only recon tool you need. This branch is a new start; it finds the names under a domain, the machines of a range with what runs on them, and the routes and parameters of a web server. Each is a command of its own for now.
 
-    azhaq '*.example.com'         the names under a domain
+    azhaq '*.example.com'         the names under a domain; with -sites also what each shows on its front page
     azhaq 192.0.2.0/24            machines, all their ports, products and versions
     azhaq https://example.com     the routes and parameters of one web server
 
@@ -11,6 +11,7 @@ Every fact is one line of JSON on standard output, with the command that shows i
 | `kind` | What it says |
 |---|---|
 | `name` | a name under the domain, with its addresses |
+| `site` | what answers at the front page of a name (`-sites`) |
 | `port`, `product` | an open port; a product, and its version when something says it |
 | `route`, `file`, `client-route` | an address that is there; `client-route` is one that only the browser tells apart |
 | `param` | names a page takes, in the query, in a form or (`in`) in JSON |

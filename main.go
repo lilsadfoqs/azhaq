@@ -57,6 +57,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	limit := fs.Duration("time", 30*time.Minute, "stop after this long and say what was not asked")
 	post := fs.Bool("post", false, "try names of parameters in POST bodies as well; this may leave data behind")
 	probe := fs.Bool("probe", false, "send what shows known holes, some 2,700 requests a web server, for targets whose rules allow that; with -post also those that write")
+	sites := fs.Bool("sites", false, "with *.example.com: look at the front page of every name found, over https and http")
 	threads := fs.Int("threads", 40, "requests in flight")
 	ua := fs.String("ua", "", "User-Agent")
 	fs.Var(h, "H", "header `Name: value`, for every request; may be repeated")
@@ -92,7 +93,16 @@ func run(args []string, stdout, stderr io.Writer) error {
 	ctx, stop := context.WithTimeout(ctx, *limit)
 	defer stop()
 	if d, ok := strings.CutPrefix(target, "*."); ok {
-		return under(ctx, strings.ToLower(strings.TrimSuffix(d, ".")), stdout, stderr)
+		var look func(ctx context.Context, names []string, w io.Writer) int
+		if *sites {
+			c := web.NewClient(4, *rate, http.Header(h))
+			c.HTTP.Timeout = 10 * time.Second
+			c.HTTP.Transport.(*http.Transport).IdleConnTimeout = 2 * time.Second // thousands of hosts
+			look = func(ctx context.Context, names []string, w io.Writer) int {
+				return web.Sites(ctx, c, names, *threads, w)
+			}
+		}
+		return under(ctx, strings.ToLower(strings.TrimSuffix(d, ".")), look, stdout, stderr)
 	}
 	c := web.NewClient(*threads, *rate, http.Header(h))
 	if _, err := netip.ParsePrefix(target); err == nil || net.ParseIP(target) != nil {
@@ -188,13 +198,14 @@ func (l *locked) Write(p []byte) (int, error) {
 }
 
 // under finds the names under a domain.
-func under(ctx context.Context, domain string, stdout, stderr io.Writer) error {
+func under(ctx context.Context, domain string, look func(ctx context.Context, names []string, w io.Writer) int, stdout, stderr io.Writer) error {
 	d, err := names.NewDNS(names.Resolvers)
 	if err != nil {
 		return err
 	}
 	defer d.Close()
 	begin, n, leads := time.Now(), 0, 0
+	var there []string
 	var mu sync.Mutex
 	w := bufio.NewWriter(stdout)
 	line := func(v any) {
@@ -210,13 +221,18 @@ func under(ctx context.Context, domain string, stdout, stderr io.Writer) error {
 		defer mu.Unlock()
 		if f.Kind == "name" {
 			n++
+			there = append(there, f.Name)
 		} else {
 			leads++
 		}
 	}}
 	rules := r.Do(ctx)
+	found := map[string]int{"name": n, "lead": leads}
+	if look != nil {
+		found["site"] = look(ctx, there, &locked{w: flushing{w}})
+	}
 	secs := int(time.Since(begin).Seconds())
-	line(map[string]any{"kind": "run", "target": "*." + domain, "questions": d.Asked, "seconds": secs, "memory_mb": memory(), "found": map[string]int{"name": n, "lead": leads}, "rules": rules, "not_finished": r.Bad, "not_answered": r.Silent, "servers": d.Load()})
+	line(map[string]any{"kind": "run", "target": "*." + domain, "questions": d.Asked, "seconds": secs, "memory_mb": memory(), "found": found, "rules": rules, "not_finished": r.Bad, "not_answered": r.Silent, "servers": d.Load()})
 	fmt.Fprintf(stderr, "*.%s: %d names, %d leads; %d questions in %ds; names without an answer: %d; sources that did not finish: %d\n", domain, n, leads, d.Asked, secs, r.Silent, len(r.Bad))
 	return ctx.Err()
 }
