@@ -76,7 +76,7 @@ func facts(t *testing.T, h http.Handler, words []string) (map[string][]string, m
 	u, _ := url.Parse(srv.URL + "/")
 	var out bytes.Buffer
 	c := NewClient(8, 0, http.Header{})
-	r := &Run{Client: c, Sink: NewSink(&out), Guesses: map[string][]string{"word": words}, Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r := &Run{Client: c, Sink: NewSink(&out), Guesses: map[string][]string{"word": words}, Threads: 8, Pause: 5 * time.Millisecond, In: func(x *url.URL) bool { return x.Host == u.Host }}
 	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
 	defer stop()
 	rules := r.Do(ctx, u)
@@ -171,7 +171,8 @@ func TestResolve(t *testing.T) {
 
 // The root's names come before those of a directory. Beside pictures nothing
 // was ever found: names are not tried there, and they are counted as left. A
-// directory that also holds a page is not one of those.
+// directory that also holds a page is not one of those. The rate is set: a
+// target that answers faster is asked for more.
 func TestGuessesStartWhereTheyPay(t *testing.T) {
 	var asked []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
@@ -187,7 +188,7 @@ func TestGuessesStartWhereTheyPay(t *testing.T) {
 	}))
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL + "/")
-	r := &Run{Client: NewClient(1, 0, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"word": {"w1", "w2"}, "known": {"k1"}}, Threads: 1, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r := &Run{Client: NewClient(1, 500, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"word": {"w1", "w2"}, "known": {"k1"}}, Threads: 1, In: func(x *url.URL) bool { return x.Host == u.Host }}
 	rules := r.Do(context.Background(), u)
 	at := func(p string) int {
 		for i, x := range asked {
@@ -320,5 +321,53 @@ func TestAPageUnderAnyAddressBelowIt(t *testing.T) {
 		if strings.Count(u, "/") > 2 {
 			t.Errorf("%s is not there", u)
 		}
+	}
+}
+
+// A server that breaks, or starts to refuse, half way gives every name the
+// same answer: none of them is a route, and what was asked then is asked again.
+func TestATargetThatIsUnwellForAWhile(t *testing.T) {
+	var n atomic.Int64
+	var ill atomic.Bool
+	got, rules, _ := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if n.Add(1) == 40 {
+			ill.Store(true)
+			time.AfterFunc(100*time.Millisecond, func() { ill.Store(false) })
+		}
+		switch {
+		case ill.Load():
+			w.WriteHeader(502)
+			fmt.Fprint(w, "bad gateway")
+		case q.URL.Path == "/" || q.URL.Path == "/w30" || q.URL.Path == "/w31" || q.URL.Path == "/w59":
+			fmt.Fprint(w, "here is ", q.URL.Path)
+		default:
+			w.WriteHeader(404)
+		}
+	}), func() (w []string) {
+		for i := range 60 {
+			w = append(w, fmt.Sprintf("w%d", i))
+		}
+		return
+	}())
+	if want := []string{"/", "/w30", "/w31", "/w59"}; !slices.Equal(got["route"], want) {
+		t.Errorf("%v, want %v; %v", got["route"], want, rules)
+	}
+}
+
+func TestATargetThatShutsItsDoor(t *testing.T) {
+	var n atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if n.Add(1) > 20 {
+			w.WriteHeader(403)
+		} else if q.URL.Path != "/" {
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/")
+	r := &Run{Client: NewClient(4, 0, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"word": strings.Fields(strings.Repeat("w ", 200))}, Threads: 4, Pause: time.Millisecond, In: func(*url.URL) bool { return true }}
+	r.Do(context.Background(), u)
+	if r.Stopped != "the target stopped answering, or refuses every name" {
+		t.Errorf("%q", r.Stopped)
 	}
 }

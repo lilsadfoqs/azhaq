@@ -97,6 +97,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 		left += t.Left
 	}
 	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "found": sink.N, "rules": rules, "not_asked": left}
+	if r.Stopped != "" {
+		sum["stopped"] = r.Stopped
+		fmt.Fprintln(stderr, "stopped early:", r.Stopped)
+	}
 	b, _ := json.Marshal(sum)
 	fmt.Fprintf(w, "%s\n", b)
 	if err := w.Flush(); err != nil {

@@ -65,6 +65,8 @@ const (
 	// counted. Those at the root are all tried. Both are choices.
 	worth  = 50000
 	minute = 60.0
+	// How long to wait for a target that stopped answering. A choice.
+	patience = 5 * time.Minute
 )
 
 var (
@@ -74,9 +76,10 @@ var (
 )
 
 type ask struct {
-	u    *url.URL
-	rule string
-	from string
+	u     *url.URL
+	rule  string
+	from  string
+	tries int // times it was put back because the target was unwell
 }
 
 // A group is a set of asks that are expected to pay alike.
@@ -104,6 +107,8 @@ type Run struct {
 	Guesses map[string][]string
 	Threads int
 	In      func(*url.URL) bool // what belongs to the target
+	Pause   time.Duration       // before a target that is unwell is asked again; 0: a second
+	Stopped string              // why the run ended before its time
 
 	mu     sync.Mutex
 	cond   *sync.Cond
@@ -121,7 +126,9 @@ type Run struct {
 	floor  float64
 	busy   int
 	over   bool
+	sick   bool // it gives every name one refusal, or no answer
 	beside map[string]*sibling
+	first  sibling // made-up names at the root, before anything else
 }
 
 type sibling struct {
@@ -135,6 +142,9 @@ type sibling struct {
 func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 	r.cond, r.begin, r.floor = sync.NewCond(&r.mu), time.Now(), 1.0/worth
 	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*tally{}, map[string]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]bool{}
+	root := *start[0]
+	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
+	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	r.mu.Lock()
 	for _, u := range start {
 		for _, p := range []string{"", "/", "/robots.txt", "/sitemap.xml"} {
@@ -142,7 +152,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]tally {
 			if p != "" {
 				v.Path, v.RawPath, v.RawQuery = p, "", ""
 			}
-			r.push(ask{&v, "start", ""})
+			r.push(ask{u: &v, rule: "start"})
 		}
 		r.dirs(u, true)
 	}
@@ -180,6 +190,10 @@ func (r *Run) work(ctx context.Context) {
 				r.mu.Unlock()
 				return
 			}
+			if r.sick {
+				r.cond.Wait()
+				continue
+			}
 			if g = r.best(); g != nil {
 				a = r.take(g)
 				break
@@ -201,7 +215,7 @@ func (r *Run) work(ctx context.Context) {
 			g.paid++
 			t.Paid++
 			g.dry = 0
-		} else {
+		} else if g.rule != "again" {
 			g.dry++
 		}
 		r.cond.Broadcast()
@@ -265,7 +279,7 @@ func (r *Run) take(g *group) (a ask) {
 		u := *g.dir
 		u.Path, u.RawPath = g.dir.Path+strings.TrimPrefix(g.names[g.next], "/"), ""
 		g.next++
-		a = ask{&u, g.rule, g.dir.String()}
+		a = ask{u: &u, rule: g.rule, from: g.dir.String()}
 		r.seen[address(&u)] = true
 	} else {
 		a, g.asks = g.asks[0], g.asks[1:]
@@ -319,7 +333,7 @@ func (r *Run) dirs(u *url.URL, real bool) {
 		}
 		bare := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimSuffix(p, "/")}
 		if p != u.Path {
-			r.push(ask{bare, "parent", u.String()})
+			r.push(ask{u: bare, rule: "parent", from: u.String()})
 		}
 		p = bare.Path
 	}
@@ -377,15 +391,30 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	a := r.Client.Get(ctx, q.u)
 	real := r.real(ctx, a)
 	guess := q.rule == "parent" || before[q.rule].Asked > 0
+	if a.Status == 0 || real && refuses(a) {
+		if r.unwell(ctx, q, a.Status != 0) {
+			return false
+		}
+		// It may have been unwell a moment ago.
+		if r.Client.Get(ctx, q.u).Status != a.Status && r.unwell(ctx, q, false) {
+			return false
+		}
+	}
+	if real && guess && a.like(r.Client.Get(ctx, r.madeUp(a.URL)), 0) {
+		return false // what a made-up name got at first is not all it can get
+	}
 	if real && guess {
 		again := r.Client.Get(ctx, q.u) // a guess has to answer twice
+		if refuses(again) && again.Status != a.Status && r.unwell(ctx, q, false) {
+			return false
+		}
 		real = again.Status == a.Status && again.goes() == a.goes() && !r.anywhere(ctx, a)
 	}
 	if !real && q.rule == "parent" && !strings.HasSuffix(q.u.Path, "/") && a.Status != 0 {
 		v := *q.u
 		v.Path, v.RawPath = v.Path+"/", ""
 		r.mu.Lock()
-		r.push(ask{&v, "parent", q.from})
+		r.push(ask{u: &v, rule: "parent", from: q.from})
 		r.mu.Unlock()
 	}
 	if a.Status == 0 || guess && !real {
@@ -432,7 +461,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		if s := shape(u); !r.shapes[s] {
 			r.shapes[s], fresh = true, true
 		}
-		r.push(ask{u, l.Rule, f.URL})
+		r.push(ask{u: u, rule: l.Rule, from: f.URL})
 		r.dirs(u, false)
 	}
 	if guess {
@@ -484,6 +513,103 @@ func (r *Run) params(u *url.URL, l Lead, from string) {
 	r.Sink.Add(m+" "+Route(u)+" "+strings.Join(names, ","), Fact{Kind: "param", URL: v.String(), Method: m, Params: names, Rule: l.Rule, From: from})
 }
 
+// unwell puts an ask back, to be made again when the target is well. With
+// sure, an answer of a target that is well stands, and unwell is false.
+func (r *Run) unwell(ctx context.Context, q ask, sure bool) bool {
+	if ctx.Err() != nil {
+		return !sure
+	}
+	well := r.well(ctx)
+	if well && sure {
+		return false
+	}
+	if q.tries++; well {
+		q.tries++ // it is this address that says nothing, or now this, now that
+	} else {
+		r.rest(ctx)
+	}
+	if q.tries < 4 {
+		r.mu.Lock()
+		g := r.group("again", "")
+		g.asks = append(g.asks, q)
+		r.stale = 0
+		r.mu.Unlock()
+	}
+	return true
+}
+
+// refuses: an answer that a server, or one before it, gives to anything when
+// it is unwell or has had enough.
+func refuses(a *Answer) bool {
+	return a.Status == 0 || a.Status == 403 || a.Status == 429 || a.Status >= 500
+}
+
+// well: a made-up name is not refused, or it always was.
+func (r *Run) well(ctx context.Context) bool {
+	now := r.Client.Get(ctx, r.madeUp(r.first.a.URL))
+	return !refuses(now) || now.Status == r.first.a.Status || now.Status == r.first.b.Status
+}
+
+// rest holds the run until the target is well again, or for good.
+func (r *Run) rest(ctx context.Context) {
+	r.mu.Lock()
+	if r.sick {
+		for r.sick {
+			r.cond.Wait()
+		}
+		r.mu.Unlock()
+		return
+	}
+	r.sick = true
+	r.mu.Unlock()
+	begin, wait, well := time.Now(), r.Pause, false
+	if wait == 0 {
+		wait = time.Second
+	}
+	for limit := min(300*wait, patience); !well && ctx.Err() == nil && time.Since(begin) < limit; wait = min(2*wait, 30*time.Second) {
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+		}
+		well = r.well(ctx)
+	}
+	r.mu.Lock()
+	r.sick = false
+	if !well && ctx.Err() == nil {
+		r.over, r.Stopped = true, "the target stopped answering, or refuses every name"
+	}
+	r.cond.Broadcast()
+	r.mu.Unlock()
+}
+
+// madeUp is an address that is not there, in the same directory and of the
+// same kind as u.
+func (r *Run) madeUp(u *url.URL) *url.URL {
+	dir, odd, ext, dot, slash := kind(u)
+	n := letters(12) + odd + ext
+	if dot {
+		n = "." + n
+	}
+	if slash {
+		n += "/"
+	}
+	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: dir + n}
+}
+
+// kind is what a server may look at in a name without knowing it.
+func kind(u *url.URL) (dir, odd, ext string, dot, slash bool) {
+	p, slash := strings.CutSuffix(u.Path, "/")
+	dir, name := path.Split(p)
+	if dir == "" {
+		dir = "/"
+	}
+	dot, ext = strings.HasPrefix(name, "."), path.Ext(strings.TrimPrefix(name, "."))
+	if len(ext) > 6 {
+		ext = ""
+	}
+	return dir, reOdd.FindString(name), ext, dot, slash
+}
+
 // real says whether an answer is the address's own: there is one, and it is
 // not what two made-up names beside it get.
 func (r *Run) real(ctx context.Context, a *Answer) bool {
@@ -494,23 +620,8 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 	if a.URL.Path == "/" {
 		return true
 	}
-	p, slash := strings.CutSuffix(a.URL.Path, "/")
-	dir, name := path.Split(p)
-	dot, ext := strings.HasPrefix(name, "."), path.Ext(strings.TrimPrefix(name, "."))
-	if len(ext) > 6 {
-		ext = ""
-	}
-	odd := reOdd.FindString(name) // a server may refuse any name with such a character
-	made := func() *Answer {
-		n := letters(12) + odd + ext
-		if dot {
-			n = "." + n
-		}
-		if slash {
-			n += "/"
-		}
-		return r.Client.Get(ctx, &url.URL{Scheme: a.URL.Scheme, Host: a.URL.Host, Path: dir + n})
-	}
+	dir, odd, ext, dot, slash := kind(a.URL)
+	made := func() *Answer { return r.Client.Get(ctx, r.madeUp(a.URL)) }
 	key := a.URL.Host + dir + "|" + ext + "|" + odd
 	if dot {
 		key += "|dot"
@@ -518,7 +629,7 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 	if slash {
 		key += "|slash"
 	}
-	return !r.same(a, key, made) && ctx.Err() == nil
+	return !r.same(ctx, a, key, made) && ctx.Err() == nil
 }
 
 // anywhere says whether a name gets this answer in directories that are not
@@ -532,13 +643,13 @@ func (r *Run) anywhere(ctx context.Context, a *Answer) bool {
 	if slash {
 		name += "/"
 	}
-	return r.same(a, a.URL.Host+"|anywhere|"+name, func() *Answer {
+	return r.same(ctx, a, a.URL.Host+"|anywhere|"+name, func() *Answer {
 		return r.Client.Get(ctx, &url.URL{Scheme: a.URL.Scheme, Host: a.URL.Host, Path: "/" + letters(12) + "/" + name})
 	})
 }
 
 // same compares an answer with two made-up ones, asked once for each key.
-func (r *Run) same(a *Answer, key string, made func() *Answer) bool {
+func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answer) bool {
 	r.mu.Lock()
 	s := r.beside[key]
 	if s == nil {
@@ -548,6 +659,10 @@ func (r *Run) same(a *Answer, key string, made func() *Answer) bool {
 	r.mu.Unlock()
 	s.once.Do(func() {
 		s.a, s.b = made(), made()
+		for try := 0; try < 3 && (refuses(s.a) || refuses(s.b)) && !r.well(ctx); try++ {
+			r.rest(ctx)
+			s.a, s.b = made(), made()
+		}
 		s.drift = apart(s.a, s.b)
 	})
 	return a.like(s.a, s.drift) || a.like(s.b, s.drift)
