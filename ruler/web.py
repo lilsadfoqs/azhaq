@@ -4,13 +4,12 @@
 It answers one question: after azhaq ran once, which confirmed routes do the
 other tools still have that azhaq does not?
 
-  web.py freeze SITES PANEL        pool.json + verified.json of each site -> PANEL (one JSON file)
+  web.py raw SITES DIR             pool.json of each site -> DIR/web-SITE.json, all its tools reported, not yet asked
   web.py pool DIR URL PANEL        what the tools of tools.sh found under DIR, asked again -> PANEL
   web.py whole PANEL               exit 1 when it cannot be used (a blind tool, a made-up route, under 5 routes)
   web.py count PANEL FACTS VERIFIED NAME   counts of one application, and nothing else, as JSON
   web.py verify URL FACTS OUT [PANEL]   asks every route azhaq reported, made-up ones, and those of PANEL
-  web.py score PANEL RUNS          RUNS/<site>/{facts.jsonl,verified.json} against PANEL
-  web.py score PANEL --tool NAME   the same for a tool that is already in PANEL
+  web.py score PANELS RUNS [TOOL]  RUNS/<site>/verified.json against PANELS/web-*.json; TOOL reads one of the panel
 
 A route is host:port/path without its query. "/a", "/a/" and "//a" are one
 route; static files are not routes. A route is confirmed when it answers twice
@@ -52,24 +51,19 @@ def of_url(url):
     return norm("%s:%d%s" % (s.hostname, s.port or (443 if s.scheme == "https" else 80), s.path or "/"))
 
 
-def freeze(src, dst):
-    panel = {}
+def raw(src, dst):
     for f in sorted(glob.glob(os.path.join(src, "*", "out", "pool.json"))):
         with open(f) as h:
-            pool = json.load(h)
-        with open(os.path.join(os.path.dirname(f), "verified.json")) as h:
-            seen = json.load(h)["routes"]
-        ok = {}
-        for r, x in seen.items():
-            if x["confirmed"] and norm(r):
-                ok.setdefault(norm(r), x["status"])
-        if not ok:
-            continue
-        tools = {t: sorted({norm(r) for r in x["routes"]} & set(ok)) for t, x in pool["tools"].items()}
-        panel[pool["site"]] = {"routes": ok, "tools": tools, "seconds": {t: x["measure"].get("seconds") for t, x in pool["tools"].items()}}
-    with open(dst, "w") as h:
-        json.dump(panel, h, indent=1, sort_keys=True)
-    print("sites %d, confirmed routes %d" % (len(panel), sum(len(x["routes"]) for x in panel.values())))
+            j = json.load(h)
+        urls, tools = {}, {}
+        for t, x in j["tools"].items():
+            tools[t] = sorted({norm(r) for r in x["routes"] if norm(r)})
+            for r, u in x["full"].items():
+                if norm(r):
+                    urls.setdefault(norm(r), u.split("?")[0])
+        with open(os.path.join(dst, "web-%s.json" % j["site"].replace(":", "_")), "w") as h:
+            json.dump({j["site"]: {"routes": urls, "urls": urls, "tools": tools, "seconds": {t: x["measure"].get("seconds") or 0 for t, x in j["tools"].items()}}}, h)
+        print(j["site"], len(urls))
 
 
 class Asker:
@@ -163,8 +157,9 @@ def verify(url, facts, out, panel=None, rate=RATE):
     urls = {}
     if panel:  # what the others found is asked on the same day by the same rules
         with open(panel) as h:
-            for r in next(iter(json.load(h).values()))["routes"]:
-                urls[r] = url.split("://")[0] + "://" + r
+            p = next(iter(json.load(h).values()))
+        for r in p["routes"]:
+            urls[r] = p.get("urls", {}).get(r) or url.split("://")[0] + "://" + r
         theirs = set(urls)
     mine = set()
     with open(facts) as h:
@@ -212,7 +207,7 @@ def pool(src, url, dst):
         lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, u), fakes(ask, url, urls.values(), 8)))
     ok = {r: x["status"] for r, x in res.items() if x["confirmed"]}
     with open(dst, "w") as h:
-        json.dump({site: {"routes": ok, "tools": {t: sorted(x & set(ok)) for t, x in tools.items()}, "seconds": took, "made_up_confirmed": lies}}, h, indent=1, sort_keys=True)
+        json.dump({site: {"routes": ok, "urls": {r: urls[r] for r in ok}, "tools": {t: sorted(x & set(ok)) for t, x in tools.items()}, "seconds": took, "made_up_confirmed": lies}}, h, indent=1, sort_keys=True)
     print("confirmed %d of %d; made-up routes confirmed %d of 40; by tool %s; seconds %s" % (len(ok), len(res), lies, {t: len(x & set(ok)) for t, x in tools.items()}, took))
 
 
@@ -249,39 +244,39 @@ def cause(route, have):
     return "other"
 
 
-def score(panel, runs=None, tool=None):
-    with open(panel) as h:
-        panel = json.load(h)
+def score(panels, runs, tool=None):
+    """Reads a run against what the other tools had, both asked by the ruler
+    in that run. With TOOL, reads that tool of the panel instead of azhaq."""
     rows, left, by_tool, wrong, bad = [], collections.Counter(), collections.Counter(), 0, []
-    for site, p in sorted(panel.items()):
-        others = {t: set(r) for t, r in p["tools"].items() if not t.startswith("azhaq")}
+    for f in sorted(glob.glob(os.path.join(panels, "web-*.json"))):
+        with open(f) as h:
+            (site, p), = json.load(h).items()
+        f = os.path.join(runs, site.replace(":", "_"), "verified.json")
+        if not os.path.exists(f):
+            bad.append(site + " (no run)")
+            continue
+        with open(f) as h:
+            v = json.load(h)
+        if v["made_up_confirmed"]:
+            bad.append("%s (%d made-up routes confirmed)" % (site, v["made_up_confirmed"]))
+            continue
+        ok = {r for r, x in v["panel"].items() if x["confirmed"]}
+        others = {t: set(r) & ok for t, r in p["tools"].items() if not t.startswith("azhaq")}
         ref = set().union(*others.values())
-        if tool:
-            mine, reported = set(p["tools"].get(tool, [])), None
-        else:
-            f = os.path.join(runs, site.replace(":", "_"), "verified.json")
-            if not os.path.exists(f):
-                bad.append(site + " (no run)")
-                continue
-            with open(f) as h:
-                v = json.load(h)
-            if v["made_up_confirmed"]:
-                bad.append("%s (%d made-up routes confirmed)" % (site, v["made_up_confirmed"]))
-                continue
-            reported = len(v["routes"])
-            # A route the panel confirmed on its day counts when azhaq reports it, even if it is gone today.
-            mine = {r for r, x in v["routes"].items() if x["confirmed"] or r in p["routes"]}
-            wrong += reported - len(mine)
-        miss = ref - mine
-        for r in miss:
+        if not ref:
+            continue
+        said = set(p["tools"][tool]) if tool else set(v["routes"])
+        mine = said & ok if tool else {r for r, x in v["routes"].items() if x["confirmed"]}
+        wrong += len(said - mine)
+        for r in ref - mine:
             left[cause(r, mine)] += 1
             for t, x in others.items():
                 by_tool[t] += r in x
-        rows.append((site, len(ref), len(ref & mine), len(miss), len(mine - ref)))
-        print("%-38s others have %4d  azhaq has %4d (%3d%%)  still missing %3d  azhaq adds %4d" % (site[:38], len(ref), len(ref & mine), 100 * len(ref & mine) // max(1, len(ref)), len(miss), len(mine - ref)))
+        rows.append((site, len(ref), len(ref & mine), len(ref - mine), len(mine - ref)))
+        print("%-38s others have %4d  %s has %4d (%3d%%)  still missing %3d  adds %4d" % (site[:38], len(ref), tool or "azhaq", len(ref & mine), 100 * len(ref & mine) // len(ref), len(ref - mine), len(mine - ref)))
     ref, hit = sum(r[1] for r in rows), sum(r[2] for r in rows)
-    print("ALL    missing %d of %d; azhaq has %.1f%%; mean over sites %.1f%%; sites with nothing missing %d of %d; azhaq adds %d; reported but wrong %d" % (
-        ref - hit, ref, 100 * hit / max(1, ref), sum(100 * r[2] / max(1, r[1]) for r in rows) / max(1, len(rows)), sum(r[3] == 0 for r in rows), len(rows), sum(r[4] for r in rows), wrong))
+    print("ALL    missing %d of %d; has %.1f%%; mean over sites %.1f%%; sites with nothing missing %d of %d; adds %d; reported but not confirmed %d" % (
+        ref - hit, ref, 100 * hit / max(1, ref), sum(100 * r[2] / r[1] for r in rows) / max(1, len(rows)), sum(r[3] == 0 for r in rows), len(rows), sum(r[4] for r in rows), wrong))
     print("missing, by cause", dict(left.most_common()), "| by tool that has it", dict(by_tool.most_common()))
     if bad:
         print("NOT READ:", "; ".join(bad))
@@ -289,19 +284,10 @@ def score(panel, runs=None, tool=None):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if a[:1] == ["freeze"]:
-        freeze(a[1], a[2])
-    elif a[:1] == ["pool"]:
-        pool(a[1], a[2], a[3])
-    elif a[:1] == ["whole"]:
+    jobs = {"raw": raw, "pool": pool, "verify": verify, "count": count, "score": score}
+    if a[:1] == ["whole"]:
         sys.exit(0 if whole(a[1]) else 1)
-    elif a[:1] == ["count"]:
-        count(*a[1:5])
-    elif a[:1] == ["verify"]:
-        verify(*a[1:5])
-    elif a[:1] == ["score"] and a[2] == "--tool":
-        score(a[1], tool=a[3])
-    elif a[:1] == ["score"]:
-        score(a[1], runs=a[2])
+    if a[:1] and a[0] in jobs:
+        jobs[a[0]](*a[1:])
     else:
         sys.exit(__doc__)

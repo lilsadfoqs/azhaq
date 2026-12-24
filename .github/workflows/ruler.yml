@@ -66,7 +66,14 @@ jobs:
           /usr/bin/time -v ./azhaq "${{ matrix.site }}" -rate 10 -time 20m -ua "Mozilla/5.0 (compatible; recon-comparison; +https://github.com/lilsadfoqs/azhaq)" > out/facts.jsonl 2> out/err || true
           tail -30 out/err | grep -E 'routes|not asked|Maximum resident' || true
       - name: ask again
-        run: python3 -I ruler/web.py verify "${{ matrix.site }}" out/facts.jsonl out/verified.json
+        env:
+          CODEX_AUTH_KEY: ${{ secrets.CODEX_AUTH_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=$(echo "${{ matrix.site }}" | sed 's|.*://||; s|/$||; s|:|_|')
+          gh api "repos/$GITHUB_REPOSITORY/contents/ruler-panel/web-$name.age?ref=ruler-results" -H "Accept: application/vnd.github.raw" |
+            age -d -i <(printf '%s\n' "$CODEX_AUTH_KEY") > "$RUNNER_TEMP/panel.json"
+          python3 -I ruler/web.py verify "${{ matrix.site }}" out/facts.jsonl out/verified.json "$RUNNER_TEMP/panel.json"
       - name: publish
         if: always()
         env:
