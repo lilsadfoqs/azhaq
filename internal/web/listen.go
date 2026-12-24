@@ -43,6 +43,7 @@ type hearing struct {
 	drift  int             // words that change by themselves
 	common map[string]bool // numbers and words that all of them have
 	size   int             // names it takes at once
+	bare   []byte          // the page without a question
 	echo   bool            // it repeats the values of names it does not know
 }
 
@@ -96,7 +97,8 @@ func (r *Run) send(ctx context.Context, h *hearing, names []string, value func(s
 		var is []string
 		for _, n := range names {
 			pair := url.QueryEscape(n) + "=" + url.QueryEscape(q.Get(n))
-			if !bytes.Contains(s.Body, []byte(pair)) {
+			// initial-scale=1 is no answer to scale=1.
+			if !bytes.Contains(s.Body, []byte(pair)) || bytes.Contains(h.bare, []byte(pair)) {
 				continue
 			}
 			for _, before := range []string{"&amp;", "&#38;", "&#038;", "&", "?", ""} {
@@ -239,7 +241,7 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 	}()
 	bare := r.send(ctx, &hearing{method: method, u: u}, nil, word)
 	for _, value := range []func(string) string{word, one} {
-		h := &hearing{method: method, u: u, size: together, still: true}
+		h := &hearing{method: method, u: u, size: together, still: true, bare: bare.Body}
 		var a, b, c sent
 		for {
 			plain := r.send(ctx, h, madeUpNames(1), value)

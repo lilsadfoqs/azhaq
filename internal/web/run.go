@@ -110,6 +110,7 @@ var (
 	reStatic = regexp.MustCompile(`(?i)\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3)$`)
 	reOdd    = regexp.MustCompile(`[^\w.~-]`)
 	reNumber = regexp.MustCompile(`[0-9a-fA-F]{8,}|\d+`)
+	digits   = regexp.MustCompile(`^\d+$`)
 )
 
 type ask struct {
@@ -750,8 +751,8 @@ func links(a *Answer, leads []Lead) [32]byte {
 
 func (r *Run) params(u *url.URL, l Lead, from string) {
 	names := append([]string(nil), l.Params...)
-	for k := range u.Query() {
-		if k != "" {
+	for k, v := range u.Query() {
+		if k != "" && !(v[0] == "" && digits.MatchString(k)) { // ?1734 is the number of a version
 			names = append(names, k)
 		}
 	}

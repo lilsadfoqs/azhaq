@@ -888,7 +888,7 @@ func TestExact(t *testing.T) {
 
 // A name that is only heard beside another is told with it.
 func TestListenBesideAnotherName(t *testing.T) {
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+	got := listening(t, func(w http.ResponseWriter, q *http.Request) {
 		switch v := q.URL.Query(); {
 		case q.URL.Path != "/":
 			w.WriteHeader(404)
@@ -899,13 +899,34 @@ func TestListenBesideAnotherName(t *testing.T) {
 		default:
 			fmt.Fprint(w, "<title>list</title> of things")
 		}
-	}))
+	}, "debug")
+	if !strings.Contains(got, `/?page=list","method":"GET","params":["debug"]`) {
+		t.Error(got)
+	}
+}
+
+// listening is what a run with these names writes.
+func listening(t *testing.T, h http.HandlerFunc, names ...string) string {
+	t.Helper()
+	s := httptest.NewServer(h)
 	defer s.Close()
 	u, _ := url.Parse(s.URL + "/")
 	var b bytes.Buffer
-	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: append(madeUpNames(300), "debug"), In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: append(madeUpNames(300), names...), In: func(x *url.URL) bool { return x.Host == u.Host }}
 	r.Do(context.Background(), u)
-	if !strings.Contains(b.String(), `/?page=list","method":"GET","params":["debug"]`) {
-		t.Error(b.String())
+	return b.String()
+}
+
+// A page may hold what looks like the question, asked or not.
+func TestListenToAPageWithPairsOfItsOwn(t *testing.T) {
+	got := listening(t, func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path != "/" {
+			w.WriteHeader(404)
+			return
+		}
+		fmt.Fprint(w, `<meta name="viewport" content="width=device-width, initial-scale=1"><a href="/?1">a</a><a href="/?17364">b</a>`)
+	}, "scale", "le", "e")
+	if strings.Contains(got, `"param"`) {
+		t.Error(got)
 	}
 }
