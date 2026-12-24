@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
@@ -206,6 +207,13 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	left := 0
+	// What each web server took: the longest may be the one to leave out.
+	type taken struct {
+		URL     string               `json:"url"`
+		Seconds int                  `json:"seconds"`
+		Rules   map[string]web.Tally `json:"rules"`
+	}
+	webs := []taken{}
 	teller := hosts.NewTeller()
 	teller.Known = func(kind, said string) (string, string) {
 		for _, f := range prints.Load().Voice(kind, said) {
@@ -218,18 +226,22 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 		Web: func(ctx context.Context, u *url.URL) {
 			sink := web.NewSink(w)
 			x := &web.Run{Client: c, Sink: sink, Prints: prints.Load(), Probes: probes(probe), Post: post, Guesses: web.ByPrints(), Threads: threads, In: inside(u)}
-			for _, t := range x.Do(ctx, u) {
-				mu.Lock()
+			start := time.Now()
+			rules := x.Do(ctx, u)
+			mu.Lock()
+			webs = append(webs, taken{u.String(), int(time.Since(start).Seconds()), rules})
+			for _, t := range rules {
 				left += t.Left
-				mu.Unlock()
 			}
+			mu.Unlock()
 			for k, n := range sink.N {
 				count(k, n)
 			}
 		}}
 	sum := r.Do(ctx, all)
 	secs := int(time.Since(begin).Seconds())
-	if err := enc.Encode(map[string]any{"kind": "run", "target": target, "machines": sum.Machines, "quiet": sum.Quiet, "calls": sum.Calls, "requests": c.Asked, "seconds": secs, "memory_mb": memory(), "found": found, "ports_not_called": sum.NotAsked, "not_asked": left}); err != nil {
+	slices.SortFunc(webs, func(a, b taken) int { return cmp.Compare(b.Seconds, a.Seconds) })
+	if err := enc.Encode(map[string]any{"kind": "run", "target": target, "machines": sum.Machines, "quiet": sum.Quiet, "calls": sum.Calls, "requests": c.Asked, "seconds": secs, "memory_mb": memory(), "found": found, "ports_not_called": sum.NotAsked, "not_asked": left, "webs": webs}); err != nil {
 		return err
 	}
 	fmt.Fprintf(stderr, "%s: %d machines (%d addresses quiet), %d open ports, %d products, %d routes; %d calls and %d requests in %ds; not called: %d, not asked: %d\n", target, sum.Machines, sum.Quiet, found["port"], found["product"], found["route"], sum.Calls, c.Asked, secs, sum.NotAsked, left)

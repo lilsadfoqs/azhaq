@@ -6,7 +6,7 @@ The only recon tool you need. This branch is a new start; it finds the names und
     azhaq 192.0.2.0/24            machines, all their ports, products and versions
     azhaq https://example.com     the routes and parameters of one web server
 
-Every fact is one line of JSON on standard output, with the command that shows it again. The last line, `run`, says what was asked, what each rule found, and what was left out: `not_asked` are addresses the time did not reach, `listened` what became of the pages asked for parameters, and `names_unheard` how many names could not be told apart there, by the reason.
+Every fact is one line of JSON on standard output, with the command that shows it again. The last line, `run`, says what was asked, what each rule found, and what was left out: `not_asked` are addresses the time did not reach, `listened` what became of the pages asked for parameters, and `names_unheard` how many names could not be told apart there, by the reason. A run over machines ends with `webs`, what each web server took, the longest first.
 
 | `kind` | What it says |
 |---|---|

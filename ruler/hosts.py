@@ -280,6 +280,18 @@ def how_missing(left, truth, heard, said):
     return dict(c)
 
 
+def slow(facts):
+    """What the five slowest web servers took, without saying which: seconds,
+    requests, and the rules that took most."""
+    with open(facts) as f:
+        run = json.loads(f.readlines()[-1])
+    out = []
+    for w in (run.get("webs") or [])[:5]:
+        r = sorted(((x.get("requests", 0), k, x.get("asked", 0), x.get("left", 0)) for k, x in (w.get("rules") or {}).items()), reverse=True)
+        out.append([w["seconds"], sum(x[0] for x in r), ["%s: %d requests, %d left" % (k, n, left) for n, k, _, left in r[:3]]])
+    return out
+
+
 def count(src, facts, truth, name=""):
     with open(src) as f:
         tools = json.load(f)
@@ -314,6 +326,7 @@ def count(src, facts, truth, name=""):
                       "named": [len(us["named"] & ref["named"]), len(ref["named"])], "machines": sum(x["main"] for x in truth.values()), "named_adds": len(us["named"] - ref["named"]),
                       "versions": [len(has), len(ref["versions"])], "versions_adds": len(more),
                       "false": [us["ports_false"], us["versions_false"]], "false_others": [max(o[k] for o in others.values()) for k in ("ports_false", "versions_false")],
+                      "slow": slow(facts),
                       "missing_how": how_missing(left, truth, heard, mine["said"]),
                       "missing_by_tool": {t: sum(len(left[k] & o[k]) for k in left) for t, o in others.items()}}))
     return left
