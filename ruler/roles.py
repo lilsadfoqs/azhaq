@@ -286,6 +286,25 @@ def verdict(high, other, frame):
     return "own" if mine or theirs else "same"
 
 
+def sign(high, other, frame):
+    """How two pages differ, without a word of them."""
+    h, x = high[0], other[0]
+    if h[0] != x[0] or h[1] != x[1]:
+        return "status or location"
+    apart = ((h[4] & high[1][4]) - x[4] - other[1][4] - frame) | ((x[4] & other[1][4]) - h[4] - high[1][4] - frame)
+    if not apart:
+        return "nothing but the frame"
+    n = len(apart)
+    return "%s%s of %s words" % ("1-2" if n < 3 else "3-9" if n < 10 else "10-49" if n < 50 else "50 or more", ", all numbers" if all(re.fullmatch(r"[\d_]+", w) for w in apart) else "", "< 100" if len(h[4]) < 100 else "< 1000" if len(h[4]) < 1000 else "more")
+
+
+def looks(at, known):
+    """What an address is like, and what azhaq said of it."""
+    path, _, query = at.partition("?")
+    end = re.search(r"\.(\w{1,5})$", path)
+    return "%s; %s; %s, %d deep" % (known.get(path, "azhaq does not have it"), "query" if query else "no query", end[1].lower() if end and end[1].lower() in ("json", "html", "xml", "txt", "php", "js", "css", "svg", "atom", "rss", "git", "zip", "gz", "yaml", "md") else "other ending" if end else "no ending", min(path.rstrip("/").count("/"), 5))
+
+
 def frame_of(ask, app, url):
     """The words that set the two accounts apart on a page they get alike."""
     at = APPS[app].get("frame")
@@ -423,11 +442,13 @@ def verify(app, url, facts, panel_, out):
         got = {w: [ask(w, urls[at])] for w in (HIGH, LOW, NOBODY)}
         for w in got:
             got[w].append(ask(w, urls[at]))
+        by[at] = {w: sign(got[HIGH], got[w], frame) for w in (LOW, NOBODY)}
         return {w: verdict(got[HIGH], got[w], frame) for w in (LOW, NOBODY)}
+    by = {}
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         is_ = dict(zip(urls, ex.map(judge, urls)))
     with open(out, "w") as f:
-        json.dump({"is": is_, "alive": [before, signed()], "frame": sorted(frame)}, f, indent=1)
+        json.dump({"is": is_, "by": by, "alive": [before, signed()], "frame": sorted(frame)}, f, indent=1)
 
 
 def count(panel_, facts, verified, name):
@@ -451,9 +472,17 @@ def count(panel_, facts, verified, name):
             if is_[a][w] and is_[a][w] != x:
                 theirs["%s is %s, told %s" % (w, is_[a][w], x)] += 1
     missing = set(ref) - have
+    known, by_, compared = {}, v.get("by") or {}, {kind(a) for a in mine}
+    with open(facts) as f:
+        for line in f:
+            j = json.loads(line)
+            if j.get("kind") in ("route", "file", "client-route") and j.get("url"):
+                known.setdefault(web.of_url(j["url"]), "azhaq has it as a " + j["kind"])
+    signs = collections.Counter("told %s, is %s: %s" % (x, is_[a][w], (by_.get(a) or {}).get(w)) for a, (_, t, _) in mine.items() for w, x in t.items() if is_[a][w] and is_[a][w] != x)
+    unseen = collections.Counter(looks(ref[f], known) for f in missing if f[0] not in compared)
     why = collections.Counter("%s %s; %s" % (w, x, "told otherwise" if any(kind(a) == k and w in t for a, (_, t, _) in mine.items()) else "address not compared") for k, w, x in missing)
     by = lambda s: dict(collections.Counter("%s %s" % (w, x) for _, w, x in s))  # noqa: E731
-    print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why),
+    print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why), "wrong_signs": dict(signs.most_common(12)), "unseen": dict(unseen.most_common(14)), "compared": len(mine),
                       "facts": by(ref), "azhaq": by(have), "led": len(led), "led_missing": len(led - have),
                       "wrong": sum(wrong.values()), "wrong_why": dict(wrong.most_common(8)), "others_wrong": sum(theirs.values()), "others_wrong_why": dict(theirs.most_common(8)),
                       "alive": v["alive"], "frame": len(v["frame"]), "sessions": run.get("sessions"), "seconds": run.get("seconds"), "others_seconds": sum(p["seconds"].values()), "requests": run.get("requests")}))
