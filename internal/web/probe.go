@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lilsadfoqs/azhaq/internal/prints"
 )
@@ -25,7 +26,7 @@ func (r *Run) probes(start []*url.URL) {
 		if !r.Post {
 			p = p.Quiet()
 		}
-		if p != nil {
+		if p != nil && (r.Back != nil || !p.Calls()) {
 			all = append(all, p)
 		}
 	}
@@ -47,19 +48,61 @@ func (r *Run) probes(start []*url.URL) {
 }
 
 // probe asks what shows one known hole. It has to show twice, and not at an
-// address nobody has heard of: there it is no hole of that product.
-func (r *Run) probe(ctx context.Context, base *url.URL, p *prints.Probe) bool {
+// address nobody has heard of: there it is no hole of that product. One that
+// makes the target call is sent without waiting, and again if a call comes.
+func (r *Run) probe(ctx context.Context, base *url.URL, p *prints.Probe, called bool) bool {
 	port := map[string]string{"http": "80", "https": "443"}[base.Scheme]
 	dir := strings.TrimSuffix(base.Path, "/")
 	root := base.Scheme + "://" + base.Host
 	known := map[string]string{"BaseURL": root + dir, "RootURL": root, "Hostname": base.Host, "Host": base.Hostname(), "Port": cmp.Or(base.Port(), port), "Scheme": base.Scheme, "Path": dir}
+	calls, by := p.Calls(), ""
+	if calls && !called {
+		c, err := r.Back.wait(ctx, 2*time.Minute) // until a slow target has it
+		if err != nil {
+			return false
+		}
+		known["back"] = c.at
+		r.mu.Lock()
+		r.calls++
+		r.mu.Unlock()
+		defer func() {
+			go func() {
+				came := c.called(ctx)
+				c.close()
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				if r.calls--; came {
+					g := r.group("probe called", "")
+					g.asks = append(g.asks, ask{u: base, rule: "probe called", probe: p})
+					r.stale = 0
+				}
+				r.cond.Broadcast()
+			}()
+		}()
+	}
 	try := func(p *prints.Probe, back *strings.Replacer) (prints.Step, *Answer, bool) {
 		jar, _ := cookiejar.New(nil)
 		var last *Answer
+		var c *call
+		given := false
+		if calls && called {
+			var err error
+			if c, err = r.Back.wait(ctx, time.Minute); err != nil {
+				return prints.Step{}, nil, false
+			}
+			defer c.close()
+			known["back"] = c.at
+		}
 		s, ok := p.Fits(known, func(s prints.Step) *prints.Answer {
 			s.Path = dir + s.Path
 			a := r.Client.Step(ctx, base, s, jar)
 			took := map[string]string{"duration": strconv.Itoa(int(a.took.Seconds()))}
+			if c != nil {
+				given = given || strings.Contains(fmt.Sprint(s), c.at)
+				if given && c.called(ctx) {
+					by, took["interactsh_protocol"], took["interactsh_request"] = c.from, "called", string(c.said)
+				}
+			}
 			for n := 0; n < s.Follow && a.Status/100 == 3 && a.Location != ""; n++ {
 				to, err := base.Parse(a.Location)
 				if err != nil || r.In != nil && !r.In(to) {
@@ -105,11 +148,17 @@ func (r *Run) probe(ctx context.Context, base *url.URL, p *prints.Probe) bool {
 	if _, _, ok = try(p, nil); !ok {
 		return false
 	}
-	f := Fact{Kind: "hole", URL: root + dir + s.Path, Method: s.Method, Status: a.Status, Name: p.Name, Severity: p.Severity, CVE: p.CVE, Rule: p.ID, Check: curl(root+dir, s)}
+	f := Fact{Kind: "hole", URL: root + dir + s.Path, Method: s.Method, Status: a.Status, Name: p.Name, Severity: p.Severity, CVE: p.CVE, Rule: p.ID, Caller: by, Check: curl(root+dir, s)}
+	if port := strings.LastIndexByte(known["back"], ':'); by != "" && port >= 0 {
+		f.Check = "nc -lvk " + known["back"][port+1:] + " & " + f.Check
+	}
 	key := p.ID + " " + root + dir
 	if own {
 		if _, _, ok = try(other, back); ok {
-			f.CVE, f.Anywhere, key = nil, true, "anywhere "+root+dir+p.Sign()
+			f.Anywhere, key = true, "anywhere "+root+dir+p.Sign()
+			if !strings.Contains(fmt.Sprint(s), "${jndi:") { // only one library calls for that, wherever it is logged
+				f.CVE = nil
+			}
 		}
 	}
 	return r.Sink.Add(key, f)

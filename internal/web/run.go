@@ -74,6 +74,7 @@ var before = map[string]Tally{
 	"listen singly":      {Asked: 1000, Paid: 1}, // chosen: here an ask is a name
 	"listen more":        {Asked: 412, Paid: 14, Sent: 412 * 200},
 	"probe":              {Asked: 6000, Paid: 1}, // chosen: after what tells a product
+	"probe called":       {Asked: 1, Paid: 1},    // chosen: at once
 	"plugin":             {Asked: 100, Paid: 1},  // chosen: only asked of WordPress
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
@@ -162,6 +163,7 @@ type Run struct {
 	Probes   []*prints.Probe     // that show known holes; nil: do not
 	Names    []string            // of parameters, tried on each page; nil: do not
 	More     []string            // rarer ones, tried after everything else
+	Back     *Back               // where the target may call; nil: do not send what makes it
 	Post     bool                // try them in the body of a POST as well
 	Listened []string            // pages whose parameters were looked for, each with its method
 	Unheard  map[string]int      // names that were not, and why
@@ -187,6 +189,7 @@ type Run struct {
 	asked   int
 	floor   float64
 	busy    int
+	calls   int // ports that wait for the target to call
 	over    bool
 	sick    bool // it gives every name one refusal, or no answer
 	beside  map[string]*sibling
@@ -202,7 +205,7 @@ type Run struct {
 	there   map[string]bool     // routes that are there
 	told    map[string][]Fact   // parameters of routes that may not be
 	places  map[string]*url.URL // routes that are there, as they were asked first
-	linked  map[string]bool     // those that a page leads to
+	ways    *ways               // which page leads where; nil: not kept
 	alike   map[string]int      // of those, how many differ only in numbers, or only in values
 	role    *Role               // whose session to watch
 	read    map[string]page     // pages with links, and the start, as they were
@@ -238,7 +241,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	r.known, r.faces, r.forms, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
 	r.there, r.told = map[string]bool{}, map[string][]Fact{}
-	r.places, r.linked, r.alike = map[string]*url.URL{}, map[string]bool{}, map[string]int{}
+	r.places, r.alike = map[string]*url.URL{}, map[string]int{}
 	if r.role != nil {
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
@@ -253,6 +256,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 				v.Path, v.RawPath, v.RawQuery = p, "", ""
 			}
 			r.push(ask{u: &v, rule: "start"})
+			r.ways.add(nil, &v)
 		}
 		r.dirs(u, true)
 	}
@@ -300,6 +304,10 @@ func (r *Run) work(ctx context.Context) {
 				break
 			}
 			if r.busy == 0 {
+				if r.calls > 0 {
+					r.cond.Wait()
+					continue
+				}
 				if r.lookAgain() {
 					continue
 				}
@@ -369,7 +377,7 @@ func (r *Run) score(x *group) float64 {
 		limit = silent
 	case "listen singly":
 		limit = len(r.Names) + len(r.More) // all of them
-	case "probe":
+	case "probe", "probe called":
 		limit = len(r.Probes) + 1
 	}
 	if x.dir == nil && (len(x.asks) == 0 || x.dry >= limit) || x.dir != nil && x.next >= len(x.names) {
@@ -469,7 +477,9 @@ func (r *Run) group(rule, key string) *group {
 }
 
 // own: asks that are queued once, and not for what pages lead to.
-func own(rule string) bool { return rule == "probe" || strings.HasPrefix(rule, "listen") }
+func own(rule string) bool {
+	return strings.HasPrefix(rule, "probe") || strings.HasPrefix(rule, "listen")
+}
 
 // sweep lets go of groups that are not asked any more.
 func (r *Run) sweep() {
@@ -599,8 +609,8 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		return r.listen(ctx, q.u, q.name, r.More)
 	case "listen singly":
 		return r.single(ctx, q.h, q.name)
-	case "probe":
-		return r.probe(ctx, q.u, q.probe)
+	case "probe", "probe called":
+		return r.probe(ctx, q.u, q.probe, q.rule != "probe")
 	}
 	if r.Keep && !keeps(q.u) {
 		if before[q.rule].Asked == 0 {
@@ -684,7 +694,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		k := Route(a.URL)
 		r.there[k] = true
 		if f.Kind == "route" {
-			r.place(a.URL, !guess)
+			r.place(a.URL)
 		}
 		for _, p := range r.told[k] {
 			r.Sink.Add(p.Method+" "+k+" "+p.In+" "+strings.Join(p.Params, ","), p)
@@ -729,6 +739,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 			r.Sink.Add(u.Host, Fact{Kind: "host", URL: u.Scheme + "://" + u.Host, Rule: l.Rule, From: f.URL})
 			continue
 		}
+		r.ways.add(a.URL, u)
 		r.params(u, l, f.URL)
 		r.plugin(u, f.URL)
 		if s := shape(u); !r.shapes[s] {

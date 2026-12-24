@@ -12,13 +12,24 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // A shop with an administrator and a customer. The report of the first is not
 // locked for the second.
 func shop(over *atomic.Bool, asked *atomic.Value) http.Handler {
+	var other, turn atomic.Int64
 	return http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		who := ""
+		if q.URL.Path != "/shaky" {
+			other.Store(time.Now().UnixNano())
+		} else { // it fails now and then as long as other pages are asked for
+			if turn.Add(1)%2 == 0 && time.Since(time.Unix(0, other.Load())) < 100*time.Millisecond {
+				w.WriteHeader(500)
+			}
+			fmt.Fprint(w, "one page for all")
+			return
+		}
 		if c, err := q.Cookie("s"); err == nil && !over.Load() {
 			who = c.Value
 		}
@@ -32,11 +43,15 @@ func shop(over *atomic.Bool, asked *atomic.Value) http.Handler {
 				asked.Store(q.URL.String())
 			}
 		case p == "/" && who == "admin":
-			fmt.Fprint(w, `Good day admin <a href="/admin/users">u</a> <a href="/admin/report">r</a> <a href="/profile">p</a> <a href="/logout">out</a> <a href="/users/delete?id=3">x</a> <a href="/main?view=users&amp;csrf=1">m</a> <a href="/main?view=export">e</a> <a href="/main?view=item&amp;id=1">1</a> <a href="/main?view=item&amp;id=2">2</a> <a href="/main?view=item&amp;id=3">3</a> <a href="/main?view=item&amp;id=4">4</a>`)
+			fmt.Fprint(w, `Good day admin <a href="/admin/users">u</a> <a href="/admin/report">r</a> <a href="/profile">p</a> <a href="/shaky">s</a> <a href="/profile?tab=1">t</a> <a href="/logout">out</a> <a href="/users/delete?id=3">x</a> <a href="/main?view=users&amp;csrf=1">m</a> <a href="/main?view=export">e</a> <a href="/main?view=item&amp;id=1">1</a> <a href="/main?view=item&amp;id=2">2</a> <a href="/main?view=item&amp;id=3">3</a> <a href="/main?view=item&amp;id=4">4</a>`)
 		case p == "/" && who == "customer":
 			fmt.Fprint(w, `Good day customer <a href="/profile">p</a> <a href="/logout">out</a>`)
 		case p == "/":
 			fmt.Fprint(w, `Please <a href="/login">sign in</a>`)
+		case p == "/x": // nothing leads here
+			fmt.Fprint(w, `<a href="/x/list">the list of everything there is</a>`)
+		case p == "/x/list":
+			fmt.Fprint(w, "one and two and three")
 		case p == "/login":
 			fmt.Fprint(w, `<form method="post"><input name="user"></form>`)
 		case p == "/main" && q.URL.Query().Get("view") == "users" && who != "admin":
@@ -99,10 +114,16 @@ func TestRoles(t *testing.T) {
 	if over.Load() || len(notes) != 1 || !strings.HasPrefix(notes[0], "1 addresses that admin") {
 		t.Fatalf("the run ended its own session with %v; %v", asked.Load(), notes)
 	}
-	for at, want := range map[string]string{"/admin/users": "refused to some", "/admin/report": "given without a link", "/profile": "a page of one's own", "/": "a page of one's own", "/login": "the same for all", "/main?view=users&csrf=1": "refused to some", "/main?view=export": "given without a link"} {
+	for at, want := range map[string]string{"/admin/users": "refused to some", "/admin/report": "given without a link", "/profile": "a page of one's own", "/": "a page of one's own", "/login": "the same for all", "/main?view=users&csrf=1": "refused to some", "/main?view=export": "given without a link", "/x": "the same for all", "/x/list": "the same for all"} {
 		if got[at].Rule != want {
 			t.Errorf("%s: %+v, not %q", at, got[at], want)
 		}
+	}
+	if f, ok := got["/profile?tab=1"]; ok || !slices.Equal(got["/profile"].Also, []string{"?tab=1"}) {
+		t.Errorf("a query that changes nothing: %+v, %+v", f, got["/profile"])
+	}
+	if f := got["/shaky"]; f.As["customer"] != "200" || len(f.Same) != 1 {
+		t.Errorf("a page that is steady when asked alone: %+v", f)
 	}
 	items := 0
 	for at, f := range got {

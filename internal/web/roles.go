@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"fmt"
+	"hash/fnv"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -9,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -97,10 +100,10 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 	nobody := &Role{Name: Nobody, Client: base.Client}
 	places := map[string]*url.URL{}
 	for i, p := range append(roles, nobody) {
-		r := &Run{Client: p.Client, Sink: base.Sink, Prints: base.Prints, Threads: base.Threads, In: base.In, Keep: p != nobody, Watch: 20 * time.Second}
+		r := &Run{Client: p.Client, ways: newWays(), Sink: base.Sink, Prints: base.Prints, Threads: base.Threads, In: base.In, Keep: p != nobody, Watch: 20 * time.Second}
 		if i == 0 {
 			r = base
-			r.Client, r.Keep, r.Watch = p.Client, true, 20*time.Second
+			r.Client, r.ways, r.Keep, r.Watch = p.Client, newWays(), true, 20*time.Second
 		}
 		if p != nobody {
 			if !p.shows(ctx, nobody.Client, start) {
@@ -119,7 +122,7 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 		if r.Stopped != "" {
 			notes = append(notes, r.Stopped)
 		}
-		p.links = r.linked
+		p.links = r.ways.reached()
 		if n := r.alike[""]; n > 0 {
 			notes = append(notes, strconv.Itoa(n)+" addresses that "+p.Name+" was given differ from others only in values and were not compared")
 		}
@@ -158,6 +161,33 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 		<-done
 	}
 	views = slices.DeleteFunc(views, func(v *view) bool { return v == nil })
+	// One page may change what another shows, and everybody at once may be too
+	// many. So what was not steady is asked again with nothing else going on.
+	for i, dry := 0, 0; i < len(views) && dry < shaky && ctx.Err() == nil; i++ {
+		if v := views[i]; !v.steady {
+			if dry++; !quiet(ctx) {
+				break
+			}
+			if v = look(ctx, all, v.key, v.u); v.steady {
+				views[i], dry = v, 0
+			}
+		}
+	}
+	// A query that changes nothing for anybody is no address of its own.
+	bare := map[string]*view{}
+	for _, v := range views {
+		if v.u.RawQuery == "" && v.steady {
+			bare[v.key] = v
+		}
+	}
+	views = slices.DeleteFunc(views, func(v *view) bool {
+		b := bare[Route(v.u)]
+		if b == nil || b == v || !v.steady || !v.sameAs(b) {
+			return false
+		}
+		b.also = append(b.also, "?"+v.u.RawQuery)
+		return true
+	})
 	frame := frames(views, len(all))
 	for _, v := range views {
 		v.tell(base.Sink, all, frame)
@@ -170,11 +200,82 @@ const (
 	// those that differ only in the values of a query so many. Both are choices.
 	alikeNumbers = 3
 	alikeValues  = 300
+	// So many addresses in a row that are not steady alone either end the second
+	// look. A choice.
+	shaky = 20
 )
+
+// quiet lets the target finish what it is at.
+func quiet(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(200 * time.Millisecond):
+		return true
+	}
+}
+
+// ways keeps which address leads to which. What leads to an address counts only
+// if the pages from the start lead there: not what was found by a guess.
+type ways struct {
+	mu    sync.Mutex
+	ids   map[string]int32
+	names []string
+	to    []map[int32]bool
+}
+
+func newWays() *ways {
+	w := &ways{ids: map[string]int32{}}
+	w.id("") // the start
+	return w
+}
+
+func (w *ways) id(k string) int32 {
+	i, ok := w.ids[k]
+	if !ok {
+		i = int32(len(w.names))
+		w.ids[k], w.names, w.to = i, append(w.names, k), append(w.to, nil)
+	}
+	return i
+}
+
+// add: a page leads to an address; nil is the start.
+func (w *ways) add(from, to *url.URL) {
+	if w == nil {
+		return
+	}
+	k := ""
+	if from != nil {
+		k = spot(from)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	a, b := w.id(k), w.id(spot(to))
+	if w.to[a] == nil {
+		w.to[a] = map[int32]bool{}
+	}
+	w.to[a][b] = true
+}
+
+func (w *ways) reached() map[string]bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := map[string]bool{}
+	for next := []int32{0}; len(next) > 0; {
+		i := next[len(next)-1]
+		next = next[:len(next)-1]
+		for j := range w.to[i] {
+			if k := w.names[j]; !out[k] {
+				out[k], next = true, append(next, j)
+			}
+		}
+	}
+	return out
+}
 
 // place keeps an address for the comparison of roles. Its query counts: many
 // applications have all of their pages at one path. The lock is held.
-func (r *Run) place(u *url.URL, linked bool) {
+func (r *Run) place(u *url.URL) {
 	k := spot(u)
 	if r.places[k] == nil {
 		n, v := reNumber.ReplaceAllString(k, "N"), shape(u)
@@ -190,7 +291,6 @@ func (r *Run) place(u *url.URL, linked bool) {
 		}
 		r.places[k] = u
 	}
-	r.linked[k] = r.linked[k] || linked
 }
 
 // spot is a route with its query, without what is new for each session.
@@ -222,9 +322,22 @@ type view struct {
 	key    string
 	u      *url.URL
 	first  []*Answer  // without their bodies
+	second []int      // the status of the other time
 	unlike [][]bool   // they differ in more than words
 	own    [][]string // the words that i got both times and j never: own[i*n+j]
+	said   []uint64   // the words that each got both times
+	also   []string
 	steady bool
+}
+
+// sameAs: everybody gets there what they get at the other.
+func (v *view) sameAs(b *view) bool {
+	for i, a := range v.first {
+		if a.Status != b.first[i].Status || a.Location != b.first[i].Location || a.size != b.first[i].size && a.bin || v.said[i] != b.said[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // Of the words that set two pages apart this many are kept; a page with more
@@ -238,11 +351,28 @@ func look(ctx context.Context, all []*Role, key string, u *url.URL) *view {
 	got, words := make([][2]*Answer, n), make([][2]map[string]bool, n)
 	for i, p := range all {
 		got[i] = [2]*Answer{p.Client.Get(ctx, u), p.Client.Get(ctx, u)}
-		if got[i][0].Status == 0 || got[i][0].Status != got[i][1].Status {
+		v.first = append(v.first, &Answer{URL: u, Status: got[i][0].Status, Location: got[i][0].Location, size: got[i][0].size, bin: got[i][0].bin})
+		if v.second = append(v.second, got[i][1].Status); got[i][0].Status == 0 || got[i][0].Status != got[i][1].Status {
 			v.steady = false
-			return v
 		}
+	}
+	if !v.steady {
+		return v
+	}
+	for i := range all {
 		words[i] = [2]map[string]bool{content(got[i][0]), content(got[i][1])}
+		var both []string
+		for w := range words[i][0] {
+			if words[i][1][w] {
+				both = append(both, w)
+			}
+		}
+		slices.Sort(both)
+		h := fnv.New64a()
+		for _, w := range both {
+			h.Write([]byte(w + " "))
+		}
+		v.said = append(v.said, h.Sum64())
 	}
 	for i, a := range got {
 		row := make([]bool, n)
@@ -265,9 +395,6 @@ func look(ctx context.Context, all []*Role, key string, u *url.URL) *view {
 			}
 		}
 		v.unlike = append(v.unlike, row)
-	}
-	for _, a := range got {
-		v.first = append(v.first, &Answer{URL: a[0].URL, Status: a[0].Status, Location: a[0].Location})
 	}
 	return v
 }
@@ -318,7 +445,10 @@ func frames(views []*view, n int) []map[string]bool {
 func (v *view) tell(sink *Sink, all []*Role, frame []map[string]bool) {
 	f := Fact{Kind: "access", URL: v.u.String()}
 	if !v.steady {
-		f.Rule = "not the same twice"
+		f.Rule, f.As = "not the same twice", map[string]string{}
+		for i, p := range all {
+			f.As[p.Name] = strings.ReplaceAll(fmt.Sprintf("%d, then %d", v.first[i].Status, v.second[i]), "0, then 0", "no answer")
+		}
 		sink.Add(v.key, f)
 		return
 	}
@@ -333,7 +463,7 @@ func (v *view) tell(sink *Sink, all []*Role, frame []map[string]bool) {
 		}
 		return !v.unlike[i][j] && !v.unlike[j][i]
 	}
-	f.As, f.Linked = map[string]string{}, []string{}
+	f.As, f.Linked, f.Also = map[string]string{}, []string{}, v.also
 	var heads []int
 	given, kept := map[int]int{}, 0            // of those that got the same, how many were not kept out
 	led, not := map[int]bool{}, map[int]bool{} // and whether the pages of one lead there, and those of one do not

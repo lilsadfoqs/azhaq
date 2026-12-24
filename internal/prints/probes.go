@@ -140,7 +140,9 @@ func (b *block) fits(vars map[string]string, ask func(Step) *Answer) (s Step, ok
 		if b.Whole {
 			vars["body"+n], vars["header"+n], vars["all_headers"+n] = string(a.Body), head, head
 			vars["response"+n], vars["status_code"+n] = head+"\n"+string(a.Body), strconv.Itoa(a.Status)
-			vars["duration"+n] = a.Vars["duration"]
+			for k, v := range a.Vars {
+				vars[k+n] = v
+			}
 			for _, k := range []string{"content_type", "location", "server", "set_cookie", "content_length"} {
 				vars[k+n] = strings.Join(a.Header.Values(strings.ReplaceAll(k, "_", "-")), "\n")
 			}
@@ -149,7 +151,10 @@ func (b *block) fits(vars map[string]string, ask func(Step) *Answer) (s Step, ok
 				continue
 			}
 		}
-		vars["duration"], a.Vars = a.Vars["duration"], vars
+		for k, v := range a.Vars {
+			vars[k] = v
+		}
+		a.Vars = vars
 		if len(b.M) == 0 && told || len(b.M) > 0 && b.template.fits(a, head) {
 			return do, true, true
 		}
@@ -198,6 +203,24 @@ func (p *Probe) Elsewhere(word func(int) string) (other *Probe, back *strings.Re
 		pairs = append(pairs, m, n)
 	}
 	return &q, strings.NewReplacer(pairs...)
+}
+
+// Calls: the target is to call an address, {{back}}.
+func (p *Probe) Calls() bool {
+	has := func(s string) bool { return strings.Contains(s, "{{back}}") }
+	for _, b := range p.Blocks {
+		for _, s := range b.Steps {
+			if has(s.Path) || has(s.Body) {
+				return true
+			}
+			for _, v := range s.Header {
+				if has(v) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // Control is the same probe with nobody's name and password, or without the

@@ -29,9 +29,11 @@ type Fact struct {
 	As       map[string]string `json:"as,omitempty"`        // what each role got: the status, and where it was sent
 	Same     [][]string        `json:"same,omitempty"`      // the roles that got the same
 	Linked   []string          `json:"linked,omitempty"`    // the roles whose pages lead there
+	Also     []string          `json:"also,omitempty"`      // queries that change nothing for anybody
 	Anywhere bool              `json:"anywhere,omitempty"`  // a made-up address answers so too: it is no hole of a known product
 	Rule     string            `json:"rule"`                // the rule that asked
 	From     string            `json:"from,omitempty"`      // the answer that led to it
+	Caller   string            `json:"called_by,omitempty"` // who called the address that the request held
 	Check    string            `json:"check,omitempty"`
 }
 

@@ -398,7 +398,8 @@ def told(facts):
                     v[w] = "same"
                 else:
                     v[w] = "kept" if who[w][:3] != who[HIGH][:3] and who[w][:3] >= "300" else "own"
-            out[spot(j["url"])] = (j["url"], v, j["rule"])
+            for u in [j["url"]] + [j["url"].split("?")[0] + q for q in j.get("also") or []]:
+                out[spot(u)] = (u, v, j["rule"])
     return out, run
 
 

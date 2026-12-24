@@ -81,6 +81,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	limit := fs.Duration("time", 30*time.Minute, "stop after this long and say what was not asked")
 	post := fs.Bool("post", false, "try names of parameters in POST bodies as well; this may leave data behind")
 	probe := fs.Bool("probe", false, "send what shows known holes and try factory passwords, some 4,000 requests a web server, for targets whose rules allow that; with -post also what writes")
+	back := fs.String("back", "", "with -probe: `HOST` or HOST:FROM-TO, this machine as the target reaches it; azhaq listens there, and sends what makes a target call")
 	sites := fs.Bool("sites", false, "with *.example.com: look at the front page of every name found, over https and http")
 	threads := fs.Int("threads", 40, "requests in flight")
 	ua := fs.String("ua", "", "User-Agent")
@@ -114,6 +115,13 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if *ua != "" {
 		h["User-Agent"] = []string{*ua}
 	}
+	var caller *web.Back
+	if *back != "" {
+		var err error
+		if caller, err = web.NewBack(*back); err != nil {
+			return err
+		}
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	ctx, stop := context.WithTimeout(ctx, *limit)
@@ -136,7 +144,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return machines(ctx, target, all, c, *threads, *probe, *post, stdout, stderr)
+		return machines(ctx, target, all, c, *threads, *probe, *post, caller, stdout, stderr)
 	}
 	u, err := origin(ctx, c, target)
 	if err != nil {
@@ -145,7 +153,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	w := bufio.NewWriter(stdout)
 	sink := web.NewSink(flushing{w})
 	begin := time.Now()
-	r := &web.Run{Client: c, Sink: sink, Guesses: web.Guesses(), Prints: prints.Load(), Probes: probes(*probe), Names: web.Names(), More: web.MoreNames(), Post: *post, Threads: *threads, In: inside(u)}
+	r := &web.Run{Client: c, Sink: sink, Guesses: web.Guesses(), Prints: prints.Load(), Probes: probes(*probe), Back: caller, Names: web.Names(), More: web.MoreNames(), Post: *post, Threads: *threads, In: inside(u)}
 	// A session given with -H is somebody's as well.
 	if len(as) == 0 && (http.Header(h).Get("Cookie") != "" || http.Header(h).Get("Authorization") != "") {
 		me := headers{}
@@ -200,7 +208,7 @@ func probes(wanted bool) []*prints.Probe {
 
 // machines finds the open ports of the addresses and what runs there. Web
 // servers are read by their links and by the addresses products answer at.
-func machines(ctx context.Context, target string, all []netip.Addr, c *web.Client, threads int, probe, post bool, stdout, stderr io.Writer) error {
+func machines(ctx context.Context, target string, all []netip.Addr, c *web.Client, threads int, probe, post bool, back *web.Back, stdout, stderr io.Writer) error {
 	begin, w, found := time.Now(), &locked{w: stdout}, map[string]int{}
 	var mu sync.Mutex
 	count := func(kind string, n int) { mu.Lock(); found[kind] += n; mu.Unlock() }
@@ -225,7 +233,7 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 		Emit: func(f hosts.Fact) { _ = enc.Encode(f); count(f.Kind, 1) },
 		Web: func(ctx context.Context, u *url.URL) {
 			sink := web.NewSink(w)
-			x := &web.Run{Client: c, Sink: sink, Prints: prints.Load(), Probes: probes(probe), Post: post, Guesses: web.ByPrints(), Threads: threads, In: inside(u)}
+			x := &web.Run{Client: c, Sink: sink, Prints: prints.Load(), Probes: probes(probe), Back: back, Post: post, Guesses: web.ByPrints(), Threads: threads, In: inside(u)}
 			start := time.Now()
 			rules := x.Do(ctx, u)
 			mu.Lock()

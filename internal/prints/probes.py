@@ -4,8 +4,8 @@ known hole and what the answer has to hold, from nuclei-templates (MIT):
 http/cves, http/cnvd, http/vulnerabilities and http/default-logins.
 
 Left out are the templates that nuclei does not run by itself (intrusive, dos,
-fuzz, bruteforce), and those that need a server of their own that is called
-back, a browser or a broken request. LEFT, for the ruler, says of each
+fuzz, bruteforce), and those that need a browser or a broken request. Where the
+target is made to call somebody, {{back}} is the address of who listens. LEFT, for the ruler, says of each
 numbered hole left out why.
 """
 import ast
@@ -28,14 +28,21 @@ import yaml
 from gen import FUNCS
 
 LOAD = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-LATER = {"BaseURL", "RootURL", "Hostname", "Host", "Port", "Scheme", "Path"}  # known when it is asked
+LATER = {"BaseURL", "RootURL", "Hostname", "Host", "Port", "Scheme", "Path", "back"}  # known when it is asked
 MORE = FUNCS | {"compare_versions", "starts_with", "startswith", "ends_with", "to_number", "to_string", "concat", "base64_decode", "hex_encode", "hex_decode", "trim", "replace", "sha1", "sha256"}
-PARTS = {"body", "header", "all_headers", "response", "all", "status_code", "content_type", "location", "server", "set_cookie", "title", "content_length", "x_powered_by", "duration"}
+PARTS = {"body", "header", "all_headers", "response", "all", "status_code", "content_type", "location", "server", "set_cookie", "title", "content_length", "x_powered_by", "duration", "interactsh_protocol", "interactsh_request"}
 TEMPLATES = [""]
 MOST = 400  # values of a list that are tried (a choice; one template has 325)
 SECRET = re.compile(r"(?i)user|pass|pwd|login|mail|cred")
 # How long a request is to take: SLEEP(6), pg_sleep%286%29, WAITFOR DELAY '0:0:6'.
 DELAY = re.compile(r"(?i)((?:sleep|delay|benchmark)(?:%[0-9a-f]{2}|0+:|\W)*?)(\d+)(?![\d:])")
+
+
+# Ours is an address and a port, not a name: nothing can stand before it, and a
+# command that only looks a name up becomes one that calls.
+LABEL = re.compile(r"[^\s/@\"'\\%+>=(,;|&]*\.(?=\{\{interactsh-url\}\})")
+LOOKS = re.compile(r"\b(?:nslookup|dig|host|ping)((?:\s|%20|\+|%09|\$\{?IFS\}?)+)(?:-\w+(?:\s|%20|\+|%09|\$\{?IFS\}?)+(?:\d+(?:\s|%20|\+|%09|\$\{?IFS\}?)+)?)*(?=\{\{interactsh-url\}\})")
+A_NAME = re.compile(r"\\\.\(\[a-z0-9\]\+\)\\\.|\[a-z0-9\]\+\)\\\.")  # what takes a name out of a question for it
 
 
 class Not(Exception):
@@ -123,7 +130,14 @@ class Words:
                 return str(self.work(e))
             except (SyntaxError, ValueError, TypeError, IndexError) as e:
                 raise Not("expression") from e
-        return re.sub(r"\{\{((?:(?!\{\{).)*?)\}\}", one, str(s))
+        s = str(s)
+        if "{{interactsh-url}}" in s:
+            if not later:
+                raise Not("the address in the answer")
+            s = LABEL.sub("", s).replace("{{interactsh-url}}", "{{back}}")
+            if re.search(r"\{\{(?:(?!\}\}).)*\{\{back\}\}", s):
+                raise Not("the address in a function")
+        return re.sub(r"\{\{((?:(?!\{\{).)*?)\}\}", one, s)
 
 
 def parse(raw, w):
@@ -200,6 +214,12 @@ def matchers(h, w):
         v = {"word": m.get("words"), "regex": m.get("regex"), "status": m.get("status"), "dsl": m.get("dsl")}.get(t)
         if not v or m.get("encoding"):
             raise Not("matcher %s" % t)
+        if m.get("part") == "interactsh_request" and t == "regex" and any(A_NAME.search(e) for e in v):
+            t, m, v = "word", {"part": "interactsh_protocol"}, ["dns"]
+        if m.get("part") == "interactsh_protocol":  # whatever it speaks, it called
+            v = ["called"]
+        if t == "dsl":
+            v = [re.sub(r"contains(?:_any|_all)?\(\s*interactsh_protocol\s*(?:,\s*[\"']\w+[\"']\s*)+\)|interactsh_protocol\s*==\s*[\"']\w+[\"']", 'contains(interactsh_protocol, "called")', e) for e in v]
         x = {"t": t, "v": [dsl(e, w) for e in v] if t == "dsl" else v if t == "status" else [w.fill(e, later=False) for e in v]}
         if t == "word" and m.get("condition") != "and":  # //host is another site as much as https://host
             x["v"] += sorted({re.sub(r"^(Location: )https?:", r"\1", v) for v in x["v"] if re.match(r"Location: https?://", v)} - set(x["v"]))
@@ -397,11 +417,11 @@ def base(d):
     return p
 
 
-def kind(why):
+def kind(why, back):
     """A reason without what is in the template."""
     if re.match(r"name (?:username|password|email|user|pass|token|api_?key)", why):
         return "needs an account"
-    return why if why in ("not run by itself", "is called back", "flow") else "not converted"
+    return why if why in ("not run by itself", "flow") else "not converted, is called back" if back else "not converted"
 
 
 def main(templates, dst, rest):
@@ -414,11 +434,12 @@ def main(templates, dst, rest):
             no = None
             if re.search(r"(?m)^\s+tags:.*\b(?:intrusive|dos|fuzz|bruteforce)\b", text):
                 no = "not run by itself"
-            elif "interactsh" in text or "{{oast" in text:
-                no = "is called back"
             else:
                 try:
-                    out += probes(yaml.load(text, LOAD))
+                    one = probes(yaml.load(LOOKS.sub(r"curl\1", text), LOAD))
+                    out += one
+                    if LOOKS.search(text):
+                        out += [p for p in probes(yaml.load(LOOKS.sub(r"wget\1", text), LOAD)) if p not in one]
                 except Not as e:
                     no = str(e)
                 except (yaml.YAMLError, KeyError, TypeError, AttributeError, ValueError) as e:
@@ -426,7 +447,7 @@ def main(templates, dst, rest):
             if no:
                 why[no] += 1
                 for c in re.findall(r"CVE-\d{4}-\d+", os.path.basename(f)):
-                    left[c] = kind(no)
+                    left[c] = kind(no, "interactsh" in text)
     with open(rest, "w") as f:
         json.dump(left, f, indent=0, sort_keys=True)
     with gzip.GzipFile(dst, "wb", 9, mtime=0) as f:

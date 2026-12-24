@@ -227,7 +227,7 @@ jobs:
           chmod +x azhaq && mkdir -p out && cp truth.json out/
           (while sleep 15; do ruler/memory.sh; done) &
           watch=$!
-          AZHAQ_HEAP=heap ./azhaq 10.77.0.0/24 -probe -post -time 20m > out/facts.jsonl 2> out/err || true
+          AZHAQ_HEAP=heap ./azhaq 10.77.0.0/24 -probe -post -back 10.77.0.1 -time 20m > out/facts.jsonl 2> out/err || true
           kill $watch
           ruler/heap.sh
           n=hosts-${{ matrix.group }}
