@@ -42,7 +42,12 @@ jobs:
           echo "listed=$list" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             git fetch -q --force origin "$GITHUB_REF:$GITHUB_REF"
-            echo "what= $(git for-each-ref --format='%(contents:subject)' "$GITHUB_REF") " >> "$GITHUB_OUTPUT"
+            what=" $(git for-each-ref --format='%(contents:subject)' "$GITHUB_REF") "
+            # "apps:3,12" reads those slots only.
+            for k in apps:slots params:listed; do
+              l=$(grep -oP " ${k%:*}:\K[0-9,]+" <<< "$what") && echo "${k#*:}=[$l]" >> "$GITHUB_OUTPUT"
+            done
+            echo "what=$(sed -E 's/:[0-9,]+//g' <<< "$what")" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-artifact@v7
         with:

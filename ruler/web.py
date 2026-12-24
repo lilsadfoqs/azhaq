@@ -19,6 +19,7 @@ import collections
 import concurrent.futures
 import glob
 import hashlib
+import html
 import json
 import os
 import random
@@ -30,7 +31,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit, urljoin
 
 STATIC = re.compile(r"\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3)$", re.I)
 UA = "Mozilla/5.0 (compatible; recon-comparison)"
@@ -168,7 +169,7 @@ def verify(url, facts, out, panel=None, rate=RATE):
         for r in p["routes"]:
             urls[r] = p.get("urls", {}).get(r) or url.split("://")[0] + "://" + r
         theirs = set(urls)
-    mine, else_ = set(), {}
+    mine, else_, was = set(), {}, {}
     with open(facts) as h:
         for line in h:
             j = json.loads(line)
@@ -176,6 +177,7 @@ def verify(url, facts, out, panel=None, rate=RATE):
                 else_[of_url(j["url"])] = j["kind"]
             if j.get("kind") in ("route", "file") and of_url(j["url"]):
                 urls[of_url(j["url"])] = j["url"].split("?")[0]
+                was[of_url(j["url"])] = (j["rule"], j.get("length") or 0, "?" in j["url"])
                 mine.add(of_url(j["url"]))
     ask = Asker(rate)
     # The ruler is checked too: made-up routes go through the same judge, and
@@ -187,7 +189,7 @@ def verify(url, facts, out, panel=None, rate=RATE):
     left = {r for r in theirs if res[r]["confirmed"]} - {r for r in mine if res[r]["confirmed"]} if panel else set()
     pages = [urls[r] for r in sorted(mine) if res[r]["confirmed"] and res[r]["status"] == 200][:300]
     with open(out, "w") as h:
-        json.dump({"written": written(ask, left, pages, urls, else_) if left else {}, "routes": {r: res[r] for r in mine}, "panel": {r: res[r] for r in theirs} if panel else None, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
+        json.dump({"written": written(ask, left, pages, urls, else_, was) if left else {}, "routes": {r: res[r] for r in mine}, "panel": {r: res[r] for r in theirs} if panel else None, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
     print("reported %d, confirmed %d, made-up routes confirmed %d of %d" % (len(mine), sum(res[r]["confirmed"] for r in mine), lies, len(fake)))
 
 
@@ -254,13 +256,34 @@ def count(panel, facts, verified, name):
                       "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
 
 
-def written(ask, left, pages, urls, said):
+def points(page, text):
+    """The routes the links of a page lead to, as a browser reads them."""
+    base = re.search(r"(?is)<base\b[^>]*?\bhref\s*=\s*[\"']?([^\"'\s>]+)", text)
+    at = urljoin(page, base[1]) if base else page
+    out = set()
+    for m in re.finditer(r"(?is)\b(?:href|src|action)\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>\"']+))", text):
+        try:
+            out.add(of_url(urljoin(at, html.unescape(m[1] or m[2] or m[3] or "").strip())))
+        except ValueError:
+            pass
+    return out
+
+
+def written(ask, left, pages, urls, said, was=None):
     """Where the pages azhaq did read write the routes it did not report, and
     where the other pages that are missing do, in counts that name none."""
-    c, texts = collections.Counter(), {"azhaq's pages": [], "missing pages": []}
+    c, texts, leads = collections.Counter(), {"azhaq's pages": [], "missing pages": []}, {}
     for k, us in (("azhaq's pages", pages), ("missing pages", [urls[r] for r in sorted(left)][:100])):
         for u in us:
-            ask(u, lambda body, k=k: texts[k].append(body[:1 << 20].decode("latin-1")))
+            def keep(body, k=k, u=u):
+                texts[k].append(body[:1 << 20].decode("latin-1"))
+                rule, size, query = (was or {}).get(of_url(u), ("", 0, False))
+                how = "one that is missing too" if k == "missing pages" else "one met by %s%s, %s" % (
+                    rule, " with a query" if query else "", "as azhaq saw it" if abs(size - len(body)) <= max(50, size // 20) else "of another size than azhaq saw")
+                for r in points(u, texts[k][-1]):
+                    if r not in leads or k == "azhaq's pages" and "missing" in leads[r]:
+                        leads[r] = how
+            ask(u, keep)
     for r in left:
         path = "/" + r.partition("/")[2]
         last = path.rstrip("/").rpartition("/")[2]
@@ -274,6 +297,7 @@ def written(ask, left, pages, urls, said):
                     place = "a comment" if b.rfind("<!--") > b.rfind("-->") else "attribute " + q[1].lower() if q and b.rfind("<") > b.rfind(">") else "a quoted string" if re.search(r"[\"'`][^\"'`\s<>]*$", b) else "text"
                     found = "%s, %s, in %s" % (k, how, place) + ("" if b.rstrip()[-1:] in "\"'=" else ", after more")
         shape = "%d deep%s%s" % (path.strip("/").count("/") + 1, ", digits" if re.search(r"\d", last) else "", ", with an ending" if "." in last else "")
+        found += "; the link of " + leads[r] if r in leads else "; no link leads there"
         c[found + "; " + shape + ("; azhaq calls it " + said[r] if r in said else "")] += 1
     return dict(c.most_common(12))
 

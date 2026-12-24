@@ -75,9 +75,15 @@ def differs(a, b, still, usual):
 
 
 def listens(ask, method, url, name):
+    """Twice over: of hundreds of names asked, one may fit by chance."""
+    first = hears(ask, method, url, name)
+    return hears(ask, method, url, name) if first else first
+
+
+def hears(ask, method, url, name):
     """True, False, or None when the server did not answer."""
     for value in VALUES:
-        got = []
+        got, shown = [], []
         for _ in range(2):
             fake = "".join(random.choices(string.ascii_lowercase, k=max(4, len(name))))
             for n in (name, fake):
@@ -85,7 +91,10 @@ def listens(ask, method, url, name):
                 if r is None:
                     return None
                 got.append(look(r, n))
+                shown.append(value.encode() in r[2] or value in r[1])
         a, x, b, y = got
+        if len(value) > 4 and shown[0] and shown[2] and not shown[1] and not shown[3]:
+            return True  # the page shows what it was given under this name only
         if a[:2] != b[:2] or x[:2] != y[:2]:
             continue  # it changes by itself
         still, usual = a[2] == b[2] and x[2] == y[2], min(near(a, b), near(x, y))
@@ -193,13 +202,14 @@ def verify(url, facts, panel_file, out):
     base = url.split("://")[0] + "://"
     at = {k: real.get(k) or base + k.split(" ", 2)[1] for k in mine | theirs}
     ask = Asker(float(os.environ.get("RULER_RATE", "5")))
-    told, page = set(), {}
+    told, page, status = set(), {}, {}
 
     def read(u):
         got = ask.send("GET", u, [])
         return u, got
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         for u, got in ex.map(read, sorted(set(p["pages"]) | set(at.values()))):
+            status[u] = got[0] if got else 0
             if got:
                 n = urllib.parse.urlsplit(u).path.rstrip("/").rpartition("/")[2] or "/"
                 page[u] = hashlib.sha256(repr((got[0], sorted(look(got, n)[3]))).encode()).hexdigest()[:12]
@@ -210,7 +220,7 @@ def verify(url, facts, panel_file, out):
         lies = sum(x is True for x in ex.map(lambda t: listens(ask, "GET" if t[0] == "G" else "POST", t[1], t[2]), fake))
     who = {k: "%s %s %s" % (k.split(" ")[0], page.get(at[k], at[k]), k.split(" ", 2)[2]) for k in at}
     with open(out, "w") as f:
-        json.dump({"names": {k: res[k] for k in mine}, "panel": {k: res[k] for k in theirs}, "is": who, "declared": len(told), "made_up_asked": len(fake), "made_up_confirmed": lies}, f)
+        json.dump({"names": {k: res[k] for k in mine}, "panel": {k: res[k] for k in theirs}, "is": who, "status": {k: status.get(at[k], 0) for k in at}, "declared": len(told), "made_up_asked": len(fake), "made_up_confirmed": lies}, f)
 
 
 def count(verified, facts, panel_file, name):
@@ -219,13 +229,17 @@ def count(verified, facts, panel_file, name):
     with open(panel_file) as f:
         p = json.load(f)
     with open(facts) as f:
-        run = json.loads(f.read().strip().rsplit("\n", 1)[-1])
+        lines = [json.loads(x) for x in f]
+    run, routes = lines[-1], {web.of_url(j["url"]) for j in lines if j["kind"] == "route"}
     mine = {v["is"][k] for k, x in v["names"].items() if x}
     by = {t: {v["is"][k] for k in x if v["panel"][k]} for t, x in p["tools"].items()}
     ref = set().union(*by.values())
     wrong = sum(x is False for x in v["names"].values())
     told = {v["is"][k] for k, x in {**v["panel"], **v["names"]}.items() if x == "declared"}
-    print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
+    # Why a name is missing, without the name: a page azhaq does not have, or one it does.
+    lost = collections.Counter("status %s; %s" % (v["status"][k], "azhaq has the page" if k.split(" ")[1] in routes else "azhaq does not have the page") for k, x in v["panel"].items() if x and v["is"][k] in ref - mine)
+    print(json.dumps({"name": name, "missing_pages": dict(lost), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
+                      "names_unheard": run.get("names_unheard"), "listened": (run.get("rules") or {}).get("listen"), "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
                       "wrong": wrong, "wrong_others": {t: sum(v["panel"][k] is False for k in x) for t, x in p["tools"].items()},
                       "silent": sum(x is None for x in list(v["names"].values()) + list(v["panel"].values())),
                       "missing_declared": len((ref - mine) & told), "missing_methods": dict(collections.Counter(k.split(" ")[0] for k in ref - mine)),
