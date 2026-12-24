@@ -93,7 +93,7 @@ func TestNames(t *testing.T) {
 		"gone.example.com": {"no.where.test"}, "to.example.com": {"edge.example.com", "203.0.113.9"}, "edge.example.com": {"203.0.113.9"},
 		"own.any.example.com": {"198.51.100.20"}, "own.pool.example.com": {"192.0.2.250"},
 	}
-	n, shy := 0, map[string]int{}
+	n, shy := 0, 0
 	var mu sync.Mutex
 	good := serve(t, func(name string, kind dnsmessage.Type) (dnsmessage.RCode, []string) {
 		switch {
@@ -121,8 +121,11 @@ func TestNames(t *testing.T) {
 		case strings.HasSuffix(name, ".shy.example.com") && kind == dnsmessage.TypeA:
 			mu.Lock()
 			defer mu.Unlock()
-			if shy[name]++; name != "x.shy.example.com" && shy[name] < 3 {
-				return dnsmessage.RCodeServerFailure, nil
+			// Says nothing about made-up names at first, then answers them all.
+			if name != "x.shy.example.com" {
+				if shy++; shy <= 14 {
+					return dnsmessage.RCodeServerFailure, nil
+				}
 			}
 			return 0, []string{"198.51.100.11"}
 		case strings.HasSuffix(name, ".any.example.com") && kind == dnsmessage.TypeA:
