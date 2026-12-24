@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // A shop with an administrator and a customer. The report of the first is not
@@ -54,16 +53,19 @@ func shop(over *atomic.Bool, asked *atomic.Value) http.Handler {
 func TestRoles(t *testing.T) {
 	run := func(end bool) (got map[string]Fact, notes []string, over *atomic.Bool, asked atomic.Value) {
 		over = &atomic.Bool{}
-		s := httptest.NewServer(shop(over, &asked))
+		h, n := shop(over, &asked), atomic.Int32{}
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+			if end && strings.Contains(q.Header.Get("Cookie"), "admin") && n.Add(1) == 8 {
+				over.Store(true)
+			}
+			h.ServeHTTP(w, q)
+		}))
 		defer s.Close()
 		u, _ := url.Parse(s.URL + "/")
 		c := NewClient(8, 0, http.Header{})
 		var b bytes.Buffer
 		r := &Run{Client: c, Sink: NewSink(&b), Threads: 8, Guesses: map[string][]string{"word": {"logout", "signout", "x"}}, Names: []string{"logout", "page"}, In: func(x *url.URL) bool { return x.Host == u.Host }}
 		all := []*Role{{Name: "admin", Client: c.As(http.Header{"Cookie": {"s=admin"}})}, {Name: "customer", Client: c.As(http.Header{"Cookie": {"s=customer"}})}}
-		if end {
-			time.AfterFunc(20*time.Millisecond, func() { over.Store(true) })
-		}
 		_, notes = Roles(context.Background(), r, all, u)
 		got = map[string]Fact{}
 		for d := json.NewDecoder(&b); ; {

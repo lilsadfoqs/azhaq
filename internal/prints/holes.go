@@ -44,7 +44,7 @@ func (s *Set) Holes(product, version string) (out []Hole) {
 		return nil
 	}
 	seen := map[string]bool{}
-	for _, id := range s.cpes[strings.ToLower(product)] {
+	for _, id := range s.ids(product) {
 		for _, h := range holes()[id] {
 			var hole Hole
 			var used int
@@ -81,6 +81,77 @@ func (s *Set) Holes(product, version string) (out []Hole) {
 }
 
 // CVEs are the numbers of Holes, and of those the ones that were used.
+// ids are the identifiers of a product. One that the data do not name goes by
+// its own name, with its maker's or without, if only one maker has such a
+// product.
+func (s *Set) ids(product string) []string {
+	if common[strings.ToLower(product)] {
+		return nil
+	}
+	if ids := s.cpes[strings.ToLower(product)]; len(ids) > 0 {
+		return ids
+	}
+	if slug, ok := strings.CutSuffix(product, Plugin); ok {
+		return []string{"wordpress plugin:" + strings.ReplaceAll(strings.ToLower(slug), "_", "-")}
+	}
+	return byName()[bare(product)]
+}
+
+// common are names that say nothing, though some product has each of them.
+var common = map[string]bool{"server": true, "console": true, "login": true, "admin": true, "web": true, "api": true, "service": true, "services": true, "gateway": true, "app": true, "application": true, "core": true, "client": true, "manager": true, "portal": true, "dashboard": true, "backend": true, "frontend": true, "proxy": true, "agent": true, "home": true, "index": true, "version": true, "platform": true, "framework": true, "engine": true, "cms": true}
+
+var reBare = regexp.MustCompile(`[^a-z0-9]`)
+
+func bare(s string) string { return reBare.ReplaceAllString(strings.ToLower(s), "") }
+
+var byName = sync.OnceValue(func() map[string][]string {
+	names, makers := map[string][]string{}, map[string]map[string]bool{}
+	for id := range holes() {
+		maker, product, _ := strings.Cut(id, ":")
+		if maker == "wordpress plugin" {
+			continue
+		}
+		names[bare(maker+product)] = append(names[bare(maker+product)], id)
+		if b := bare(product); b != bare(maker+product) && len(b) > 3 {
+			if makers[b] == nil {
+				makers[b] = map[string]bool{}
+			}
+			makers[b][id] = true
+		}
+	}
+	for b, ids := range makers {
+		if len(ids) == 1 && names[b] == nil {
+			for id := range ids {
+				names[b] = []string{id}
+			}
+		}
+	}
+	return names
+})
+
+// Named says whether a product is known by its whole name, its maker's with
+// it: "Dashboard 1.2" in a title is none.
+func (s *Set) Named(product string) bool {
+	if len(s.ids(product)) > 0 && len(s.cpes[strings.ToLower(product)]) > 0 || strings.HasSuffix(product, Plugin) {
+		return true
+	}
+	for _, id := range byName()[bare(product)] {
+		if bare(id) == bare(product) {
+			return true
+		}
+	}
+	return false
+}
+
+// Plugin ends the name of a plugin of WordPress.
+const Plugin = " (WordPress plugin)"
+
+//go:embed plugins.txt
+var plugins string
+
+// Plugins are the plugins most sites have.
+func Plugins() []string { return strings.Fields(plugins) }
+
 func (s *Set) CVEs(product, version string) (all, used []string) {
 	for _, h := range s.Holes(product, version) {
 		all = append(all, h.CVE)

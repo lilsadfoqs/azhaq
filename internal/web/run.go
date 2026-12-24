@@ -72,6 +72,7 @@ var before = map[string]Tally{
 	"listen singly":      {Asked: 1000, Paid: 1}, // chosen: here an ask is a name
 	"listen more":        {Asked: 800, Paid: 1},  // chosen: last, one is some two hundred requests
 	"probe":              {Asked: 6000, Paid: 1}, // chosen: after what tells a product
+	"plugin":             {Asked: 100, Paid: 1},  // chosen: only asked of WordPress
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
 	"long":               {Asked: 26450, Paid: 1},
@@ -708,6 +709,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 			continue
 		}
 		r.params(u, l, f.URL)
+		r.plugin(u, f.URL)
 		if s := shape(u); !r.shapes[s] {
 			r.shapes[s], fresh = true, true
 		}
@@ -738,9 +740,12 @@ func (r *Run) products(a *Answer, at string) {
 			r.known[p.Product] = p.Version
 		}
 		r.mu.Unlock()
+		if !seen && p.Product == "WordPress" {
+			r.plugins(a)
+		}
 		if news {
 			r.Sink.Add(p.Product+" "+p.Version, Fact{Kind: "product", URL: a.URL.String(), Product: p.Product, Version: p.Version, Rule: p.By, Check: "curl -ski '" + strings.ReplaceAll(a.URL.String(), "'", "%27") + "'"})
-			if all, used := r.Prints.CVEs(p.Product, p.Version); len(all) > 0 {
+			if all, used := r.Prints.CVEs(p.Product, p.Version); len(all) > 0 && (p.By != "title" || r.Prints.Named(p.Product)) {
 				r.Sink.Add(p.Product+" "+p.Version, Fact{Kind: "hole", URL: a.URL.String(), Product: p.Product, Version: p.Version, CVE: all, Used: used, Rule: "version", Check: "curl -ski '" + strings.ReplaceAll(a.URL.String(), "'", "%27") + "'"})
 			}
 		}

@@ -34,10 +34,15 @@ func TestHoles(t *testing.T) {
 		{"phpMyAdmin", "4.8.1", "CVE-2018-12613", true},
 		{"PHP", "7", "CVE-2019-11043", false},
 		{"No Such Thing", "1.0", "", false},
+		{"Server", "1.0", "", false},
+		{"Shopware", "6.3.5.1", "CVE-2021-32710", true}, // not in the data of names, but in that of holes
+		{"Shopware", "6.3.5.2", "CVE-2021-32710", false},
+		{"contact-form-7" + Plugin, "5.3.1", "CVE-2020-35489", true},
+		{"contact-form-7" + Plugin, "5.3.2", "CVE-2020-35489", false},
 	} {
 		got := s.Holes(c.product, c.version)
 		if has := slices.ContainsFunc(got, func(h Hole) bool { return h.CVE == c.cve }); has != c.want {
-			t.Errorf("%s %s: %s is %v, want %v; %d holes, identifiers %v", c.product, c.version, c.cve, has, c.want, len(got), s.cpes[c.product])
+			t.Errorf("%s %s: %s is %v, want %v; %d holes, identifiers %v", c.product, c.version, c.cve, has, c.want, len(got), s.ids(c.product))
 		}
 	}
 	if got := s.Holes("Apache HTTP Server", "2.4.49"); len(got) == 0 || !got[0].Exploited {

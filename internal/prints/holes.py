@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""holes.py PRINTS FEEDS OUT: writes holes.json.gz, the known holes of the
-products that prints.json.gz names, by version, from the yearly feeds of the
+"""holes.py PRINTS FEEDS OUT: writes holes.json.gz, the known holes of
+applications and of plugins of WordPress, by version, from the yearly feeds of the
 National Vulnerability Database (nvdcve-2.0-*.json.gz in FEEDS), which are in
 the public domain. Run it again to take in newer holes.
 """
@@ -11,6 +11,11 @@ import json
 import os
 import re
 import sys
+
+
+# What an application is made for. Modules of others (Jenkins, Node.js, Drupal)
+# are left out: nothing in an answer tells their versions.
+OF = {"*", "-", "wordpress", "windows", "linux", "unix", "macos", "x64", "x86", "docker", "kubernetes"}
 
 
 def entries(path):
@@ -53,16 +58,20 @@ def main(prints, feeds, out):
             for q in (q for conf in c.get("configurations") or [] for node in conf.get("nodes") or [] for q in node.get("cpeMatch") or []):
                 p = q["criteria"].split(":")
                 k = p[3] + ":" + p[4]
-                if not q.get("vulnerable") or p[2] != "a":
+                if not q.get("vulnerable") or p[2] != "a" or p[10] not in OF:
                     continue
+                if p[10] == "wordpress" and k not in have:
+                    k = "wordpress plugin:" + p[4].replace("_", "-")
                 # A maker named after its product is the same product: redis:redis and redislabs:redis.
-                for own in [k] if k in have else made[p[4]] if p[4] in made and bare(p[4]) in bare(p[3]) else []:
+                for own in [k] if k in have else made[p[4]] if p[4] in made and bare(p[4]) in bare(p[3]) else [k]:
                     lo, hi = q.get("versionStartIncluding") or q.get("versionStartExcluding"), q.get("versionEndIncluding") or q.get("versionEndExcluding")
                     if lo or hi:
                         hit[own][0].append([lo or "", int("versionStartIncluding" in q), hi or "", int("versionEndIncluding" in q)])
                     elif p[5] not in ("*", "-"):
                         hit[own][1].add(p[5] + (p[6] if p[6] not in ("*", "-") else ""))
             for k, (ranges, exact) in hit.items():
+                if not ranges and not exact:
+                    continue
                 table[k].append([c["id"][4:], score, int(bool(c.get("cisaExploitAdd"))), ranges, sorted(exact)])
                 n += 1
     with gzip.GzipFile(out, "wb", 9, mtime=0) as f:

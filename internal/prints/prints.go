@@ -440,6 +440,8 @@ var (
 	// Headers that say what a message is, and words that name no product.
 	reOfAll   = regexp.MustCompile(`(?i)^(?:x-)?(?:version|mime|http|api|app|application|build|release|protocol|content|request|response|runtime|schema|client|min|max|latest|current|service|site|web|ua|sec|tls|ssl|cache|asset|frontend|backend|server|real|forwarded|remote|frame|xss|total|page|per)(?:-.*)?$|^(?:accept|access|content|cache|date|etag|expires|last|link|location|vary|set|strict|alt|report|nel|p3p|age|connection|keep|permissions|referrer|feature|cross|origin|retry|allow|dav|public|timing|cf|cdn|pragma|refresh|transfer|upgrade|trailer|warning|digest|www|proxy)(?:-.*)?$`)
 	reSpaced  = regexp.MustCompile(`([A-Z][\w+&]*(?: [A-Z][\w+&]*){0,5})(?: {1,2}[vV]?|-)(\d+(?:\.\d+)+[\w.+-]*)`) // Some Server  4.1, JBoss-4.0.3SP1
+	rePlugin  = regexp.MustCompile(`/wp-content/plugins/([\w.-]+)/readme\.txt$`)
+	reStable  = regexp.MustCompile(`(?im)^\s*Stable tag:\s*v?(\d[\w.-]*)`)
 	reEdition = regexp.MustCompile(`(?i)(?: server)?(?: (?:open source|community|enterprise|standard))? edition$`)
 	reNamed   = regexp.MustCompile(`([A-Za-z][\w.+-]*)[/(](\d[\w.+-]*)`)
 	reMaker   = regexp.MustCompile(`([A-Za-z][\w.+-]*)/[A-Z][\w ]*/(\d)`) // Java/Oracle Corporation/1.8
@@ -614,6 +616,11 @@ func (s *Set) Read(a Answer) []Found {
 			add(name, strings.TrimPrefix(x, "v"), "header "+strings.ToLower(k))
 		} else if !slices.Contains(named, k) {
 			named = append(named, k)
+		}
+	}
+	if m := rePlugin.FindStringSubmatch(a.Path); m != nil && a.Status == 200 && !html {
+		if v := reStable.FindSubmatch(a.Body); v != nil {
+			add(m[1]+Plugin, string(v[1]), "readme")
 		}
 	}
 	if m := reTitled.FindStringSubmatch(title(a.Body)); html && m != nil {
