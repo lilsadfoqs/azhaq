@@ -36,8 +36,8 @@ var (
 )
 
 // Guesses are the names tried without having been seen, by rule. "known",
-// "word", "rare" and "long" are tried at the root, "word" and "long" in every
-// directory.
+// "word", "rare" and "long" are tried at the root, "word" in every directory,
+// and "long" in those where a word was found.
 func Guesses() map[string][]string {
 	return map[string][]string{"known": strings.Fields(knownList), "word": strings.Fields(wordsList), "rare": strings.Fields(rareList), "long": strings.Fields(longList), "product": prints.Load().Paths()}
 }
@@ -53,7 +53,7 @@ var before = map[string]tally{
 	"long":               {Asked: 26450, Paid: 1},
 	"word in directory":  {Asked: 525330, Paid: 52},
 	"word beside static": {Asked: 35714},
-	"long in directory":  {Asked: 1507650},
+	"long in directory":  {Asked: 4470050, Paid: 46},
 }
 
 const (
@@ -64,8 +64,8 @@ const (
 	// What before says counts for as much as half a hit here: a target soon
 	// shows its own rate. A choice.
 	trust = 0.5
-	// Every name is tried in every directory for this long, and those at the
-	// root to the end. Then only while one in worth is expected to be there,
+	// The names for directories are tried for this long, and those at the root
+	// to the end. Then only while one in worth is expected to be there,
 	// or one a minute at the speed the target answers; what is left is
 	// counted. All three are choices.
 	full   = 5 * time.Minute
@@ -95,6 +95,7 @@ type group struct {
 	rule  string
 	asks  []ask
 	dir   *url.URL // for guesses: where they are tried
+	after *group   // the short list for the same directory
 	names []string
 	next  int
 	asked int
@@ -250,6 +251,12 @@ func (r *Run) score(x *group) float64 {
 	if x.dir == nil && (len(x.asks) == 0 || x.dry >= dryLimit) || x.dir != nil && x.next >= len(x.names) {
 		return -1
 	}
+	// All 46 finds of the long list on the open applications were in
+	// directories where the short one had found something; the 56 others took
+	// 1.5 million asks and gave nothing.
+	if x.after != nil && x.after.paid == 0 {
+		return -1
+	}
 	t, b := r.rules[x.rule], before[x.rule]
 	rate := (float64(t.Paid) + trust) / (float64(t.Asked) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
 	s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
@@ -396,7 +403,7 @@ func (r *Run) guess(d *url.URL, static bool) {
 			g = r.group("guess", address(d))
 			g.dir, g.names = d, r.inside()
 			l := r.group("long in directory", address(d))
-			l.dir, l.names = d, r.Guesses["long"]
+			l.dir, l.names, l.after = d, r.Guesses["long"], g
 		} else if static || g.rule == rule {
 			return
 		}

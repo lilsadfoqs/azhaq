@@ -74,12 +74,17 @@ func site() http.Handler {
 
 func facts(t *testing.T, h http.Handler, words []string) (map[string][]string, map[string]tally, int) {
 	t.Helper()
+	return factsOf(t, h, map[string][]string{"word": words})
+}
+
+func factsOf(t *testing.T, h http.Handler, guesses map[string][]string) (map[string][]string, map[string]tally, int) {
+	t.Helper()
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL + "/")
 	var out bytes.Buffer
 	c := NewClient(8, 0, http.Header{})
-	r := &Run{Client: c, Sink: NewSink(&out), Guesses: map[string][]string{"word": words}, Threads: 8, Pause: 5 * time.Millisecond, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r := &Run{Client: c, Sink: NewSink(&out), Guesses: guesses, Threads: 8, Pause: 5 * time.Millisecond, In: func(x *url.URL) bool { return x.Host == u.Host }}
 	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
 	defer stop()
 	rules := r.Do(ctx, u)
@@ -518,5 +523,30 @@ func TestShortPages(t *testing.T) {
 	}), nil)
 	if want := []string{"/", "/one.html", "/two.html"}; !slices.Equal(got["route"], want) {
 		t.Errorf("%v, want %v; %v", got["route"], want, rules)
+	}
+}
+
+// The long list is for directories where the short one found something.
+func TestLongList(t *testing.T) {
+	var mu sync.Mutex
+	asked := map[string]int{}
+	got, rules, _ := factsOf(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		d, name, _ := strings.Cut(strings.TrimPrefix(q.URL.Path, "/"), "/")
+		mu.Lock()
+		if strings.HasPrefix(name, "far") {
+			asked[d]++
+		}
+		mu.Unlock()
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<a href="/full/a.html">1</a><a href="/bare/b.html">2</a>`)
+		case "/full/a.html", "/bare/b.html", "/full/near", "/full/far7":
+			fmt.Fprint(w, "a page of its own at ", q.URL.Path)
+		default:
+			http.NotFound(w, q)
+		}
+	}), map[string][]string{"word": {"near", "other"}, "long": {"far1", "far2", "far7"}})
+	if !slices.Contains(got["route"], "/full/far7") || asked["full"] < 3 || asked["bare"] != 0 || rules["long in directory"].Left != 3 {
+		t.Errorf("%v; asked %v; %v", got["route"], asked, rules)
 	}
 }
