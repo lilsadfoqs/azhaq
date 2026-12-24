@@ -137,19 +137,20 @@ type tally struct {
 
 // A Run maps one origin.
 type Run struct {
-	Client  *Client
-	Sink    *Sink
-	Guesses map[string][]string
-	Threads int
-	In      func(*url.URL) bool // what belongs to the target
-	Prints  *prints.Set         // tells products by answers; nil: do not
-	Names   []string            // of parameters, tried on each page; nil: do not
-	More    []string            // rarer ones, tried after everything else
-	Post    bool                // try them in the body of a POST as well
-	Unheard int                 // of those, without an answer
-	Full    time.Duration       // 0: full
-	Pause   time.Duration       // before a target that is unwell is asked again; 0: a second
-	Stopped string              // why the run ended before its time
+	Client   *Client
+	Sink     *Sink
+	Guesses  map[string][]string
+	Threads  int
+	In       func(*url.URL) bool // what belongs to the target
+	Prints   *prints.Set         // tells products by answers; nil: do not
+	Names    []string            // of parameters, tried on each page; nil: do not
+	More     []string            // rarer ones, tried after everything else
+	Post     bool                // try them in the body of a POST as well
+	Listened []string            // pages whose parameters were looked for, each with its method
+	Unheard  int                 // of those, without an answer
+	Full     time.Duration       // 0: full
+	Pause    time.Duration       // before a target that is unwell is asked again; 0: a second
+	Stopped  string              // why the run ended before its time
 
 	mu     sync.Mutex
 	cond   *sync.Cond

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -109,7 +110,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	for _, t := range rules {
 		left += t.Left
 	}
-	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "memory_mb": memory(), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard}
+	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "memory_mb": memory(), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard, "listened": listened(r.Listened)}
 	if r.Stopped != "" {
 		sum["stopped"] = r.Stopped
 		fmt.Fprintln(stderr, "stopped early:", r.Stopped)
@@ -257,6 +258,12 @@ func inside(t *url.URL) func(*url.URL) bool {
 		}
 		return port(u) == "80" || port(u) == "443"
 	}
+}
+
+// listened says where names of parameters were looked for, each page once.
+func listened(all []string) []string {
+	slices.Sort(all)
+	return slices.Compact(all)
 }
 
 // memory is what the run took from the system at its most, in MB.

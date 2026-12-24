@@ -237,3 +237,24 @@ func TestListenToAPageThatShowsItsAddress(t *testing.T) {
 		t.Errorf("heard %q, %d asked", heard, asked)
 	}
 }
+
+// A page that is never the same to the byte, where a name changes a number.
+func TestListenToANumber(t *testing.T) {
+	heard, asked := listenTo(t, func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path != "/" {
+			http.NotFound(w, q)
+			return
+		}
+		n := 120
+		if q.URL.Query().Has("category") {
+			n = 0
+		}
+		fmt.Fprintf(w, "<input name=key value=%s%d> %d results", letters(8), rand.IntN(1e6), n)
+		for k := range q.URL.Query() {
+			fmt.Fprintf(w, "<input type=hidden name='%s'>", html.EscapeString(k))
+		}
+	})
+	if !slices.Equal(heard, []string{"category"}) {
+		t.Errorf("heard %q, %d asked", heard, asked)
+	}
+}

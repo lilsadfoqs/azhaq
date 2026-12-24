@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	_ "embed"
+	"maps"
 	"net/url"
 	"regexp"
 	"sort"
@@ -37,11 +38,12 @@ type hearing struct {
 	mu     sync.Mutex // of pool, still and drift, when names are asked one by one
 	method string
 	u      *url.URL
-	pool   []sent // what made-up names got, each kind once
-	still  bool   // the same to the byte, whatever is sent
-	drift  int    // words that change by themselves
-	size   int    // names it takes at once
-	echo   bool   // it repeats the values of names it does not know
+	pool   []sent          // what made-up names got, each kind once
+	still  bool            // the same to the byte, whatever is sent
+	drift  int             // words that change by themselves
+	common map[string]bool // numbers and words that all of them have
+	size   int             // names it takes at once
+	echo   bool            // it repeats the values of names it does not know
 }
 
 // sent keeps an answer with the words of the question: of the names, and of
@@ -145,14 +147,46 @@ func (h *hearing) heard(got sent) bool {
 	}
 	for _, x := range h.pool {
 		if got.Status == x.Status && place(got) == place(x) && (got.sum == x.sum || !h.still && h.other(got, x) <= 2*h.drift) {
-			return false
+			return h.lacks(got)
 		}
 	}
 	return true
 }
 
+// lacks: something that every made-up name got is not in the answer. This
+// tells a number that changed, which is no word.
+func (h *hearing) lacks(got sent) bool {
+	if h.still || len(got.Body) > 1<<18 {
+		return false
+	}
+	has := marks(got)
+	for m := range h.common {
+		if !has[m] {
+			return true
+		}
+	}
+	return false
+}
+
+var reMark = regexp.MustCompile(`[A-Za-z0-9]+`)
+
+func marks(s sent) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range reMark.FindAll(s.Body, -1) {
+		out[string(m)] = true
+	}
+	return out
+}
+
 // learn adds what a made-up name got.
 func (h *hearing) learn(x sent) {
+	if x.Body != nil {
+		if now := marks(x); h.common == nil {
+			h.common = now
+		} else {
+			maps.DeleteFunc(h.common, func(m string, _ bool) bool { return !now[m] })
+		}
+	}
 	for _, y := range h.pool {
 		if x.sum == y.sum && x.Status == y.Status && place(x) == place(y) {
 			return
@@ -196,6 +230,13 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 		}
 	}
 	found := map[string]bool{}
+	defer func() {
+		if ctx.Err() == nil {
+			r.mu.Lock()
+			r.Listened = append(r.Listened, method+" "+address(u))
+			r.mu.Unlock()
+		}
+	}()
 	bare := r.send(ctx, &hearing{method: method, u: u}, nil, word)
 	for _, value := range []func(string) string{word, one} {
 		h := &hearing{method: method, u: u, size: together, still: true}

@@ -340,10 +340,11 @@ def count(verified, facts, panel_file, name):
     for n in ("more", "params"):
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "internal", "web", n + ".txt")) as f:
             lists.update(dict.fromkeys(f.read().split(), n))
+    heard = {x.split(" ")[0] + " " + str(web.of_url("http://" + x.split(" ", 1)[1].split("://")[-1])) for x in run.get("listened") or []}
     saw = {web.of_url(j["url"]): j["status"] for j in lines if j["kind"] == "route"}
-    lost = collections.Counter("name in %s; status %s, %s when azhaq read it; %s" % (lists.get(k.split(" ", 2)[2], "no list"), v["status"][k], saw.get(k.split(" ")[1]), ("azhaq has the page" if k.split(" ")[1] in routes else "azhaq does not have the page") + "; " + v["how"][k]) for k, x in v["panel"].items() if x and v["is"][k] in ref - mine)
+    lost = collections.Counter("name in %s; status %s, %s when azhaq read it; %s" % (lists.get(k.split(" ", 2)[2], "no list"), v["status"][k], saw.get(k.split(" ")[1]), (("azhaq has the page and listened" if k.split(" ")[0] + " " + k.split(" ")[1] in heard else "azhaq has the page") if k.split(" ")[1] in routes else "azhaq does not have the page") + "; " + v["how"][k]) for k, x in v["panel"].items() if x and v["is"][k] in ref - mine)
     print(json.dumps({"name": name, "missing_pages": dict(lost), "led": v.get("led"), "wrong_how": dict(collections.Counter(v["rule"][k] + ": " + v["how"][k] for k, x in v["names"].items() if x is False).most_common(6)), "wrong_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["names"].items() if x is False}), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
-                      "memory_mb": run.get("memory_mb"), "names_unheard": run.get("names_unheard"), "listened": (run.get("rules") or {}).get("listen"), "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
+                      "memory_mb": run.get("memory_mb"), "names_unheard": run.get("names_unheard"), "listened": (run.get("rules") or {}).get("listen"), "listened_to": len(run.get("listened") or []), "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
                       "wrong": wrong, "wrong_others": {t: sum(v["panel"][k] is False for k in x) for t, x in p["tools"].items()},
                       "silent": sum(x is None for x in list(v["names"].values()) + list(v["panel"].values())),
                       "missing_declared": len((ref - mine) & told), "missing_methods": dict(collections.Counter(k.split(" ")[0] for k in ref - mine)),
