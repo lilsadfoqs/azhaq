@@ -107,6 +107,11 @@ const (
 	// Pages looked at a second time at the end, the shallowest first; all when
 	// one of these shows something new. A choice.
 	glance = 200
+	// The common names at the root are what every other tool asks first. When
+	// so much of the time is over and some are left, they go before all but
+	// what the pages lead to. Both are choices.
+	tillCommon = 0.4
+	ahead      = 0.02
 	// How long to wait for a target that stopped answering. A choice.
 	patience = 5 * time.Minute
 )
@@ -205,6 +210,7 @@ type Run struct {
 	there    map[string]bool   // routes that are there
 	told     map[string][]Fact // parameters of routes that may not be
 	start    *url.URL
+	late     bool                // the common names at the root are to be asked now
 	places   map[string]*url.URL // routes that are there, as they were asked first
 	denied   map[bool]*denial    // to names of the first lists, and of the last
 	watching sync.WaitGroup      // of the session
@@ -241,7 +247,15 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*Tally{}, map[uint64]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]*reading{}
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
-	r.start = start[0]
+	r.start, r.late = start[0], false
+	if end, ok := ctx.Deadline(); ok {
+		late := time.AfterFunc(time.Duration(tillCommon*float64(time.Until(end))), func() {
+			r.mu.Lock()
+			r.late, r.stale = true, 0
+			r.mu.Unlock()
+		})
+		defer late.Stop()
+	}
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	if r.first.a.Status == 0 && !r.well(ctx) {
 		r.rest(ctx) // one that answered another role may have died since
@@ -409,7 +423,11 @@ func (r *Run) score(x *group) float64 {
 	if b.Sent > 0 {
 		cost = float64(b.Sent) / float64(b.Asked)
 	}
-	return s / max(1, (float64(t.Sent)+cost)/float64(t.done+1))
+	s /= max(1, (float64(t.Sent)+cost)/float64(t.done+1))
+	if x.rule == "word" && r.late {
+		s = max(s, ahead)
+	}
+	return s
 }
 
 // best is the group with the best score. There may be thousands: all are

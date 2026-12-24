@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"math/rand/v2"
 	"net/http"
@@ -1195,5 +1196,45 @@ func TestNeverAnswered(t *testing.T) {
 	r := &Run{Client: NewClient(4, 0, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Guesses: map[string][]string{"word": {"mute1", "mute2", "other"}}, Threads: 4, Pause: time.Millisecond, In: func(*url.URL) bool { return true }}
 	if got := r.Do(context.Background(), u); got["word"].Left != 2 || r.Stopped != "" {
 		t.Errorf("%+v, stopped %q", got, r.Stopped)
+	}
+}
+
+// Where a rate leaves few requests, names of parameters that pay well do not
+// keep the common names at the root from being asked.
+func TestCommonNamesHaveTheirShare(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch {
+		case q.URL.Path == "/":
+			for i := range 60 {
+				fmt.Fprintf(w, `<a href="/shop%c%c">s</a>`, 'a'+i%26, 'a'+i/26)
+			}
+		case strings.HasPrefix(q.URL.Path, "/shop"):
+			about := strings.Repeat(q.URL.Path[5:], 3) // each is a page of its own
+			fmt.Fprintf(w, "<title>%s</title> you look for %s", about, html.EscapeString(q.URL.Query().Get("query")))
+		case q.URL.Path == "/zlast":
+			fmt.Fprint(w, "here it is")
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	words, names := make([]string, 1000), make([]string, 3000)
+	for i := range words {
+		words[i] = letters(9)
+	}
+	words[len(words)-1] = "zlast"
+	for i := range names {
+		names[i] = letters(8)
+	}
+	names[7] = "query"
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 400, http.Header{}), Sink: NewSink(&b), Guesses: map[string][]string{"word": words}, Names: names, Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	got := r.Do(ctx, u)
+	t.Logf("%+v", got)
+	if got["word"].Left > 0 || !strings.Contains(b.String(), "/zlast") || got["listen"].Paid == 0 {
+		t.Errorf("%d common names left, %d pages with parameters", got["word"].Left, got["listen"].Paid)
 	}
 }
