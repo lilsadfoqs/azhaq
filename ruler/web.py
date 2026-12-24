@@ -238,13 +238,19 @@ def count(panel, facts, verified, name):
     with open(verified) as h:
         v = json.load(h)
     with open(facts) as h:
-        run = json.loads(h.read().strip().rsplit("\n", 1)[-1])
+        lines = [json.loads(x) for x in h]
+    run, wrong = lines[-1], collections.Counter()
+    for j in lines:
+        r = of_url(j["url"]) if j.get("kind") in ("route", "file") else None
+        if r and not v["routes"][r]["confirmed"]:
+            size = v["routes"][r]["status"]
+            wrong["%s; %s, asked again %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size)] += 1
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
     print(json.dumps({"name": name, "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
                       "why": why(ref - mine, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: sum(r in x for r in ref - mine) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
-                      "wrong": len(v["routes"]) - len(mine), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
+                      "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
                       "seconds": run.get("seconds"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
 
 
