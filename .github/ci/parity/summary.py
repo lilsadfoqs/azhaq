@@ -80,7 +80,7 @@ def check_clean(obj, key):
                 raise ValueError("the summary would repeat a string of the answer key")
 
 
-def sample(key, grade, leads, cap_s=None):
+def sample(key, grade, leads, cap_s=None, name=None):
     ph = grade["phases"][0]
     found = ph["vulns"]["found"]
     total = ph["vulns"]["of"]
@@ -92,14 +92,23 @@ def sample(key, grade, leads, cap_s=None):
     # A lead that is neither unmatched nor place-only matched a key entry (a repeat of one included).
     unmatched = Counter((l.get("title"), l.get("host"), l.get("port")) for l in ph["leads"]["unmatched"] + ph["leads"]["place_only"])
     by_kind = {}
+    # The same count with a listener and a product counted once, matched when one of its leads is:
+    # a list that repeats a right row is not more precise.
+    once, seen = {"matched": 0, "leads": 0}, {}
     for l in leads:
         k = (l.get("title"), l.get("host"), l.get("port"))
         row = by_kind.setdefault(l.get("kind") or "other", {"leads": 0, "matched": 0})
         row["leads"] += 1
-        if unmatched[k] > 0:
-            unmatched[k] -= 1
-        else:
+        hit = unmatched[k] <= 0
+        if hit:
             row["matched"] += 1
+        else:
+            unmatched[k] -= 1
+        product = str(l.get("names") or "").lower()
+        thing = (str(l.get("host") or "").lower(), l.get("port"), product) if product else object()
+        once["leads"] += thing not in seen
+        once["matched"] += hit and not seen.get(thing, False)
+        seen[thing] = seen.get(thing, False) or hit
     n_leads = ph["leads"]["total"]
     matched = n_leads - len(ph["leads"]["unmatched"]) - len(ph["leads"]["place_only"])
     cats = Counter(h["category"] for h in key_vulns(key))
@@ -112,10 +121,13 @@ def sample(key, grade, leads, cap_s=None):
         "identified": ident,
         "first_match_seconds": ph["time"]["first_match_s"],
         "precision": {"matched": matched, "leads": n_leads, "value": frac(matched, n_leads)},
+        "precision_once": dict(once, value=frac(once["matched"], once["leads"])),
         "surface": {k: {"found": sf[k][0], "of": sf[k][1], "recall": frac(sf[k][0], sf[k][1])} for k in ("hosts", "ports", "services")},
         "by_kind": dict(sorted(by_kind.items())),
         "by_category": by_cat,
     }
+    if name:
+        out["range"] = name  # the tag and number the range was built from: compare pairs only equal ones
     check_clean(out, key)
     return out
 
@@ -132,6 +144,7 @@ METRICS = [
     ("identified_end_share", "  share of the key", ("identified", "end", "fraction")),
     ("first_match_seconds", "seconds to the first match", ("first_match_seconds",)),
     ("precision", "precision (matched / leads)", ("precision", "value")),
+    ("precision_once", "  a listener and product once", ("precision_once", "value")),
     ("surface_hosts", "surface: hosts recall", ("surface", "hosts", "recall")),
     ("surface_ports", "surface: ports recall", ("surface", "ports", "recall")),
     ("leads", "leads", ("precision", "leads")),
@@ -183,6 +196,7 @@ TOTALS = {
     "identified_30m_share": ("ratio", "identified_30m", "key_vulns"),
     "identified_end_share": ("ratio", "identified_end", "key_vulns"),
     "precision": ("ratio", "precision_matched", "leads"),
+    "precision_once": ("ratio", "precision_once_matched", "precision_once_leads"),
     "surface_hosts": ("ratio", "surface_hosts_found", "surface_hosts_of"),
     "surface_ports": ("ratio", "surface_ports_found", "surface_ports_of"),
     "first_match_seconds": ("mean",),
@@ -192,6 +206,8 @@ TOTALS = {
 }
 EXTRA = [
     ("precision_matched", "matched leads", ("precision", "matched")),
+    ("precision_once_matched", "matched, a listener and product once", ("precision_once", "matched")),
+    ("precision_once_leads", "leads, a listener and product once", ("precision_once", "leads")),
     ("surface_hosts_found", "hosts found", ("surface", "hosts", "found")),
     ("surface_hosts_of", "hosts in the key", ("surface", "hosts", "of")),
     ("surface_ports_found", "ports found", ("surface", "ports", "found")),
@@ -271,9 +287,24 @@ def fill(nums, ids):
                 n[i] = 0
 
 
+def same_ranges(a, b):
+    """Raises ValueError unless every pair is one range: by the name the run gave
+    it, or for a summary from before the name, by what was planted on it."""
+    def planted(s):
+        return s.get("key_vulns"), {c: v.get("of") for c, v in s.get("by_category", {}).items()}
+    for k in sorted(set(a) & set(b)):
+        x, y = a[k].get("range"), b[k].get("range")
+        if x and y:
+            if x != y:
+                raise ValueError("%s is not one range: %s and %s" % (k, x, y))
+        elif planted(a[k]) != planted(b[k]):
+            raise ValueError("%s is not one range: what was planted differs" % k)
+
+
 def spread(r1, r2):
     """The repeat spread of every number: the largest |R1 - R2| over the paired ranges, and the
     difference of the totals over them."""
+    same_ranges(r1, r2)
     paired = sorted(set(r1) & set(r2))
     n1 = {k: numbers(r1[k]) for k in paired}
     n2 = {k: numbers(r2[k]) for k in paired}
@@ -299,6 +330,7 @@ def within(d, sp):
 
 def compare(a, b, rep=None):
     """a, b: {range: summary}; rep: the spread() of two runs of one build, or None."""
+    same_ranges(a, b)
     paired = sorted(set(a) & set(b))
     na = {k: numbers(a[k]) for k in paired}
     nb = {k: numbers(b[k]) for k in paired}
@@ -388,6 +420,7 @@ def main(argv=None):
     s.add_argument("grade")
     s.add_argument("leads")
     s.add_argument("--cap-seconds", type=int)
+    s.add_argument("--range")
     s.add_argument("--out")
     g = sub.add_parser("agg")
     g.add_argument("files", nargs="+")
@@ -430,7 +463,7 @@ def main(argv=None):
         except OSError:
             pass
         try:
-            out = sample(key, grade, leads, a.cap_seconds)
+            out = sample(key, grade, leads, a.cap_seconds, name=a.range)
         except ValueError as e:
             print("summary.py: %s" % e, file=sys.stderr)
             return 1

@@ -46,8 +46,11 @@ ends when `run` ends or the cap stops it.
 first match, precision (matched leads over all leads), surface recall (hosts,
 ports), and leads and matches by lead kind and by category. A lead that is real
 but not in the key counts against precision, as `grade.py` lists it for a person
-to judge; read precision as a trend, not a verdict. `summary.py agg` gives the
-mean and the minimum across the samples.
+to judge; read precision as a trend, not a verdict. `precision_once` is the same
+share with a listener and a product counted once: a list that repeats a right row
+would read as more precise (v0.30.0 listed one DNS server up to 13 times). The
+release bar reads that one. `summary.py agg` gives the mean and the minimum
+across the samples.
 
 `ident.py` asks a narrower question of the same workspace: of the key's
 services azhaq found, how many did it name, product and version? A product is
@@ -97,7 +100,9 @@ aggregate, fix a class of miss rather than one estate's, and push a new tag for 
 
 `count` is 1 to 4 estates (default 3, two at a time) and `minutes` the cap on
 each replay (default 30). `estates=NAME` builds the estates of the earlier tag
-`parity-NAME` instead of fresh ones, to compare two builds on the same estates. `fetch.sh` prints only the table; for each sample the
+`parity-NAME` instead of fresh ones, to compare two builds on the same estates. NAME is the run the estates were first built for: a run that was itself on another's is
+refused, since its own name gives estates it never ran on. Each summary holds the tag and
+number it was built from, and `summary.py compare` refuses a pair that differs. `fetch.sh` prints only the table; for each sample the
 answer key, azhaq's raw output, the leads and `graded/grade.md` stay in
 `DIR/sK` for you. It needs `~/.config/azhaq/age.key` (or `AZHAQ_AGE_KEY`).
 
