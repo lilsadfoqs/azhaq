@@ -133,7 +133,7 @@ def verify(url, facts, out, rate=RATE):
     with open(facts) as h:
         for line in h:
             j = json.loads(line)
-            if j.get("kind") == "route" and of_url(j["url"]):
+            if j.get("kind") in ("route", "file") and of_url(j["url"]):
                 urls.setdefault(of_url(j["url"]), j["url"].split("?")[0])
     ask = Asker(rate)
     # The ruler is checked too: made-up routes go through the same judge, and

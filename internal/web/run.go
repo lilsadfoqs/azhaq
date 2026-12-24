@@ -32,7 +32,7 @@ const (
 )
 
 var (
-	reStatic = regexp.MustCompile(`(?i)\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3|pdf)$`)
+	reStatic = regexp.MustCompile(`(?i)\.(css|m?js|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|otf|mp4|webm|mp3)$`)
 	reNumber = regexp.MustCompile(`[0-9a-fA-F]{8,}|\d+`)
 )
 
