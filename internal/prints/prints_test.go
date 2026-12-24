@@ -133,6 +133,7 @@ func TestOwnWords(t *testing.T) {
 		{"Content-Type", "application/json", `{"name":"shelfwise","version":"3.1.2-rc1"}`, "shelfwise", "3.1.2-rc1"},
 		{"Content-Type", "text/html", "<title>Section 1.10.32 of a long text</title>", "", ""},
 		{"Content-Type", "text/html", "<title>Files in /lib/boots-4.1/</title>", "", ""},
+		{"X-Powered-By", "Shelfwise/Some Maker Corporation/1.8", "", "Shelfwise", "1.8"},
 		{"X-Runtime", "0.012", "", "", ""},
 		{"X-Backend-Server", "10.1.2.3", "", "", ""},
 		{"X-Node", "10.1.2.3", "", "", ""},

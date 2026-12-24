@@ -41,6 +41,7 @@ RATE = float(os.environ.get("RULER_RATE", "5"))  # requests a second for one sit
 def norm(route):
     """One spelling per route; None for a static file."""
     host, _, path = route.partition("/")
+    path = re.sub(r"(?i);[\w-]*(?:sess|sid)[\w-]*=[^/;]*", "", path)  # a session is no place
     path = quote(unquote(re.sub(r"/{2,}", "/", "/" + path)), safe="/:@!$&'()*+,;=~-._")
     if STATIC.search(path):
         return None

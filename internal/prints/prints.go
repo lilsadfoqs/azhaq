@@ -440,6 +440,7 @@ var (
 	// Headers that say what a message is, and words that name no product.
 	reOfAll  = regexp.MustCompile(`(?i)^(?:x-)?(?:mime|http|api|app|application|build|release|protocol|content|request|response|runtime|schema|client|min|max|latest|current|service|site|web|ua|sec|tls|ssl|cache|asset|frontend|backend|server|real|forwarded|remote|frame|xss|total|page|per)(?:-.*)?$|^(?:accept|access|content|cache|date|etag|expires|last|link|location|vary|set|strict|alt|report|nel|p3p|age|connection|keep|permissions|referrer|feature|cross|origin|retry|allow|dav|public|timing|cf|cdn|pragma|refresh|transfer|upgrade|trailer|warning|digest|www|proxy)(?:-.*)?$`)
 	reNamed  = regexp.MustCompile(`([A-Za-z][\w.+-]*)[/(](\d[\w.+-]*)`)
+	reMaker  = regexp.MustCompile(`([A-Za-z][\w.+-]*)/[A-Z][\w ]*/(\d)`) // Java/Oracle Corporation/1.8
 	reNumber = regexp.MustCompile(`\d+(?:\.\d+)+[\w.+-]*`)
 )
 
@@ -632,6 +633,7 @@ func (s *Set) Read(a Answer) []Found {
 	// of one that is known, the longer version stays.
 	for _, k := range named {
 		for _, x := range a.Header.Values(k) {
+			x = reMaker.ReplaceAllString(x, "$1/$2")
 			for _, m := range reNamed.FindAllStringSubmatch(x, -1) {
 				known := false
 				for name, f := range got {

@@ -40,6 +40,7 @@ var (
 	reConst   = regexp.MustCompile("\\b(\\w+)\\s*[:=]\\s*[\"'`](/[\\w./~-]*|https?://[\\w.:/~-]+)[\"'`]")
 	reLeading = regexp.MustCompile(`^\$\{(?:[\w$]+\.)*([\w$]+)\}`)
 	reYAML    = regexp.MustCompile(`(?m)^(?:openapi|swagger):\s*["']?\d`)
+	reSession = regexp.MustCompile(`(?i);[\w-]*(?:sess|sid)[\w-]*=[^/;?#"']*`) // /a;jsessionid=5F2C is /a
 	reRefresh = regexp.MustCompile(`(?i)url\s*=\s*['"]?([^'"\s;]+)`)
 )
 
@@ -119,6 +120,9 @@ func read(a *Answer) (leads []Lead, title string) {
 	}
 	for _, m := range reURL.FindAll(b, -1) {
 		add("text", strings.TrimRight(html.UnescapeString(string(m)), ".,;:!"))
+	}
+	for i := range leads {
+		leads[i].Ref = reSession.ReplaceAllString(leads[i].Ref, "")
 	}
 	return leads, title
 }

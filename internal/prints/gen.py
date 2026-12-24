@@ -27,6 +27,12 @@ def expr_ok(e):
     return "{{" not in e and not set(re.findall(r"[A-Za-z_]\w*", bare)) - FUNCS
 
 
+def tidy(name):
+    """The product a template is about: "Detect Kong" is Kong."""
+    name = re.sub(r"^Detect(?:ed)? (?:websites using )?", "", name)
+    return re.sub(r"(?: Instance)? (?:Detect(?:or|ion)?(?: Template| via .*)?|Exposed(?: REST API documentation)?|Login Page and version|Test Page|Panel Page)$", "", name) or name
+
+
 def one(f):
     with open(f, encoding="utf-8", errors="replace") as h:
         d = yaml.load(h, LOAD)
@@ -75,6 +81,7 @@ def one(f):
           for e in r.get("extractors") or [] if e.get("type") == "regex" and not e.get("internal")]
     meta = info.get("metadata") or {}
     name = re.sub(r"(?i)[\s:-]*(?:-|\b)\s*(?:technology|web server|server|service|api|admin|administration|login|sign ?in|web|management|console|dashboard|default|installation|install)*\s*(?:page|panel|interface|portal|console)?\s*[-–]?\s*(?:detect(?:ion|ed|or)?|panel|exposed|exposure|finder|fingerprint)s?\s*$", "", str(info.get("name") or "")).strip(" -–")
+    name = tidy(name)
     p = {"id": d["id"], "name": name or str(info.get("name")), "get": paths, "m": ms}
     if meta.get("product"):
         p["product"] = str(meta["product"])

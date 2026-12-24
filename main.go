@@ -152,7 +152,7 @@ func machines(ctx context.Context, target string, all []netip.Addr, c *web.Clien
 		}
 		return "", ""
 	}
-	r := &hosts.Run{Scan: hosts.NewScan(2000, c.Rate), Teller: teller, Webs: 8, Holes: prints.Load().CVEs,
+	r := &hosts.Run{Scan: hosts.NewScan(2000, c.Rate), Teller: teller, Webs: 8, Pause: 15 * time.Second, Holes: prints.Load().CVEs,
 		Emit: func(f hosts.Fact) { _ = enc.Encode(f); count(f.Kind, 1) },
 		Web: func(ctx context.Context, u *url.URL) {
 			sink := web.NewSink(w)

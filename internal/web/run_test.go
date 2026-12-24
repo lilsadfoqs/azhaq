@@ -996,3 +996,29 @@ func TestListenWhereLongAddressesAreRefused(t *testing.T) {
 		}
 	}
 }
+
+// Some servers write a new session into each link; and one login page may
+// stand at every depth.
+func TestSessionsInLinks(t *testing.T) {
+	got, _, asked := facts(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		p, _, _ := strings.Cut(q.URL.Path, ";")
+		switch id := ";jsessionid=" + strings.ToUpper(letters(32)); {
+		case p == "/":
+			fmt.Fprintf(w, `<a href="/shop/index.jsp%s">shop</a>`, id)
+		case strings.HasPrefix(p, "/shop/"):
+			fmt.Fprintf(w, `<title>Sign in</title><form method="post" action="and/check%s"><input name="user"></form><a href="and/index.jsp%s?again=1">again</a>`, id, id)
+		default:
+			w.WriteHeader(404)
+		}
+	}), []string{"admin", "shop"})
+	for _, l := range got {
+		for _, u := range l {
+			if strings.Contains(u, "jsessionid") {
+				t.Fatalf("a session is part of %s", u)
+			}
+		}
+	}
+	if asked > 150 {
+		t.Errorf("%d requests for a site of two pages: %v", asked, got)
+	}
+}

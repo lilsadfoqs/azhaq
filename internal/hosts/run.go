@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"sync"
+	"time"
 )
 
 // Fact is an open port, the product behind one, or its known holes.
@@ -35,6 +36,9 @@ type Run struct {
 	Web    func(ctx context.Context, u *url.URL)              // called for each web server; nil: nothing more
 	Holes  func(product, version string) (all, used []string) // nil: do not say
 	Webs   int                                                // of those, at the same time
+	Pause  time.Duration                                      // before a port that said nothing is asked again
+
+	webs chan struct{}
 }
 
 // Sum says what was done.
@@ -72,38 +76,62 @@ func (r *Run) Do(ctx context.Context, all []netip.Addr) (sum Sum) {
 	sum.Machines, sum.Quiet = len(alive), len(all)-len(alive)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	webs := make(chan struct{}, max(1, r.Webs))
+	var mute []netip.AddrPort // open, and nothing was said
+	r.webs = make(chan struct{}, max(1, r.Webs))
+	begin := time.Now()
 	sum.NotAsked = r.Scan.Ports(ctx, alive, func(at netip.AddrPort) {
 		mu.Lock()
 		sum.Ports++
 		mu.Unlock()
 		wg.Go(func() {
-			s := r.Teller.Tell(ctx, at)
-			name, port := at.Addr().String(), int(at.Port())
-			check := fmt.Sprintf("nc -zv %s %d", name, port)
-			r.Emit(Fact{Kind: "port", Host: name, Port: port, Service: s.Name, TLS: s.TLS, Names: s.Names, Said: s.Said, Rule: "scan", Check: check})
-			if s.Product != "" {
-				r.Emit(Fact{Kind: "product", Host: name, Port: port, Product: s.Product, Version: s.Version, Rule: "says " + s.Name, Check: check})
-				if r.Holes != nil {
-					if all, used := r.Holes(s.Product, s.Version); len(all) > 0 {
-						r.Emit(Fact{Kind: "hole", Host: name, Port: port, Product: s.Product, Version: s.Version, CVE: all, Used: used, Rule: "version", Check: check})
-					}
-				}
-			}
-			if s.Name == "http" && r.Web != nil {
-				u := &url.URL{Scheme: "http", Host: net.JoinHostPort(name, strconv.Itoa(port)), Path: "/"}
-				if s.TLS {
-					u.Scheme = "https"
-				}
-				webs <- struct{}{}
-				defer func() { <-webs }()
-				r.Web(ctx, u)
+			if s := r.Teller.Tell(ctx, at); s.Name != "" {
+				r.tell(ctx, at, s)
+			} else {
+				mu.Lock()
+				mute = append(mute, at)
+				mu.Unlock()
 			}
 		})
 	})
 	wg.Wait()
+	// A service that has just started, or was busy with all the calls, says
+	// more when it is asked again.
+	if d := r.Pause - time.Since(begin); len(mute) > 0 && d > 0 {
+		select {
+		case <-time.After(d):
+		case <-ctx.Done():
+		}
+	}
+	for _, at := range mute {
+		wg.Go(func() { r.tell(ctx, at, r.Teller.Tell(ctx, at)) })
+	}
+	wg.Wait()
 	sum.Calls = r.Scan.Calls
 	return sum
+}
+
+// tell writes what a port said, and has a web server read.
+func (r *Run) tell(ctx context.Context, at netip.AddrPort, s Service) {
+	name, port := at.Addr().String(), int(at.Port())
+	check := fmt.Sprintf("nc -zv %s %d", name, port)
+	r.Emit(Fact{Kind: "port", Host: name, Port: port, Service: s.Name, TLS: s.TLS, Names: s.Names, Said: s.Said, Rule: "scan", Check: check})
+	if s.Product != "" {
+		r.Emit(Fact{Kind: "product", Host: name, Port: port, Product: s.Product, Version: s.Version, Rule: "says " + s.Name, Check: check})
+		if r.Holes != nil {
+			if all, used := r.Holes(s.Product, s.Version); len(all) > 0 {
+				r.Emit(Fact{Kind: "hole", Host: name, Port: port, Product: s.Product, Version: s.Version, CVE: all, Used: used, Rule: "version", Check: check})
+			}
+		}
+	}
+	if s.Name == "http" && r.Web != nil {
+		u := &url.URL{Scheme: "http", Host: net.JoinHostPort(name, strconv.Itoa(port)), Path: "/"}
+		if s.TLS {
+			u.Scheme = "https"
+		}
+		r.webs <- struct{}{}
+		defer func() { <-r.webs }()
+		r.Web(ctx, u)
+	}
 }
 
 // Addresses reads an address or a range.
