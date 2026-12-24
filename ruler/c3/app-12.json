@@ -1,0 +1,1 @@
+{"name": "app-12", "others": 19, "has": 19, "missing": 0, "adds": 36, "why": {}, "written": {}, "by_tool": {"feroxbuster": 0, "ffuf": 0, "ffuf-common": 0, "katana": 0, "nuclei": 0, "zap": 0}, "others_answers": 17, "adds_answers": 15, "wrong": 0, "lies": 0, "seconds": 456, "requests": 160587, "not_asked": 2261620, "others_seconds": 381}
