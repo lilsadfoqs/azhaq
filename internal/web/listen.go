@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed params.txt
@@ -262,8 +263,14 @@ func word(n string) string { return letters(7) }
 // listen finds the names a page answers to: many at once, then the half that
 // made a difference, and in the end each by itself, twice, beside a made-up
 // name of the same length with the same value.
-func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []string, known bool) (paid bool) {
+func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) (paid bool) {
+	u, method := at.u, at.method
 	names, seen := make([]string, 0, len(ask)), map[string]bool{}
+	r.mu.Lock()
+	for _, n := range at.takes { // a name that is known would be found in every ask it is part of
+		seen[n] = true
+	}
+	r.mu.Unlock()
 	for _, n := range ask {
 		if !seen[n] && !(r.Keep && reEnds.MatchString(n)) {
 			seen[n] = true
@@ -299,17 +306,17 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 				h.echo = plain.shown()
 				h.learn(plain)
 				if !known {
-					r.singly(h, names)
+					r.singly(h, at, names)
 					return paid
 				}
 				for _, n := range names {
-					paid = ctx.Err() == nil && r.single(ctx, h, n) || paid
+					paid = ctx.Err() == nil && r.single(ctx, h, at, n) || paid
 				}
 				return paid
 			}
 			if method == "POST" && (plain.Status == 405 || plain.Status == 404 || plain.Status == 501) && !denied && !known {
 				denied = true
-				if names = r.denies(ctx, plain, u, names, len(r.More) > 0 && len(ask) > 0 && ask[0] == r.More[0], found, &after); len(names) == 0 {
+				if names = r.denies(ctx, plain, at, names, len(r.More) > 0 && len(ask) > 0 && ask[0] == r.More[0], found, &after); len(names) == 0 {
 					return paid
 				}
 			}
@@ -361,9 +368,10 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 			}
 			if n := some[0]; !found[n] && r.sure(ctx, h, n, value(n)) {
 				found[n] = true
-				paid = r.tell(h, n, value(n)) || paid
+				paid = r.tell(h, at, n, value(n)) || paid
 			}
 		}
+		names = slices.DeleteFunc(names, func(n string) bool { return found[n] })
 		for i := 0; i < len(names); i += h.size {
 			halve(names[i:min(i+h.size, len(names))])
 		}
@@ -375,14 +383,14 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 // listen to some everywhere (_method=PUT), before it looks who is asked.
 type denial struct {
 	names []string // those it listens to
-	pages []*url.URL
+	pages []*hearer
 	done  bool
 }
 
 // denies gives the names to try at a page that takes no POST: all of them at
 // the first page that refuses in this way, and what was heard there at the
 // others. A web server refuses for its files and an application for its pages.
-func (r *Run) denies(ctx context.Context, no sent, u *url.URL, names []string, more bool, found map[string]bool, after *func()) []string {
+func (r *Run) denies(ctx context.Context, no sent, at *hearer, names []string, more bool, found map[string]bool, after *func()) []string {
 	k := fmt.Sprintf("%v %d %x", more, no.Status, face(no.Answer))
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -401,15 +409,15 @@ func (r *Run) denies(ctx context.Context, no sent, u *url.URL, names []string, m
 			}
 			d.done = true
 			r.mu.Unlock()
-			for _, u := range d.pages {
+			for _, x := range d.pages {
 				if len(d.names) > 0 {
-					r.listen(ctx, u, "POST", d.names, false)
+					r.listen(ctx, x, d.names, false)
 				}
 			}
 		}
 		return names
 	case !d.done:
-		d.pages = append(d.pages, u)
+		d.pages = append(d.pages, at)
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(d.names), func(n string) bool { return !slices.Contains(names, n) })
@@ -417,7 +425,7 @@ func (r *Run) denies(ctx context.Context, no sent, u *url.URL, names []string, m
 
 // tell gives the address as it was asked: a page may take a name only beside
 // the ones it had (?page=list).
-func (r *Run) tell(h *hearing, name, v string) bool {
+func (r *Run) tell(h *hearing, at *hearer, name, v string) bool {
 	check := "curl -sk '" + strings.ReplaceAll(h.u.String(), "'", "%27") + "'"
 	if h.method == "GET" {
 		check += " -G"
@@ -425,6 +433,8 @@ func (r *Run) tell(h *hearing, name, v string) bool {
 	paid := r.Sink.Add(h.method+" "+Route(h.u)+" listens "+name, Fact{Kind: "param", URL: h.u.String(), Method: h.method, Params: []string{name}, Rule: "listen", Check: check + " --data-urlencode '" + name + "=" + v + "'"})
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	at.takes = append(at.takes, name)
+	r.found = time.Now()
 	r.knows(name)
 	return paid
 }
@@ -434,6 +444,7 @@ type hearer struct {
 	u      *url.URL
 	method string
 	own    []string // names on the page itself; nil when they were asked
+	takes  []string // names that were heard there
 	took   float64  // seconds the page took to answer
 	given  int      // of heardAt, those that it was asked for
 	full   bool     // and all of Names
@@ -441,14 +452,14 @@ type hearer struct {
 }
 
 // knows keeps a name that some page took, or that a link or a form has: most
-// likely others take it too. All pages are queued for the new ones whenever
+// likely others take it too. All pages are queued for the first, then whenever
 // there are four times as many (a choice), and once more at the end.
 func (r *Run) knows(name string) {
 	if r.heard[name] {
 		return
 	}
 	r.heard[name] = true
-	if r.heardAt = append(r.heardAt, name); len(r.heardAt) >= 4*max(1, r.called) {
+	if r.heardAt = append(r.heardAt, name); len(r.heardAt) >= 4*r.called {
 		r.recall()
 	}
 }
@@ -503,7 +514,7 @@ func (r *Run) fresh(x *hearer, full bool) []string {
 // singly queues the names of a page that refuses whoever asks with a name it
 // does not know: there a name is not heard among others. It takes thousands of
 // asks a page, so only a few such pages have it until one pays.
-func (r *Run) singly(h *hearing, names []string) {
+func (r *Run) singly(h *hearing, at *hearer, names []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.strict++; r.strict > alike && r.rules["listen singly"].Paid == 0 {
@@ -511,13 +522,13 @@ func (r *Run) singly(h *hearing, names []string) {
 	}
 	g := r.group("listen singly", h.method+" "+address(h.u))
 	for _, n := range names {
-		g.asks = append(g.asks, ask{u: h.u, rule: g.rule, name: n, h: h})
+		g.asks = append(g.asks, ask{u: h.u, rule: g.rule, name: n, h: h, who: at})
 	}
 	r.stale = 0
 	r.cond.Broadcast()
 }
 
-func (r *Run) single(ctx context.Context, h *hearing, name string) bool {
+func (r *Run) single(ctx context.Context, h *hearing, at *hearer, name string) bool {
 	v := word(name)
 	x := r.send(ctx, h, []string{name}, func(string) string { return v })
 	if x.Status == 0 {
@@ -526,7 +537,7 @@ func (r *Run) single(ctx context.Context, h *hearing, name string) bool {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.heard(x) && r.sure(ctx, h, name, v) && r.tell(h, name, v)
+	return h.heard(x) && r.sure(ctx, h, name, v) && r.tell(h, at, name, v)
 }
 
 // sure wants the same from a name three times, each time after a made-up one
@@ -640,7 +651,7 @@ func (r *Run) hear(a *Answer) {
 			g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, took: x.took, who: x})
 			if len(r.More) > 0 {
 				g = r.group("listen more", m)
-				g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, took: a.took.Seconds()})
+				g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, took: x.took, who: x})
 			}
 			r.stale = 0
 			r.cond.Signal()

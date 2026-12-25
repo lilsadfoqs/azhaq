@@ -1667,10 +1667,23 @@ func TestListenShort(t *testing.T) {
 		names[i] = letters(8)
 	}
 	names[70] = "lang"
-	was := minute
-	minute = 0.5
-	defer func() { minute = was }()
 	u, _ := url.Parse(s.URL + "/")
+	c, page := NewClient(8, 0, http.Header{}), *u
+	page.Path = "/shopaa"
+	var wg sync.WaitGroup
+	begin := time.Now()
+	for range 8 {
+		wg.Go(func() {
+			for range 20 {
+				c.Get(context.Background(), &page).words()
+			}
+		})
+	}
+	wg.Wait()
+	was := minute
+	minute = 90 * time.Since(begin).Seconds() / 20 // a minute of a machine as fast as this one
+	defer func() { minute = was }()
+	asked.Store(0)
 	var b bytes.Buffer
 	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: names, Full: 300 * time.Millisecond, In: func(x *url.URL) bool { return x.Host == u.Host }}
 	rules := r.Do(context.Background(), u)
@@ -1731,5 +1744,120 @@ func TestWhatTakesItDown(t *testing.T) {
 	pages, params := strings.Count(b.String(), `"kind":"route"`), strings.Count(b.String(), `"params":["lang"]`)
 	if booms.Load() > 3 || len(r.Deadly) != 1 || !strings.HasSuffix(r.Deadly[0], "/boom") || pages != 41 || params != 40 || r.Stopped != "" {
 		t.Errorf("asked %d times, %v, %d pages, %d with the name, stopped %q, %+v", booms.Load(), r.Deadly, pages, params, r.Stopped, rules)
+	}
+}
+
+// One page takes long for every answer and has nothing to tell. The run does
+// not wait for it when all else is done.
+func TestEndsWhenNothingNewComes(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<a href="/slow">s</a> <a href="/quick">q</a>`)
+		case "/slow":
+			select {
+			case <-time.After(400 * time.Millisecond):
+			case <-q.Context().Done():
+			}
+			fmt.Fprint(w, "a page that takes long")
+		case "/quick":
+			fmt.Fprint(w, "a page that does not")
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	was := minute
+	minute = 1
+	defer func() { minute = was }()
+	begin := time.Now()
+	paths, rules := reads(t, &Run{Names: madeUpNames(8000), Full: 500 * time.Millisecond}, s)
+	if took := time.Since(begin); took > 5*time.Second || len(paths) != 3 {
+		t.Errorf("%v, %v, %+v", took, paths, rules)
+	}
+}
+
+// Every page below /tale/ names three others that lie deeper, and these are
+// there, each with a page of its own.
+func TestWordsLeadDeeperWithoutEnd(t *testing.T) {
+	name := func() string {
+		for {
+			n, sum := letters(8), 0
+			for _, c := range n {
+				sum += int(c)
+			}
+			if sum%50 == 0 {
+				return n
+			}
+		}
+	}
+	is := func(n string) bool {
+		sum := 0
+		for _, c := range n {
+			sum += int(c)
+		}
+		return sum%50 == 0
+	}
+	first := name()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		p := strings.TrimSuffix(q.URL.Path, "/")
+		switch {
+		case p == "":
+			fmt.Fprintf(w, `<a href="/tale/%s">t</a>`, first)
+		case strings.HasPrefix(p, "/tale/") && is(path.Base(p)):
+			fmt.Fprintf(w, "of %s: see %s/%s, %s/%s and %s/%s", path.Base(p), p, name(), p, name(), p, name())
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	ctx, stop := context.WithTimeout(context.Background(), 3*time.Second)
+	defer stop()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	rules := r.Do(ctx, u)
+	if n := strings.Count(b.String(), `"kind":"route"`); n < 4 || n > 400 {
+		t.Errorf("%d pages, %+v", n, rules)
+	}
+}
+
+// Ten pages take the same twenty names. Each is found once at each page: what
+// is known there is not found again in the whole list.
+func TestListenOnceForEachName(t *testing.T) {
+	names := make([]string, 5000)
+	for i := range names {
+		names[i] = letters(8)
+	}
+	takes := names[3000:3020]
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked.Add(1)
+		if q.URL.Path == "/" {
+			for i := range 10 {
+				fmt.Fprintf(w, `<a href="/shop%c">s</a>`, 'a'+i)
+			}
+			return
+		}
+		if !strings.HasPrefix(q.URL.Path, "/shop") {
+			http.NotFound(w, q)
+			return
+		}
+		fmt.Fprint(w, "words of ", q.URL.Path[5:], " and so on ", strings.Repeat(q.URL.Path[5:]+q.URL.Path[5:], 3))
+		for i, n := range takes {
+			if q.URL.Query().Has(n) {
+				fmt.Fprintf(w, " part%c%c", 'a'+i, 'a'+i)
+			}
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(2, 0, http.Header{}), Sink: NewSink(&b), Threads: 2, Names: names, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	rules := r.Do(context.Background(), u)
+	n := strings.Count(b.String(), `"kind":"param"`)
+	t.Logf("%d names heard, %d asked", n, asked.Load())
+	if n != 200 || asked.Load() > 3200 {
+		t.Errorf("%+v", rules)
 	}
 }

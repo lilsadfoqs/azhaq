@@ -131,6 +131,7 @@ func (r *Run) watch(ctx context.Context, p *Role) {
 		} else if p.ended(ctx) {
 			r.mu.Lock()
 			r.over, r.Stopped = true, "the session of "+p.Name+" ended"
+			r.quit()
 			r.cond.Broadcast()
 			r.mu.Unlock()
 			return

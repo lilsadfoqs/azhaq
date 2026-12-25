@@ -97,12 +97,19 @@ func NewClient(conns int, rate float64, h http.Header) *Client {
 // sentKey is where a context holds the count of the requests made with it.
 type sentKey struct{}
 
+// count is of one ask, and of all of a run: some asks take minutes.
+type count struct {
+	atomic.Int64
+	all *atomic.Int64
+}
+
 func (c *Client) turn(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if n, ok := ctx.Value(sentKey{}).(*atomic.Int64); ok {
+	if n, ok := ctx.Value(sentKey{}).(*count); ok {
 		n.Add(1)
+		n.all.Add(1)
 	}
 	c.mu.Lock()
 	now := time.Now()

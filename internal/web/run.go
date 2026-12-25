@@ -108,6 +108,9 @@ const (
 	// An address that has a name in it more often than this leads to itself: a
 	// page there writes links that make it longer. A choice.
 	again = 2
+	// So many times in a row words of a page that look like an address are
+	// followed to a page with more of them. A choice.
+	mentioned = 2
 	// Pages looked at a second time at the end, the shallowest first; all when
 	// one of these shows something new. A choice.
 	glance = 200
@@ -136,7 +139,7 @@ type ask struct {
 	tries int      // times it was put back because the target was unwell
 	fell  int      // times the target went away while it was asked
 	alone bool     // no other that is suspected is asked with it
-	weak  bool     // words on a page that look like an address, from where it stands
+	hops  int      // words that look like an address led to a page with such words, so often in a row
 	h     *hearing // of a name that is asked by itself
 	took  float64  // to listen: the seconds the page took to answer
 	who   *hearer  // to listen: the page
@@ -209,6 +212,12 @@ type Run struct {
 	begin    time.Time
 	asked    int
 	floor    float64
+	made     atomic.Int64    // requests, those of asks that are not over too
+	found    time.Time       // when something new was found last
+	quit     func()          // ends the run
+	now      context.Context // of what is being asked
+	hurry    func()          // ends that
+	soon     bool            // the names at the root take little time: they go first
 	busy     int
 	calls    int // ports that wait for the target to call
 	over     bool
@@ -252,6 +261,7 @@ type Run struct {
 type page struct {
 	u    *url.URL
 	face [32]byte
+	hops int
 }
 
 // A reading is where a set of links was read: how many times, and how deep the
@@ -275,7 +285,11 @@ func (s *sibling) like(a *Answer) bool {
 // Do runs until nothing is left to ask or ctx ends, and returns what each
 // rule asked, what it gave and what it left.
 func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
-	r.cond, r.begin, r.floor = sync.NewCond(&r.mu), time.Now(), 0
+	r.cond, r.begin, r.floor, r.found = sync.NewCond(&r.mu), time.Now(), 0, time.Now()
+	ctx, r.quit = context.WithCancel(ctx)
+	defer r.quit()
+	r.now, r.hurry = context.WithCancel(ctx)
+	defer func() { r.hurry() }()
 	if r.Full == 0 {
 		r.Full = full
 	}
@@ -283,6 +297,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
 	r.start, r.late, r.spent, r.sent = start[0], false, 0, 0
+	r.made.Store(0)
 	if end, ok := ctx.Deadline(); ok {
 		late := time.AfterFunc(time.Duration(tillCommon*float64(time.Until(end))), func() {
 			r.mu.Lock()
@@ -324,17 +339,21 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 			r.push(ask{u: &v, rule: "start"})
 			r.ways.add(nil, &v)
 		}
-		r.dirs(u, true, false)
+		r.dirs(u, true, 0)
 	}
 	r.probes(start)
 	r.mu.Unlock()
 	stop := context.AfterFunc(ctx, func() { r.mu.Lock(); r.over = true; r.cond.Broadcast(); r.mu.Unlock() })
 	defer stop()
+	lulls := sync.WaitGroup{}
+	lulls.Go(func() { r.lull(ctx) })
+	defer lulls.Wait() // after quit
 	var wg sync.WaitGroup
 	for range max(1, r.Threads) {
 		wg.Go(func() { r.work(ctx) })
 	}
 	wg.Wait()
+	r.quit()
 	out := map[string]Tally{}
 	for _, g := range r.order {
 		n := len(g.asks)
@@ -390,9 +409,13 @@ func (r *Run) work(ctx context.Context) {
 			r.cond.Wait()
 		}
 		r.busy++
+		now := ctx
+		if strings.HasPrefix(a.rule, "listen") {
+			now = r.now
+		}
 		r.mu.Unlock()
-		sent, begin := &atomic.Int64{}, time.Now()
-		paid := r.one(context.WithValue(ctx, sentKey{}, sent), a)
+		sent, begin := &count{all: &r.made}, time.Now()
+		paid := r.one(context.WithValue(now, sentKey{}, sent), a)
 		took := time.Since(begin).Seconds()
 		r.mu.Lock()
 		r.busy--
@@ -402,13 +425,14 @@ func (r *Run) work(ctx context.Context) {
 		t := r.rules[g.rule]
 		t.Sent, t.done, t.dry = t.Sent+int(sent.Load()), t.done+1, t.dry+1
 		t.Seconds, r.spent, r.sent = t.Seconds+took, r.spent+took, r.sent+int(sent.Load())
-		if ctx.Err() != nil && !paid { // the time was over before this one was
+		if now.Err() != nil && !paid { // the time was over before this one was
 			t.Asked--
 			t.Left++
 		}
 		if paid {
 			g.paid++
 			t.Paid++
+			r.found = time.Now()
 			g.dry, t.dry = 0, 0
 		} else if g.rule != "again" && g.rule != "second look" {
 			g.dry++
@@ -416,6 +440,63 @@ func (r *Run) work(ctx context.Context) {
 		r.cond.Broadcast()
 		r.mu.Unlock()
 	}
+}
+
+// lull ends what is under way when, after the time in which all is asked,
+// nothing new was found for a minute and no names are left at the root: it may
+// be one page that takes a quarter of a minute for each answer. With nothing
+// else that is worth asking the run is over.
+func (r *Run) lull(ctx context.Context) {
+	quiet := time.Duration(minute * float64(time.Second))
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(quiet / 30):
+		}
+		r.mu.Lock()
+		if !r.sick && r.calls == 0 && time.Since(r.begin) > r.Full+quiet && time.Since(r.found) > quiet && !r.rooted() {
+			r.recall() // the names that were heard, at the pages that were not asked for them
+			if r.best() == nil {
+				r.over = true
+				r.quit()
+			} else { // something else is worth more than what is under way
+				r.hurry()
+				r.now, r.hurry = context.WithCancel(ctx)
+				r.found = time.Now()
+			}
+			r.cond.Broadcast()
+		}
+		r.mu.Unlock()
+	}
+}
+
+// rootTakes is how long the names left at the root take, all threads together.
+// They are what every tool asks first, and listening is what may be too much
+// for a target. So they go first when that is less than Full.
+func (r *Run) rootTakes() time.Duration {
+	n, asked, spent := 0, 1.0, max(r.first.a.took, r.first.b.took).Seconds()
+	for _, g := range r.order {
+		if g.dir != nil && g.dir.Path == "/" {
+			n += len(g.names) - g.next
+		}
+	}
+	for _, k := range []string{"known", "word", "rare", "long"} {
+		if t := r.rules[k]; t != nil {
+			asked, spent = asked+float64(t.done), spent+t.Seconds
+		}
+	}
+	return time.Duration(float64(n) * spent / asked / float64(max(1, r.Threads)) * float64(time.Second))
+}
+
+// rooted: there are names at the root, or probes, that are still to be asked.
+func (r *Run) rooted() bool {
+	for _, g := range r.order {
+		if g.dir != nil && g.dir.Path == "/" && g.next < len(g.names) || strings.HasPrefix(g.rule, "probe") && len(g.asks) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // lookAgain queues the pages read once more when nothing else is left: a site
@@ -439,7 +520,7 @@ func (r *Run) lookAgain() bool {
 	r.looks, r.news, r.stale = r.looks+1, false, 0
 	g := r.group("second look", "")
 	for _, p := range all {
-		g.asks = append(g.asks, ask{u: p.u, rule: "second look"})
+		g.asks = append(g.asks, ask{u: p.u, rule: "second look", hops: p.hops})
 	}
 	r.cond.Broadcast()
 	return len(all) > 0
@@ -495,7 +576,7 @@ func (r *Run) score(x *group) float64 {
 	if s < r.floor && !(x.dir != nil && x.dir.Path == "/") && !strings.HasPrefix(x.rule, "probe") {
 		return -1
 	}
-	if x.rule == "word" && r.late {
+	if x.dir != nil && x.dir.Path == "/" && (r.soon || x.rule == "word" && r.late) {
 		s = max(s, ahead)
 	}
 	if x.rule == "listen heard" {
@@ -526,8 +607,9 @@ func (r *Run) best() (g *group) {
 				r.hot = append(r.hot, x.g)
 			}
 			r.stale = min(len(r.order), 1000)
+			r.soon = r.rootTakes() < r.Full
 			if spent := time.Since(r.begin); spent > r.Full {
-				r.floor = spent.Seconds() / minute / float64(r.sent+1)
+				r.floor = spent.Seconds() / minute / float64(r.made.Load()+1)
 			}
 			r.scored = time.Now()
 			r.scan = r.scored.Sub(begin)
@@ -654,7 +736,7 @@ func (r *Run) push(a ask) bool {
 // dirs queues every directory an address is in and, when the address is
 // real, the guesses in each. A link alone says little: a page shown under a
 // wrong address has links to directories that are not there.
-func (r *Run) dirs(u *url.URL, real, weak bool) {
+func (r *Run) dirs(u *url.URL, real bool, hops int) {
 	static := reStatic.MatchString(u.Path)
 	for p := u.Path; p != ""; {
 		p = p[:strings.LastIndexByte(p, '/')+1]
@@ -666,7 +748,7 @@ func (r *Run) dirs(u *url.URL, real, weak bool) {
 		}
 		bare := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimSuffix(p, "/")}
 		if p != u.Path {
-			r.push(ask{u: bare, rule: "parent", from: u.String(), weak: weak})
+			r.push(ask{u: bare, rule: "parent", from: u.String(), hops: hops})
 		}
 		p = bare.Path
 	}
@@ -729,14 +811,14 @@ func (r *Run) guess(d *url.URL, static bool) {
 func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	switch q.rule {
 	case "listen", "listen alike":
-		return r.listen(ctx, q.u, q.name, append(r.fresh(q.who, true), r.Names...), false)
+		return r.listen(ctx, q.who, append(r.fresh(q.who, true), r.Names...), false)
 	case "listen heard":
 		names := r.fresh(q.who, false)
-		return len(names) > 0 && r.listen(ctx, q.u, q.name, names, true)
+		return len(names) > 0 && r.listen(ctx, q.who, names, true)
 	case "listen more":
-		return r.listen(ctx, q.u, q.name, r.More, false)
+		return r.listen(ctx, q.who, r.More, false)
 	case "listen singly":
-		return r.single(ctx, q.h, q.name)
+		return r.single(ctx, q.h, q.who, q.name)
 	case "probe", "probe called":
 		return r.probe(ctx, q.u, q.probe, q.rule != "probe")
 	}
@@ -781,7 +863,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		v := *q.u
 		v.Path, v.RawPath = v.Path+"/", ""
 		r.mu.Lock()
-		r.push(ask{u: &v, rule: "parent", from: q.from, weak: q.weak})
+		r.push(ask{u: &v, rule: "parent", from: q.from, hops: q.hops})
 		r.mu.Unlock()
 	}
 	if a.Status == 0 || guess && !real {
@@ -815,7 +897,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		if old, ok := r.read[at]; ok && old.face != now {
 			delete(r.faces, sha256.Sum256([]byte(shape(a.URL)))) // to be listened to anew
 		}
-		r.read[at] = page{a.URL, now}
+		r.read[at] = page{a.URL, now, q.hops}
 	}
 	// A page that only sends on to itself with a slash takes nothing.
 	to := resolve(a.URL, Lead{Ref: a.Location})
@@ -837,11 +919,11 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 			r.Sink.Add(p.Method+" "+k+" "+p.In+" "+strings.Join(p.Params, ","), p)
 		}
 		delete(r.told, k)
-		r.dirs(a.URL, true, q.weak)
+		r.dirs(a.URL, true, q.hops)
 		// One that leads to itself with a slash is a directory, whatever the
 		// directory itself answers.
 		if slashed {
-			r.dirs(to, true, q.weak)
+			r.dirs(to, true, q.hops)
 		}
 	}
 	fresh := false
@@ -876,10 +958,14 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 			r.Sink.Add(u.Host, Fact{Kind: "host", URL: u.Scheme + "://" + u.Host, Rule: l.Rule, From: f.URL})
 			continue
 		}
-		// Words that lead on from a page that words led to lead ever deeper.
-		weak := l.Rule == "mention" && !strings.HasPrefix(l.Ref, "/")
-		if weak && q.weak {
-			continue
+		// Words that look like an address lead ever deeper where any address
+		// shows some.
+		hops := 0
+		if l.Rule == "mention" {
+			if hops = q.hops + 1; hops > mentioned {
+				r.tally(l.Rule).Left++
+				continue
+			}
 		}
 		r.ways.add(a.URL, u)
 		r.params(u, l, f.URL)
@@ -887,10 +973,10 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		if s := shape(u); !r.shapes[s] {
 			r.shapes[s], fresh = true, true
 		}
-		if r.push(ask{u: u, rule: l.Rule, from: f.URL, weak: weak}) && q.rule == "second look" {
+		if r.push(ask{u: u, rule: l.Rule, from: f.URL, hops: hops}) && q.rule == "second look" {
 			r.news = true
 		}
-		r.dirs(u, false, weak)
+		r.dirs(u, false, hops)
 	}
 	if guess {
 		return paid
@@ -1064,6 +1150,7 @@ func (r *Run) rest(ctx context.Context) {
 	r.sick = false
 	if !well && ctx.Err() == nil {
 		r.over, r.Stopped = true, "the target stopped answering, or refuses every name"
+		r.quit()
 	}
 	r.cond.Broadcast()
 	r.mu.Unlock()
