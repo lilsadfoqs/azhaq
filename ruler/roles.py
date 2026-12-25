@@ -466,9 +466,19 @@ def told(facts):
     return out, run
 
 
-def verify(app, url, facts, panel_, out):
-    with open(panel_) as f:
+def panel_of(file):
+    """What the tools found, by what counts as an address today: a panel may be
+    older than the list of static files."""
+    with open(file) as f:
         p = json.load(f)
+    p["said"] = {a: t for a, t in p["said"].items() if spot("http://" + a)}
+    p["tools"] = {t: [a for a in x if spot("http://" + a)] for t, x in p["tools"].items()}
+    p["urls"] = {a: u for a, u in p["urls"].items() if spot("http://" + a)}
+    return p
+
+
+def verify(app, url, facts, panel_, out):
+    p = panel_of(panel_)
     if (alive.died(facts) or {}).get("died") and "make" in APPS[app]:
         try:  # what it held may be gone with it
             APPS[app]["sign"](url)
@@ -507,8 +517,7 @@ def verify(app, url, facts, panel_, out):
 
 
 def count(panel_, facts, verified, name):
-    with open(panel_) as f:
-        p = json.load(f)
+    p = panel_of(panel_)
     with open(verified) as f:
         v = json.load(f)
     mine, run = told(facts)
