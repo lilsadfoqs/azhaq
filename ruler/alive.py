@@ -6,13 +6,25 @@
                                 DIR/died-N.log what they said last. They are
                                 started again, for the check of what was found.
 """
+import collections
 import json
 import os
+import re
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+
+
+# What a log may say of a death without a word of the application itself.
+SIGNS = """URIError|TypeError|RangeError|SyntaxError|ReferenceError|AssertionError|ERR_[A-Z_]+|EMFILE|ENFILE|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE|ENOENT|EACCES|EISDIR|ENOTDIR|ENAMETOOLONG|ENOSPC
+heap out of memory|[Uu]nhandled ?(?:Promise ?)?[Rr]ejection|[Uu]ncaught ?[Ee]xception|panic:|nil pointer|concurrent map|fatal error|[Ss]egmentation fault|SIG[A-Z]{3,5}|OutOfMemory|StackOverflow
+too many open files|[Tt]oo many (?:connections|clients)|database is locked|Traceback|MemoryError|RecursionError|Unicode\\w*Error|KeyError|ValueError|[Mm]alformed|[Ii]nvalid (?:URL|character|header|argument)|[Cc]annot read propert(?:y|ies)|is not a function"""
+
+
+def signs(text):
+    return dict(collections.Counter(re.findall("|".join(SIGNS.split("\n")), text)).most_common(8))
 
 
 def docker(*a):
@@ -42,9 +54,10 @@ def after(was, out, url):
         x = now.get(i)
         if not x or not x["State"]["Running"]:
             s = x["State"] if x else {}
-            died.append({"code": s.get("ExitCode"), "oom": s.get("OOMKilled")})
+            log = subprocess.run(["docker", "logs", "--tail", "120", "--timestamps", i], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace").stdout
+            died.append({"code": s.get("ExitCode"), "oom": s.get("OOMKilled"), "says": signs("\n".join(log.splitlines()[-40:]))})
             with open(os.path.join(out, "died-%d.log" % len(died)), "w") as f:
-                f.write((x or {}).get("Name", "") + "\n" + subprocess.run(["docker", "logs", "--tail", "120", "--timestamps", i], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace").stdout)
+                f.write((x or {}).get("Name", "") + "\n" + log)
             docker("start", i)
         elif x["State"]["StartedAt"] != began:
             died.append({"code": "started again by itself", "oom": x["State"]["OOMKilled"]})
