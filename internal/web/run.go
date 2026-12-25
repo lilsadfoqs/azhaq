@@ -212,12 +212,11 @@ type Run struct {
 	begin    time.Time
 	asked    int
 	floor    float64
-	made     atomic.Int64    // requests, those of asks that are not over too
-	found    time.Time       // when something new was found last
-	quit     func()          // ends the run
-	now      context.Context // of what is being asked
-	hurry    func()          // ends that
-	soon     bool            // the names at the root take little time: they go first
+	made     atomic.Int64       // requests, those of asks that are not over too
+	found    time.Time          // when something new was found last
+	quit     func()             // ends the run
+	under    map[*underway]bool // the pages that are being listened to
+	soon     bool               // the names at the root take little time: they go first
 	busy     int
 	calls    int // ports that wait for the target to call
 	over     bool
@@ -288,8 +287,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	r.cond, r.begin, r.floor, r.found = sync.NewCond(&r.mu), time.Now(), 0, time.Now()
 	ctx, r.quit = context.WithCancel(ctx)
 	defer r.quit()
-	r.now, r.hurry = context.WithCancel(ctx)
-	defer func() { r.hurry() }()
+	r.under = map[*underway]bool{}
 	if r.Full == 0 {
 		r.Full = full
 	}
@@ -409,9 +407,10 @@ func (r *Run) work(ctx context.Context) {
 			r.cond.Wait()
 		}
 		r.busy++
-		now := ctx
+		now, stop := context.WithCancel(ctx)
+		me := &underway{time.Now(), stop}
 		if strings.HasPrefix(a.rule, "listen") {
-			now = r.now
+			r.under[me] = true
 		}
 		r.mu.Unlock()
 		sent, begin := &count{all: &r.made}, time.Now()
@@ -419,13 +418,16 @@ func (r *Run) work(ctx context.Context) {
 		took := time.Since(begin).Seconds()
 		r.mu.Lock()
 		r.busy--
+		delete(r.under, me)
+		cut := now.Err() != nil
+		stop()
 		if a.alone {
 			r.trial = false
 		}
 		t := r.rules[g.rule]
 		t.Sent, t.done, t.dry = t.Sent+int(sent.Load()), t.done+1, t.dry+1
 		t.Seconds, r.spent, r.sent = t.Seconds+took, r.spent+took, r.sent+int(sent.Load())
-		if now.Err() != nil && !paid { // the time was over before this one was
+		if cut && !paid { // the time was over before this one was
 			t.Asked--
 			t.Left++
 		}
@@ -442,10 +444,16 @@ func (r *Run) work(ctx context.Context) {
 	}
 }
 
-// lull ends what is under way when, after the time in which all is asked,
-// nothing new was found for a minute and no names are left at the root: it may
-// be one page that takes a quarter of a minute for each answer. With nothing
-// else that is worth asking the run is over.
+// underway is a page that is being listened to.
+type underway struct {
+	begin time.Time
+	stop  func()
+}
+
+// lull ends what has been under way for a minute when, after the time in which
+// all is asked, nothing new was found for as long and no names are left at the
+// root: it may be one page that takes a quarter of a minute for each answer.
+// With nothing else that is worth asking the run is over.
 func (r *Run) lull(ctx context.Context) {
 	quiet := time.Duration(minute * float64(time.Second))
 	for {
@@ -457,13 +465,19 @@ func (r *Run) lull(ctx context.Context) {
 		r.mu.Lock()
 		if !r.sick && r.calls == 0 && time.Since(r.begin) > r.Full+quiet && time.Since(r.found) > quiet && !r.rooted() {
 			r.recall() // the names that were heard, at the pages that were not asked for them
-			if r.best() == nil {
+			more := r.best() != nil
+			for x := range r.under {
+				if time.Since(x.begin) > quiet {
+					x.stop()
+				} else {
+					more = true
+				}
+			}
+			if more {
+				r.found = time.Now()
+			} else {
 				r.over = true
 				r.quit()
-			} else { // something else is worth more than what is under way
-				r.hurry()
-				r.now, r.hurry = context.WithCancel(ctx)
-				r.found = time.Now()
 			}
 			r.cond.Broadcast()
 		}
@@ -1054,9 +1068,10 @@ func (r *Run) params(u *url.URL, l Lead, from string) {
 	v := *u
 	v.RawQuery = ""
 	f := Fact{Kind: "param", URL: v.String(), Method: m, In: l.In, Params: names, Rule: l.Rule, From: from}
-	// A form or a description of an API says where it sends; a link or a
-	// script may be old.
-	if k := Route(u); l.Rule == "form" || l.Rule == "api" || r.there[k] {
+	// A description of an API says what it takes, and so does a form that sends
+	// a body, whatever its address gives to who only looks. A link, a script or
+	// a form that asks for a page may be old.
+	if k := Route(u); l.Rule == "form" && m != "GET" || l.Rule == "api" || r.there[k] {
 		r.Sink.Add(m+" "+k+" "+l.In+" "+strings.Join(names, ","), f)
 	} else if len(r.told[k]) < 20 {
 		r.told[k] = append(r.told[k], f)

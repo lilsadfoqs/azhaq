@@ -1861,3 +1861,28 @@ func TestListenOnceForEachName(t *testing.T) {
 		t.Errorf("%+v", rules)
 	}
 }
+
+// Two forms that ask for a page, one of which is gone, and one that sends to an
+// address which only takes that.
+func TestFormsOfPagesThatAreGone(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<form action="/find"><input name="words"></form><form action="/gone"><input name="old"></form><form action="/save" method="post"><input name="text"></form>`)
+		case "/find":
+			fmt.Fprint(w, "what was found")
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	for n, want := range map[string]bool{"words": true, "old": false, "text": true} {
+		if strings.Contains(b.String(), `"params":["`+n+`"]`) != want {
+			t.Errorf("%s: not %v", n, want)
+		}
+	}
+}
