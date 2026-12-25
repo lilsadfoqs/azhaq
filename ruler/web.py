@@ -300,6 +300,15 @@ def whole(panel):
     return not blind and not p["made_up_confirmed"] and len(p["routes"]) >= 5
 
 
+def form(route):
+    """What the end of an address looks like, without a word of it."""
+    last = unquote(route.rstrip("/").rpartition("/")[2])
+    stem, dot, ext = last.rpartition(".") if re.search(r"\.\w{1,5}$", last) else (last, "", "")
+    what = ("a number" if stem.isdigit() else "a uuid" if re.fullmatch(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", stem) else "hex" if re.fullmatch(r"[0-9a-fA-F]{8,}", stem)
+            else "long, with digits" if len(stem) > 15 and re.search(r"\d", stem) else "with digits" if re.search(r"\d", stem) else "words" if re.search(r"[-_ ]", stem) else "a word")
+    return "%d deep, %s%s" % (route.rstrip("/").count("/"), what, ", ending" if dot else "")
+
+
 def count(panel, facts, verified, name):
     with open(panel) as h:
         (site, p), = json.load(h).items()
@@ -313,7 +322,7 @@ def count(panel, facts, verified, name):
         r = of_url(j["url"]) if j.get("kind") in ("route", "file") else None
         if r and not v["routes"][r]["confirmed"]:
             size = v["routes"][r]["status"]
-            wrong["%s; %s, asked again %s; %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size, v["routes"][r].get("not", ""))] += 1
+            wrong["%s; %s, asked again %s; %s; %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size, v["routes"][r].get("not", ""), form(r))] += 1
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
     first, seen = {}, {**v["panel"], **v["routes"]}

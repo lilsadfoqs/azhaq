@@ -177,7 +177,7 @@ APPS = {
     "nextcloud": {"image": "nextcloud:35.0.4", "port": 80, "ready": "status.php", "env": {"SQLITE_DATABASE": "nc", "NEXTCLOUD_ADMIN_USER": USERS[HIGH][0], "NEXTCLOUD_ADMIN_PASSWORD": USERS[HIGH][1]},
                   "says": '"installed":true', "make": nextcloud_make, "sign": both_basic, "me": "index.php/settings/user", "frame": "index.php/settings/user/sharing"},
     "grafana": {"image": "grafana/grafana:13.2.9", "port": 3000, "ready": "api/health", "env": {"GF_SECURITY_ADMIN_USER": USERS[HIGH][0], "GF_SECURITY_ADMIN_PASSWORD": USERS[HIGH][1]},
-                "make": grafana_make, "sign": both_basic, "me": "api/user", "spec": "public/openapi3.json"},
+                "make": grafana_make, "sign": both_basic, "me": "api/user", "frame": "playlists", "spec": "public/openapi3.json"},
     "rabbitmq": {"image": "rabbitmq:4.4.2-management", "port": 15672, "ready": "", "env": {"RABBITMQ_DEFAULT_USER": USERS[HIGH][0], "RABBITMQ_DEFAULT_PASS": USERS[HIGH][1]},
                  "make": rabbit_make, "sign": both_basic, "me": "api/whoami"},
     "gitea": {"image": "gitea/gitea:28.5.0", "port": 3000, "ready": "api/healthz", "env": {"GITEA__security__INSTALL_LOCK": "true"}, "make": gitea_make,
@@ -321,12 +321,40 @@ def looks(at, known):
 
 
 def frame_of(ask, app, url):
-    """The words that set the two accounts apart on a page they get alike."""
-    at = APPS[app].get("frame")
+    """The words that set the high account apart from each of the others on a
+    page that they get alike: its menus and who it is."""
+    at, out = APPS[app].get("frame"), {LOW: frozenset(), NOBODY: frozenset()}
     if at is None:
-        return frozenset()
-    a, b = [ask(HIGH, url + at) for _ in range(2)], [ask(LOW, url + at) for _ in range(2)]
-    return (a[0][4] | a[1][4]) ^ (b[0][4] | b[1][4]) if a[0][0] == b[0][0] == 200 else frozenset()
+        return out
+    got = {w: [ask(w, url + at) for _ in range(2)] for w in (HIGH, LOW, NOBODY)}
+    for w in out:
+        if got[HIGH][0][0] == got[w][0][0] == 200:
+            out[w] = (got[HIGH][0][4] | got[HIGH][1][4]) ^ (got[w][0][4] | got[w][1][4])
+    return {**out, NOBODY: out[NOBODY] or out[LOW]}
+
+
+class Kinds:
+    """Which addresses are one: those that differ in numbers only, and those
+    that differ only in the values of a query and show the high account pages
+    that share nine tenths of their words (a choice): an order or a filter is
+    no address of its own, and ?page=users beside ?page=mail is."""
+    def __init__(self):
+        self.seen, self.of, self.lock = {}, {}, threading.Lock()
+
+    def __call__(self, at, high):
+        k, words = kind(at), high[0][4] & high[1][4]
+        path, _, query = k.partition("?")
+        if not query:
+            return k
+        names = path + "?" + "&".join(sorted(x.partition("=")[0] for x in query.split("&")))
+        with self.lock:
+            if k not in self.of:
+                like = self.seen.setdefault(names, [])
+                i = next((i for i, (s, w) in enumerate(like) if s == high[0][:2] and len(w & words) >= 0.9 * len(w | words)), len(like))
+                if i == len(like):
+                    like.append((high[0][:2], words))
+                self.of[k] = "%s #%d" % (names, i)
+            return self.of[k]
 
 
 TOKEN = re.compile(r"(?i)csrf|xsrf|nonce|token|^_$")
@@ -468,13 +496,14 @@ def verify(app, url, facts, panel_, out):
             if as_made_up(got[HIGH], twice, s.path, name):
                 nothing.append(at)
                 return {w: None for w in (LOW, NOBODY)}
-        by[at] = {w: sign(got[HIGH], got[w], frame) for w in (LOW, NOBODY)}
-        return {w: verdict(got[HIGH], got[w], frame) for w in (LOW, NOBODY)}
+        by[at], one[at] = {w: sign(got[HIGH], got[w], frame[w]) for w in (LOW, NOBODY)}, kinds(at, got[HIGH])
+        return {w: verdict(got[HIGH], got[w], frame[w]) for w in (LOW, NOBODY)}
+    one, kinds = {}, Kinds()
     by, fakes, nothing, lock = {}, {}, [], threading.Lock()
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         is_ = dict(zip(urls, ex.map(judge, urls)))
     with open(out, "w") as f:
-        json.dump({"is": is_, "by": by, "nothing": nothing, "alive": [before, signed()], "frame": sorted(frame)}, f, indent=1)
+        json.dump({"is": is_, "by": by, "nothing": nothing, "one": one, "alive": [before, signed()], "frame": sorted(frame[LOW] | frame[NOBODY])}, f, indent=1)
 
 
 def count(panel_, facts, verified, name):
@@ -484,6 +513,7 @@ def count(panel_, facts, verified, name):
         v = json.load(f)
     mine, run = told(facts)
     is_ = v["is"]
+    kind = lambda a: v.get("one", {}).get(a) or globals()["kind"](a)  # noqa: E731
     # A fact: a kind of address, for whom, and what they get.
     have = {(kind(a), w, x) for a, (_, t, _) in mine.items() for w, x in t.items() if is_[a][w] == x}
     ref = {(kind(a), w, x): a for a, t in p["said"].items() for w, x in t.items() if is_[a][w] == x}
