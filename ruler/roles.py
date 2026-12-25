@@ -549,12 +549,13 @@ def count(panel_, facts, verified, name):
             elif j.get("kind") == "param" and j.get("url"):
                 taken.setdefault(web.of_url(j["url"]).partition("?")[0], "azhaq has only parameters of it, by " + str(j.get("rule")))
     known = {**taken, **{web.of_url("http://" + a): "azhaq left it, to keep the session" for a in run.get("not_asked_to_keep_the_session") or []}, **known}
+    spec_ = [w for k, w in known.items() if k.partition("/")[2] == (APPS.get(name.removeprefix("roles-")) or {}).get("spec")]
     whose = lambda a: "+".join(sorted(t for t, x in p["tools"].items() if a in x))  # noqa: E731
     signs = collections.Counter("told %s, is %s: %s" % (x, is_[a][w], (by_.get(a) or {}).get(w)) for a, (_, t, _) in mine.items() for w, x in t.items() if is_[a][w] and is_[a][w] != x)
     unseen = collections.Counter(looks(ref[f], known) + "; from " + whose(ref[f]) + "; " + str((by_.get(ref[f]) or {}).get("beside")) for f in missing if f[0] not in compared)
     why = collections.Counter("%s %s; %s" % (w, x, "told otherwise" if any(kind(a) == k and w in t for a, (_, t, _) in mine.items()) else "address not compared") for k, w, x in missing)
     by = lambda s: dict(collections.Counter("%s %s" % (w, x) for _, w, x in s))  # noqa: E731
-    print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why), "wrong_signs": dict(signs.most_common(12)), "unseen": dict(unseen.most_common(14)), "compared": len(mine), "as_made_up": {"others": len(set(p["said"]) & set(v.get("nothing") or [])), "azhaq": len(set(mine) & set(v.get("nothing") or []))},
+    print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why), "wrong_signs": dict(signs.most_common(12)), "unseen": dict(unseen.most_common(14)), "compared": len(mine), "description": (spec_ or ["azhaq does not have it"])[0], "as_made_up": {"others": len(set(p["said"]) & set(v.get("nothing") or [])), "azhaq": len(set(mine) & set(v.get("nothing") or []))},
                       "facts": by(ref), "azhaq": by(have), "led": len(led), "led_missing": len(led - have),
                       "wrong": sum(wrong.values()), "wrong_why": dict(wrong.most_common(8)), "others_wrong": sum(theirs.values()), "others_wrong_why": dict(theirs.most_common(8)),
                       "alive": v["alive"], "frame": len(v["frame"]), "sessions": run.get("sessions"), "seconds": run.get("seconds"), "others_seconds": sum(p["seconds"].values()), "requests": run.get("requests"), "rules": {k: [t.get("asked"), t.get("paid"), t.get("left", 0)] for k, t in (run.get("rules") or {}).items()}}))

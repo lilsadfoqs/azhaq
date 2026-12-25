@@ -238,6 +238,9 @@ def once(ask, url):
         out["not"] = ("not there" if first[0] in (0, 404, 410) else "not the same twice" if not same(first, second, min(usual, 0.9))
                       else "as a made-up name" + ("" if same(first, a, usual) and same(first, b, usual) else ", one of two")
                       + (", made-up names differ" if usual < 0.9 else "") + (", few words" if len(first[3]) < 5 else ""))
+        if out["not"] == "not the same twice":
+            tenth = lambda x, y: "%s %d tenths" % ("another status or place," if x[:2] != y[:2] else "", int(10 * near(x, y)))  # noqa: E731
+            out["twice"] = "%s, then %s: %s; made-up %s and %s: %s; it and one: %s" % (first[0], second[0], tenth(first, second), a[0], b[0], tenth(a, b), tenth(first, a))
         own = (first[3] & second[3]) - a[3] - b[3] - first[4]
         lost = (a[3] & b[3]) - first[3] - second[3]
         out["not"] += "".join("; %s %s" % (n, "1-2" if k < 3 else "3-9" if k < 10 else "10+") for n, k in (("words of its own", len(own)), ("words it lacks", len(lost))) if k)
@@ -354,6 +357,7 @@ def count(panel, facts, verified, name):
         if r and not v["routes"][r]["confirmed"]:
             size = v["routes"][r]["status"]
             wrong["%s; %s, asked again %s; %s; %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size, v["routes"][r].get("not", ""), form(r))] += 1
+    twice = collections.Counter(x["twice"] for x in v["routes"].values() if x.get("twice"))
     ref = {r for x in p["tools"].values() for r in x if v["panel"][r]["confirmed"]}
     mine = {r for r, x in v["routes"].items() if x["confirmed"]}
     first, seen = {}, {**v["panel"], **v["routes"]}
@@ -365,7 +369,7 @@ def count(panel, facts, verified, name):
     print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(ref) - len(left), "missing": len(left), "adds": more,
                       "why": why(left, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: len(left & set(x)) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
-                      "when": when(first, {handler(r, seen) for r in ref}), "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
+                      "when": when(first, {handler(r, seen) for r in ref}), "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "twice": dict(twice.most_common(12)), "listening": run.get("listening"), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
                       "seconds": run.get("seconds"), "spent": spent(run), "no_answer": run.get("no_answer"), "fell": fell(run), "at_once": run.get("at_once"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
 
 

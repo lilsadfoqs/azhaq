@@ -403,7 +403,7 @@ def count(verified, facts, panel_file, name):
                       "silent": sum(x is None for x in list(v["names"].values()) + list(v["panel"].values())),
                       "missing_declared": len((ref - mine) & told), "missing_methods": dict(collections.Counter(k.split(" ")[0] for k in ref - mine)),
                       "by_tool": {t: len(x - mine) for t, x in by.items()}, "tool_has": {t: len(x) for t, x in by.items()},
-                      "lies": v["made_up_confirmed"], "pages": len(p["pages"]), "seconds": run.get("seconds"), "spent": web.spent(run), "no_answer": run.get("no_answer"), "at_once": run.get("at_once"), "others_seconds": sum(p["seconds"].values())}))
+                      "lies": v["made_up_confirmed"], "pages": len(p["pages"]), "seconds": run.get("seconds"), "spent": web.spent(run), "listening": run.get("listening"), "no_answer": run.get("no_answer"), "at_once": run.get("at_once"), "others_seconds": sum(p["seconds"].values())}))
 
 
 if __name__ == "__main__":

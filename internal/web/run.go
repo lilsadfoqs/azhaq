@@ -78,6 +78,7 @@ var before = map[string]Tally{
 	"probe":              {Asked: 6000, Paid: 1}, // chosen: after what tells a product
 	"probe called":       {Asked: 1, Paid: 1},    // chosen: at once
 	"plugin":             {Asked: 100, Paid: 1},  // chosen: only asked of WordPress
+	"description":        {Asked: 100, Paid: 1},  // chosen: one tells all addresses of an API
 	"word":               {Asked: 71244, Paid: 132},
 	"rare":               {Asked: 43164, Paid: 28},
 	"long":               {Asked: 26450, Paid: 1},
@@ -176,27 +177,28 @@ type Tally struct {
 
 // A Run maps one origin.
 type Run struct {
-	Client   *Client
-	Sink     *Sink
-	Guesses  map[string][]string
-	Threads  int
-	In       func(*url.URL) bool // what belongs to the target
-	Prints   *prints.Set         // tells products by answers; nil: do not
-	Probes   []*prints.Probe     // that show known holes; nil: do not
-	Names    []string            // of parameters, tried on each page; nil: do not
-	More     []string            // rarer ones, tried after everything else
-	Back     *Back               // where the target may call; nil: do not send what makes it
-	Post     bool                // try them in the body of a POST as well
-	Listened []string            // pages whose parameters were looked for, each with its method
-	Unheard  map[string]int      // names that were not, and why
-	Full     time.Duration       // 0: full
-	Pause    time.Duration       // before a target that is unwell is asked again; 0: a second
-	Stopped  string              // why the run ended before its time
-	Fell     [][]string          // what was being asked each time the target went away
-	Deadly   []string            // what it went away at each time it was asked, the last time without another suspect
-	Keep     bool                // somebody's session: do not ask what ends it, or takes things away
-	Watch    time.Duration       // how often to see whether the session still holds
-	Left     []string            // what was not asked for that
+	Client    *Client
+	Sink      *Sink
+	Guesses   map[string][]string
+	Threads   int
+	In        func(*url.URL) bool // what belongs to the target
+	Prints    *prints.Set         // tells products by answers; nil: do not
+	Probes    []*prints.Probe     // that show known holes; nil: do not
+	Names     []string            // of parameters, tried on each page; nil: do not
+	More      []string            // rarer ones, tried after everything else
+	Back      *Back               // where the target may call; nil: do not send what makes it
+	Post      bool                // try them in the body of a POST as well
+	Listened  []string            // pages whose parameters were looked for, each with its method
+	Listening map[string]int64    // the requests that listening took, by what they were for
+	Unheard   map[string]int      // names that were not, and why
+	Full      time.Duration       // 0: full
+	Pause     time.Duration       // before a target that is unwell is asked again; 0: a second
+	Stopped   string              // why the run ended before its time
+	Fell      [][]string          // what was being asked each time the target went away
+	Deadly    []string            // what it went away at each time it was asked, the last time without another suspect
+	Keep      bool                // somebody's session: do not ask what ends it, or takes things away
+	Watch     time.Duration       // how often to see whether the session still holds
+	Left      []string            // what was not asked for that
 
 	mu       sync.Mutex
 	cond     *sync.Cond
@@ -217,6 +219,7 @@ type Run struct {
 	quit     func()             // ends the run
 	under    map[*underway]bool // the pages that are being listened to
 	soon     bool               // the names at the root take little time: they go first
+	near     bool               // and so do the words in the directories
 	busy     int
 	calls    int // ports that wait for the target to call
 	over     bool
@@ -485,22 +488,26 @@ func (r *Run) lull(ctx context.Context) {
 	}
 }
 
-// rootTakes is how long the names left at the root take, all threads together.
-// They are what every tool asks first, and listening is what may be too much
-// for a target. So they go first when that is less than Full.
-func (r *Run) rootTakes() time.Duration {
-	n, asked, spent := 0, 1.0, max(r.first.a.took, r.first.b.took).Seconds()
+// namesTake is how long the names left at the root take, all threads together,
+// and how long with the words in the directories. They are what every tool asks
+// first, and listening is what may be too much for a target. So they go first
+// when that is less than Full.
+func (r *Run) namesTake() (root, near time.Duration) {
+	n, more, asked, spent := 0, 0, 1.0, max(r.first.a.took, r.first.b.took).Seconds()
 	for _, g := range r.order {
 		if g.dir != nil && g.dir.Path == "/" {
 			n += len(g.names) - g.next
+		} else if g.rule == "word in directory" {
+			more += len(g.names) - g.next
 		}
 	}
-	for _, k := range []string{"known", "word", "rare", "long"} {
+	for _, k := range []string{"known", "word", "rare", "long", "word in directory"} {
 		if t := r.rules[k]; t != nil {
 			asked, spent = asked+float64(t.done), spent+t.Seconds
 		}
 	}
-	return time.Duration(float64(n) * spent / asked / float64(max(1, r.Threads)) * float64(time.Second))
+	each := spent / asked / float64(max(1, r.Threads)) * float64(time.Second)
+	return time.Duration(float64(n) * each), time.Duration(float64(n+more) * each)
 }
 
 // rooted: there are names at the root, or probes, that are still to be asked.
@@ -590,7 +597,7 @@ func (r *Run) score(x *group) float64 {
 	if s < r.floor && !(x.dir != nil && x.dir.Path == "/") && !strings.HasPrefix(x.rule, "probe") {
 		return -1
 	}
-	if x.dir != nil && x.dir.Path == "/" && (r.soon || x.rule == "word" && r.late) {
+	if x.dir != nil && x.dir.Path == "/" && (r.soon || x.rule == "word" && r.late) || x.rule == "word in directory" && r.near {
 		s = max(s, ahead)
 	}
 	if x.rule == "listen heard" {
@@ -621,7 +628,8 @@ func (r *Run) best() (g *group) {
 				r.hot = append(r.hot, x.g)
 			}
 			r.stale = min(len(r.order), 1000)
-			r.soon = r.rootTakes() < r.Full
+			root, near := r.namesTake()
+			r.soon, r.near = root < r.Full, near < r.Full
 			if spent := time.Since(r.begin); spent > r.Full {
 				r.floor = spent.Seconds() / minute / float64(r.made.Load()+1)
 			}
@@ -768,6 +776,11 @@ func (r *Run) dirs(u *url.URL, real bool, hops int) {
 	}
 }
 
+// descriptions are the names under which an API is described, beside what it
+// serves or among the files of the pages about it: those of the generators and
+// servers that write one, besides those of the other lists. A choice.
+var descriptions = []string{"swagger.json", "swagger.yaml", "swagger.yml", "openapi.yaml", "openapi.yml", "openapi3.json", "openapi3.yaml", "api-docs", "v2/api-docs", "v3/api-docs", "swagger/v1/swagger.json", "swagger/doc.json"}
+
 // inside is the list for a directory: the plain names that templates ask for
 // most, then the words.
 func (r *Run) inside() []string {
@@ -792,6 +805,9 @@ func (r *Run) guess(d *url.URL, static bool) {
 		return
 	}
 	if d.Path != "/" {
+		if g := r.group("description", address(d)); g.dir == nil && r.Guesses["known"] != nil {
+			g.dir, g.names = d, descriptions
+		}
 		rule := "word in directory"
 		if static {
 			rule = "word beside static"

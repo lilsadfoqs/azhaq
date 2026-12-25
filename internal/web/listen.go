@@ -277,6 +277,10 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 			names = append(names, n)
 		}
 	}
+	var since int64
+	if n, ok := ctx.Value(sentKey{}).(*count); ok {
+		since = n.Load()
+	}
 	found, denied, after := map[string]bool{}, false, func() {}
 	defer func() { after() }()
 	defer func() {
@@ -348,12 +352,14 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 		for _, x := range []sent{a, b, c} {
 			h.learn(x)
 		}
-		var halve func(some []string)
-		halve = func(some []string) {
+		r.took(ctx, "to know the page", &since)
+		var halve func(some []string, what string)
+		halve = func(some []string, what string) {
 			if ctx.Err() != nil || len(some) == 0 {
 				return
 			}
 			got := r.send(ctx, h, some, value)
+			r.took(ctx, what, &since)
 			if got.Status == 0 {
 				r.unheard("no answer", len(some))
 				return
@@ -362,21 +368,40 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 				return
 			}
 			if len(some) > 1 {
-				halve(some[:len(some)/2])
-				halve(some[len(some)/2:])
+				halve(some[:len(some)/2], "halves")
+				halve(some[len(some)/2:], "halves")
 				return
 			}
-			if n := some[0]; !found[n] && r.sure(ctx, h, n, value(n)) {
-				found[n] = true
-				paid = r.tell(h, at, n, value(n)) || paid
+			if n := some[0]; !found[n] {
+				if what = "one name, in vain"; r.sure(ctx, h, n, value(n)) {
+					what, found[n] = "one name", true
+					paid = r.tell(h, at, n, value(n)) || paid
+				}
+				r.took(ctx, what, &since)
 			}
 		}
 		names = slices.DeleteFunc(names, func(n string) bool { return found[n] })
 		for i := 0; i < len(names); i += h.size {
-			halve(names[i:min(i+h.size, len(names))])
+			halve(names[i:min(i+h.size, len(names))], "the list")
 		}
 	}
 	return paid
+}
+
+// took adds the requests an ask made since then to what they were for.
+func (r *Run) took(ctx context.Context, what string, since *int64) {
+	n, ok := ctx.Value(sentKey{}).(*count)
+	if !ok {
+		return
+	}
+	now := n.Load()
+	r.mu.Lock()
+	if r.Listening == nil {
+		r.Listening = map[string]int64{}
+	}
+	r.Listening[what] += now - *since
+	r.mu.Unlock()
+	*since = now
 }
 
 // A denial is what pages that take no POST do with names. An application may

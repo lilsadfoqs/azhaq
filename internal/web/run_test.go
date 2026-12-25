@@ -1886,3 +1886,64 @@ func TestFormsOfPagesThatAreGone(t *testing.T) {
 		}
 	}
 }
+
+// The description of an API lies beside the files of the pages about it, and
+// no page has a link to it.
+func TestDescriptionInADirectory(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<link href="/files/main.css"> a page`)
+		case "/files/main.css":
+			w.Header().Set("Content-Type", "text/css")
+			fmt.Fprint(w, "body { margin: 0 }")
+		case "/files/openapi.yaml":
+			fmt.Fprint(w, "openapi: 3.0.1\npaths:\n  /v1/orders/{id}/parts:\n    get:\n      summary: x\n")
+		case "/v1/orders/1/parts":
+			fmt.Fprint(w, "[]")
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	paths, rules := reads(t, &Run{Guesses: map[string][]string{"known": {"robots.txt"}, "word": {"about"}}}, s)
+	if !slices.Contains(paths, "/v1/orders/1/parts") {
+		t.Errorf("%v, %+v", paths, rules)
+	}
+}
+
+// An application that ends for good when it is asked for many names at once.
+// What the short list finds in its directories is found before that, and the
+// run waits for it once, not once more for each page.
+func TestWordsBeforeListening(t *testing.T) {
+	var gone atomic.Bool
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if gone.Load() || strings.Count(q.URL.RawQuery, "&") > 20 {
+			gone.Store(true)
+			panic(http.ErrAbortHandler)
+		}
+		switch p := q.URL.Path; {
+		case p == "/":
+			fmt.Fprint(w, `<a href="/shop/list">s</a> <a href="/post/list">p</a> <a href="/user/list">u</a>`)
+		case len(p) > 6 && strings.Contains("/shop/ /post/ /user/", p[:6]) && (p[6:] == "list" || p[6:] == "orders"):
+			fmt.Fprint(w, "words of ", p)
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	words := append(madeUpNames(3000), "orders")
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
+	defer stop()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 2, Pause: 5 * time.Millisecond, Names: madeUpNames(2000), Guesses: map[string][]string{"word": words}, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	begin := time.Now()
+	rules := r.Do(ctx, u)
+	if took := time.Since(begin); r.Stopped == "" || took > 10*time.Second { // it waits for 1.5 s; without an end it took 20
+		t.Errorf("%v, %q", took, r.Stopped)
+	}
+	if n := strings.Count(b.String(), "/orders\""); n != 3 {
+		t.Errorf("%d of 3, %+v", n, rules)
+	}
+}

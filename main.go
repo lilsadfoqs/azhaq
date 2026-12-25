@@ -187,7 +187,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	for _, t := range rules {
 		left += t.Left
 	}
-	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "memory_mb": memory(), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard, "no_answer": c.Failed, "at_once": c.AtOnce(u.Host), "listened": listened(r.Listened)}
+	sum := map[string]any{"kind": "run", "target": u.String(), "requests": c.Asked, "seconds": int(time.Since(begin).Seconds()), "memory_mb": memory(), "found": sink.N, "rules": rules, "not_asked": left, "names_unheard": r.Unheard, "no_answer": c.Failed, "at_once": c.AtOnce(u.Host), "listened": listened(r.Listened), "listening": r.Listening}
 	if len(as) > 0 {
 		sum["sessions"], sum["not_asked_to_keep_the_session"] = notes, r.Left
 		for _, x := range notes {
