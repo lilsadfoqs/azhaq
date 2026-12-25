@@ -537,14 +537,18 @@ def count(panel_, facts, verified, name):
             if is_[a][w] and is_[a][w] != x:
                 theirs["%s is %s, told %s" % (w, is_[a][w], x)] += 1
     missing = set(ref) - have
-    known, by_, compared = {}, v.get("by") or {}, {kind(a) for a in mine}
+    known, taken, by_, compared = {}, {}, v.get("by") or {}, {kind(a) for a in mine}
     with open(facts) as f:
         for line in f:
             j = json.loads(line)
             if j.get("kind") in ("route", "file", "client-route") and j.get("url"):
                 known.setdefault(web.of_url(j["url"]), "azhaq has it as a " + j["kind"])
+            elif j.get("kind") == "param" and j.get("url"):
+                taken.setdefault(web.of_url(j["url"]).partition("?")[0], "azhaq has only parameters of it, by " + str(j.get("rule")))
+    known = {**taken, **known}
+    whose = lambda a: "+".join(sorted(t for t, x in p["tools"].items() if a in x))  # noqa: E731
     signs = collections.Counter("told %s, is %s: %s" % (x, is_[a][w], (by_.get(a) or {}).get(w)) for a, (_, t, _) in mine.items() for w, x in t.items() if is_[a][w] and is_[a][w] != x)
-    unseen = collections.Counter(looks(ref[f], known) for f in missing if f[0] not in compared)
+    unseen = collections.Counter(looks(ref[f], known) + "; from " + whose(ref[f]) for f in missing if f[0] not in compared)
     why = collections.Counter("%s %s; %s" % (w, x, "told otherwise" if any(kind(a) == k and w in t for a, (_, t, _) in mine.items()) else "address not compared") for k, w, x in missing)
     by = lambda s: dict(collections.Counter("%s %s" % (w, x) for _, w, x in s))  # noqa: E731
     print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why), "wrong_signs": dict(signs.most_common(12)), "unseen": dict(unseen.most_common(14)), "compared": len(mine), "as_made_up": {"others": len(set(p["said"]) & set(v.get("nothing") or [])), "azhaq": len(set(mine) & set(v.get("nothing") or []))},
