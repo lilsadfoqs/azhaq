@@ -1283,19 +1283,40 @@ func (r *Run) madeUp(u *url.URL) *url.URL {
 	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: dir + n}
 }
 
-// asLong is a made-up address as long as this one: a server may take any name
-// that is short enough.
+// asLong is a made-up address as long as this one, with digits where it has
+// some: a server may take any name that is short enough, or fail for any with
+// a number in it. For a number alone see stands.
 func (r *Run) asLong(u *url.URL) *url.URL {
 	dir, odd, ext, dot, slash := kind(u)
-	name := path.Base(u.Path)
+	name := strings.TrimSuffix(path.Base(u.Path), ext)
 	if odd != "" || dot != "" {
 		return r.madeUp(u)
 	}
-	n := letters(max(4, len(name)-len(ext))) + ext
-	if slash {
+	n := letters(max(4, len(name)))
+	if !digits.MatchString(name) {
+		n = alikeName(name)
+	}
+	if n += ext; slash {
 		n += "/"
 	}
 	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: dir + n}
+}
+
+// alikeName has a letter for each letter, a digit for each digit and all else
+// as it is; a short one gets more letters, or it may well be there.
+func alikeName(name string) string {
+	out := []byte(name)
+	for i, c := range out {
+		switch {
+		case c >= '0' && c <= '9':
+			out[i] = byte('0' + rand.IntN(10))
+		case c >= 'a' && c <= 'z':
+			out[i] = letters(1)[0]
+		case c >= 'A' && c <= 'Z':
+			out[i] = letters(1)[0] - 32
+		}
+	}
+	return string(out) + letters(max(0, 4-len(out)))
 }
 
 // kind is what a server may look at in a name without knowing it. Of a name
@@ -1335,7 +1356,8 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 }
 
 // stands says whether a guess stands for itself. Where any number gets the same
-// as this one, the first that was asked stands for all.
+// as this one, the first that was asked stands for all, but for an error of the
+// server.
 func (r *Run) stands(ctx context.Context, a *Answer) bool {
 	dir, _, ext, _, slash := kind(a.URL)
 	if !digits.MatchString(strings.TrimSuffix(path.Base(a.URL.Path), ext)) {
@@ -1351,6 +1373,9 @@ func (r *Run) stands(ctx context.Context, a *Answer) bool {
 		return r.Client.Get(ctx, u)
 	}) {
 		return true
+	}
+	if a.Status >= 500 {
+		return false
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()

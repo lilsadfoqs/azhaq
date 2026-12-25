@@ -195,6 +195,20 @@ def made_up(url, size=12):
     return base + "/" + name + (ext.group(0) if ext else "") + slash
 
 
+def alike(url):
+    """A made-up address with a letter for each letter of the name, a digit for
+    each digit and all else as it is; None for a number alone."""
+    s = urlsplit(url.split("?")[0])
+    slash = "/" if s.path.endswith("/") else ""
+    base, _, was = s.path.rstrip("/").rpartition("/")
+    ext = re.search(r"\.[A-Za-z0-9]{1,5}$", was[1:])
+    stem = was[:len(was) - len(ext[0])] if ext else was
+    if not re.search(r"[A-Za-z]", stem) or stem.startswith("."):
+        return None
+    name = re.sub(r"%[0-9A-Fa-f]{2}|[a-z]|[A-Z]|[0-9]", lambda m: m[0] if len(m[0]) > 1 else random.choice(string.ascii_lowercase if m[0].islower() else string.ascii_uppercase if m[0].isupper() else string.digits), stem)
+    return "%s://%s%s/%s" % (s.scheme, s.netloc, base, name + "".join(random.choices(string.ascii_lowercase, k=max(0, 4 - len(name)))) + (ext[0] if ext else "") + slash)
+
+
 def fakes(ask, url, urls, each):
     """Addresses that are not there: random names, and names put together from
     words the front page holds, which is what a page may well repeat."""
@@ -244,6 +258,8 @@ def once(ask, url):
             return {"status": first[0], "confirmed": False, "location": first[1], "not": "as in a directory that is not there"}
     usual = near(a, b)
     ok = first[0] not in (0, 404, 410) and same(first, second, min(usual, 0.9)) and (root or not same(first, a, usual) and not same(first, b, usual))
+    if ok and not root and alike(url) and same(first, ask(alike(url))):  # a server may fail for any name with a number in it
+        return {"status": first[0], "confirmed": False, "location": first[1], "not": "as any name of its form"}
     # Which answer this is: many routes with one answer are one handler.
     page = hashlib.sha256(repr((first[0], first[1], sorted(first[3] - first[4]))).encode()).hexdigest()[:12]
     out = {"status": first[0], "confirmed": ok, "location": first[1], "to": first[5], "page": page, "changes": min(usual, near(first, second)) < 0.9}

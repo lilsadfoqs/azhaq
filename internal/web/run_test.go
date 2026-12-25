@@ -2315,7 +2315,7 @@ func TestErrorsThatSayWhatWasAsked(t *testing.T) {
 		name, in := strings.CutPrefix(q.URL.Path, "/item/")
 		switch {
 		case q.URL.Path == "/":
-			fmt.Fprint(w, `<a href="/item/list">all</a>`)
+			fmt.Fprint(w, `<a href="/item/list">all</a> <a href="/part/list">parts</a>`)
 		case q.URL.Path == "/item/list":
 			fmt.Fprint(w, "a chair and a table")
 		case in && digits.MatchString(name):
@@ -2324,6 +2324,11 @@ func TestErrorsThatSayWhatWasAsked(t *testing.T) {
 		case in && name != "":
 			w.WriteHeader(http.StatusInternalServerError)
 			fmt.Fprint(w, long, "invalid")
+		case strings.HasPrefix(q.URL.Path, "/part/") && strings.ContainsAny(q.URL.Path, "0123456789"):
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprintf(w, `{"cannot read": "%s"}`, q.URL.Path[6:])
+		case q.URL.Path == "/part/list":
+			fmt.Fprint(w, "a leg and a top")
 		default:
 			http.NotFound(w, q)
 		}
@@ -2331,7 +2336,7 @@ func TestErrorsThatSayWhatWasAsked(t *testing.T) {
 	defer s.Close()
 	u, _ := url.Parse(s.URL + "/")
 	var b bytes.Buffer
-	r := &Run{Client: NewClient(2, 0, http.Header{}), Sink: NewSink(&b), Threads: 2, Guesses: map[string][]string{"word": {"1", "12", "2024", "some"}}, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r := &Run{Client: NewClient(2, 0, http.Header{}), Sink: NewSink(&b), Threads: 2, Guesses: map[string][]string{"word": {"1", "12", "2024", "some", "p2p", "web2", "a1b2c3"}}, In: func(x *url.URL) bool { return x.Host == u.Host }}
 	r.Do(context.Background(), u)
 	if strings.Contains(b.String(), `"status":500`) || !strings.Contains(b.String(), "/item/list") {
 		t.Error(b.String())
