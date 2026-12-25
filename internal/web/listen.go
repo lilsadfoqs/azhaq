@@ -36,6 +36,8 @@ func MoreNames() []string { return strings.Fields(moreList) }
 const (
 	together = 250 // names in one ask, a choice: some 4 kB of address
 	fewest   = 8
+	most     = 250       // names that most sites use are asked first
+	few      = 50        // and so many at once: more of them are found. Choices
 	turns    = 9         // of a name and of made-up ones on a page that changes, a choice: by chance one page of two kinds passes once in 260,000
 	often    = 3         // pages that take a name: from then on it is no name of thousands that may fit by chance
 	fewer    = 4         // and has so many turns. Choices
@@ -55,7 +57,7 @@ type hearing struct {
 	common map[string]bool // numbers and words that all of them have
 	size   int             // names it takes at once
 	bare   []byte          // the page without a question
-	echo   bool            // it repeats the values of names it does not know
+	echo   int             // how often it repeats the value of a name it does not know
 }
 
 // sent keeps an answer with the words of the question: of the names, and of
@@ -132,7 +134,7 @@ func (r *Run) send(ctx context.Context, h *hearing, names []string, value func(s
 func (h *hearing) other(a, b sent) (n int) {
 	for _, x := range [][2]map[string]bool{{a.words(), b.words()}, {b.words(), a.words()}} {
 		for w := range x[0] {
-			if !x[1][w] && !a.names[w] && !b.names[w] && !(h.echo && (a.values[w] || b.values[w])) {
+			if !x[1][w] && !a.names[w] && !b.names[w] && !(h.echo > 0 && (a.values[w] || b.values[w])) {
 				n++
 			}
 		}
@@ -151,15 +153,24 @@ func (h *hearing) alike(plain, again sent, many ...sent) bool {
 	return true
 }
 
-// shown: a value that was sent is in the answer. The values are random, so it
-// is not there by chance.
-func (s sent) shown() bool {
+// shown is how often a value that was sent is in the answer, of the one that is
+// there most. The values are random, so none is there by chance.
+func (s sent) shown() (most int) {
+	var body []byte
 	for v := range s.values {
-		if len(v) >= 7 && (s.words()[v] || strings.Contains(s.Location, v)) {
-			return true
+		if len(v) < 7 {
+			continue
 		}
+		n := strings.Count(strings.ToLower(s.Location), v)
+		if s.words()[v] {
+			if body == nil && len(s.Body) <= 1<<18 {
+				body = bytes.ToLower(s.Body)
+			}
+			n += max(1, bytes.Count(body, []byte(v)))
+		}
+		most = max(most, n)
 	}
-	return false
+	return most
 }
 
 // place is where an answer sends, without its query, which often repeats ours.
@@ -170,7 +181,7 @@ func place(a sent) string {
 
 // heard: the answer is none of those that made-up names got.
 func (h *hearing) heard(got sent) bool {
-	if !h.echo && got.shown() {
+	if got.shown() > h.echo {
 		return true
 	}
 	for _, x := range h.pool {
@@ -206,8 +217,10 @@ func marks(s sent) map[string]bool {
 	return out
 }
 
-// learn adds what a made-up name got.
+// learn adds what a made-up name got. A page may repeat its address only where
+// that is short, so not when many names are asked.
 func (h *hearing) learn(x sent) {
+	h.echo = max(h.echo, x.shown())
 	if x.Body != nil {
 		if now := marks(x); h.common == nil {
 			h.common = now
@@ -316,10 +329,11 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 	for nth, value := range []func(string) string{word, one} {
 		h := &hearing{method: method, u: u, size: together, still: true, bare: bare.Body}
 		var a, b, c sent
-		fits := 0 // names that get the status one does
-		for h.echo = true; ; {
+		fits, alone := 0, 0 // names that get the status one does; how often the value of one is shown
+		for h.echo = 1; ; {
 			plain, again := r.send(ctx, h, madeUpNames(1), value), r.send(ctx, h, madeUpNames(1), value)
 			a, b, c = r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value), r.send(ctx, h, madeUpNames(h.size), value)
+			alone = max(alone, plain.shown(), again.shown())
 			if a.Status == 0 || b.Status == 0 || c.Status == 0 || plain.Status == 0 {
 				if plain.Status == 0 || h.size < 2*fewest {
 					r.unheard("no answer", len(names))
@@ -372,7 +386,7 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 				break
 			}
 		}
-		h.echo = a.shown() || b.shown() || c.shown()
+		h.echo = alone
 		for _, x := range []sent{a, b, c} {
 			h.learn(x)
 		}
@@ -406,26 +420,53 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 		}
 		names = slices.DeleteFunc(names, func(n string) bool { return found[n] })
 		for _, some := range groups(names, share[nth], h.size) {
-			halve(some, "the list")
+			halve(slices.DeleteFunc(some, func(n string) bool { return found[n] }), "the list")
 		}
 	}
 	return paid
 }
 
 // groups puts names in groups to be asked at once. A name that many pages
-// take is likely found again, and each find costs a halving: so a group ends
-// where half of such groups would hold one that is taken (ln 2 of a name).
+// take is likely found again, and each find costs a halving: so a group of
+// such ends where half of them would hold one that is taken (ln 2 of a name).
+// The others are dealt out, those that most sites use first, for names that stand together in the list are often
+// of one application, where one undoes what another does (cat=1&day=1); and
+// those that were asked in a group before are dealt out among them once more.
 func groups(names []string, share map[string]float64, size int) (out [][]string) {
 	names = slices.Clone(names)
 	slices.SortStableFunc(names, func(a, b string) int { return cmp.Compare(share[b], share[a]) })
-	for from := 0; from < len(names); {
+	known := 0
+	for known < len(names) && share[names[known]] > 0 {
+		known++
+	}
+	var rest []string
+	for from := 0; from < known; {
 		to, sum := from+1, share[names[from]]
-		for to < len(names) && to-from < size && sum+share[names[to]] <= math.Ln2 {
+		for to < known && to-from < size && sum+share[names[to]] <= math.Ln2 {
 			sum += share[names[to]]
 			to++
 		}
-		out, from = append(out, names[from:to]), to
+		if to-from > 1 {
+			rest = append(rest, names[from:to]...)
+		}
+		out, from = append(out, slices.Clone(names[from:to])), to
 	}
+	if known == len(names) {
+		return out
+	}
+	rest = append(rest, names[known:]...)
+	deal := func(names []string, size int) {
+		for g, n := 0, (len(names)+size-1)/size; g < n; g++ {
+			var some []string
+			for i := g; i < len(names); i += n {
+				some = append(some, names[i])
+			}
+			out = append(out, some)
+		}
+	}
+	first := min(len(rest), most)
+	deal(rest[:first], min(size, few))
+	deal(rest[first:], size)
 	return out
 }
 

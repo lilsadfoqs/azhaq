@@ -385,3 +385,69 @@ func TestListenOddNames(t *testing.T) {
 	}
 	t.Logf("%d asked, %v", asked.Load(), r.Unheard)
 }
+
+// A page that shows its address only where that is short: many names at once
+// do not show that it repeats the value of any.
+func TestListenToAPageThatShowsAShortAddress(t *testing.T) {
+	heard, asked := listenTo(t, func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path != "/" {
+			http.NotFound(w, q)
+			return
+		}
+		at := q.URL.RequestURI()
+		if len(at) > 4096 {
+			at = "/"
+		}
+		fmt.Fprintf(w, "<h1>a list</h1><a href=\"%s\">again</a><input value='%s'>", html.EscapeString(at), html.EscapeString(q.URL.Query().Get("username")))
+	})
+	if !slices.Equal(heard, []string{"username"}) {
+		t.Errorf("%d names heard, not the one it shows, %d asked", len(heard), asked)
+	}
+}
+
+// Names of one application stand together in the list, and one may undo what
+// another does: an empty archive is not found, but that of a category is.
+func TestListenToNamesThatUndoOthers(t *testing.T) {
+	heard, asked := listenTo(t, func(w http.ResponseWriter, q *http.Request) {
+		v := q.URL.Query()
+		switch {
+		case q.URL.Path != "/", v.Get("cat") != "1" && (v.Get("day") == "1" || v.Get("w") == "1" || v.Get("year") == "1"):
+			http.NotFound(w, q)
+		default:
+			fmt.Fprint(w, "<h1>posts</h1>")
+		}
+	})
+	if !slices.Equal(heard, []string{"day", "w", "year"}) {
+		t.Errorf("heard %q, %d asked", heard, asked)
+	}
+}
+
+func TestGroups(t *testing.T) {
+	names, share := make([]string, 1000), map[string]float64{}
+	for i := range names {
+		names[i] = "n" + strconv.Itoa(i)
+	}
+	for i, n := range names[:12] {
+		share[n] = 0.05 + float64(i)/20
+	}
+	in := map[string][]int{}
+	all := groups(names, share, 250)
+	for i, g := range all {
+		if len(g) > 250 || len(g) == 0 {
+			t.Errorf("%d names in one group", len(g))
+		}
+		for _, n := range g {
+			in[n] = append(in[n], i)
+		}
+	}
+	if len(in) != 1000 || len(all) > 18 {
+		t.Errorf("%d names in %d groups", len(in), len(all))
+	}
+	for i, a := range names[:12] { // no two are together each time
+		for _, b := range names[:i] {
+			if slices.Equal(in[a], in[b]) {
+				t.Errorf("two names are only asked together: %v", in[a])
+			}
+		}
+	}
+}

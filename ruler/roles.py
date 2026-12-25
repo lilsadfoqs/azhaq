@@ -320,6 +320,22 @@ def looks(at, known):
     return "%s; %s; %s, %d deep" % (known.get(path, "azhaq does not have it"), "query" if query else "no query", end[1].lower() if end and end[1].lower() in ("json", "html", "xml", "txt", "php", "js", "css", "svg", "atom", "rss", "git", "zip", "gz", "yaml", "md") else "other ending" if end else "no ending", min(path.rstrip("/").count("/"), 5))
 
 
+def by_names(at):
+    """An address without its numbers and without the values of its query."""
+    path, _, query = at.partition("?")
+    return kind(path), "&".join(sorted({x.partition("=")[0] for x in query.split("&")}))
+
+
+def beside(fact, at, near):
+    """What azhaq told of the address with other values, or without a query."""
+    path, names = by_names(at)
+    for k, said in ((names, "with other values"), ("", "without the query")):
+        if (path, k) in near:
+            x = near[path, k].get(fact[1], set())
+            return "compared " + said + ": " + ("the same" if fact[2] in x else "something else" if x else "not told")
+    return "not compared in any way"
+
+
 def frame_of(ask, app, url):
     """The words that set the high account apart from each of the others on a
     page that they get alike: its menus and who it is."""
@@ -552,7 +568,11 @@ def count(panel_, facts, verified, name):
     spec_ = [w for k, w in known.items() if k and k.partition("/")[2] == (APPS.get(name.removeprefix("roles-")) or {}).get("spec")]
     whose = lambda a: "+".join(sorted(t for t, x in p["tools"].items() if a in x))  # noqa: E731
     signs = collections.Counter("told %s, is %s: %s" % (x, is_[a][w], (by_.get(a) or {}).get(w)) for a, (_, t, _) in mine.items() for w, x in t.items() if is_[a][w] and is_[a][w] != x)
-    unseen = collections.Counter(looks(ref[f], known) + "; from " + whose(ref[f]) + "; " + str((by_.get(ref[f]) or {}).get("beside")) for f in missing if f[0] not in compared)
+    near = {}  # what was told of an address by the names of its query
+    for a, (_, t, _) in mine.items():
+        for w, x in t.items():
+            near.setdefault(by_names(a), {}).setdefault(w, set()).add(x)
+    unseen = collections.Counter(looks(ref[f], known) + "; " + beside(f, ref[f], near) + "; from " + whose(ref[f]) + "; " + str((by_.get(ref[f]) or {}).get("beside")) for f in missing if f[0] not in compared)
     why = collections.Counter("%s %s; %s" % (w, x, "told otherwise" if any(kind(a) == k and w in t for a, (_, t, _) in mine.items()) else "address not compared") for k, w, x in missing)
     by = lambda s: dict(collections.Counter("%s %s" % (w, x) for _, w, x in s))  # noqa: E731
     print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why), "wrong_signs": dict(signs.most_common(12)), "unseen": dict(unseen.most_common(14)), "compared": len(mine), "many": web.many(facts), "description": (spec_ or ["azhaq does not have it"])[0], "as_made_up": {"others": len(set(p["said"]) & set(v.get("nothing") or [])), "azhaq": len(set(mine) & set(v.get("nothing") or []))},

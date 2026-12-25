@@ -2365,3 +2365,29 @@ func TestWhatAGuessCosts(t *testing.T) {
 		t.Error("it is not asked")
 	}
 }
+
+// A server that sends on whatever ends in a number, in any directory: what a
+// script asks for that way says nothing.
+func TestNumbersOfAScriptThatGoAnywhere(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch name := path.Base(q.URL.Path); {
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<script>fetch("/shop/12"); fetch("/shop/list")</script>`)
+		case q.URL.Path == "/shop/list":
+			fmt.Fprint(w, "all there is")
+		case strings.Trim(name, "0123456789") == "":
+			w.Header().Set("Location", "/enter")
+			w.WriteHeader(http.StatusFound)
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	if strings.Contains(b.String(), "/shop/12\"") || !strings.Contains(b.String(), "/shop/list\"") {
+		t.Error(b.String())
+	}
+}

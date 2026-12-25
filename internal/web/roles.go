@@ -278,8 +278,8 @@ func (c *comparison) ended(ctx context.Context) (over []*Role) {
 	return over
 }
 
-// between comparisons while the target is read. A choice.
-var between = 2 * time.Minute
+// between comparisons while the target is read, which may not last: a choice.
+var between = 30 * time.Second
 
 // compare asks for every address that was not compared yet as everybody, those
 // that pages lead to first, and tells what they got. While the target is still

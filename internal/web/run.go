@@ -956,6 +956,9 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		}
 		real = again.Status == a.Status && again.goes() == a.goes() && !r.anywhere(ctx, a) && r.stands(ctx, a)
 	}
+	if real && q.rule == "script" { // of what a script puts together much is not there
+		real = !r.anywhere(ctx, a)
+	}
 	if !real && q.rule == "parent" && !strings.HasSuffix(q.u.Path, "/") && a.Status != 0 {
 		v := *q.u
 		v.Path, v.RawPath = v.Path+"/", ""
