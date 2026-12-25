@@ -484,6 +484,7 @@ type view struct {
 	said   []uint64   // the words that each got both times
 	also   []string
 	steady bool
+	page   bool // all who were let in got a page, not data
 	told   bool
 }
 
@@ -504,13 +505,16 @@ const ownWords = 400
 // look asks one address as everybody, twice.
 func look(ctx context.Context, all []*Role, key string, u *url.URL) *view {
 	n := len(all)
-	v := &view{key: key, u: u, n: n, steady: true, own: make([][]string, n*n)}
+	v := &view{key: key, u: u, n: n, steady: true, page: true, own: make([][]string, n*n)}
 	got, words := make([][2]*Answer, n), make([][2]map[string]bool, n)
 	for i, p := range all {
 		got[i] = [2]*Answer{p.Client.Get(ctx, u), p.Client.Get(ctx, u)}
 		v.first = append(v.first, &Answer{URL: u, Status: got[i][0].Status, Location: got[i][0].Location, size: got[i][0].size, bin: got[i][0].bin})
 		if v.second = append(v.second, got[i][1].Status); got[i][0].Status == 0 || got[i][0].Status != got[i][1].Status {
 			v.steady = false
+		}
+		if got[i][0].Status/100 == 2 && !strings.Contains(got[i][0].Type, "html") {
+			v.page = false
 		}
 	}
 	if !v.steady {
@@ -573,29 +577,54 @@ func content(a *Answer) map[string]bool {
 	return set
 }
 
-// frames finds the words that set two roles apart on many pages: a name, a
-// menu. They are not what an address gives. On three pages and on a fifth of
-// those both were let in to: a choice.
+// frames finds the words that set two roles apart all over the site: a name, a
+// menu. They are not what an address gives. They stand on three pages and in
+// half of the sections of the site: a choice. Buttons that one section has on
+// all its pages are its own. Where there are not three sections, a fifth of the
+// pages will do. Data has no frame.
 func frames(views []*view, n int) []map[string]bool {
 	out := make([]map[string]bool, n*n)
 	for k := range out {
-		count, pages := map[string]int{}, 0
+		out[k] = map[string]bool{}
+		if k/n == k%n {
+			continue
+		}
+		pages, sections := 0, map[string]bool{}
+		count, in := map[string]int{}, map[string]map[string]bool{}
 		for _, v := range views {
-			if v.steady && v.first[k/n].Status/100 == 2 && v.first[k%n].Status/100 == 2 && len(v.own[k]) > 0 {
+			if !v.steady || !v.page || v.first[k/n].Status/100 != 2 || v.first[k%n].Status/100 != 2 {
+				continue
+			}
+			s := section(v.u)
+			sections[s] = true
+			if len(v.own[k]) > 0 {
 				pages++
-				for _, w := range v.own[k] {
-					count[w]++
+			}
+			for _, w := range v.own[k] {
+				if count[w]++; in[w] == nil {
+					in[w] = map[string]bool{}
 				}
+				in[w][s] = true
 			}
 		}
-		out[k] = map[string]bool{}
 		for w, c := range count {
-			if c >= 3 && c*5 >= pages {
+			if c >= 3 && (len(sections) >= 3 && 2*len(in[w]) >= len(sections) || len(sections) < 3 && c*5 >= pages) {
 				out[k][w] = true
 			}
 		}
 	}
 	return out
+}
+
+// section is the part of a site that an address is in: its first directory, or
+// the first value asked for where one page serves them all.
+func section(u *url.URL) string {
+	first, rest, _ := strings.Cut(strings.Trim(u.Path, "/"), "/")
+	if _, q, ok := strings.Cut(u.RawQuery, "="); ok && rest == "" {
+		q, _, _ = strings.Cut(q, "&")
+		return first + "?" + q
+	}
+	return first
 }
 
 // tell writes who got what at one address.

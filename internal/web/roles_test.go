@@ -33,6 +33,7 @@ func shop(over *atomic.Bool, asked *atomic.Value) http.Handler {
 		if c, err := q.Cookie("s"); err == nil && !over.Load() {
 			who = c.Value
 		}
+		w.Header().Set("Content-Type", "text/html")
 		if who != "" && q.URL.Path != "/" { // each page greets
 			w = &greeting{w, fmt.Sprintf("Good day %s, your key is %x%s. ", who, who, map[string]string{"admin": " Settings"}[who])}
 		}
@@ -216,6 +217,68 @@ func TestRolesInTime(t *testing.T) {
 	for _, want := range []string{`/orders","as":{"ada":"200","nobody":"401"}`, `/news","as":{"ada":"200","nobody":"200"}`} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("no %s", want)
+		}
+	}
+}
+
+// A big section where the owner has buttons on every page, and four small
+// ones. The menu that the owner has everywhere is the frame; the buttons of
+// the big section are not, and data has none.
+func TestFrameIsWhatAllSectionsHave(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		owner, p := q.Header.Get("Cookie") == "s=owner", q.URL.Path
+		dir, name, _ := strings.Cut(p[1:], "/")
+		if p != "/" && len(name) != 1 && !(len(name) == 2 && strings.ContainsRune("pd", rune(name[0]))) {
+			w.WriteHeader(404)
+			return
+		}
+		if strings.HasPrefix(p, "/data/") {
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"at":%q`, p)
+			if owner {
+				fmt.Fprint(w, `,"secret":"kept from others"`)
+			}
+			fmt.Fprint(w, "}")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		if owner {
+			fmt.Fprint(w, "<nav>Good day olga: dashboard settings</nav>")
+		}
+		switch {
+		case p == "/":
+			for i := range 12 {
+				fmt.Fprintf(w, `<a href="/shop/p%c">x</a> <a href="/data/d%c">x</a>`, 'a'+i, 'a'+i)
+			}
+			fmt.Fprint(w, `<a href="/news/a">n</a> <a href="/help/a">h</a> <a href="/about/a">a</a> <a href="/terms/a">t</a>`)
+		case dir == "shop":
+			fmt.Fprintf(w, "article %s", name)
+			if owner {
+				fmt.Fprint(w, " <button>erase</button> <button>rename</button>")
+			}
+		case dir == "news" || dir == "help" || dir == "about" || dir == "terms":
+			fmt.Fprintf(w, "all about %s", dir)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	c := NewClient(8, 0, http.Header{})
+	var b bytes.Buffer
+	r := &Run{Client: c, Sink: NewSink(&b), Threads: 8, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	Roles(context.Background(), r, []*Role{{Name: "owner", Client: c.As(http.Header{"Cookie": {"s=owner"}})}, {Name: "guest", Client: c.As(http.Header{"Cookie": {"s=guest"}})}}, u)
+	rules := map[string]string{}
+	for d := json.NewDecoder(&b); ; {
+		var f Fact
+		if d.Decode(&f) != nil {
+			break
+		}
+		if f.Kind == "access" {
+			rules[f.URL[len(s.URL):]] = f.Rule
+		}
+	}
+	for at, want := range map[string]string{"/shop/pa": "a page of one's own", "/shop/pl": "a page of one's own", "/data/da": "a page of one's own", "/news/a": "the same for all", "/terms/a": "the same for all"} {
+		if rules[at] != want {
+			t.Errorf("%s: %q, not %q", at, rules[at], want)
 		}
 	}
 }
