@@ -365,6 +365,13 @@ func pairs(a, again, x, y *Answer) (n int) {
 	return n
 }
 
+// fails: both are errors of the server that share nine words in ten, a choice.
+// Such a page often says a little about what was asked for.
+func (a *Answer) fails(b *Answer) bool {
+	n := apart(a, b)
+	return a.Status >= 500 && a.Status == b.Status && !a.bin && !b.bin && 20*n <= len(a.words())+len(b.words())+n
+}
+
 // like says whether two answers are one page, given how many words differ
 // between two answers that are known to be one.
 func (a *Answer) like(b *Answer, drift int) bool {

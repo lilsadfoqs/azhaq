@@ -318,3 +318,42 @@ func TestRolesWhereAnyNameGetsAPicture(t *testing.T) {
 		}
 	}
 }
+
+// A target that goes away before the run is over: what was found until then
+// was compared by then.
+func TestRolesBeforeTheTargetGoes(t *testing.T) {
+	was := between
+	between = 200 * time.Millisecond
+	defer func() { between = was }()
+	begin := time.Now()
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		who := q.Header.Get("Cookie")
+		switch {
+		case time.Since(begin) > 2*time.Second:
+			c, _, _ := w.(http.Hijacker).Hijack()
+			c.Close()
+		case q.URL.Path == "/":
+			fmt.Fprint(w, "welcome ", who)
+		case q.URL.Path == "/report" && who != "":
+			fmt.Fprint(w, "what was sold")
+		case q.URL.Path == "/report":
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			time.Sleep(time.Millisecond)
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	names := madeUpNames(100_000)
+	names[50] = "report"
+	u, _ := url.Parse(s.URL + "/")
+	c := NewClient(4, 0, http.Header{})
+	var b bytes.Buffer
+	r := &Run{Client: c, Sink: NewSink(&b), Threads: 4, Guesses: map[string][]string{"word": names}, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	_, notes := Roles(ctx, r, []*Role{{Name: "admin", Client: c.As(http.Header{"Cookie": {"s=admin"}})}}, u)
+	if !strings.Contains(b.String(), `/report","as":{"admin":"200","nobody":"403"}`) {
+		t.Errorf("%v %.900s", notes, b.String())
+	}
+}

@@ -748,10 +748,9 @@ func (r *Run) takesForm(ctx context.Context, u *url.URL) (paid bool) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	k := Route(u)
-	for _, f := range r.told[k] {
+	for _, f := range r.told[exactly(u)] {
 		if f.Method == "POST" {
-			paid = r.Sink.Add(f.Method+" "+k+" "+f.In+" "+strings.Join(f.Params, ","), f) || paid
+			paid = r.Sink.Add(f.Method+" "+Route(u)+" "+f.In+" "+strings.Join(f.Params, ","), f) || paid
 		}
 	}
 	return paid

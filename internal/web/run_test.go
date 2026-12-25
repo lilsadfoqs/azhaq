@@ -2284,3 +2284,68 @@ func TestAnyShortNameGetsAPage(t *testing.T) {
 		t.Errorf("%d told: %.900s", n, b.String())
 	}
 }
+
+// A form that sends to /blog/ where only /blog is there.
+func TestFormsWithASlashTooMany(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `<a href="/blog">blog</a> <form action="/blog/"><input name="find"></form> <form action="/blog"><input name="search"></form>`)
+		case "/blog":
+			fmt.Fprint(w, "what was written here")
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(1, 0, http.Header{}), Sink: NewSink(&b), Threads: 1, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	if strings.Contains(b.String(), `["find"]`) || !strings.Contains(b.String(), `["search"]`) {
+		t.Error(b.String())
+	}
+}
+
+// Any name gets an error that says a little about it, one for a word and
+// another for a number.
+func TestErrorsThatSayWhatWasAsked(t *testing.T) {
+	long := strings.Repeat("something went wrong while your request was worked on and nobody knows what so please come back later when all of it works again ", 1)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		name, in := strings.CutPrefix(q.URL.Path, "/item/")
+		switch {
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<a href="/item/list">all</a>`)
+		case q.URL.Path == "/item/list":
+			fmt.Fprint(w, "a chair and a table")
+		case in && digits.MatchString(name):
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, long, "missing")
+		case in && name != "":
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, long, "invalid")
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(2, 0, http.Header{}), Sink: NewSink(&b), Threads: 2, Guesses: map[string][]string{"word": {"1", "12", "2024", "some"}}, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	if strings.Contains(b.String(), `"status":500`) || !strings.Contains(b.String(), "/item/list") {
+		t.Error(b.String())
+	}
+}
+
+// The first answers were slow, those since are not: the long list is worth it.
+func TestWhatAGuessCosts(t *testing.T) {
+	r := &Run{Full: full, rules: map[string]*Tally{"word in directory": {Asked: 400_000, done: 400_000, Paid: 80, Seconds: 1600}, "long in directory": {}},
+		floor: 1.0 / 60 / 1500, spent: 8000, sent: 500_000, guessing: 1600, guesses: 400_000}
+	r.first.a, r.first.b = &Answer{took: 400 * time.Millisecond}, &Answer{took: 300 * time.Millisecond}
+	u, _ := url.Parse("http://example.com/a/")
+	g := &group{rule: "long in directory", dir: u, names: []string{"a", "b"}, after: &group{paid: 1}}
+	if r.score(g) < 0 {
+		t.Error("it is not asked")
+	}
+}

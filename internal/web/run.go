@@ -250,6 +250,8 @@ type Run struct {
 	waiting  int               // asks in groups
 	swept    int               // what was asked at the last sweep
 	first    sibling           // made-up names at the root, before anything else
+	guessing float64           // the seconds that names in directories took
+	guesses  int               // so many of them
 	known    map[string]string // products: version
 	faces    map[[32]byte]int  // pages listened to
 	singles  int               // names that wait for pages that refuse unknown names
@@ -475,6 +477,9 @@ func (r *Run) work(ctx context.Context) {
 		} else if g.rule != "again" && g.rule != "second look" {
 			g.dry++
 		}
+		if g.dir != nil {
+			r.guessing, r.guesses = r.guessing+took, r.guesses+1
+		}
 		if g.rule == "listen singly" {
 			r.tried += depth(g.asked) - depth(g.asked-1)
 			g.spent, g.done = g.spent+took/float64(max(1, sent.Load())), g.done+1
@@ -628,6 +633,9 @@ func (r *Run) score(x *group) float64 {
 	none := 1e-3 // what a made-up name took at the start
 	if r.first.a != nil && r.first.b != nil {
 		none = max(1e-6, min(r.first.a.took, r.first.b.took).Seconds())
+	}
+	if r.guesses > 0 { // the first answers of a target may be slow
+		none = r.guessing / float64(r.guesses)
 	}
 	each := (r.spent + none) / float64(r.sent+1)
 	if n := float64(t.done + 1); x.dir != nil {
@@ -936,7 +944,8 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		// What a made-up name got at first is not all it can get, and a query
 		// may be refused wherever it is sent.
 		beside := r.asLong(a.URL)
-		if beside.RawQuery = a.URL.RawQuery; a.like(r.Client.Get(ctx, beside), 0) {
+		beside.RawQuery = a.URL.RawQuery
+		if x := r.Client.Get(ctx, beside); a.like(x, 0) || a.fails(x) {
 			return false
 		}
 	}
@@ -1008,13 +1017,13 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		}
 	}
 	if real {
-		k := Route(a.URL)
+		k := exactly(a.URL)
 		r.there[k] = true
 		if f.Kind == "route" {
 			r.place(a.URL)
 		}
 		for _, p := range r.told[k] {
-			r.Sink.Add(p.Method+" "+k+" "+p.In+" "+strings.Join(p.Params, ","), p)
+			r.Sink.Add(p.Method+" "+Route(a.URL)+" "+p.In+" "+strings.Join(p.Params, ","), p)
 		}
 		delete(r.told, k)
 		r.dirs(a.URL, true, q.hops)
@@ -1156,11 +1165,11 @@ func (r *Run) params(u *url.URL, l Lead, from string) {
 	// a body, whatever its address gives to who only looks; that is tried where
 	// a body may be sent. A link, a script or a form that asks for a page may be
 	// old.
-	k := Route(u)
+	k := exactly(u)
 	body := l.Rule == "form" && m != "GET"
 	try := body && m == "POST" && r.Post && !acts(u)
 	if body && !try || l.Rule == "api" || r.there[k] {
-		r.Sink.Add(m+" "+k+" "+l.In+" "+strings.Join(names, ","), f)
+		r.Sink.Add(m+" "+Route(u)+" "+l.In+" "+strings.Join(names, ","), f)
 	} else if len(r.told[k]) < 20 {
 		if r.told[k] = append(r.told[k], f); try {
 			g := r.group("listen form", "")
@@ -1415,7 +1424,7 @@ func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answ
 		// What fails now may have worked when the made-up names were asked.
 		if a.Status >= 500 && a.Status != was.Status {
 			if x, y := made(), made(); x.Status == a.Status && y.Status == a.Status {
-				return a.like(x, 0) || steady(a, r.Client.Get(ctx, a.URL), x, y) == 0
+				return a.like(x, 0) || a.fails(x) || a.fails(y) || steady(a, r.Client.Get(ctx, a.URL), x, y) == 0
 			}
 		}
 		if !r.renew(s, was, made) {
@@ -1457,6 +1466,9 @@ func (r *Run) asMadeUp(ctx context.Context, a *Answer, s *sibling, made func() *
 	one, two := s.two()
 	if a.Status != one.Status || a.goes() != one.goes() || a.bin || one.bin {
 		return false
+	}
+	if a.fails(one) || a.fails(two) {
+		return true
 	}
 	// A number that is new in each answer is at times a word. What sets a page
 	// apart is there when it is asked for again.
@@ -1549,3 +1561,7 @@ func shape(u *url.URL) string {
 	sort.Strings(names)
 	return hostPort(u) + reNumber.ReplaceAllString(u.Path, "N") + "?" + strings.Join(names, "&")
 }
+
+// exactly is where an address is, with the slash at its end: /a may be there
+// and /a/ not.
+func exactly(u *url.URL) string { return hostPort(u) + u.Path }

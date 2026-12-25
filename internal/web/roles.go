@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -189,7 +190,7 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 		stop()
 	}
 	part, stop := till(tillCompared)
-	c.compare(part)
+	c.compare(part, true)
 	stop()
 	part, stop = till(tillGuessed)
 	base.Client = roles[0].Client
@@ -200,7 +201,7 @@ func Roles(ctx context.Context, base *Run, roles []*Role, start *url.URL) (first
 			c.note("the session of " + p.Name + " made no difference anywhere: it may not have held")
 		}
 	}
-	c.compare(ctx)
+	c.compare(ctx, true)
 	if n := c.alike[""]; n > 0 {
 		c.note(strconv.Itoa(n) + " addresses differ from others only in values and were not compared")
 	}
@@ -227,7 +228,25 @@ func (c *comparison) read(ctx context.Context, r *Run, p *Role, start *url.URL) 
 		}
 		r.role = p
 	}
+	halt := func() {}
+	if r == c.base && p.at != nil {
+		// A target may be gone when the run is over.
+		aside, stop := context.WithCancel(ctx)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			for {
+				select {
+				case <-aside.Done():
+					return
+				case <-time.After(between):
+				}
+				c.compare(aside, false)
+			}
+		})
+		halt = func() { stop(); wg.Wait() }
+	}
 	rules := r.Do(ctx, start)
+	halt()
 	if r.Keep {
 		r.watching.Wait()
 		for n := -1; p.at == nil && ctx.Err() == nil && n != len(p.tried) && n < seekAtEnd; {
@@ -259,9 +278,13 @@ func (c *comparison) ended(ctx context.Context) (over []*Role) {
 	return over
 }
 
+// between comparisons while the target is read. A choice.
+var between = 2 * time.Minute
+
 // compare asks for every address that was not compared yet as everybody, those
-// that pages lead to first, and tells what they got.
-func (c *comparison) compare(ctx context.Context) {
+// that pages lead to first, and tells what they got. While the target is still
+// read, those that are not steady wait for the last time.
+func (c *comparison) compare(ctx context.Context, last bool) {
 	// Who is signed out by now would only show what nobody gets.
 	out := c.ended(ctx)
 	all := append(slices.DeleteFunc(slices.Clone(c.roles), func(p *Role) bool { return slices.Contains(out, p) }), c.nobody)
@@ -269,7 +292,10 @@ func (c *comparison) compare(ctx context.Context) {
 		return
 	}
 	var keys []string
-	for k := range c.places {
+	c.base.mu.Lock()
+	places := maps.Clone(c.places)
+	c.base.mu.Unlock()
+	for k := range places {
 		if !c.done[k] {
 			keys = append(keys, k)
 		}
@@ -289,7 +315,7 @@ func (c *comparison) compare(ctx context.Context) {
 		for range max(1, c.base.Threads) {
 			wg.Go(func() {
 				for i := range next {
-					if v := look(ctx, all, keys[i], c.places[keys[i]]); ctx.Err() == nil {
+					if v := look(ctx, all, keys[i], places[keys[i]]); ctx.Err() == nil {
 						views[i] = v
 					}
 				}
@@ -308,7 +334,7 @@ func (c *comparison) compare(ctx context.Context) {
 	views = slices.DeleteFunc(views, func(v *view) bool { return v == nil })
 	// One page may change what another shows, and everybody at once may be too
 	// many. So what was not steady is asked again with nothing else going on.
-	for i, dry := 0, 0; i < len(views) && dry < shaky && ctx.Err() == nil; i++ {
+	for i, dry := 0, 0; last && i < len(views) && dry < shaky && ctx.Err() == nil; i++ {
 		if v := views[i]; !v.steady {
 			if dry++; !quiet(ctx) {
 				break
@@ -318,6 +344,10 @@ func (c *comparison) compare(ctx context.Context) {
 			}
 		}
 	}
+	views = slices.DeleteFunc(views, func(v *view) bool {
+		silent := !slices.ContainsFunc(v.first, func(a *Answer) bool { return a.Status != 0 })
+		return silent || !v.steady && !last
+	})
 	for _, v := range views {
 		c.done[v.key] = true
 	}
