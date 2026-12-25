@@ -183,7 +183,7 @@ APPS = {
     "gitea": {"image": "gitea/gitea:28.5.0", "port": 3000, "ready": "api/healthz", "env": {"GITEA__security__INSTALL_LOCK": "true"}, "make": gitea_make,
               "sign": lambda u: {w: form(u + "user/login", "user_name", "password", w) for w in (HIGH, LOW)}, "me": "user/settings", "frame": "explore/users", "spec": "swagger.v1.json"},
     "kanboard": {"image": "kanboard/kanboard:v1.2.60", "port": 80, "ready": "login", "env": {"API_AUTHENTICATION_TOKEN": "ruler-token"}, "make": kanboard_make,
-                 "sign": lambda u: {w: form(u + "login", "username", "password", w) for w in (HIGH, LOW)}, "me": "", "frame": "?controller=DocumentationController&action=show"},
+                 "sign": lambda u: {w: form(u + "login", "username", "password", w) for w in (HIGH, LOW)}, "me": "", "frame": "?controller=SearchController&action=index"},
     "metabase": {"image": "metabase/metabase:v0.65.12.3", "port": 3000, "ready": "api/health", "says": "ok", "make": metabase_make, "sign": metabase_sign, "me": "api/user/current", "spec": "api/docs/openapi.json"},
 }
 
@@ -328,6 +328,7 @@ def frame_of(ask, app, url):
         return out
     got = {w: [ask(w, url + at) for _ in range(2)] for w in (HIGH, LOW, NOBODY)}
     for w in out:
+        print("frame of %s: high %s, %s %s" % (at, got[HIGH][0][0], w, got[w][0][0]))
         if got[HIGH][0][0] == got[w][0][0] == 200:
             out[w] = (got[HIGH][0][4] | got[HIGH][1][4]) ^ (got[w][0][4] | got[w][1][4])
     return {**out, NOBODY: out[NOBODY] or out[LOW]}
@@ -455,7 +456,7 @@ def told(facts):
             who, same = j.get("as") or {}, j.get("same") or []
             v = {}
             for w in (LOW, NOBODY):
-                if w not in who:
+                if w not in who or j["rule"] == "not the same twice":  # it says so, and no more
                     continue
                 if any(HIGH in g and w in g for g in same):
                     v[w] = "same"
@@ -545,7 +546,7 @@ def count(panel_, facts, verified, name):
                 known.setdefault(web.of_url(j["url"]), "azhaq has it as a " + j["kind"])
             elif j.get("kind") == "param" and j.get("url"):
                 taken.setdefault(web.of_url(j["url"]).partition("?")[0], "azhaq has only parameters of it, by " + str(j.get("rule")))
-    known = {**taken, **known}
+    known = {**taken, **{web.of_url("http://" + a): "azhaq left it, to keep the session" for a in run.get("not_asked_to_keep_the_session") or []}, **known}
     whose = lambda a: "+".join(sorted(t for t, x in p["tools"].items() if a in x))  # noqa: E731
     signs = collections.Counter("told %s, is %s: %s" % (x, is_[a][w], (by_.get(a) or {}).get(w)) for a, (_, t, _) in mine.items() for w, x in t.items() if is_[a][w] and is_[a][w] != x)
     unseen = collections.Counter(looks(ref[f], known) + "; from " + whose(ref[f]) for f in missing if f[0] not in compared)
@@ -554,7 +555,7 @@ def count(panel_, facts, verified, name):
     print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(set(ref) & have), "missing": len(missing), "adds": len(have - set(ref)), "why": dict(why), "wrong_signs": dict(signs.most_common(12)), "unseen": dict(unseen.most_common(14)), "compared": len(mine), "as_made_up": {"others": len(set(p["said"]) & set(v.get("nothing") or [])), "azhaq": len(set(mine) & set(v.get("nothing") or []))},
                       "facts": by(ref), "azhaq": by(have), "led": len(led), "led_missing": len(led - have),
                       "wrong": sum(wrong.values()), "wrong_why": dict(wrong.most_common(8)), "others_wrong": sum(theirs.values()), "others_wrong_why": dict(theirs.most_common(8)),
-                      "alive": v["alive"], "frame": len(v["frame"]), "sessions": run.get("sessions"), "seconds": run.get("seconds"), "others_seconds": sum(p["seconds"].values()), "requests": run.get("requests")}))
+                      "alive": v["alive"], "frame": len(v["frame"]), "sessions": run.get("sessions"), "seconds": run.get("seconds"), "others_seconds": sum(p["seconds"].values()), "requests": run.get("requests"), "rules": {k: [t.get("asked"), t.get("paid"), t.get("left", 0)] for k, t in (run.get("rules") or {}).items()}}))
 
 
 if __name__ == "__main__":

@@ -32,7 +32,7 @@ func MoreNames() []string { return strings.Fields(moreList) }
 const (
 	together = 250 // names in one ask, a choice: some 4 kB of address
 	fewest   = 8
-	turns    = 7  // of a name and of made-up ones on a page that changes, a choice: by chance one page of two kinds passes once in 16,000
+	turns    = 9  // of a name and of made-up ones on a page that changes, a choice: by chance one page of two kinds passes once in 260,000
 	alike    = 5  // addresses with one page that are listened to at once: an error may hide what is behind it
 	silent   = 25 // and after those, how many may be silent in a row before the rest is left. Both are choices
 )
@@ -49,7 +49,6 @@ type hearing struct {
 	size   int             // names it takes at once
 	bare   []byte          // the page without a question
 	echo   bool            // it repeats the values of names it does not know
-	known  bool            // asked only for names that other pages took
 }
 
 // sent keeps an answer with the words of the question: of the names, and of
@@ -270,7 +269,7 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 	found, denied, after := map[string]bool{}, false, func() {}
 	defer func() { after() }()
 	defer func() {
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && !known {
 			r.mu.Lock()
 			r.Listened = append(r.Listened, method+" "+address(u))
 			r.mu.Unlock()
@@ -278,7 +277,7 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 	}()
 	bare := r.send(ctx, &hearing{method: method, u: u}, nil, word)
 	for _, value := range []func(string) string{word, one} {
-		h := &hearing{method: method, u: u, size: together, still: true, bare: bare.Body, known: known}
+		h := &hearing{method: method, u: u, size: together, still: true, bare: bare.Body}
 		var a, b, c sent
 		fits := 0 // names that get the status one does
 		for h.echo = true; ; {
@@ -295,10 +294,16 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 			if bare.Status/100 == 2 && plain.Status/100 > 2 && plain.Status < 500 {
 				h.echo = plain.shown()
 				h.learn(plain)
-				r.singly(h, names)
+				if !known {
+					r.singly(h, names)
+					return paid
+				}
+				for _, n := range names {
+					paid = ctx.Err() == nil && r.single(ctx, h, n) || paid
+				}
 				return paid
 			}
-			if method == "POST" && (plain.Status == 405 || plain.Status == 404 || plain.Status == 501) && !denied {
+			if method == "POST" && (plain.Status == 405 || plain.Status == 404 || plain.Status == 501) && !denied && !known {
 				denied = true
 				if names = r.denies(ctx, plain, u, names, len(r.More) > 0 && len(ask) > 0 && ask[0] == r.More[0], found, &after); len(names) == 0 {
 					return paid
@@ -413,32 +418,82 @@ func (r *Run) tell(h *hearing, name, v string) bool {
 	if h.method == "GET" {
 		check += " -G"
 	}
-	added := r.Sink.Add(h.method+" "+Route(h.u)+" listens "+name, Fact{Kind: "param", URL: h.u.String(), Method: h.method, Params: []string{name}, Rule: "listen", Check: check + " --data-urlencode '" + name + "=" + v + "'"})
+	paid := r.Sink.Add(h.method+" "+Route(h.u)+" listens "+name, Fact{Kind: "param", URL: h.u.String(), Method: h.method, Params: []string{name}, Rule: "listen", Check: check + " --data-urlencode '" + name + "=" + v + "'"})
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	first := !r.heard[name]
-	r.heard[name] = true
-	return added && (first || h.known)
+	r.knows(name)
+	return paid
 }
 
-// shorten leaves pages that are not worth all the names those that others were
-// heard to take: a few requests a page.
-func (r *Run) shorten() bool {
-	g, n := r.group("listen heard", ""), 0
-	for _, x := range r.order {
-		if x.rule != "listen" && x.rule != "listen alike" || len(x.asks) == 0 {
-			continue
-		}
-		for _, a := range x.asks {
-			a.rule = g.rule
-			g.asks = append(g.asks, a)
-			n++
-		}
-		r.rules[x.rule].Left += len(x.asks)
-		x.asks = nil
+// A hearer is a page that may take names.
+type hearer struct {
+	u      *url.URL
+	method string
+	own    []string // names on the page itself; nil when they were asked
+	took   float64  // seconds the page took to answer
+	given  int      // of heardAt, those that it was asked for
+	full   bool     // and all of Names
+	queued bool
+}
+
+// knows keeps a name that some page took, or that a link or a form has: most
+// likely others take it too. All pages are queued for the new ones whenever
+// there are four times as many (a choice), and once more at the end.
+func (r *Run) knows(name string) {
+	if r.heard[name] {
+		return
 	}
-	r.stale = 0
-	return n > 0
+	r.heard[name] = true
+	if r.heardAt = append(r.heardAt, name); len(r.heardAt) >= 4*max(1, r.called) {
+		r.recall()
+	}
+}
+
+// recall queues the pages that were not asked for all the names known now: a
+// few requests a page, where the whole list takes a hundred.
+func (r *Run) recall() (some bool) {
+	r.called = len(r.heardAt)
+	for _, x := range r.hearers {
+		if !x.queued && len(r.lacking(x)) > 0 {
+			r.queue(x)
+			some = true
+		}
+	}
+	return some
+}
+
+func (r *Run) queue(x *hearer) {
+	g := r.group("listen heard", "")
+	g.asks = append(g.asks, ask{u: x.u, rule: g.rule, name: x.method, took: x.took, who: x})
+	x.queued, r.stale = true, 0
+	r.cond.Signal()
+}
+
+// lacking are the names known now that a page was not asked for.
+func (r *Run) lacking(x *hearer) []string {
+	names := append(slices.Clone(x.own), r.heardAt[x.given:]...)
+	if x.full {
+		if r.listed == nil {
+			r.listed = map[string]bool{}
+			for _, n := range r.Names {
+				r.listed[n] = true
+			}
+		}
+		names = slices.DeleteFunc(names, func(n string) bool { return r.listed[n] })
+	}
+	return names
+}
+
+// fresh gives those names and marks them as asked for.
+func (r *Run) fresh(x *hearer, full bool) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	names := r.lacking(x)
+	if !full {
+		x.queued = false
+	}
+	x.own, x.given, x.full = nil, len(r.heardAt), x.full || full
+	return names
 }
 
 // singly queues the names of a page that refuses whoever asks with a name it
@@ -567,16 +622,18 @@ func (r *Run) hear(a *Answer) {
 	r.faces[k]++
 	r.faces[s]++
 	own := spoken(a)
-	for n := range r.forms {
-		own = append(own, n)
-	}
 	for _, m := range []string{"GET", "POST"} {
 		if m == "GET" || r.Post {
+			x := &hearer{u: a.URL, method: m, own: own, took: a.took.Seconds()}
+			r.hearers = append(r.hearers, x)
+			if len(own) > 0 || len(r.heardAt) > 0 {
+				r.queue(x)
+			}
 			g := r.group("listen", m+" "+address(a.URL))
 			if r.faces[k] > alike {
 				g = r.group("listen alike", m+string(k[:]))
 			}
-			g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, own: own, took: a.took.Seconds()})
+			g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, took: x.took, who: x})
 			if len(r.More) > 0 {
 				g = r.group("listen more", m)
 				g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, took: a.took.Seconds()})

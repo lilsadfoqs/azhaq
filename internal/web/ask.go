@@ -284,14 +284,22 @@ func (a *Answer) goes() string {
 	}
 	// The address of the server itself has names in it too: 127, 8080, http.
 	loc = strings.ReplaceAll(loc, a.URL.Scheme+"://"+a.URL.Host, "")
-	return without(loc, a.name())
+	// Some servers leave odd characters at the end of a name out: /a! sends
+	// on to /a.
+	name := a.name()
+	return without(without(loc, name), reOddEnd.ReplaceAllString(name, ""))
 }
 
-// without takes a name out of an address where it stands by itself: a "t" is
-// in most of them.
+var reOddEnd = regexp.MustCompile(`[^\w.~-]+$`)
+
+// without takes a name out of an address; a short one only where it stands by
+// itself: a "t" is in most of them.
 func without(s, name string) string {
 	if name == "" {
 		return s
+	}
+	if len(name) >= 6 {
+		return strings.ReplaceAll(s, name, "")
 	}
 	alnum := func(c byte) bool { return c >= '0' && c <= '9' || c|32 >= 'a' && c|32 <= 'z' }
 	var out strings.Builder

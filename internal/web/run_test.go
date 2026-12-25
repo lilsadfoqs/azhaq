@@ -1487,6 +1487,120 @@ func TestGoesWithoutTheName(t *testing.T) {
 	if at("login", "http://127.0.0.1:8080/board/start") == usual {
 		t.Error("another place is not told")
 	}
+	// A server may leave an odd character at the end out.
+	if a, b := at("conf.php%21", "http://127.0.0.1:8080/board/conf.php"), at("abcdefghijkl.php%21", "http://127.0.0.1:8080/board/abcdefghijkl.php"); a != b {
+		t.Errorf("%q, and a made-up name %q", a, b)
+	}
+}
+
+// Any address below /say/ gives a greeting or a passage of a book, by chance.
+// Where the two made-up names got the greeting, a passage is no page of its own.
+func TestPagesByChance(t *testing.T) {
+	book := make([]string, 120)
+	for i := range book {
+		book[i] = letters(6)
+	}
+	common := strings.Join(book[:20], " ")
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch {
+		case q.URL.Path == "/":
+			for range 12 {
+				fmt.Fprintf(w, `<a href="/say/%s/a">s</a> `, letters(5))
+			}
+			fmt.Fprint(w, `<a href="/real">real</a>`)
+		case q.URL.Path == "/real":
+			fmt.Fprint(w, "a page of its own that is always so")
+		case strings.HasPrefix(q.URL.Path, "/say/") && rand.IntN(2) == 0:
+			fmt.Fprint(w, "good day")
+		case strings.HasPrefix(q.URL.Path, "/say/"):
+			fmt.Fprint(w, common)
+			for _, i := range rand.Perm(100)[:40] {
+				fmt.Fprint(w, " ", book[20+i])
+			}
+			fmt.Fprintf(w, " %s/%s", q.URL.Path, book[rand.IntN(120)])
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	paths, rules := reads(t, &Run{}, s)
+	n := 0
+	for _, p := range paths {
+		if strings.HasPrefix(p, "/say/") {
+			n++
+		}
+	}
+	if n > 4 || !slices.Contains(paths, "/real") {
+		t.Errorf("%d pages by chance, %+v", n, rules)
+	}
+	t.Logf("%d pages by chance", n)
+}
+
+// A list of 20,000 addresses, of which only the first are there. What they gave
+// does not keep the rest alive.
+func TestStopsWhenAListHasDriedUp(t *testing.T) {
+	var list strings.Builder
+	is := map[string]bool{}
+	for i := range 20000 {
+		n := "/" + letters(10)
+		is[n] = i < 60
+		fmt.Fprintf(&list, `<a href="%s">x</a>`, n)
+	}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path == "/" {
+			fmt.Fprint(w, list.String())
+			return
+		}
+		time.Sleep(2 * time.Millisecond)
+		if is[q.URL.Path] {
+			fmt.Fprint(w, "one of the pages that are there")
+			return
+		}
+		http.NotFound(w, q)
+	}))
+	defer s.Close()
+	was := minute
+	minute = 0.4
+	defer func() { minute = was }()
+	u, _ := url.Parse(s.URL + "/")
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&bytes.Buffer{}), Threads: 8, Full: 2500 * time.Millisecond, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	rules := r.Do(context.Background(), u)
+	if l := rules["link"]; l.Paid < 50 || l.Left < 5000 {
+		t.Errorf("%+v", rules)
+	}
+	t.Logf("%+v", rules["link"])
+}
+
+// The form of the last page has a name that is in no list, and the first page
+// takes it too.
+func TestListenToWhatFormsHave(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch q.URL.Path {
+		case "/":
+			fmt.Fprint(w, `the front <a href="/a">a</a>`)
+		case "/a":
+			fmt.Fprint(w, `the middle <a href="/b">b</a>`)
+		case "/b":
+			time.Sleep(50 * time.Millisecond)
+			fmt.Fprint(w, `the end <form action="/b"><input name="zorkmid"></form>`)
+		default:
+			http.NotFound(w, q)
+			return
+		}
+		if q.URL.Query().Has("zorkmid") {
+			fmt.Fprint(w, " in gold")
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: madeUpNames(300), In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	for _, at := range []string{"/", "/a"} {
+		if !strings.Contains(b.String(), `"kind":"param","url":"`+s.URL+at+`","method":"GET","params":["zorkmid"]`) {
+			t.Errorf("not heard at %s", at)
+		}
+	}
 }
 
 // Any address below /say/ shows a passage of a book, long or short and another

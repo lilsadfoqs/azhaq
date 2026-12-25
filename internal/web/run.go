@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"hash/maphash"
-	"maps"
 	"math/rand/v2"
 	"net"
 	"net/url"
@@ -73,7 +72,7 @@ var before = map[string]Tally{
 	"copy":               {Asked: 4000, Paid: 1}, // chosen: after the common names
 	"listen":             {Asked: 731, Paid: 70, Sent: 731 * 50},
 	"listen alike":       {Asked: 176, Sent: 176 * 50},
-	"listen heard":       {Asked: 10, Paid: 5, Sent: 100}, // chosen
+	"listen heard":       {Asked: 10, Paid: 5, Sent: 130}, // chosen
 	"listen singly":      {Asked: 1000, Paid: 1},          // chosen: here an ask is a name
 	"listen more":        {Asked: 412, Paid: 14, Sent: 412 * 200},
 	"probe":              {Asked: 6000, Paid: 1}, // chosen: after what tells a product
@@ -116,7 +115,7 @@ const (
 	// so much of the time is over and some are left, they go before all but
 	// what the pages lead to. Both are choices.
 	tillCommon = 0.4
-	tillHeard  = 0.7 // then the pages left get only the names that others took
+	tillHeard  = 0.7 // then all pages get the names that others took since
 	ahead      = 0.02
 	// How long to wait for a target that stopped answering. A choice.
 	patience = 5 * time.Minute
@@ -130,8 +129,7 @@ var (
 )
 
 type ask struct {
-	name  string   // the guess, as its list writes it; to listen: the method
-	own   []string // to listen: names the page itself has
+	name  string // the guess, as its list writes it; to listen: the method
 	u     *url.URL
 	rule  string
 	from  string
@@ -139,6 +137,7 @@ type ask struct {
 	weak  bool     // words on a page that look like an address, from where it stands
 	h     *hearing // of a name that is asked by itself
 	took  float64  // to listen: the seconds the page took to answer
+	who   *hearer  // to listen: the page
 	probe *prints.Probe
 }
 
@@ -167,6 +166,7 @@ type Tally struct {
 	Seconds float64 `json:"seconds,omitempty"` // of all threads together
 
 	done int // asks that are over, whose requests are in Sent
+	dry  int // and how many since one paid
 }
 
 // A Run maps one origin.
@@ -220,8 +220,11 @@ type Run struct {
 	known    map[string]string // products: version
 	faces    map[[32]byte]int  // pages listened to
 	strict   int               // of those, pages that refuse unknown names
-	forms    map[string]bool   // names seen in links and forms
-	heard    map[string]bool   // names that some page took
+	heard    map[string]bool   // names that some page took, or that a link or a form has
+	heardAt  []string          // the same, the first first
+	hearers  []*hearer         // pages that may take them
+	listed   map[string]bool   // Names
+	called   int               // how many names there were when all pages were queued for them
 	scored   time.Time         // when all groups were looked at, and how long that took
 	scan     time.Duration
 	there    map[string]bool   // routes that are there
@@ -253,7 +256,15 @@ type reading struct{ times, depth int }
 type sibling struct {
 	once  sync.Once
 	a, b  *Answer
+	mu    sync.Mutex // of drift
 	drift int
+}
+
+// like: an answer is no other than what the two made-up names got.
+func (s *sibling) like(a *Answer) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return a.like(s.a, s.drift) || a.like(s.b, s.drift)
 }
 
 // Do runs until nothing is left to ask or ctx ends, and returns what each
@@ -276,8 +287,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 		defer late.Stop()
 		short := time.AfterFunc(time.Duration(tillHeard*float64(time.Until(end))), func() {
 			r.mu.Lock()
-			r.shorten()
-			r.cond.Broadcast()
+			r.recall()
 			r.mu.Unlock()
 		})
 		defer short.Stop()
@@ -287,7 +297,8 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 		r.rest(ctx) // one that answered another role may have died since
 		r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	}
-	r.known, r.faces, r.forms, r.heard, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]bool{}, map[string]page{}
+	r.known, r.faces, r.heard, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
+	r.heardAt, r.hearers, r.called = nil, nil, 0
 	r.there, r.told = map[string]bool{}, map[string][]Fact{}
 	if r.places == nil {
 		r.places, r.alike = map[string]*url.URL{}, map[string]int{}
@@ -358,7 +369,7 @@ func (r *Run) work(ctx context.Context) {
 					r.cond.Wait()
 					continue
 				}
-				if r.shorten() || r.lookAgain() {
+				if r.recall() || r.lookAgain() {
 					continue
 				}
 				r.over = true
@@ -376,7 +387,7 @@ func (r *Run) work(ctx context.Context) {
 		r.mu.Lock()
 		r.busy--
 		t := r.rules[g.rule]
-		t.Sent, t.done = t.Sent+int(sent.Load()), t.done+1
+		t.Sent, t.done, t.dry = t.Sent+int(sent.Load()), t.done+1, t.dry+1
 		t.Seconds, r.spent, r.sent = t.Seconds+took, r.spent+took, r.sent+int(sent.Load())
 		if ctx.Err() != nil && !paid { // the time was over before this one was
 			t.Asked--
@@ -385,7 +396,7 @@ func (r *Run) work(ctx context.Context) {
 		if paid {
 			g.paid++
 			t.Paid++
-			g.dry = 0
+			g.dry, t.dry = 0, 0
 		} else if g.rule != "again" && g.rule != "second look" {
 			g.dry++
 		}
@@ -448,6 +459,8 @@ func (r *Run) score(x *group) float64 {
 		return -1 // it never gave anything, anywhere
 	}
 	rate := (float64(t.Paid) + trust) / (float64(t.Asked) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
+	// What it gave at first says little when it has long given nothing.
+	rate = min(rate, (1+trust)/float64(t.dry+1))
 	s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
 	cost := 1.0
 	if b.Sent > 0 {
@@ -703,11 +716,9 @@ func (r *Run) guess(d *url.URL, static bool) {
 func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	switch q.rule {
 	case "listen", "listen alike":
-		return r.listen(ctx, q.u, q.name, append(slices.Clone(q.own), r.Names...), false)
+		return r.listen(ctx, q.u, q.name, append(r.fresh(q.who, true), r.Names...), false)
 	case "listen heard":
-		r.mu.Lock()
-		names := append(slices.Sorted(maps.Keys(r.heard)), q.own...)
-		r.mu.Unlock()
+		names := r.fresh(q.who, false)
 		return len(names) > 0 && r.listen(ctx, q.u, q.name, names, true)
 	case "listen more":
 		return r.listen(ctx, q.u, q.name, r.More, false)
@@ -934,7 +945,7 @@ func (r *Run) params(u *url.URL, l Lead, from string) {
 		return
 	}
 	for _, n := range names {
-		r.forms[n] = true
+		r.knows(n)
 	}
 	sort.Strings(names)
 	m := l.Method
@@ -1159,7 +1170,7 @@ func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answ
 		s.b.slim()
 		r.keep(key, s)
 	})
-	if a.like(s.a, s.drift) || a.like(s.b, s.drift) {
+	if s.like(a) {
 		return true
 	}
 	if a.Status != s.a.Status || a.goes() != s.a.goes() || a.bin || s.a.bin {
@@ -1167,7 +1178,29 @@ func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answ
 	}
 	// A number that is new in each answer is at times a word. What sets a page
 	// apart is there when it is asked for again.
-	return steady(a, r.Client.Get(ctx, a.URL), s.a, s.b) == 0
+	again := r.Client.Get(ctx, a.URL)
+	if steady(a, again, s.a, s.b) == 0 {
+		return true
+	}
+	// Two made-up names may have got the same by chance where each answer is
+	// another one. So a page that is not itself when asked again is held
+	// against more of them (a choice).
+	s.mu.Lock()
+	changes := !a.like(again, s.drift)
+	s.mu.Unlock()
+	for i := 0; changes && i < 4; i++ {
+		x := made()
+		if x.Status != s.a.Status || x.bin {
+			continue
+		}
+		s.mu.Lock()
+		s.drift = max(s.drift, apart(x, s.a), apart(x, s.b))
+		s.mu.Unlock()
+		if s.like(a) || steady(a, again, x, s.a) == 0 || steady(a, again, x, s.b) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func letters(n int) string {

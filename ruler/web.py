@@ -157,11 +157,11 @@ class Asker:
         above = unquote(urlsplit(url).path).rstrip("/").rpartition("/")[0] + "/"
         loc = loc.replace(above, "/") if above != "/" else loc
         # Some servers leave odd characters at the end of a name out: /a! sends to /a.
-        # A name counts where it stands by itself: a "t" or an "80" is in any address.
+        # A short name counts where it stands by itself: a "t" or an "80" is in any address.
         at = urlsplit(url)
         loc = loc.replace(at.scheme + "://" + at.netloc, "")
         for n in sorted({name, unquote(name), re.sub(r"[^\w.~-]+$", "", unquote(name))} - {""}, key=lambda n: -len(n)):
-            loc = re.sub(r"(?<![A-Za-z0-9])" + re.escape(n) + r"(?![A-Za-z0-9])", "", loc)
+            loc = loc.replace(n, "") if len(n) >= 6 else re.sub(r"(?<![A-Za-z0-9])" + re.escape(n) + r"(?![A-Za-z0-9])", "", loc)
         words = {w.lower() for w in re.findall(r"[A-Za-z]+", body[:1 << 18].decode("latin-1"))}
         return (status, loc, hashlib.sha256(body).hexdigest(), frozenset(words), frozenset(own), urljoin(url, headers.get("Location") or "") if status // 100 == 3 else "")
 
@@ -207,6 +207,19 @@ def fakes(ask, url, urls, each):
 
 
 def judge(ask, url):
+    """Whether an address is there. Where the page, or that of a made-up name,
+    is not the same twice, it may stand apart by chance: there it has to hold
+    three times (a choice). Made-up addresses are judged in the same way."""
+    out = once(ask, url)
+    for _ in range(2):
+        if not out["confirmed"] or not out.pop("changes"):
+            break
+        out = once(ask, url)
+    out.pop("changes", None)
+    return out
+
+
+def once(ask, url):
     first, a, b, second = ask(url), ask(made_up(url)), ask(made_up(url)), ask(url)
     root = urlsplit(url).path in ("", "/")
     if not root and urlsplit(url).path.strip("/").count("/"):
@@ -219,7 +232,7 @@ def judge(ask, url):
     ok = first[0] not in (0, 404, 410) and same(first, second, min(usual, 0.9)) and (root or not same(first, a, usual) and not same(first, b, usual))
     # Which answer this is: many routes with one answer are one handler.
     page = hashlib.sha256(repr((first[0], first[1], sorted(first[3] - first[4]))).encode()).hexdigest()[:12]
-    out = {"status": first[0], "confirmed": ok, "location": first[1], "to": first[5], "page": page}
+    out = {"status": first[0], "confirmed": ok, "location": first[1], "to": first[5], "page": page, "changes": min(usual, near(first, second)) < 0.9}
     if not ok:
         # Told without a name or an address: this may be read of a check slot.
         out["not"] = ("not there" if first[0] in (0, 404, 410) else "not the same twice" if not same(first, second, min(usual, 0.9))
