@@ -282,3 +282,39 @@ func TestFrameIsWhatAllSectionsHave(t *testing.T) {
 		}
 	}
 }
+
+// Pictures that any name gets, but not everybody: pages lead to them.
+func TestRolesWhereAnyNameGetsAPicture(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		who := q.Header.Get("Cookie")
+		switch {
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<img src="/icon/files"> welcome `, who)
+		case strings.HasPrefix(q.URL.Path, "/icon/") && who != "":
+			w.Header().Set("Content-Type", "image/svg+xml")
+			fmt.Fprint(w, "<svg>round and blue</svg>")
+		case strings.HasPrefix(q.URL.Path, "/icon/"):
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	c := NewClient(4, 0, http.Header{})
+	var b bytes.Buffer
+	r := &Run{Client: c, Sink: NewSink(&b), Threads: 4, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	Roles(context.Background(), r, []*Role{{Name: "admin", Client: c.As(http.Header{"Cookie": {"s=admin"}})}}, u)
+	for d := json.NewDecoder(&b); ; {
+		var f Fact
+		if d.Decode(&f) != nil {
+			t.Fatal("not compared")
+		}
+		if f.Kind == "access" && strings.HasSuffix(f.URL, "/icon/files") {
+			if f.Rule != "refused to some" {
+				t.Errorf("%+v", f)
+			}
+			return
+		}
+	}
+}

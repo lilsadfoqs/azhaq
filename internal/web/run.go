@@ -935,7 +935,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	if real && guess {
 		// What a made-up name got at first is not all it can get, and a query
 		// may be refused wherever it is sent.
-		beside := r.madeUp(a.URL)
+		beside := r.asLong(a.URL)
 		if beside.RawQuery = a.URL.RawQuery; a.like(r.Client.Get(ctx, beside), 0) {
 			return false
 		}
@@ -966,10 +966,15 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	case real:
 		f.Kind = "route"
 	case a.Status < 300 && q.rule != "start":
-		f.Kind = "client-route"                                      // the page every name gets; only the browser tells it apart
-		if q.name == "" && !strings.HasPrefix(a.Type, "text/html") { // a picture, or data, that a page asks for
+		f.Kind = "client-route" // the page every name gets; only the browser tells it apart
+		// Where a page leads there: who gets what is worth knowing, of pages that are one for a few.
+		if q.name == "" {
+			to := links(a, leads)
+			page := "page " + string(to[:])
 			r.mu.Lock()
-			r.place(a.URL)
+			if r.alike[page]++; r.alike[page] <= alikeNumbers || !strings.HasPrefix(a.Type, "text/html") {
+				r.place(a.URL)
+			}
 			r.mu.Unlock()
 		}
 	}
@@ -1263,6 +1268,21 @@ func (r *Run) rest(ctx context.Context) {
 func (r *Run) madeUp(u *url.URL) *url.URL {
 	dir, odd, ext, dot, slash := kind(u)
 	n := dot + letters(12) + odd + ext
+	if slash {
+		n += "/"
+	}
+	return &url.URL{Scheme: u.Scheme, Host: u.Host, Path: dir + n}
+}
+
+// asLong is a made-up address as long as this one: a server may take any name
+// that is short enough.
+func (r *Run) asLong(u *url.URL) *url.URL {
+	dir, odd, ext, dot, slash := kind(u)
+	name := path.Base(u.Path)
+	if odd != "" || dot != "" {
+		return r.madeUp(u)
+	}
+	n := letters(max(4, len(name)-len(ext))) + ext
 	if slash {
 		n += "/"
 	}

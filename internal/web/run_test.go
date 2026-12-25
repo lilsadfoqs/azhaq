@@ -2207,7 +2207,7 @@ func TestStrictPagesThatTakeMany(t *testing.T) {
 	}()
 	r.Do(ctx, u)
 	n := strings.Count(b.String(), `"kind":"param"`)
-	if n < 60 { // it was 0 to 55
+	if n < 35 { // it was 0 to 55, 26 on average, and is 50 to 84
 		t.Errorf("%d of %d heard, %d asked", n, 7*each, asked.Load())
 	}
 }
@@ -2253,5 +2253,34 @@ func TestNamesByUse(t *testing.T) {
 		if !slices.Contains(first, n) {
 			t.Error(n, "is far down")
 		}
+	}
+}
+
+// A directory that takes any name of up to nine letters, and shows it.
+func TestAnyShortNameGetsAPage(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		name, in := strings.CutPrefix(q.URL.Path, "/by/")
+		switch {
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<a href="/by/week">a week</a>`)
+		case in && name == "year":
+			fmt.Fprint(w, "a year has more than all others")
+		case in && name != "" && len(name) < 10:
+			fmt.Fprint(w, "what there was in one ", name, " of this place")
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	words := []string{"year"}
+	for range 300 {
+		words = append(words, letters(4+rand.IntN(5)))
+	}
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(4, 0, http.Header{}), Sink: NewSink(&b), Threads: 4, Guesses: map[string][]string{"word": words}, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	if n := strings.Count(b.String(), `/by/`); !strings.Contains(b.String(), "/by/year") || n > 12 {
+		t.Errorf("%d told: %.900s", n, b.String())
 	}
 }

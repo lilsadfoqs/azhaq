@@ -206,6 +206,20 @@ def fakes(ask, url, urls, each):
     return out
 
 
+def many(facts):
+    """Where a tool has more than 200 finds in one directory, without a name:
+    a directory that takes any name is one find."""
+    at = collections.defaultdict(list)
+    with open(facts) as f:
+        for line in f:
+            j = json.loads(line)
+            if j.get("kind") == "route" and j.get("url"):
+                p = urlsplit(j["url"]).path
+                at[p.rstrip("/").rpartition("/")[0], j.get("rule")].append((j.get("status"), j.get("length"), str(j.get("type")).split(";")[0], len(p.rstrip("/").rpartition("/")[2])))
+    top = sorted(at.items(), key=lambda x: -len(x[1]))[:3]
+    return ["%d by %s, %d deep, status %s, %s, %d lengths, names of %d to %d letters" % (len(x), rule, d.count("/") + 1, collections.Counter(y[0] for y in x).most_common(2), collections.Counter(y[2] for y in x).most_common(1)[0][0], len({y[1] for y in x}), min(y[3] for y in x), max(y[3] for y in x)) for (d, rule), x in top if len(x) > 200]
+
+
 def judge(ask, url):
     """Whether an address is there. Where the page, or that of a made-up name,
     is not the same twice, it may stand apart by chance: there it has to hold
