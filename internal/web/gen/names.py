@@ -7,6 +7,8 @@
                                     of 5 sites or of 2 templates joins the common
                                     ones, one of 2 sites or of 1 template those
                                     that are tried last. The bounds are choices.
+                                    Both stand by how many sites use a name: some
+                                    pages can be asked for one at a time only.
 """
 import collections
 import concurrent.futures
@@ -91,7 +93,7 @@ def lists(counts, templates):
     have |= set(first)
     more = sorted((n for n in seen.keys() | told.keys() if n not in have and (seen[n] >= 2 or told[n])), key=lambda n: (-seen[n], -told[n], n))
     with open(path, "w") as f:
-        f.write("\n".join(common + first) + "\n")
+        f.write("\n".join(sorted(common + first, key=lambda n: (-seen[n], -told[n]))) + "\n")
     with open(os.path.join(HERE, "..", "more.txt"), "w") as f:
         f.write("\n".join(more) + "\n")
     print("common %d + %d, more %d" % (len(common), len(first), len(more)))

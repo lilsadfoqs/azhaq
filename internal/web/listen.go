@@ -22,7 +22,8 @@ import (
 //go:embed params.txt
 var paramsList string
 
-// Names are the names of parameters most often seen in web applications.
+// Names are the names of parameters most often seen in web applications, by how
+// many sites use them (names.py).
 func Names() []string { return strings.Fields(paramsList) }
 
 //go:embed more.txt
@@ -35,11 +36,12 @@ func MoreNames() []string { return strings.Fields(moreList) }
 const (
 	together = 250 // names in one ask, a choice: some 4 kB of address
 	fewest   = 8
-	turns    = 9  // of a name and of made-up ones on a page that changes, a choice: by chance one page of two kinds passes once in 260,000
-	often    = 3  // pages that take a name: from then on it is no name of thousands that may fit by chance
-	fewer    = 4  // and has so many turns. Choices
-	alike    = 5  // addresses with one page that are listened to at once: an error may hide what is behind it
-	silent   = 25 // and after those, how many may be silent in a row before the rest is left. Both are choices
+	turns    = 9         // of a name and of made-up ones on a page that changes, a choice: by chance one page of two kinds passes once in 260,000
+	often    = 3         // pages that take a name: from then on it is no name of thousands that may fit by chance
+	fewer    = 4         // and has so many turns. Choices
+	alike    = 5         // addresses with one page that are listened to at once: an error may hide what is behind it
+	singles  = 2_000_000 // names that wait to be asked one by one: 32 MB, a choice
+	silent   = 25        // and after those, how many may be silent in a row before the rest is left. Both are choices
 )
 
 // hearing is what a page answers to names it does not know.
@@ -523,6 +525,7 @@ type hearer struct {
 	took   float64  // seconds the page took to answer
 	given  int      // of heardAt, those that it was asked for
 	full   bool     // and all of Names
+	strict bool     // it refuses any name it does not know
 	asked  bool
 	queued bool
 }
@@ -593,24 +596,25 @@ func (r *Run) fresh(x *hearer, full bool) []string {
 func (r *Run) singly(h *hearing, at *hearer, names []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	key := h.method + " " + address(h.u)
-	if r.groups["listen singly "+key] == nil {
-		if r.strict++; r.strict > alike && r.tally("listen singly").Paid == 0 {
-			return
-		}
+	g := r.group("listen singly", h.method+" "+address(h.u))
+	g.h, g.who, at.strict = h, at, true
+	if r.singles += len(names); r.singles > singles {
+		r.singles -= len(names)
+		r.rules[g.rule].Left += len(names)
+		return
 	}
 	// The words of the page itself and the names of the list take turns.
-	g := r.group("listen singly", key)
-	had := g.asks
-	g.asks = make([]ask, 0, len(had)+len(names))
+	had := g.names[g.next:]
+	all := make([]string, 0, len(had)+len(names))
 	for i := range max(len(had), len(names)) {
 		if i < len(had) {
-			g.asks = append(g.asks, had[i])
+			all = append(all, had[i])
 		}
 		if i < len(names) {
-			g.asks = append(g.asks, ask{u: h.u, rule: g.rule, name: names[i], h: h, who: at})
+			all = append(all, names[i])
 		}
 	}
+	g.names, g.next = all, 0
 	r.stale = 0
 	r.cond.Broadcast()
 }
@@ -732,12 +736,14 @@ func (r *Run) unheard(why string, n int) {
 // tells the names of the form when a made-up address beside it gets another
 // answer: a form may be older than what it was for.
 func (r *Run) takesForm(ctx context.Context, u *url.URL) (paid bool) {
-	x, y := r.Client.Ask(ctx, "POST", u, ""), r.Client.Ask(ctx, "POST", r.madeUp(u), "")
+	post := func(u *url.URL) *Answer { return r.Client.Ask(ctx, "POST", u, "") }
+	x := post(u)
 	switch x.Status {
 	case 0, 404, 405, 410, 501:
 		return false
 	}
-	if x.like(y, 0) {
+	again, y, z := post(u), post(r.madeUp(u)), post(r.madeUp(u))
+	if again.Status != x.Status || x.like(y, 0) || x.like(z, 0) || x.Status == y.Status && x.goes() == y.goes() && !x.bin && !y.bin && steady(x, again, y, z) == 0 {
 		return false
 	}
 	r.mu.Lock()

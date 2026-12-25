@@ -308,12 +308,16 @@ def panel(src, pages_file, out):
 
 
 def takes_post(ask, url):
-    """A POST gets something else than one to made-up addresses beside it."""
+    """Why no POST is taken there; "" where one gets something else than one to
+    made-up addresses beside it."""
     got, a, b, again = (ask.send("POST", u, []) for u in (url, web.made_up(url), web.made_up(url), url))
+    acts = "; its name says that it takes something away" if re.search(r"(?i)delete|remove|destroy|reset|disable|revoke|clear|logout", url) else ""
     if None in (got, a, b, again) or got[0] in (404, 410) or got[0] != again[0]:
-        return False
+        return "POST gets %s, then %s, beside it %s" % (got and got[0], again and again[0], a and a[0]) + acts
     x, y, z = (look(g, urllib.parse.urlsplit(u).path.rstrip("/").rpartition("/")[2] or "/") for g, u in ((got, url), (a, url), (b, url)))
-    return all(x[:2] != w[:2] or near(x, w) < min(0.9, near(y, z)) for w in (y, z))
+    if all(x[:2] != w[:2] or near(x, w) < min(0.9, near(y, z)) for w in (y, z)):
+        return ""
+    return "POST gets %s as beside it" % got[0] + acts
 
 
 def ask_rate():
@@ -379,7 +383,8 @@ def verify(url, facts, panel_file, out):
 
         def stands(x):
             j = web.judge(plain, x[1])
-            return "" if j["confirmed"] or x[0] == "POST" and takes_post(ask, x[1]) else "%s %s" % (j["status"], j["not"])
+            post = takes_post(ask, x[1]) if x[0] == "POST" and not j["confirmed"] else None
+            return "" if j["confirmed"] or post == "" else "%s %s%s" % (j["status"], j["not"], "; " + post if post else "")
         there = dict(zip(spots, ex.map(stands, spots)))
 
         def one(k):

@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"hash/maphash"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/url"
@@ -102,6 +103,10 @@ const (
 	// What before says counts for as much as half a hit here: a target soon
 	// shows its own rate. A choice.
 	trust = 0.5
+	// So many names at the start of the list are worth about the same. A
+	// choice: of the 401 names that 30 targets took, 81 were among the first
+	// 100, 122 among 300, 162 among 1,000 and 215 among 3,000.
+	early = 100
 	// The names at the root are tried to the end, and so are the words in the
 	// directories when that takes under twice this. All else is asked for this
 	// long, and then only while it is expected to give one thing a minute at the
@@ -162,7 +167,11 @@ type group struct {
 	rule  string
 	asks  []ask
 	dir   *url.URL // for guesses: where they are tried
-	after *group   // the short list for the same directory
+	h     *hearing // for names that are asked one by one: the page
+	who   *hearer
+	spent float64 // the seconds that a request took there, of so many asks
+	done  int
+	after *group // the short list for the same directory
 	names []string
 	next  int
 	asked int
@@ -180,6 +189,7 @@ type Tally struct {
 
 	done int // asks that are over, whose requests are in Sent
 	dry  int // and how many since one paid
+	open int // those that led to asks for single names
 }
 
 // A Run maps one origin.
@@ -242,7 +252,8 @@ type Run struct {
 	first    sibling           // made-up names at the root, before anything else
 	known    map[string]string // products: version
 	faces    map[[32]byte]int  // pages listened to
-	strict   int               // of those, pages that refuse unknown names
+	singles  int               // names that wait for pages that refuse unknown names
+	tried    float64           // depth of the names these were asked for one by one
 	heard    map[string]bool   // names that some page took, or that a link or a form has
 	heardAt  []string          // the same, the first first
 	taken    [2]map[string]int // how many pages take a name, with a word and with a number
@@ -376,8 +387,8 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	out := map[string]Tally{}
 	for _, g := range r.order {
 		n := len(g.asks)
-		if g.dir != nil {
-			n = len(g.names) - g.next
+		if g.dir != nil || g.h != nil {
+			n += len(g.names) - g.next
 		}
 		r.rules[g.rule].Left += n
 	}
@@ -447,6 +458,10 @@ func (r *Run) work(ctx context.Context) {
 		}
 		t := r.rules[g.rule]
 		t.Sent, t.done, t.dry = t.Sent+int(sent.Load()), t.done+1, t.dry+1
+		if a.h == nil && a.who != nil && a.who.strict && !paid {
+			// What the page is worth is not known before its names are asked for.
+			t.open, t.dry = t.open+1, t.dry-1
+		}
 		t.Seconds, r.spent, r.sent = t.Seconds+took, r.spent+took, r.sent+int(sent.Load())
 		if cut && !paid { // the time was over before this one was
 			t.Asked--
@@ -459,6 +474,10 @@ func (r *Run) work(ctx context.Context) {
 			g.dry, t.dry = 0, 0
 		} else if g.rule != "again" && g.rule != "second look" {
 			g.dry++
+		}
+		if g.rule == "listen singly" {
+			r.tried += depth(g.asked) - depth(g.asked-1)
+			g.spent, g.done = g.spent+took/float64(max(1, sent.Load())), g.done+1
 		}
 		r.cond.Broadcast()
 		r.mu.Unlock()
@@ -573,12 +592,10 @@ func (r *Run) score(x *group) float64 {
 	switch x.rule {
 	case "listen alike", "listen more":
 		limit = silent
-	case "listen singly":
-		limit = len(r.Names) + len(r.More) // all of them
 	case "probe", "probe called":
 		limit = len(r.Probes) + 1
 	}
-	if x.dir == nil && (len(x.asks) == 0 || x.dry >= limit) || x.dir != nil && x.next >= len(x.names) {
+	if x.dir == nil && x.h == nil && (len(x.asks) == 0 || x.dry >= limit) || (x.dir != nil || x.h != nil) && len(x.asks) == 0 && x.next >= len(x.names) {
 		return -1
 	}
 	// All 46 finds of the long list on the open applications were in
@@ -591,14 +608,17 @@ func (r *Run) score(x *group) float64 {
 	if x.dir != nil && r.floor > 0 && b.Asked > 0 && b.Paid+t.Paid == 0 {
 		return -1 // it never gave anything, anywhere
 	}
-	rate := (float64(t.Paid) + trust) / (float64(t.Asked) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
+	rate := (float64(t.Paid) + trust) / (float64(t.Asked-t.open) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
 	// What it gave at first says little when it has long given nothing.
 	rate = min(rate, (1+trust)/float64(t.dry+1))
-	paid := float64(x.paid)
-	if x.rule == "listen singly" { // the first names of the list are the likeliest at every page: these go before the rest at one
-		paid = 0
+	s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
+	if x.rule == "listen singly" {
+		// The names stand by how many sites use them, and the n-th gives
+		// about one n-th of what the first does. So a page that took some is
+		// asked for more of them, but not for all before the others get any.
+		mean := (float64(t.Paid) + trust) / (r.tried + trust)
+		s = (float64(x.paid) + 1) / (depth(x.asked) + 1/mean) / float64(x.asked+early)
 	}
-	s := (paid + 1) / (float64(x.asked) + 1/rate)
 	cost := 1.0
 	if b.Sent > 0 {
 		cost = float64(b.Sent) / float64(b.Asked)
@@ -613,7 +633,13 @@ func (r *Run) score(x *group) float64 {
 	if n := float64(t.done + 1); x.dir != nil {
 		cost = (t.Seconds + none) / each / n
 	} else { // many requests to one page may take what those to others did, or what this page does
-		cost = max((t.Seconds/each+cost)/n, (float64(t.Sent)+cost)/n*x.asks[0].took/each)
+		took := 0.0
+		if x.h != nil {
+			took = (x.who.took + x.spent) / float64(x.done+1) // a page may be slow the first time only
+		} else {
+			took = x.asks[0].took
+		}
+		cost = max((t.Seconds/each+cost)/n, (float64(t.Sent)+cost)/n*took/each)
 	}
 	s /= max(0.01, cost)
 	near := x.rule == "word in directory" && r.near
@@ -683,6 +709,10 @@ func (r *Run) take(g *group) (a ask) {
 		a = ask{u: &u, rule: g.rule, from: g.dir.String(), name: g.names[g.next]}
 		g.next++
 		r.seen[mark(&u)] = true
+	} else if g.h != nil && len(g.asks) == 0 {
+		a = ask{u: g.h.u, rule: g.rule, name: g.names[g.next], h: g.h, who: g.who}
+		g.next++
+		r.singles--
 	} else {
 		a, g.asks = g.asks[0], g.asks[1:]
 		if !own(g.rule) {
@@ -712,6 +742,9 @@ func (r *Run) tally(rule string) *Tally {
 	}
 	return r.rules[rule]
 }
+
+// depth is what the first n names of the list are worth together.
+func depth(n int) float64 { return math.Log(float64(n+early) / early) }
 
 // own: asks that are queued once, and not for what pages lead to.
 func own(rule string) bool {
@@ -933,7 +966,12 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	case real:
 		f.Kind = "route"
 	case a.Status < 300 && q.rule != "start":
-		f.Kind = "client-route" // the page every name gets; only the browser tells it apart
+		f.Kind = "client-route"                                      // the page every name gets; only the browser tells it apart
+		if q.name == "" && !strings.HasPrefix(a.Type, "text/html") { // a picture, or data, that a page asks for
+			r.mu.Lock()
+			r.place(a.URL)
+			r.mu.Unlock()
+		}
 	}
 	if f.Kind != "" {
 		paid = r.Sink.Add(Route(a.URL), f)
@@ -1353,6 +1391,12 @@ func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answ
 		was, _ := s.two()
 		if r.asMadeUp(ctx, a, s, made) {
 			return true
+		}
+		// What fails now may have worked when the made-up names were asked.
+		if a.Status >= 500 && a.Status != was.Status {
+			if x, y := made(), made(); x.Status == a.Status && y.Status == a.Status {
+				return a.like(x, 0) || steady(a, r.Client.Get(ctx, a.URL), x, y) == 0
+			}
 		}
 		if !r.renew(s, was, made) {
 			return false

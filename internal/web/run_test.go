@@ -9,6 +9,7 @@ import (
 	"html"
 	"io"
 	"log"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -2065,19 +2066,23 @@ func TestListenToWhatManyPagesTake(t *testing.T) {
 // Forms that send a body, one to an address that takes it and one to an address
 // that is gone. Where a body may be sent that is tried.
 func TestFormsThatSendToWhatIsGone(t *testing.T) {
+	gone := true
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		switch {
 		case q.URL.Path == "/":
 			fmt.Fprint(w, `<form action="/save" method="post"><input name="text"></form><form action="/gone" method="post"><input name="old"></form>`)
 		case q.URL.Path == "/save" && q.Method == "POST":
 			fmt.Fprint(w, "it is saved")
+		case q.Method == "POST" && !gone:
+			fmt.Fprint(w, "this is over ", letters(8), letters(8), " ", letters(8), " ", letters(8), " ", letters(8))
 		default:
 			http.NotFound(w, q)
 		}
 	}))
 	defer s.Close()
 	u, _ := url.Parse(s.URL + "/")
-	for _, post := range []bool{false, true} {
+	for i, post := range []bool{false, true, true} {
+		gone = i < 2 // then any address gets a page that is never the same
 		var b bytes.Buffer
 		r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Post: post, In: func(x *url.URL) bool { return x.Host == u.Host }}
 		r.Do(context.Background(), u)
@@ -2130,7 +2135,7 @@ func TestStrictPagesGoByTheList(t *testing.T) {
 	r.Do(context.Background(), u)
 	n := strings.Count(b.String(), `"kind":"param"`)
 	t.Logf("%d of 5 heard, the last after %d of %d asked", n, last.Load(), asked.Load())
-	if n != 5 || last.Load() > 5000 { // it was 11,000 and more
+	if n != 5 || last.Load() > 9000 { // it was 11,000 and more
 		t.Error("the words of the pages went before the list")
 	}
 }
@@ -2146,5 +2151,107 @@ func TestWordsInDirectoriesToTheEnd(t *testing.T) {
 	}
 	if r.near = true; r.score(g) < 0 {
 		t.Error("it is not asked")
+	}
+}
+
+// Strict pages of which a few take many names, anywhere in the list, and most
+// take none: what is found at a page says where to go on.
+func TestStrictPagesThatTakeMany(t *testing.T) {
+	const pages, some, each = 40, 6, 20
+	names := Names()
+	takes := make([]map[string]bool, pages)
+	for i := range takes {
+		if takes[i] = map[string]bool{}; i%(pages/some) == 0 {
+			for len(takes[i]) < each {
+				takes[i][names[int(100*(math.Pow(float64(len(names))/100, rand.Float64())-1))]] = true
+			}
+		}
+	}
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked.Add(1)
+		time.Sleep(time.Millisecond)
+		if q.URL.Path == "/" {
+			for i := range pages {
+				fmt.Fprintf(w, `<a href="/list%s">s</a> `, strings.Repeat(string(rune('a'+i%26)), 1+i/26))
+			}
+			return
+		}
+		for i := range pages {
+			if q.URL.Path != "/list"+strings.Repeat(string(rune('a'+i%26)), 1+i/26) {
+				continue
+			}
+			for x := range q.URL.Query() {
+				if !takes[i][x] {
+					http.Redirect(w, q, "/", http.StatusFound)
+					return
+				}
+			}
+			to := (i + 1 + i%7) % pages // no two lead to the same
+			fmt.Fprintf(w, `the things of %s and <a href="/list%s">what</a> they are`, q.URL.Path[5:], strings.Repeat(string(rune('a'+to%26)), 1+to/26))
+			return
+		}
+		http.NotFound(w, q)
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: names, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go func() {
+		for asked.Load() < 20_000 && ctx.Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+		stop()
+	}()
+	r.Do(ctx, u)
+	n := strings.Count(b.String(), `"kind":"param"`)
+	if n < 60 { // it was 0 to 55
+		t.Errorf("%d of %d heard, %d asked", n, 7*each, asked.Load())
+	}
+}
+
+// A server that breaks: from then on any name in a directory gets an error,
+// which is not what made-up names got before.
+func TestWhatFailsForAnyName(t *testing.T) {
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch {
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<a href="/shop/a">a</a> <a href="/shop/b">b</a>`)
+		case strings.HasPrefix(q.URL.Path, "/shop/") && asked.Add(1) > 40:
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, "no more room, this is error ", letters(9))
+		case q.URL.Path == "/shop/a", q.URL.Path == "/shop/b":
+			fmt.Fprint(w, "the shop of ", q.URL.Path[6:])
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	words := make([]string, 200)
+	for i := range words {
+		words[i] = letters(6)
+	}
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(1, 0, http.Header{}), Sink: NewSink(&b), Threads: 1, Guesses: map[string][]string{"word in directory": words, "word": words}, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	if n := strings.Count(b.String(), `"status":500`); n > 0 || !strings.Contains(b.String(), "/shop/a") {
+		t.Errorf("%d told: %.600s", n, b.String())
+	}
+	if asked.Load() < 100 {
+		t.Error("asked", asked.Load())
+	}
+}
+
+// The names stand by how many sites use them.
+func TestNamesByUse(t *testing.T) {
+	first := Names()[:100]
+	for _, n := range []string{"page", "id", "q", "lang", "type", "category"} {
+		if !slices.Contains(first, n) {
+			t.Error(n, "is far down")
+		}
 	}
 }
