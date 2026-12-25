@@ -69,6 +69,15 @@ def near(a, b):
     return 1.0 if a[2] == b[2] else len(a[3] & b[3]) / max(1, len(a[3] | b[3]))
 
 
+def like_name(name):
+    """A made-up name with the odd characters of this one: some servers write
+    a.b as a_b and send on to that address, whatever the name."""
+    some = lambda k: "".join(random.choices(string.ascii_lowercase, k=k))  # noqa: E731
+    if not re.search(r"[^A-Za-z0-9_-]", name):
+        return some(max(4, len(name)))
+    return some(3) + re.sub(r"[A-Za-z0-9_-]", lambda m: some(1), name)
+
+
 def differs(a, b, still, usual):
     """still: this page is the same to the byte when nothing changes. One that
     is not is told by its words: any that is new, or one in twenty."""
@@ -87,7 +96,7 @@ def listens(ask, method, url, name, how=None):
         return first
     value, got = how.pop(), {True: [], False: []}
     for real in random.sample([True] * TURNS + [False] * TURNS, 2 * TURNS):
-        n = name if real else "".join(random.choices(string.ascii_lowercase, k=max(4, len(name))))
+        n = name if real else like_name(name)
         r = ask.send(method, url, [(n, value)])
         if r is None:
             return None
@@ -111,7 +120,7 @@ def hears(ask, method, url, name, how=None):
     for value in VALUES:
         got, shown = [], []
         for _ in range(2):
-            fake = "".join(random.choices(string.ascii_lowercase, k=max(4, len(name))))
+            fake = like_name(name)
             for n in (name, fake):
                 r = ask.send(method, url, [(n, value)])
                 if r is None:

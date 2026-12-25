@@ -232,6 +232,26 @@ func madeUpNames(n int) []string {
 	return out
 }
 
+var reOddName = regexp.MustCompile(`[^A-Za-z0-9_-]`)
+
+// likeName is a made-up name as long as this one, with the odd characters of it:
+// some servers write a.b as a_b, and send on to the address they made of it,
+// whatever the name.
+func likeName(n string) string {
+	if !reOddName.MatchString(n) {
+		return letters(max(4, len(n)))
+	}
+	out := letters(3)
+	for _, c := range n {
+		if s := string(c); reOddName.MatchString(s) {
+			out += s
+		} else {
+			out += letters(1)
+		}
+	}
+	return out
+}
+
 func one(string) string    { return "1" }
 func word(n string) string { return letters(7) }
 
@@ -281,6 +301,14 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 				denied = true
 				if names = r.denies(ctx, plain, u, names, len(r.More) > 0 && len(ask) > 0 && ask[0] == r.More[0], found, &after); len(names) == 0 {
 					return paid
+				}
+			}
+			if i := slices.IndexFunc(names, reOddName.MatchString); i >= 0 && h.alike(plain, again, a, b, c) {
+				odd := func() sent { return r.send(ctx, h, append(madeUpNames(h.size-1), likeName(names[i])), value) }
+				if !h.alike(plain, again, odd()) && !h.alike(plain, again, odd()) {
+					n := len(names)
+					names = slices.DeleteFunc(names, reOddName.MatchString)
+					r.unheard("any name with such characters changes the page", n-len(names))
 				}
 			}
 			if a.Status == plain.Status && b.Status == plain.Status && c.Status == plain.Status {
@@ -422,7 +450,7 @@ func (r *Run) single(ctx context.Context, h *hearing, name string) bool {
 // got for the first time counts when another gets it too.
 func (r *Run) sure(ctx context.Context, h *hearing, name, v string) bool {
 	same := func(string) string { return v }
-	fake := func() sent { return r.send(ctx, h, []string{letters(max(4, len(name)))}, same) }
+	fake := func() sent { return r.send(ctx, h, []string{likeName(name)}, same) }
 	is := map[int][]sent{}
 	for range 5 {
 		not := fake()
@@ -463,7 +491,7 @@ func (r *Run) certain(ctx context.Context, h *hearing, name, v string) bool {
 		for _, i := range rand.Perm(2 * turns) {
 			n := name
 			if i < turns {
-				n = letters(max(4, len(name)))
+				n = likeName(name)
 			}
 			x := r.send(ctx, h, []string{n}, same)
 			if x.Status == 0 {

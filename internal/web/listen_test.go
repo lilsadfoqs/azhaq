@@ -339,3 +339,49 @@ func TestListenWhereNoPostIsTaken(t *testing.T) {
 		t.Logf("%d asked", n)
 	}
 }
+
+// Some servers write a.b as a_b and send on to that address: that is no name
+// the page listens to.
+func TestListenOddNames(t *testing.T) {
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked.Add(1)
+		for n := range q.URL.Query() {
+			if strings.Contains(n, ".") {
+				http.Redirect(w, q, "/?"+strings.ReplaceAll(q.URL.RawQuery, ".", "_"), 301)
+				return
+			}
+		}
+		if q.URL.Path != "/" {
+			http.NotFound(w, q)
+			return
+		}
+		fmt.Fprint(w, "<title>a page</title> of some words")
+		if q.URL.Query().Has("query") {
+			fmt.Fprint(w, " and what was found")
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	names := []string{"query", "user.name"}
+	for range 40 {
+		names = append(names, letters(5)+"."+letters(4), letters(8))
+	}
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: names, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	var heard []string
+	for d := json.NewDecoder(&b); ; {
+		var f Fact
+		if d.Decode(&f) != nil {
+			break
+		}
+		if f.Kind == "param" {
+			heard = append(heard, f.Params...)
+		}
+	}
+	if !slices.Equal(heard, []string{"query"}) || asked.Load() > 200 {
+		t.Errorf("%d asked, heard %v, not heard %v", asked.Load(), heard, r.Unheard)
+	}
+	t.Logf("%d asked, %v", asked.Load(), r.Unheard)
+}
