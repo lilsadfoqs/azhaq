@@ -1310,3 +1310,112 @@ func TestSlowPagesWait(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// reads runs over a server and gives the paths of what it reports.
+func reads(t *testing.T, r *Run, s *httptest.Server) (paths []string, rules map[string]Tally) {
+	t.Helper()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r.Client, r.Sink, r.Threads, r.In = NewClient(8, 0, http.Header{}), NewSink(&b), 8, func(x *url.URL) bool { return x.Host == u.Host }
+	ctx, stop := context.WithTimeout(context.Background(), 20*time.Second)
+	defer stop()
+	rules = r.Do(ctx, u)
+	for d := json.NewDecoder(&b); ; {
+		var f Fact
+		if d.Decode(&f) != nil {
+			return paths, rules
+		}
+		if f.Kind == "route" || f.Kind == "file" {
+			paths = append(paths, strings.TrimPrefix(f.URL, s.URL))
+		}
+	}
+}
+
+// A page below /app/ is shown for any address there, and what it writes
+// without a slash leads one deeper each time, till the address is too long.
+func TestAddressesThatRepeat(t *testing.T) {
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked.Add(1)
+		switch {
+		case len(q.URL.Path) > 200:
+			w.WriteHeader(431)
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<a href="/app/">the application</a>`)
+		case strings.HasPrefix(q.URL.Path, "/app/"):
+			fmt.Fprintf(w, `<title>%s</title> %s <a href="lib/tool/%s">more</a>`, letters(5), q.URL.Path, letters(6))
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	r := &Run{Guesses: map[string][]string{"word": {"admin", "test", "lib"}}}
+	paths, rules := reads(t, r, s)
+	for _, p := range paths {
+		if strings.Count(p, "/lib/") > again {
+			t.Errorf("reported %s", p)
+		}
+	}
+	if n := asked.Load(); n > 3000 {
+		t.Errorf("%d asked, %+v", n, rules)
+	}
+	t.Logf("%d asked, %d reported", asked.Load(), len(paths))
+}
+
+// An address that takes any number is one address, and one number that is
+// there where others are not is one as well.
+func TestNumbersAreOneAddress(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		name, chart := strings.CutPrefix(q.URL.Path, "/chart/")
+		switch {
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<a href="/chart/">charts</a> <a href="/year/">years</a>`)
+		case chart && digits.MatchString(name):
+			w.WriteHeader(401)
+			fmt.Fprint(w, `{"message":"who are you"}`)
+		case q.URL.Path == "/chart/", q.URL.Path == "/year/":
+			fmt.Fprint(w, "a list of "+q.URL.Path)
+		case q.URL.Path == "/year/2024":
+			fmt.Fprint(w, "what happened then")
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	paths, _ := reads(t, &Run{Guesses: map[string][]string{"word": {"2024", "1996", "23", "0", "7", "admin"}}}, s)
+	n := 0
+	for _, p := range paths {
+		if digits.MatchString(strings.TrimPrefix(p, "/chart/")) {
+			n++
+		}
+	}
+	if n != 1 || !slices.Contains(paths, "/year/2024") {
+		t.Error(paths)
+	}
+}
+
+// What gives nothing is not asked to the end, but for the names at the root.
+func TestStopsWhenNothingPays(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path == "/" {
+			for i := range 60000 {
+				fmt.Fprintf(w, `<a href="/%s/%s%d">x</a>`, letters(8), letters(4), i)
+			}
+			return
+		}
+		time.Sleep(time.Millisecond)
+		http.NotFound(w, q)
+	}))
+	defer s.Close()
+	words := make([]string, 2000)
+	for i := range words {
+		words[i] = letters(9)
+	}
+	begin, was := time.Now(), minute
+	minute = 1
+	defer func() { minute = was }()
+	_, rules := reads(t, &Run{Full: time.Second, Guesses: map[string][]string{"word": words}}, s)
+	if took := time.Since(begin); rules["word"].Left > 0 || rules["link"].Left == 0 || took > 15*time.Second {
+		t.Errorf("%s %+v", took, rules)
+	}
+}

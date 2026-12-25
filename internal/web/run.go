@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -97,13 +98,15 @@ const (
 	// What before says counts for as much as half a hit here: a target soon
 	// shows its own rate. A choice.
 	trust = 0.5
-	// The names for directories are tried for this long, and those at the root
-	// to the end. Then only while one in worth is expected to be there,
-	// or one a minute at the speed the target answers; what is left is
-	// counted. All three are choices.
-	full   = 5 * time.Minute
-	worth  = 50000
-	minute = 60.0
+	// The names at the root are tried to the end. All else is asked for this
+	// long, and then only while it is expected to give one thing a minute at the
+	// speed the target answers; what is left is counted. Both are choices. Of
+	// 1,291 addresses that others found as well, after two minutes 125 came from
+	// the names at the root, 34 from links that still paid, 3 from the rest.
+	full = 2 * time.Minute
+	// An address that has a name in it more often than this leads to itself: a
+	// page there writes links that make it longer. A choice.
+	again = 2
 	// Pages looked at a second time at the end, the shallowest first; all when
 	// one of these shows something new. A choice.
 	glance = 200
@@ -134,6 +137,8 @@ type ask struct {
 	took  float64  // to listen: the seconds the page took to answer
 	probe *prints.Probe
 }
+
+var minute = 60.0 // seconds; a test has shorter ones
 
 // A group is a set of asks that are expected to pay alike.
 type group struct {
@@ -201,6 +206,7 @@ type Run struct {
 	over     bool
 	sick     bool // it gives every name one refusal, or no answer
 	beside   map[string]*sibling
+	numbers  map[string]string // where any number gets the same: the first one asked
 	kept     []string          // keys of beside, the oldest first
 	words    int               // that they hold
 	waiting  int               // asks in groups
@@ -249,7 +255,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	if r.Full == 0 {
 		r.Full = full
 	}
-	r.groups, r.rules, r.seen, r.shapes, r.beside, r.pages = map[string]*group{}, map[string]*Tally{}, map[uint64]bool{}, map[string]bool{}, map[string]*sibling{}, map[[32]byte]*reading{}
+	r.groups, r.rules, r.seen, r.shapes, r.beside, r.numbers, r.pages = map[string]*group{}, map[string]*Tally{}, map[uint64]bool{}, map[string]bool{}, map[string]*sibling{}, map[string]string{}, map[[32]byte]*reading{}
 	root := *start[0]
 	root.Path, root.RawPath, root.RawQuery = "/x", "", ""
 	r.start, r.late, r.spent, r.sent = start[0], false, 0, 0
@@ -423,11 +429,11 @@ func (r *Run) score(x *group) float64 {
 		return -1
 	}
 	t, b := r.rules[x.rule], before[x.rule]
+	if x.dir != nil && r.floor > 0 && b.Asked > 0 && b.Paid+t.Paid == 0 {
+		return -1 // it never gave anything, anywhere
+	}
 	rate := (float64(t.Paid) + trust) / (float64(t.Asked) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
 	s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
-	if x.dir != nil && x.dir.Path != "/" && s < r.floor {
-		return -1
-	}
 	cost := 1.0
 	if b.Sent > 0 {
 		cost = float64(b.Sent) / float64(b.Asked)
@@ -445,6 +451,9 @@ func (r *Run) score(x *group) float64 {
 		cost = max((t.Seconds/each+cost)/n, (float64(t.Sent)+cost)/n*x.asks[0].took/each)
 	}
 	s /= max(0.01, cost)
+	if s < r.floor && !(x.dir != nil && x.dir.Path == "/") && !strings.HasPrefix(x.rule, "probe") {
+		return -1
+	}
 	if x.rule == "word" && r.late {
 		s = max(s, ahead)
 	}
@@ -473,7 +482,7 @@ func (r *Run) best() (g *group) {
 			}
 			r.stale = min(len(r.order), 1000)
 			if spent := time.Since(r.begin); spent > r.Full {
-				r.floor = min(1.0/worth, spent.Seconds()/minute/float64(r.asked+1))
+				r.floor = spent.Seconds() / minute / float64(r.sent+1)
 			}
 		}
 		top := -1.0
@@ -556,10 +565,25 @@ func (r *Run) sweep() {
 	r.order = keep
 }
 
+func repeats(p string) bool {
+	seen := map[string]int{}
+	for _, s := range strings.Split(p, "/") {
+		if seen[s]++; s != "" && seen[s] > again {
+			return true
+		}
+	}
+	return false
+}
+
 // push queues an address once.
 func (r *Run) push(a ask) bool {
 	k := mark(a.u)
 	if r.seen[k] {
+		return false
+	}
+	if repeats(a.u.Path) {
+		r.seen[k] = true
+		r.tally(a.rule).Left++
 		return false
 	}
 	if (r.waiting >= room || len(r.order) >= 2*room) && r.asked >= r.swept+10_000 {
@@ -621,6 +645,9 @@ func (r *Run) inside() []string {
 }
 
 func (r *Run) guess(d *url.URL, static bool) {
+	if repeats(d.Path) {
+		return
+	}
 	if d.Path != "/" {
 		rule := "word in directory"
 		if static {
@@ -698,7 +725,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		if refuses(again) && again.Status != a.Status && r.unwell(ctx, q, false) {
 			return false
 		}
-		real = again.Status == a.Status && again.goes() == a.goes() && !r.anywhere(ctx, a)
+		real = again.Status == a.Status && again.goes() == a.goes() && !r.anywhere(ctx, a) && r.stands(ctx, a)
 	}
 	if !real && q.rule == "parent" && !strings.HasSuffix(q.u.Path, "/") && a.Status != 0 {
 		v := *q.u
@@ -1002,7 +1029,7 @@ func kind(u *url.URL) (dir, odd, ext, dot string, slash bool) {
 // not what two made-up names beside it get.
 func (r *Run) real(ctx context.Context, a *Answer) bool {
 	switch a.Status {
-	case 0, 404, 410:
+	case 0, 404, 410, 414, 431: // nothing there, or nobody looked: the address is too long
 		return false
 	}
 	if a.URL.Path == "/" {
@@ -1015,6 +1042,32 @@ func (r *Run) real(ctx context.Context, a *Answer) bool {
 		key += "|slash"
 	}
 	return !r.same(ctx, a, key, made) && ctx.Err() == nil
+}
+
+// stands says whether a guess stands for itself. Where any number gets the same
+// as this one, the first that was asked stands for all.
+func (r *Run) stands(ctx context.Context, a *Answer) bool {
+	dir, _, ext, _, slash := kind(a.URL)
+	if !digits.MatchString(strings.TrimSuffix(path.Base(a.URL.Path), ext)) {
+		return true
+	}
+	key := a.URL.Host + dir + "|" + ext + "|number"
+	if !r.same(ctx, a, key, func() *Answer {
+		u := r.madeUp(a.URL)
+		u.Path = dir + strconv.Itoa(1e8+rand.IntN(9e8)) + ext
+		if slash {
+			u.Path += "/"
+		}
+		return r.Client.Get(ctx, u)
+	}) {
+		return true
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.numbers[key] == "" {
+		r.numbers[key] = a.URL.Path
+	}
+	return r.numbers[key] == a.URL.Path
 }
 
 // anywhere says whether a name gets this answer in directories that are not
