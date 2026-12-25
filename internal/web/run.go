@@ -75,6 +75,7 @@ var before = map[string]Tally{
 	"listen alike":       {Asked: 176, Sent: 176 * 50},
 	"listen heard":       {Asked: 10, Paid: 5, Sent: 130}, // chosen
 	"listen singly":      {Asked: 1000, Paid: 1},          // chosen: here an ask is a name
+	"listen form":        {Asked: 1, Paid: 1, Sent: 2},    // chosen
 	"listen more":        {Asked: 412, Paid: 14, Sent: 412 * 200},
 	"probe":              {Asked: 6000, Paid: 1}, // chosen: after what tells a product
 	"probe called":       {Asked: 1, Paid: 1},    // chosen: at once
@@ -101,7 +102,8 @@ const (
 	// What before says counts for as much as half a hit here: a target soon
 	// shows its own rate. A choice.
 	trust = 0.5
-	// The names at the root are tried to the end. All else is asked for this
+	// The names at the root are tried to the end, and so are the words in the
+	// directories when that takes under twice this. All else is asked for this
 	// long, and then only while it is expected to give one thing a minute at the
 	// speed the target answers; what is left is counted. Both are choices. Of
 	// 1,291 addresses that others found as well, after two minutes 125 came from
@@ -592,7 +594,11 @@ func (r *Run) score(x *group) float64 {
 	rate := (float64(t.Paid) + trust) / (float64(t.Asked) + trust*float64(b.Asked+1)/(float64(b.Paid)+0.5))
 	// What it gave at first says little when it has long given nothing.
 	rate = min(rate, (1+trust)/float64(t.dry+1))
-	s := (float64(x.paid) + 1) / (float64(x.asked) + 1/rate)
+	paid := float64(x.paid)
+	if x.rule == "listen singly" { // the first names of the list are the likeliest at every page: these go before the rest at one
+		paid = 0
+	}
+	s := (paid + 1) / (float64(x.asked) + 1/rate)
 	cost := 1.0
 	if b.Sent > 0 {
 		cost = float64(b.Sent) / float64(b.Asked)
@@ -610,10 +616,11 @@ func (r *Run) score(x *group) float64 {
 		cost = max((t.Seconds/each+cost)/n, (float64(t.Sent)+cost)/n*x.asks[0].took/each)
 	}
 	s /= max(0.01, cost)
-	if s < r.floor && !(x.dir != nil && x.dir.Path == "/") && !strings.HasPrefix(x.rule, "probe") {
+	near := x.rule == "word in directory" && r.near
+	if s < r.floor && !(x.dir != nil && x.dir.Path == "/") && !near && !strings.HasPrefix(x.rule, "probe") {
 		return -1
 	}
-	if x.dir != nil && x.dir.Path == "/" && (r.soon || x.rule == "word" && r.late) || x.rule == "word in directory" && r.near {
+	if x.dir != nil && x.dir.Path == "/" && (r.soon || x.rule == "word" && r.late) || near {
 		s = max(s, ahead)
 	}
 	if x.rule == "listen heard" {
@@ -863,6 +870,8 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		return len(names) > 0 && r.listen(ctx, q.who, names, true)
 	case "listen more":
 		return r.listen(ctx, q.who, r.More, false)
+	case "listen form":
+		return r.takesForm(ctx, q.u)
 	case "listen singly":
 		return r.single(ctx, q.h, q.who, q.name, false)
 	case "probe", "probe called":
@@ -1101,12 +1110,20 @@ func (r *Run) params(u *url.URL, l Lead, from string) {
 	v.RawQuery = ""
 	f := Fact{Kind: "param", URL: v.String(), Method: m, In: l.In, Params: names, Rule: l.Rule, From: from}
 	// A description of an API says what it takes, and so does a form that sends
-	// a body, whatever its address gives to who only looks. A link, a script or
-	// a form that asks for a page may be old.
-	if k := Route(u); l.Rule == "form" && m != "GET" || l.Rule == "api" || r.there[k] {
+	// a body, whatever its address gives to who only looks; that is tried where
+	// a body may be sent. A link, a script or a form that asks for a page may be
+	// old.
+	k := Route(u)
+	body := l.Rule == "form" && m != "GET"
+	try := body && m == "POST" && r.Post && !acts(u)
+	if body && !try || l.Rule == "api" || r.there[k] {
 		r.Sink.Add(m+" "+k+" "+l.In+" "+strings.Join(names, ","), f)
 	} else if len(r.told[k]) < 20 {
-		r.told[k] = append(r.told[k], f)
+		if r.told[k] = append(r.told[k], f); try {
+			g := r.group("listen form", "")
+			g.asks = append(g.asks, ask{u: u, rule: g.rule, name: m})
+			r.cond.Signal()
+		}
 	}
 }
 

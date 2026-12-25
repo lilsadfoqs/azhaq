@@ -278,6 +278,12 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 		at.asked = true
 		r.askedOf++
 	}
+	seenElsewhere := map[string]bool{}
+	if known {
+		for _, n := range r.heardAt {
+			seenElsewhere[n] = true
+		}
+	}
 	share := [2]map[string]float64{{}, {}} // of the pages that were asked, those that take a name, for each value
 	for i, taken := range r.taken {
 		for n, pages := range taken {
@@ -325,15 +331,13 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 				h.learn(plain)
 				rest := names[:0:0]
 				for _, n := range names { // those that other pages take do not say what the rest is worth
-					if known || share[0][n]+share[1][n] > 0 {
+					if seenElsewhere[n] || share[0][n]+share[1][n] > 0 {
 						paid = ctx.Err() == nil && r.single(ctx, h, at, n, known) || paid
 					} else {
 						rest = append(rest, n)
 					}
 				}
-				if !known {
-					r.singly(h, at, rest)
-				}
+				r.singly(h, at, rest)
 				return paid
 			}
 			if method == "POST" && (plain.Status == 405 || plain.Status == 404 || plain.Status == 501) && !denied && !known {
@@ -589,12 +593,23 @@ func (r *Run) fresh(x *hearer, full bool) []string {
 func (r *Run) singly(h *hearing, at *hearer, names []string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.strict++; r.strict > alike && r.rules["listen singly"].Paid == 0 {
-		return
+	key := h.method + " " + address(h.u)
+	if r.groups["listen singly "+key] == nil {
+		if r.strict++; r.strict > alike && r.tally("listen singly").Paid == 0 {
+			return
+		}
 	}
-	g := r.group("listen singly", h.method+" "+address(h.u))
-	for _, n := range names {
-		g.asks = append(g.asks, ask{u: h.u, rule: g.rule, name: n, h: h, who: at})
+	// The words of the page itself and the names of the list take turns.
+	g := r.group("listen singly", key)
+	had := g.asks
+	g.asks = make([]ask, 0, len(had)+len(names))
+	for i := range max(len(had), len(names)) {
+		if i < len(had) {
+			g.asks = append(g.asks, had[i])
+		}
+		if i < len(names) {
+			g.asks = append(g.asks, ask{u: h.u, rule: g.rule, name: names[i], h: h, who: at})
+		}
 	}
 	r.stale = 0
 	r.cond.Broadcast()
@@ -649,7 +664,9 @@ func (r *Run) sure(ctx context.Context, h *hearing, name, v string) bool {
 			}
 		}
 		if len(is[x.Status]) == rounds {
-			return h.still || r.certain(ctx, h, name, v, times)
+			// A status that no made-up name got is no chance, unless it is
+			// one that a server gives when it has enough.
+			return h.still || !h.usual(x) && !refuses(x.Answer) || r.certain(ctx, h, name, v, is[x.Status], times-rounds)
 		}
 	}
 	return false
@@ -657,33 +674,39 @@ func (r *Run) sure(ctx context.Context, h *hearing, name, v string) bool {
 
 // certain asks for a name and for made-up ones in any order, on a page that
 // changes by itself: of thousands of names some fit by chance. A made-up one
-// that is heard teaches how much the page changes, and all begins again.
-func (r *Run) certain(ctx context.Context, h *hearing, name, v string, turns int) bool {
+// that is heard teaches how much the page changes. It does not count, and what
+// the name got so far, was, has to stand apart from that too.
+func (r *Run) certain(ctx context.Context, h *hearing, name, v string, was []sent, turns int) bool {
 	same := func(string) string { return v }
-	for range 3 {
-		clear := true
-		for _, i := range rand.Perm(2 * turns) {
-			n := name
-			if i < turns {
-				n = likeName(name)
-			}
-			x := r.send(ctx, h, []string{n}, same)
-			if x.Status == 0 {
+	for own, made, taught := 0, 0, 0; own < turns || made < turns; {
+		if made >= turns || own < turns && rand.IntN(2) == 0 {
+			x := r.send(ctx, h, []string{name}, same)
+			if x.Status == 0 || !h.heard(x) {
 				return false
 			}
-			if heard := h.heard(x); i >= turns && !heard {
-				return false
-			} else if i < turns && heard {
-				h.learn(x)
-				clear = false
-				break
-			}
+			was = append(was, x)
+			own++
+			continue
 		}
-		if clear {
-			return true
+		x := r.send(ctx, h, []string{likeName(name)}, same)
+		if x.Status == 0 {
+			return false
+		}
+		if !h.heard(x) {
+			made++
+			continue
+		}
+		if taught++; taught > 2*turns {
+			return false
+		}
+		h.learn(x)
+		for _, y := range was {
+			if !h.heard(y) {
+				return false
+			}
 		}
 	}
-	return false
+	return true
 }
 
 // usual: made-up names got this status and place before.
@@ -703,6 +726,29 @@ func (r *Run) unheard(why string, n int) {
 	}
 	r.Unheard[why] += n
 	r.mu.Unlock()
+}
+
+// takesForm asks the address a form sends to, with nothing in the body, and
+// tells the names of the form when a made-up address beside it gets another
+// answer: a form may be older than what it was for.
+func (r *Run) takesForm(ctx context.Context, u *url.URL) (paid bool) {
+	x, y := r.Client.Ask(ctx, "POST", u, ""), r.Client.Ask(ctx, "POST", r.madeUp(u), "")
+	switch x.Status {
+	case 0, 404, 405, 410, 501:
+		return false
+	}
+	if x.like(y, 0) {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	k := Route(u)
+	for _, f := range r.told[k] {
+		if f.Method == "POST" {
+			paid = r.Sink.Add(f.Method+" "+k+" "+f.In+" "+strings.Join(f.Params, ","), f) || paid
+		}
+	}
+	return paid
 }
 
 // hear queues a page to be listened to, once for each page and each shape of

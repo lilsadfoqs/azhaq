@@ -2061,3 +2061,90 @@ func TestListenToWhatManyPagesTake(t *testing.T) {
 		t.Errorf("%+v", rules)
 	}
 }
+
+// Forms that send a body, one to an address that takes it and one to an address
+// that is gone. Where a body may be sent that is tried.
+func TestFormsThatSendToWhatIsGone(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		switch {
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<form action="/save" method="post"><input name="text"></form><form action="/gone" method="post"><input name="old"></form>`)
+		case q.URL.Path == "/save" && q.Method == "POST":
+			fmt.Fprint(w, "it is saved")
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	for _, post := range []bool{false, true} {
+		var b bytes.Buffer
+		r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Post: post, In: func(x *url.URL) bool { return x.Host == u.Host }}
+		r.Do(context.Background(), u)
+		if strings.Count(b.String(), `"params":["text"]`) != 1 || strings.Contains(b.String(), `"params":["old"]`) == post {
+			t.Errorf("post %v: %s", post, b.String())
+		}
+	}
+}
+
+// Pages that refuse any name they do not know, with hundreds of words in them
+// that are no names. What they take is far up in the list.
+func TestStrictPagesGoByTheList(t *testing.T) {
+	names := madeUpNames(3000)
+	words := make([]string, 400)
+	for i := range words {
+		words[i] = letters(7)
+	}
+	var asked, last atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		n := asked.Add(1)
+		p := q.URL.Path
+		if p == "/" {
+			for i := range 5 {
+				fmt.Fprintf(w, `<a href="/shop%c">s</a> `, 'a'+i)
+			}
+			return
+		}
+		if len(p) != 6 || !strings.HasPrefix(p, "/shop") {
+			http.NotFound(w, q)
+			return
+		}
+		takes := names[100+10*int(p[5]-'a')]
+		for x := range q.URL.Query() {
+			if x != takes {
+				http.Redirect(w, q, "/", http.StatusFound)
+				return
+			}
+			last.Store(n)
+		}
+		fmt.Fprint(w, "words of ", p[5:], " <script>")
+		for _, x := range words {
+			fmt.Fprintf(w, "var %s = 1;", x)
+		}
+		fmt.Fprint(w, "</script>")
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(4, 0, http.Header{}), Sink: NewSink(&b), Threads: 4, Names: names, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	r.Do(context.Background(), u)
+	n := strings.Count(b.String(), `"kind":"param"`)
+	t.Logf("%d of 5 heard, the last after %d of %d asked", n, last.Load(), asked.Load())
+	if n != 5 || last.Load() > 5000 { // it was 11,000 and more
+		t.Error("the words of the pages went before the list")
+	}
+}
+
+// The words in the directories are asked to the end when that takes little
+// time, however little they give.
+func TestWordsInDirectoriesToTheEnd(t *testing.T) {
+	r := &Run{Full: full, rules: map[string]*Tally{"word in directory": {Asked: 80_000, done: 80_000, dry: 80_000, Seconds: 80}}, floor: 1, spent: 100, sent: 100_000}
+	u, _ := url.Parse("http://example.com/a/")
+	g := &group{rule: "word in directory", dir: u, names: []string{"a", "b"}}
+	if r.score(g) >= 0 {
+		t.Error("it is asked though it takes long")
+	}
+	if r.near = true; r.score(g) < 0 {
+		t.Error("it is not asked")
+	}
+}
