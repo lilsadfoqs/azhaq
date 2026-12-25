@@ -194,6 +194,9 @@ func run(args []string, stdout, stderr io.Writer) error {
 			fmt.Fprintln(stderr, "azhaq:", x)
 		}
 	}
+	if len(r.Fell) > 0 {
+		sum["asked_when_it_went_away"] = r.Fell
+	}
 	if r.Stopped != "" {
 		sum["stopped"] = r.Stopped
 		fmt.Fprintln(stderr, "stopped early:", r.Stopped)

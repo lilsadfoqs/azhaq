@@ -62,6 +62,21 @@ type pace struct {
 
 	Asked  int
 	Failed map[string]int // requests without an answer, by why
+
+	flying map[*Answer]string // asked and not answered yet
+	cut    []string           // those that were when one was cut off
+	cutAt  time.Time
+	fine   bool // an answer came since then
+}
+
+// atCut gives what was being asked when an answer was cut off a moment ago.
+func (p *pace) atCut() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if time.Since(p.cutAt) > time.Minute {
+		return nil
+	}
+	return p.cut
 }
 
 func NewClient(conns int, rate float64, h http.Header) *Client {
@@ -189,6 +204,20 @@ func (c *Client) get(ctx context.Context, method string, u *url.URL, body string
 	}
 	g := c.gateOf(u.Host)
 	g.enter()
+	c.mu.Lock()
+	if c.flying == nil {
+		c.flying = map[*Answer]string{}
+	}
+	c.flying[a] = method + " " + at
+	if body != "" {
+		c.flying[a] += " " + body[:min(len(body), 300)]
+	}
+	c.mu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		delete(c.flying, a)
+		c.mu.Unlock()
+	}()
 	begin := time.Now()
 	defer func() { g.leave(a.Status != 0, ctx.Err() == nil && time.Since(begin) > c.HTTP.Timeout/5) }() // a choice
 	resp, err := c.HTTP.Do(req)
@@ -197,6 +226,9 @@ func (c *Client) get(ctx context.Context, method string, u *url.URL, body string
 		return a
 	}
 	defer resp.Body.Close()
+	c.mu.Lock()
+	c.fine = true
+	c.mu.Unlock()
 	for _, f := range then {
 		f(resp)
 	}

@@ -3,8 +3,10 @@ package web
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -142,6 +144,8 @@ func (c *Client) failed(ctx context.Context, err error) {
 	if c.Failed == nil {
 		c.Failed = map[string]int{}
 	}
-	c.Failed[why]++
+	if c.Failed[why]++; why == "cut off" && c.fine {
+		c.fine, c.cutAt, c.cut = false, time.Now(), slices.Sorted(maps.Values(c.flying))
+	}
 	c.mu.Unlock()
 }

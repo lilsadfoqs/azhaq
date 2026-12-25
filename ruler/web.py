@@ -156,7 +156,8 @@ class Asker:
         loc, own = unquote(unquote(headers.get("Location") or "")), {w.lower() for w in re.findall(r"[A-Za-z]+", unquote(urlsplit(url).path))}
         above = unquote(urlsplit(url).path).rstrip("/").rpartition("/")[0] + "/"
         loc = loc.replace(above, "/") if above != "/" else loc
-        for n in {name, unquote(name)} - {""}:
+        # Some servers leave odd characters at the end of a name out: /a! sends to /a.
+        for n in sorted({name, unquote(name), re.sub(r"[^\w.~-]+$", "", unquote(name))} - {""}, key=lambda n: -len(n)):
             loc = loc.replace(n, "")
         words = {w.lower() for w in re.findall(r"[A-Za-z]+", body[:1 << 18].decode("latin-1"))}
         return (status, loc, hashlib.sha256(body).hexdigest(), frozenset(words), frozenset(own), urljoin(url, headers.get("Location") or "") if status // 100 == 3 else "")
@@ -309,6 +310,20 @@ def form(route):
     return "%d deep, %s%s" % (route.rstrip("/").count("/"), what, ", ending" if dot else "")
 
 
+def fell(run):
+    """What was being asked each time the target went away, without a name."""
+    out = []
+    for asks in run.get("asked_when_it_went_away") or []:
+        c = collections.Counter()
+        for a in asks:
+            method, url, *body = a.split(" ", 2)
+            s = urlsplit(url)
+            odd = "".join(sorted(set(re.findall(r"[^\w./~-]", unquote(s.path)))))
+            c["%s %s%s%s%s" % (method, form(s.netloc + s.path), ", query of %s" % ("1" if s.query.count("&") == 0 else "many") if s.query else "", ", a body" if body else "", ", odd " + odd if odd else "")] += 1
+        out.append(dict(c.most_common(8)))
+    return out
+
+
 def count(panel, facts, verified, name):
     with open(panel) as h:
         (site, p), = json.load(h).items()
@@ -335,7 +350,7 @@ def count(panel, facts, verified, name):
                       "why": why(left, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: len(left & set(x)) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
                       "when": when(first, {handler(r, seen) for r in ref}), "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),
-                      "seconds": run.get("seconds"), "spent": spent(run), "no_answer": run.get("no_answer"), "at_once": run.get("at_once"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
+                      "seconds": run.get("seconds"), "spent": spent(run), "no_answer": run.get("no_answer"), "fell": fell(run), "at_once": run.get("at_once"), "requests": run.get("requests"), "not_asked": run.get("not_asked"), "others_seconds": sum(p["seconds"].values())}))
 
 
 def points(page, text):

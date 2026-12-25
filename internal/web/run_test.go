@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -1444,5 +1445,28 @@ func BenchmarkReadScript(b *testing.B) {
 	b.SetBytes(int64(len(js)))
 	for b.Loop() {
 		readScript(js)
+	}
+}
+
+// A target that goes away for good may have been killed by what was asked.
+func TestWhatWasAskedWhenItFell(t *testing.T) {
+	var dead atomic.Bool
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		if q.URL.Path == "/boom" {
+			dead.Store(true)
+		}
+		if dead.Load() {
+			panic(http.ErrAbortHandler)
+		}
+		if q.URL.Path != "/" {
+			w.WriteHeader(404)
+		}
+	}))
+	defer s.Close()
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	r := &Run{Guesses: map[string][]string{"word": append(strings.Fields(strings.Repeat("some ", 30)), "boom", "more", "words")}, Pause: time.Millisecond}
+	reads(t, r, s)
+	if len(r.Fell) != 1 || !slices.ContainsFunc(r.Fell[0], func(x string) bool { return strings.HasSuffix(x, "/boom") }) || r.Stopped == "" {
+		t.Errorf("%v, stopped %q", r.Fell, r.Stopped)
 	}
 }

@@ -183,6 +183,7 @@ type Run struct {
 	Full     time.Duration       // 0: full
 	Pause    time.Duration       // before a target that is unwell is asked again; 0: a second
 	Stopped  string              // why the run ended before its time
+	Fell     [][]string          // what was being asked each time the target went away
 	Keep     bool                // somebody's session: do not ask what ends it, or takes things away
 	Watch    time.Duration       // how often to see whether the session still holds
 	Left     []string            // what was not asked for that
@@ -977,7 +978,7 @@ func (r *Run) rest(ctx context.Context) {
 	}
 	r.sick = true
 	r.mu.Unlock()
-	begin, wait, well := time.Now(), r.Pause, false
+	begin, wait, well, fell := time.Now(), r.Pause, false, false
 	if wait == 0 {
 		wait = time.Second
 	}
@@ -986,7 +987,12 @@ func (r *Run) rest(ctx context.Context) {
 		case <-time.After(wait):
 		case <-ctx.Done():
 		}
-		well = r.well(ctx)
+		if well = r.well(ctx); !well && !fell {
+			fell = true
+			if asks := r.Client.atCut(); len(asks) > 0 && len(r.Fell) < 5 {
+				r.Fell = append(r.Fell, asks)
+			}
+		}
 	}
 	r.mu.Lock()
 	r.sick = false
