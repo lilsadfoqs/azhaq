@@ -522,10 +522,10 @@ func (r *Run) hear(a *Answer) {
 			if r.faces[k] > alike {
 				g = r.group("listen alike", m+string(k[:]))
 			}
-			g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, own: own})
+			g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, own: own, took: a.took.Seconds()})
 			if len(r.More) > 0 {
 				g = r.group("listen more", m)
-				g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m})
+				g.asks = append(g.asks, ask{u: a.URL, rule: g.rule, name: m, took: a.took.Seconds()})
 			}
 			r.stale = 0
 			r.cond.Signal()

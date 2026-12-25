@@ -131,6 +131,7 @@ type ask struct {
 	from  string
 	tries int      // times it was put back because the target was unwell
 	h     *hearing // of a name that is asked by itself
+	took  float64  // to listen: the seconds the page took to answer
 	probe *prints.Probe
 }
 
@@ -433,8 +434,17 @@ func (r *Run) score(x *group) float64 {
 	}
 	// What an ask takes, in requests that take as long as most do here: where
 	// pages are slow, a name that is not there costs little beside them.
-	each := (r.spent + 1e-3) / float64(r.sent+1)
-	s /= max(0.01, (t.Seconds/each+cost)/float64(t.done+1))
+	none := 1e-3 // what a made-up name took at the start
+	if r.first.a != nil && r.first.b != nil {
+		none = max(1e-6, min(r.first.a.took, r.first.b.took).Seconds())
+	}
+	each := (r.spent + none) / float64(r.sent+1)
+	if n := float64(t.done + 1); x.dir != nil {
+		cost = (t.Seconds + none) / each / n
+	} else { // many requests to one page may take what those to others did, or what this page does
+		cost = max((t.Seconds/each+cost)/n, (float64(t.Sent)+cost)/n*x.asks[0].took/each)
+	}
+	s /= max(0.01, cost)
 	if x.rule == "word" && r.late {
 		s = max(s, ahead)
 	}
