@@ -250,8 +250,8 @@ func TestReadScriptMissesNoString(t *testing.T) {
 }
 
 func TestReadScriptFillsNamesIn(t *testing.T) {
-	b := "(e=>{e.Users=\"/api/users\",e.Two=\"/a\"})(k),k.Two='/b';get(`${k.Users}/ldap?query=${q}`);get(`${k.Two}/c`);get(`${window.location.origin}/api/list`);get(`${host}/x`)"
-	if got := refs(readScript([]byte(b))); got != "/api/users /a /b /api/users/ldap?query=${q} /b/c /api/list" {
+	b := "(e=>{e.Users=\"/api/users\",e.Two=\"/a\"})(k),k.Two='/b';get(`${k.Users}/ldap?query=${q}`);get(`${k.Two}/c`);get(`${window.location.origin}/api/list`);get(`${host}/x`);get(`${host}${base}/y?q=${z}`);get(`${name}.js`);get(`${a}-b/c`)"
+	if got := refs(readScript([]byte(b))); got != "/api/users /a /b /api/users/ldap?query=${q} /b/c /api/list /x /y?q=${z}" {
 		t.Errorf("%s", got)
 	}
 }

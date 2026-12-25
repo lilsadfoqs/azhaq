@@ -149,12 +149,17 @@ func readScript(b []byte) (leads []Lead) {
 		if strings.ContainsRune(s, '\\') {
 			continue
 		}
-		if m := reLeading.FindStringSubmatch(s); m != nil {
+		// What comes first may be a host that is set elsewhere, or nothing. So
+		// a path after a name without a value is read as it stands, as it is
+		// after a plus.
+		for m := reLeading.FindStringSubmatch(s); m != nil; m = reLeading.FindStringSubmatch(s) {
 			v := named.at(m[1], i, 3)
-			if v == "" && m[1] != "origin" {
-				continue
+			if s = strings.TrimSuffix(v, "/") + s[len(m[0]):]; v != "" {
+				break
 			}
-			s = strings.TrimSuffix(v, "/") + s[len(m[0]):]
+			if !strings.HasPrefix(s, "/") && !strings.HasPrefix(s, "${") {
+				s = ""
+			}
 		}
 		if reMIME.MatchString(s) || strings.Contains(s, "//") && !strings.Contains(s, "://") {
 			continue
