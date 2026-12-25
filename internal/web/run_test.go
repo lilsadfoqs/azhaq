@@ -249,9 +249,27 @@ func TestReadScriptMissesNoString(t *testing.T) {
 
 func TestReadScriptFillsNamesIn(t *testing.T) {
 	b := "(e=>{e.Users=\"/api/users\",e.Two=\"/a\"})(k),k.Two='/b';get(`${k.Users}/ldap?query=${q}`);get(`${k.Two}/c`);get(`${window.location.origin}/api/list`);get(`${host}/x`)"
-	if got := refs(readScript([]byte(b))); got != "/api/users /a /b /api/users/ldap?query=${q} /api/list" {
+	if got := refs(readScript([]byte(b))); got != "/api/users /a /b /api/users/ldap?query=${q} /b/c /api/list" {
 		t.Errorf("%s", got)
 	}
+}
+
+// An address may be put together from what a class was given at its start and
+// what each of its methods adds. Two classes use one name for two paths.
+func TestReadScriptPutsAddressesTogether(t *testing.T) {
+	b := "class A{hostServer=env.hostServer;host=this.hostServer+\"/rest/admin\";v(){return this.http.get(this.host+\"/version\")}}" +
+		"class B{host=this.hostServer+\"/rest/basket\";find(e){return this.http.get(`${this.host}/${e}`)}out(e,t){return this.http.post(this.host + '/' + e + \"/order\"+t)}}" +
+		"class C{base='/api';users=this.base+'/users';one(e){return get(this.users+\"/find?name=\"+e)}}get(other+\"/alone\")"
+	got := strings.Fields(refs(readScript([]byte(b))))
+	for _, w := range []string{"/rest/admin/version", "/rest/basket/${e}", "/rest/basket/${e}/order", "/api/users", "/api/users/find?name=${e}", "/alone"} {
+		if !slices.Contains(got, w) {
+			t.Errorf("no %s in %v", w, got)
+		}
+	}
+	if slices.Contains(got, "/rest/admin/${e}") || slices.Contains(got, "/rest/basket/version") {
+		t.Errorf("the path of another class: %v", got)
+	}
+	t.Log(got)
 }
 
 func TestMentions(t *testing.T) {
@@ -1417,5 +1435,14 @@ func TestStopsWhenNothingPays(t *testing.T) {
 	_, rules := reads(t, &Run{Full: time.Second, Guesses: map[string][]string{"word": words}}, s)
 	if took := time.Since(begin); rules["word"].Left > 0 || rules["link"].Left == 0 || took > 15*time.Second {
 		t.Errorf("%s %+v", took, rules)
+	}
+}
+
+func BenchmarkReadScript(b *testing.B) {
+	one := `class A{host=this.base+"/rest/admin";v(e){return this.http.get(this.host+"/version/"+e+"/x")}};t("some words here","a",'b',"c/d");`
+	js := []byte(strings.Repeat(one, 20000))
+	b.SetBytes(int64(len(js)))
+	for b.Loop() {
+		readScript(js)
 	}
 }

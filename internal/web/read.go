@@ -38,7 +38,9 @@ var (
 	rePath    = regexp.MustCompile(`^(?:\.{0,2}/)?[\w~%@:.{}$*-]+(?:/[\w~%@:.,;{}$*+!=-]*)+(?:\?[^\s]*)?$`)
 	reMIME    = regexp.MustCompile(`^(?:application|audio|font|image|message|model|multipart|text|video)/[\w.+*-]+$`)
 	reHole    = regexp.MustCompile(`\$?\{[^}/]*\}|/:\w+|\*`)
-	reConst   = regexp.MustCompile("\\b(\\w+)\\s*[:=]\\s*[\"'`](/[\\w./~-]*|https?://[\\w.:/~-]+)[\"'`]")
+	reConst   = regexp.MustCompile("([\\w$]+)\\s*[:=]\\s*(?:(?:[\\w$]+\\.)*([\\w$]+)\\s*\\+\\s*)?[\"'`](?:\\$\\{(?:[\\w$]+\\.)*([\\w$]+)\\})?(/[\\w./~-]*|https?://[\\w.:/~-]+)[\"'`]")
+	reBefore  = regexp.MustCompile(`(?:[\w$]+\.)*([\w$]+)\s*\+\s*$`)
+	reAfter   = regexp.MustCompile("^[\"'`]?\\s*\\+\\s*(?:((?:[\\w$]+\\.)*[\\w$]+)|[\"'`]([\\w./~%?&=:@-]*)[\"'`])")
 	reLeading = regexp.MustCompile(`^\$\{(?:[\w$]+\.)*([\w$]+)\}`)
 	reYAML    = regexp.MustCompile(`(?m)^(?:openapi|swagger):\s*["']?\d`)
 	reSession = regexp.MustCompile(`(?i);[\w-]*(?:sess|sid)[\w-]*=[^/;?#"']*`) // /a;jsessionid=5F2C is /a
@@ -133,14 +135,7 @@ func read(a *Answer) (leads []Lead, title string) {
 // each is taken as an opening one: the text between two strings is no address.
 func readScript(b []byte) (leads []Lead) {
 	const longest = 300
-	named := map[string]string{} // the paths a script gives a name, "" when a name has two
-	for _, m := range reConst.FindAllSubmatch(b, -1) {
-		k, v := string(m[1]), string(m[2])
-		if old, ok := named[k]; ok && old != v {
-			v = ""
-		}
-		named[k] = v
-	}
+	named := constants(b)
 	for i, q := range b {
 		if q != '"' && q != '\'' && q != '`' {
 			continue
@@ -155,7 +150,7 @@ func readScript(b []byte) (leads []Lead) {
 			continue
 		}
 		if m := reLeading.FindStringSubmatch(s); m != nil {
-			v := named[m[1]]
+			v := named.at(m[1], i, 3)
 			if v == "" && m[1] != "origin" {
 				continue
 			}
@@ -164,11 +159,93 @@ func readScript(b []byte) (leads []Lead) {
 		if reMIME.MatchString(s) || strings.Contains(s, "//") && !strings.Contains(s, "://") {
 			continue
 		}
-		if strings.HasPrefix(s, "/") && len(s) > 1 && s[1] != '/' || rePage.MatchString(s) || rePath.MatchString(s) {
+		is := func(s string) bool {
+			return strings.HasPrefix(s, "/") && len(s) > 1 && s[1] != '/' || rePage.MatchString(s) || rePath.MatchString(s)
+		}
+		alone := is(s)
+		if alone {
 			leads = append(leads, Lead{Ref: s, Rule: "script"})
+		}
+		if whole := named.sum(b, i, i+1+n, s); whole != s && (alone || strings.HasPrefix(whole, "/") || strings.HasPrefix(whole, "http")) && is(whole) {
+			leads = append(leads, Lead{Ref: whole, Rule: "script"})
 		}
 	}
 	return leads
+}
+
+// constants are the paths that a script gives a name: k = "/a", k: "/a",
+// k = this.base + "/a". Two parts of a script may use one name for two paths.
+type constants_ map[string][]constant
+
+type constant struct {
+	at      int
+	base, v string
+}
+
+func constants(b []byte) constants_ {
+	out := constants_{}
+	for _, m := range reConst.FindAllSubmatchIndex(b, -1) {
+		c := constant{at: m[0], v: string(b[m[8]:m[9]])}
+		for _, i := range []int{4, 6} { // before a plus, or in the braces of a template
+			if m[i] >= 0 {
+				c.base = string(b[m[i]:m[i+1]])
+			}
+		}
+		k := string(b[m[2]:m[3]])
+		out[k] = append(out[k], c)
+	}
+	return out
+}
+
+// at is what a name stands for at some place: what it was given last before
+// that, or the only path it is ever given.
+func (c constants_) at(name string, i, deep int) string {
+	all := c[name]
+	n := sort.Search(len(all), func(k int) bool { return all[k].at >= i })
+	switch {
+	case deep == 0 || len(all) == 0:
+		return ""
+	case n > 0:
+		n--
+	case len(all) > 1:
+		return ""
+	}
+	d := all[n]
+	if d.base == "" || d.base == name {
+		return d.v
+	}
+	return strings.TrimSuffix(c.at(d.base, d.at, deep-1), "/") + d.v
+}
+
+// sum is the address that a string is a part of: base + "/a/" + id + "/b". What
+// is not known is left open, as in a template.
+func (c constants_) sum(b []byte, from, to int, s string) string {
+	if before := bytes.TrimRight(b[max(0, from-80):from], " \n\t"); strings.HasPrefix(s, "/") && bytes.HasSuffix(before, []byte("+")) {
+		if m := reBefore.FindSubmatch(before); m != nil {
+			if v := c.at(string(m[1]), from, 3); v != "" {
+				s = strings.TrimSuffix(v, "/") + s
+			}
+		}
+	}
+	for range 6 {
+		if !bytes.HasPrefix(bytes.TrimLeft(b[to:min(len(b), to+20)], "\"'` \n\t"), []byte("+")) {
+			break
+		}
+		m := reAfter.FindSubmatch(b[to:min(len(b), to+200)])
+		if m == nil {
+			break
+		}
+		switch {
+		case len(m[2]) > 0 || len(m[1]) == 0:
+			s += string(m[2])
+		case strings.HasSuffix(s, "/") || strings.HasSuffix(s, "="):
+			s += "${" + string(m[1]) + "}"
+		default:
+			return s
+		}
+		to += len(m[0])
+	}
+	return s
 }
 
 // mentions reads the paths that plain words name, as a manual does. A name
