@@ -549,7 +549,7 @@ def count(panel_, facts, verified, name):
             elif j.get("kind") == "param" and j.get("url"):
                 taken.setdefault(web.of_url(j["url"]).partition("?")[0], "azhaq has only parameters of it, by " + str(j.get("rule")))
     known = {**taken, **{web.of_url("http://" + a): "azhaq left it, to keep the session" for a in run.get("not_asked_to_keep_the_session") or []}, **known}
-    spec_ = [w for k, w in known.items() if k.partition("/")[2] == (APPS.get(name.removeprefix("roles-")) or {}).get("spec")]
+    spec_ = [w for k, w in known.items() if k and k.partition("/")[2] == (APPS.get(name.removeprefix("roles-")) or {}).get("spec")]
     whose = lambda a: "+".join(sorted(t for t, x in p["tools"].items() if a in x))  # noqa: E731
     signs = collections.Counter("told %s, is %s: %s" % (x, is_[a][w], (by_.get(a) or {}).get(w)) for a, (_, t, _) in mine.items() for w, x in t.items() if is_[a][w] and is_[a][w] != x)
     unseen = collections.Counter(looks(ref[f], known) + "; from " + whose(ref[f]) + "; " + str((by_.get(ref[f]) or {}).get("beside")) for f in missing if f[0] not in compared)

@@ -33,6 +33,7 @@ import web  # noqa: E402
 
 PAGES = 40  # a choice: the tools need up to a minute for each
 VALUES = ("zqkwvtrb", "1", "'")
+STEADY = 12  # the same on a page that changes by itself, told by its words, a choice
 TURNS = 6  # of a name among made-up ones, a choice: by chance one page of two kinds passes once in 2,000
 
 
@@ -92,6 +93,9 @@ def listens(ask, method, url, name, how=None):
     order, and has to tell the two apart each time."""
     how = [] if how is None else how
     first = hears(ask, method, url, name, how)
+    if first is False and any(x.startswith("changes by itself") for x in how):
+        first = steadily(ask, method, url, name, how)
+        return first
     if not first:
         return first
     value, got = how.pop(), {True: [], False: []}
@@ -111,6 +115,32 @@ def listens(ask, method, url, name, how=None):
     if not ok:
         how.append("by chance, " + how[-1])
     return ok
+
+
+def steadily(ask, method, url, name, how):
+    """Where a page changes by itself, a small difference is lost in that. Asked
+    again and again, in any order, a word that the name brings is there each
+    time and never without it; or one that it takes away. By chance one of 300
+    words that come and go does so once in 14,000 names."""
+    for value in VALUES[:2]:
+        got = {True: [], False: []}
+        for real in random.sample([True] * STEADY + [False] * STEADY, 2 * STEADY):
+            n = name if real else like_name(name)
+            r = ask.send(method, url, [(n, value)])
+            if r is None:
+                return None
+            got[real].append(look(r, n, name))
+            if len(got[True]) > 2 < len(got[False]) and not sets_apart(got):
+                break
+        else:
+            how.append("%s: steady words" % ("a word" if len(value) > 4 else "a number"))
+            return True
+    return False
+
+
+def sets_apart(got):
+    a, b = ([frozenset([x[:2]]) | x[3] for x in got[k]] for k in (True, False))
+    return bool(frozenset.intersection(*a) - frozenset.union(*b) or frozenset.intersection(*b) - frozenset.union(*a))
 
 
 def hears(ask, method, url, name, how=None):

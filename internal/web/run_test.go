@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -1945,5 +1946,118 @@ func TestWordsBeforeListening(t *testing.T) {
 	}
 	if n := strings.Count(b.String(), "/orders\""); n != 3 {
 		t.Errorf("%d of 3, %+v", n, rules)
+	}
+}
+
+// In the directories of a server any name gets a page. In some the first few
+// asks get another answer than all that follow. The page has other words each
+// time.
+func TestAnyNameGetsAPage(t *testing.T) {
+	var mu sync.Mutex
+	asks := map[string]int{}
+	some := make([]string, 14)
+	for i := range some {
+		some[i] = letters(6)
+	}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		p := q.URL.Path
+		dir, name := path.Split(p)
+		mu.Lock()
+		asks[dir]++
+		n := asks[dir]
+		mu.Unlock()
+		switch {
+		case p == "/":
+			for i := range 20 {
+				fmt.Fprintf(w, `<a href="/late%c/index">l</a> <a href="/word%c/index">w</a> `, 'a'+i, 'a'+i)
+			}
+		case strings.HasPrefix(p, "/late") && name == "index", strings.HasPrefix(p, "/word") && name == "index":
+			fmt.Fprint(w, "this is where it all begins, for ", dir)
+		case strings.HasPrefix(p, "/late") && n < 12:
+			w.WriteHeader(http.StatusNotFound)
+		case dir != "/" && (strings.HasPrefix(p, "/late") || strings.HasPrefix(p, "/word")):
+			fmt.Fprint(w, "welcome to our site, have a look around, there is much to see and more to come every day of the week")
+			for _, x := range some {
+				if rand.IntN(4) == 0 {
+					fmt.Fprint(w, " ", x)
+				}
+			}
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	paths, _ := reads(t, &Run{Guesses: map[string][]string{"word": madeUpNames(300)}}, s)
+	there, late, word := 0, 0, 0
+	for _, p := range paths {
+		switch {
+		case strings.HasSuffix(p, "/index"):
+			there++
+		case strings.HasPrefix(p, "/late") && len(p) > 7:
+			late++
+		case strings.HasPrefix(p, "/word") && len(p) > 7:
+			word++
+		}
+	}
+	t.Logf("%d of 40 pages; false: %d where the first asks got another answer, %d where words change", there, late, word)
+	if there != 40 || late > 10 || word > 10 {
+		t.Error("too many false pages, or some that are there were not found")
+	}
+}
+
+// A hundred pages take some of fifty names, a few of which most pages take, as
+// the pages of one application do. Every other page has other words each time.
+func TestListenToWhatManyPagesTake(t *testing.T) {
+	names := madeUpNames(8000)
+	share := map[string]float64{}
+	for i := range 50 {
+		share[names[150*i+70]] = 0.9 / float64(i+1)
+	}
+	takes := func(page, name string) bool {
+		h := sha256.Sum256([]byte(page + " " + name))
+		return float64(h[0])/256 < share[name]
+	}
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked.Add(1)
+		p := q.URL.Path
+		if p == "/" {
+			for i := range 100 {
+				fmt.Fprintf(w, `<a href="/shop%c%c">s</a> `, 'a'+i/10, 'a'+i%10)
+			}
+			return
+		}
+		if !strings.HasPrefix(p, "/shop") {
+			http.NotFound(w, q)
+			return
+		}
+		fmt.Fprint(w, "words of ", p[5:], " and so on ", strings.Repeat(p[5:]+p[5:], 3))
+		for n := range q.URL.Query() {
+			if takes(p, n) {
+				fmt.Fprint(w, " part", n, " is what it brings here every time")
+			}
+		}
+		if p[6]%2 == 0 {
+			fmt.Fprint(w, " ", letters(6))
+		}
+	}))
+	defer s.Close()
+	all := 0
+	for i := range 100 {
+		for n := range share {
+			if takes(fmt.Sprintf("/shop%c%c", 'a'+i/10, 'a'+i%10), n) {
+				all++
+			}
+		}
+	}
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: names, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	rules := r.Do(context.Background(), u)
+	n := strings.Count(b.String(), `"kind":"param"`)
+	each := float64(r.Listening["halves"]+r.Listening["one name"]) / float64(n)
+	t.Logf("%d of %d heard, %d asked, %.1f for each that was heard, %v", n, all, asked.Load(), each, r.Listening)
+	if n < all*95/100 || n > all+5 || each > 20 { // it was 23 when the names that many take went with all others
+		t.Errorf("%+v", rules)
 	}
 }

@@ -2,11 +2,13 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	_ "embed"
 	"fmt"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"net/url"
 	"regexp"
@@ -34,6 +36,8 @@ const (
 	together = 250 // names in one ask, a choice: some 4 kB of address
 	fewest   = 8
 	turns    = 9  // of a name and of made-up ones on a page that changes, a choice: by chance one page of two kinds passes once in 260,000
+	often    = 3  // pages that take a name: from then on it is no name of thousands that may fit by chance
+	fewer    = 4  // and has so many turns. Choices
 	alike    = 5  // addresses with one page that are listened to at once: an error may hide what is behind it
 	silent   = 25 // and after those, how many may be silent in a row before the rest is left. Both are choices
 )
@@ -270,6 +274,16 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 	for _, n := range at.takes { // a name that is known would be found in every ask it is part of
 		seen[n] = true
 	}
+	if !at.asked {
+		at.asked = true
+		r.askedOf++
+	}
+	share := [2]map[string]float64{{}, {}} // of the pages that were asked, those that take a name, for each value
+	for i, taken := range r.taken {
+		for n, pages := range taken {
+			share[i][n] = float64(pages) / float64(r.askedOf+1)
+		}
+	}
 	r.mu.Unlock()
 	for _, n := range ask {
 		if !seen[n] && !(r.Keep && reEnds.MatchString(n)) {
@@ -291,7 +305,7 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 		}
 	}()
 	bare := r.send(ctx, &hearing{method: method, u: u}, nil, word)
-	for _, value := range []func(string) string{word, one} {
+	for nth, value := range []func(string) string{word, one} {
 		h := &hearing{method: method, u: u, size: together, still: true, bare: bare.Body}
 		var a, b, c sent
 		fits := 0 // names that get the status one does
@@ -309,12 +323,16 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 			if bare.Status/100 == 2 && plain.Status/100 > 2 && plain.Status < 500 {
 				h.echo = plain.shown()
 				h.learn(plain)
-				if !known {
-					r.singly(h, at, names)
-					return paid
+				rest := names[:0:0]
+				for _, n := range names { // those that other pages take do not say what the rest is worth
+					if known || share[0][n]+share[1][n] > 0 {
+						paid = ctx.Err() == nil && r.single(ctx, h, at, n, known) || paid
+					} else {
+						rest = append(rest, n)
+					}
 				}
-				for _, n := range names {
-					paid = ctx.Err() == nil && r.single(ctx, h, at, n) || paid
+				if !known {
+					r.singly(h, at, rest)
 				}
 				return paid
 			}
@@ -375,17 +393,34 @@ func (r *Run) listen(ctx context.Context, at *hearer, ask []string, known bool) 
 			if n := some[0]; !found[n] {
 				if what = "one name, in vain"; r.sure(ctx, h, n, value(n)) {
 					what, found[n] = "one name", true
-					paid = r.tell(h, at, n, value(n)) || paid
+					paid = r.tell(h, at, n, value(n), known) || paid
 				}
 				r.took(ctx, what, &since)
 			}
 		}
 		names = slices.DeleteFunc(names, func(n string) bool { return found[n] })
-		for i := 0; i < len(names); i += h.size {
-			halve(names[i:min(i+h.size, len(names))], "the list")
+		for _, some := range groups(names, share[nth], h.size) {
+			halve(some, "the list")
 		}
 	}
 	return paid
+}
+
+// groups puts names in groups to be asked at once. A name that many pages
+// take is likely found again, and each find costs a halving: so a group ends
+// where half of such groups would hold one that is taken (ln 2 of a name).
+func groups(names []string, share map[string]float64, size int) (out [][]string) {
+	names = slices.Clone(names)
+	slices.SortStableFunc(names, func(a, b string) int { return cmp.Compare(share[b], share[a]) })
+	for from := 0; from < len(names); {
+		to, sum := from+1, share[names[from]]
+		for to < len(names) && to-from < size && sum+share[names[to]] <= math.Ln2 {
+			sum += share[names[to]]
+			to++
+		}
+		out, from = append(out, names[from:to]), to
+	}
+	return out
 }
 
 // took adds the requests an ask made since then to what they were for.
@@ -449,8 +484,10 @@ func (r *Run) denies(ctx context.Context, no sent, at *hearer, names []string, m
 }
 
 // tell gives the address as it was asked: a page may take a name only beside
-// the ones it had (?page=list).
-func (r *Run) tell(h *hearing, at *hearer, name, v string) bool {
+// the ones it had (?page=list). A name that was known before, from a link or
+// another page, pays only where such names are asked for: that all pages take
+// it does not make the whole list worth asking.
+func (r *Run) tell(h *hearing, at *hearer, name, v string, known bool) bool {
 	check := "curl -sk '" + strings.ReplaceAll(h.u.String(), "'", "%27") + "'"
 	if h.method == "GET" {
 		check += " -G"
@@ -460,6 +497,15 @@ func (r *Run) tell(h *hearing, at *hearer, name, v string) bool {
 	defer r.mu.Unlock()
 	at.takes = append(at.takes, name)
 	r.found = time.Now()
+	i := 0
+	if v == one(name) {
+		i = 1
+	}
+	if r.taken[i] == nil {
+		r.taken[i] = map[string]int{}
+	}
+	r.taken[i][name]++
+	paid = paid && (known || !r.heard[name])
 	r.knows(name)
 	return paid
 }
@@ -473,6 +519,7 @@ type hearer struct {
 	took   float64  // seconds the page took to answer
 	given  int      // of heardAt, those that it was asked for
 	full   bool     // and all of Names
+	asked  bool
 	queued bool
 }
 
@@ -553,7 +600,7 @@ func (r *Run) singly(h *hearing, at *hearer, names []string) {
 	r.cond.Broadcast()
 }
 
-func (r *Run) single(ctx context.Context, h *hearing, at *hearer, name string) bool {
+func (r *Run) single(ctx context.Context, h *hearing, at *hearer, name string, known bool) bool {
 	v := word(name)
 	x := r.send(ctx, h, []string{name}, func(string) string { return v })
 	if x.Status == 0 {
@@ -562,7 +609,7 @@ func (r *Run) single(ctx context.Context, h *hearing, at *hearer, name string) b
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.heard(x) && r.sure(ctx, h, name, v) && r.tell(h, at, name, v)
+	return h.heard(x) && r.sure(ctx, h, name, v) && r.tell(h, at, name, v, known)
 }
 
 // sure wants the same from a name three times, each time after a made-up one
@@ -571,6 +618,12 @@ func (r *Run) single(ctx context.Context, h *hearing, at *hearer, name string) b
 // got for the first time counts when another gets it too.
 func (r *Run) sure(ctx context.Context, h *hearing, name, v string) bool {
 	same := func(string) string { return v }
+	rounds, times := 3, turns
+	r.mu.Lock()
+	if r.taken[0][name]+r.taken[1][name] >= often {
+		rounds, times = 2, fewer
+	}
+	r.mu.Unlock()
 	fake := func() sent { return r.send(ctx, h, []string{likeName(name)}, same) }
 	is := map[int][]sent{}
 	for range 5 {
@@ -595,8 +648,8 @@ func (r *Run) sure(ctx context.Context, h *hearing, name, v string) bool {
 				return false
 			}
 		}
-		if len(is[x.Status]) == 3 {
-			return h.still || r.certain(ctx, h, name, v)
+		if len(is[x.Status]) == rounds {
+			return h.still || r.certain(ctx, h, name, v, times)
 		}
 	}
 	return false
@@ -605,7 +658,7 @@ func (r *Run) sure(ctx context.Context, h *hearing, name, v string) bool {
 // certain asks for a name and for made-up ones in any order, on a page that
 // changes by itself: of thousands of names some fit by chance. A made-up one
 // that is heard teaches how much the page changes, and all begins again.
-func (r *Run) certain(ctx context.Context, h *hearing, name, v string) bool {
+func (r *Run) certain(ctx context.Context, h *hearing, name, v string, turns int) bool {
 	same := func(string) string { return v }
 	for range 3 {
 		clear := true

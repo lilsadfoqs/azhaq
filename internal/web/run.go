@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"hash/maphash"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"net/url"
@@ -109,6 +110,10 @@ const (
 	// An address that has a name in it more often than this leads to itself: a
 	// page there writes links that make it longer. A choice.
 	again = 2
+	// Where each answer is another one, a page and made-up names are asked for
+	// so many times more, twice where the page did not change. Choices: of 200 words that come and go, one stands
+	// apart by chance on one page in some 2,600.
+	tells = 8
 	// So many times in a row words of a page that look like an address are
 	// followed to a page with more of them. A choice.
 	mentioned = 2
@@ -238,6 +243,8 @@ type Run struct {
 	strict   int               // of those, pages that refuse unknown names
 	heard    map[string]bool   // names that some page took, or that a link or a form has
 	heardAt  []string          // the same, the first first
+	taken    [2]map[string]int // how many pages take a name, with a word and with a number
+	askedOf  int               // pages that were asked for names
 	hearers  []*hearer         // pages that may take them
 	listed   map[string]bool   // Names
 	called   int               // how many names there were when all pages were queued for them
@@ -272,9 +279,17 @@ type reading struct{ times, depth int }
 
 type sibling struct {
 	once  sync.Once
+	mu    sync.Mutex // of a, b and drift
 	a, b  *Answer
-	mu    sync.Mutex // of drift
 	drift int
+	check sync.Mutex // held while they are asked for again
+	apart int        // answers that were found to stand apart from them
+}
+
+func (s *sibling) two() (a, b *Answer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.a, s.b
 }
 
 // like: an answer is no other than what the two made-up names got.
@@ -320,6 +335,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 	}
 	r.known, r.faces, r.heard, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
 	r.heardAt, r.hearers, r.called = nil, nil, 0
+	r.taken, r.askedOf = [2]map[string]int{}, 0
 	r.there, r.told = map[string]bool{}, map[string][]Fact{}
 	if r.places == nil {
 		r.places, r.alike = map[string]*url.URL{}, map[string]int{}
@@ -491,7 +507,7 @@ func (r *Run) lull(ctx context.Context) {
 // namesTake is how long the names left at the root take, all threads together,
 // and how long with the words in the directories. They are what every tool asks
 // first, and listening is what may be too much for a target. So they go first
-// when that is less than Full.
+// when that is less than Full, or twice that with the directories: a choice.
 func (r *Run) namesTake() (root, near time.Duration) {
 	n, more, asked, spent := 0, 0, 1.0, max(r.first.a.took, r.first.b.took).Seconds()
 	for _, g := range r.order {
@@ -629,7 +645,7 @@ func (r *Run) best() (g *group) {
 			}
 			r.stale = min(len(r.order), 1000)
 			root, near := r.namesTake()
-			r.soon, r.near = root < r.Full, near < r.Full
+			r.soon, r.near = root < r.Full, near < 2*r.Full
 			if spent := time.Since(r.begin); spent > r.Full {
 				r.floor = spent.Seconds() / minute / float64(r.made.Load()+1)
 			}
@@ -848,7 +864,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	case "listen more":
 		return r.listen(ctx, q.who, r.More, false)
 	case "listen singly":
-		return r.single(ctx, q.h, q.who, q.name)
+		return r.single(ctx, q.h, q.who, q.name, false)
 	case "probe", "probe called":
 		return r.probe(ctx, q.u, q.probe, q.rule != "probe")
 	}
@@ -1283,7 +1299,10 @@ func (r *Run) keep(key string, s *sibling) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.kept = append(r.kept, key)
-	hold := func(s *sibling) int { return len(s.a.words()) + len(s.b.words()) + 100 }
+	hold := func(s *sibling) int {
+		a, b := s.two()
+		return len(a.words()) + len(b.words()) + 100
+	}
 	r.words += hold(s)
 	for r.words > wordsKept && len(r.kept) > 1 {
 		if old := r.beside[r.kept[0]]; old != nil && old != s {
@@ -1313,33 +1332,87 @@ func (r *Run) same(ctx context.Context, a *Answer, key string, made func() *Answ
 		s.b.slim()
 		r.keep(key, s)
 	})
+	for {
+		was, _ := s.two()
+		if r.asMadeUp(ctx, a, s, made) {
+			return true
+		}
+		if !r.renew(s, was, made) {
+			return false
+		}
+	}
+}
+
+// renew: what the made-up names got may have been an exception, and then all
+// there is would stand apart from it. So two more are asked at the first
+// address that does, at the second, the fourth and so on; the others wait for
+// that. It says whether they get something else now.
+func (r *Run) renew(s *sibling, was *Answer, made func() *Answer) bool {
+	s.check.Lock()
+	defer s.check.Unlock()
+	if now, _ := s.two(); now != was {
+		return true
+	}
+	if s.apart++; s.apart&(s.apart-1) != 0 {
+		return false
+	}
+	x, y := made(), made()
+	if refuses(x) || x.Status != y.Status || x.goes() != y.goes() || x.Status == was.Status && x.goes() == was.goes() {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.a, s.b, s.drift = x, y, apart(x, y)
+	s.a.slim()
+	s.b.slim()
+	return true
+}
+
+// asMadeUp: an answer is what made-up names get.
+func (r *Run) asMadeUp(ctx context.Context, a *Answer, s *sibling, made func() *Answer) bool {
 	if s.like(a) {
 		return true
 	}
-	if a.Status != s.a.Status || a.goes() != s.a.goes() || a.bin || s.a.bin {
+	one, two := s.two()
+	if a.Status != one.Status || a.goes() != one.goes() || a.bin || one.bin {
 		return false
 	}
 	// A number that is new in each answer is at times a word. What sets a page
 	// apart is there when it is asked for again.
 	again := r.Client.Get(ctx, a.URL)
-	if steady(a, again, s.a, s.b) == 0 {
+	if steady(a, again, one, two) == 0 {
 		return true
 	}
-	// Two made-up names may have got the same by chance where each answer is
-	// another one. So a page that is not itself when asked again is held
-	// against more of them (a choice).
-	s.mu.Lock()
-	changes := !a.like(again, s.drift)
-	s.mu.Unlock()
-	for i := 0; changes && i < 4; i++ {
-		x := made()
-		if x.Status != s.a.Status || x.bin {
+	// Where each answer is another one, words stand apart by chance. Each time
+	// the page and a made-up name are asked again, some of these fall away.
+	times := tells
+	if a.sum == again.sum || apart(a, again) == 0 {
+		if times = 2; one.sum == two.sum || apart(one, two) == 0 {
+			return false
+		}
+	}
+	names := strings.ToLower(a.URL.Path)
+	both := func(a, b, not, nor *Answer) map[string]bool {
+		out := map[string]bool{}
+		for w := range a.words() {
+			if b.words()[w] && !not.words()[w] && !nor.words()[w] && !strings.Contains(names, w) {
+				out[w] = true
+			}
+		}
+		return out
+	}
+	own, lacks := both(a, again, one, two), both(one, two, a, again)
+	for i := 0; i < times && ctx.Err() == nil; i++ {
+		x, y := made(), r.Client.Get(ctx, a.URL)
+		if x.Status != one.Status || x.bin || y.Status != a.Status {
 			continue
 		}
 		s.mu.Lock()
-		s.drift = max(s.drift, apart(x, s.a), apart(x, s.b))
+		s.drift = max(s.drift, apart(x, one), apart(x, two))
 		s.mu.Unlock()
-		if s.like(a) || steady(a, again, x, s.a) == 0 || steady(a, again, x, s.b) == 0 {
+		maps.DeleteFunc(own, func(w string, _ bool) bool { return x.words()[w] || !y.words()[w] })
+		maps.DeleteFunc(lacks, func(w string, _ bool) bool { return !x.words()[w] || y.words()[w] })
+		if len(own)+len(lacks) == 0 || s.like(a) {
 			return true
 		}
 	}
