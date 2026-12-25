@@ -49,6 +49,7 @@ type hearing struct {
 	size   int             // names it takes at once
 	bare   []byte          // the page without a question
 	echo   bool            // it repeats the values of names it does not know
+	known  bool            // asked only for names that other pages took
 }
 
 // sent keeps an answer with the words of the question: of the names, and of
@@ -258,7 +259,7 @@ func word(n string) string { return letters(7) }
 // listen finds the names a page answers to: many at once, then the half that
 // made a difference, and in the end each by itself, twice, beside a made-up
 // name of the same length with the same value.
-func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []string) (paid bool) {
+func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []string, known bool) (paid bool) {
 	names, seen := make([]string, 0, len(ask)), map[string]bool{}
 	for _, n := range ask {
 		if !seen[n] && !(r.Keep && reEnds.MatchString(n)) {
@@ -277,7 +278,7 @@ func (r *Run) listen(ctx context.Context, u *url.URL, method string, ask []strin
 	}()
 	bare := r.send(ctx, &hearing{method: method, u: u}, nil, word)
 	for _, value := range []func(string) string{word, one} {
-		h := &hearing{method: method, u: u, size: together, still: true, bare: bare.Body}
+		h := &hearing{method: method, u: u, size: together, still: true, bare: bare.Body, known: known}
 		var a, b, c sent
 		fits := 0 // names that get the status one does
 		for h.echo = true; ; {
@@ -393,7 +394,7 @@ func (r *Run) denies(ctx context.Context, no sent, u *url.URL, names []string, m
 			r.mu.Unlock()
 			for _, u := range d.pages {
 				if len(d.names) > 0 {
-					r.listen(ctx, u, "POST", d.names)
+					r.listen(ctx, u, "POST", d.names, false)
 				}
 			}
 		}
@@ -412,7 +413,32 @@ func (r *Run) tell(h *hearing, name, v string) bool {
 	if h.method == "GET" {
 		check += " -G"
 	}
-	return r.Sink.Add(h.method+" "+Route(h.u)+" listens "+name, Fact{Kind: "param", URL: h.u.String(), Method: h.method, Params: []string{name}, Rule: "listen", Check: check + " --data-urlencode '" + name + "=" + v + "'"})
+	added := r.Sink.Add(h.method+" "+Route(h.u)+" listens "+name, Fact{Kind: "param", URL: h.u.String(), Method: h.method, Params: []string{name}, Rule: "listen", Check: check + " --data-urlencode '" + name + "=" + v + "'"})
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	first := !r.heard[name]
+	r.heard[name] = true
+	return added && (first || h.known)
+}
+
+// shorten leaves pages that are not worth all the names those that others were
+// heard to take: a few requests a page.
+func (r *Run) shorten() bool {
+	g, n := r.group("listen heard", ""), 0
+	for _, x := range r.order {
+		if x.rule != "listen" && x.rule != "listen alike" || len(x.asks) == 0 {
+			continue
+		}
+		for _, a := range x.asks {
+			a.rule = g.rule
+			g.asks = append(g.asks, a)
+			n++
+		}
+		r.rules[x.rule].Left += len(x.asks)
+		x.asks = nil
+	}
+	r.stale = 0
+	return n > 0
 }
 
 // singly queues the names of a page that refuses whoever asks with a name it

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"hash/maphash"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"net/url"
@@ -72,7 +73,8 @@ var before = map[string]Tally{
 	"copy":               {Asked: 4000, Paid: 1}, // chosen: after the common names
 	"listen":             {Asked: 731, Paid: 70, Sent: 731 * 50},
 	"listen alike":       {Asked: 176, Sent: 176 * 50},
-	"listen singly":      {Asked: 1000, Paid: 1}, // chosen: here an ask is a name
+	"listen heard":       {Asked: 10, Paid: 5, Sent: 100}, // chosen
+	"listen singly":      {Asked: 1000, Paid: 1},          // chosen: here an ask is a name
 	"listen more":        {Asked: 412, Paid: 14, Sent: 412 * 200},
 	"probe":              {Asked: 6000, Paid: 1}, // chosen: after what tells a product
 	"probe called":       {Asked: 1, Paid: 1},    // chosen: at once
@@ -114,6 +116,7 @@ const (
 	// so much of the time is over and some are left, they go before all but
 	// what the pages lead to. Both are choices.
 	tillCommon = 0.4
+	tillHeard  = 0.7 // then the pages left get only the names that others took
 	ahead      = 0.02
 	// How long to wait for a target that stopped answering. A choice.
 	patience = 5 * time.Minute
@@ -133,6 +136,7 @@ type ask struct {
 	rule  string
 	from  string
 	tries int      // times it was put back because the target was unwell
+	weak  bool     // words on a page that look like an address, from where it stands
 	h     *hearing // of a name that is asked by itself
 	took  float64  // to listen: the seconds the page took to answer
 	probe *prints.Probe
@@ -217,6 +221,9 @@ type Run struct {
 	faces    map[[32]byte]int  // pages listened to
 	strict   int               // of those, pages that refuse unknown names
 	forms    map[string]bool   // names seen in links and forms
+	heard    map[string]bool   // names that some page took
+	scored   time.Time         // when all groups were looked at, and how long that took
+	scan     time.Duration
 	there    map[string]bool   // routes that are there
 	told     map[string][]Fact // parameters of routes that may not be
 	start    *url.URL
@@ -267,13 +274,20 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 			r.mu.Unlock()
 		})
 		defer late.Stop()
+		short := time.AfterFunc(time.Duration(tillHeard*float64(time.Until(end))), func() {
+			r.mu.Lock()
+			r.shorten()
+			r.cond.Broadcast()
+			r.mu.Unlock()
+		})
+		defer short.Stop()
 	}
 	r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	if r.first.a.Status == 0 && !r.well(ctx) {
 		r.rest(ctx) // one that answered another role may have died since
 		r.first.a, r.first.b = r.Client.Get(ctx, r.madeUp(&root)), r.Client.Get(ctx, r.madeUp(&root))
 	}
-	r.known, r.faces, r.forms, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]page{}
+	r.known, r.faces, r.forms, r.heard, r.read = map[string]string{}, map[[32]byte]int{}, map[string]bool{}, map[string]bool{}, map[string]page{}
 	r.there, r.told = map[string]bool{}, map[string][]Fact{}
 	if r.places == nil {
 		r.places, r.alike = map[string]*url.URL{}, map[string]int{}
@@ -294,7 +308,7 @@ func (r *Run) Do(ctx context.Context, start ...*url.URL) map[string]Tally {
 			r.push(ask{u: &v, rule: "start"})
 			r.ways.add(nil, &v)
 		}
-		r.dirs(u, true)
+		r.dirs(u, true, false)
 	}
 	r.probes(start)
 	r.mu.Unlock()
@@ -344,7 +358,7 @@ func (r *Run) work(ctx context.Context) {
 					r.cond.Wait()
 					continue
 				}
-				if r.lookAgain() {
+				if r.shorten() || r.lookAgain() {
 					continue
 				}
 				r.over = true
@@ -458,6 +472,9 @@ func (r *Run) score(x *group) float64 {
 	if x.rule == "word" && r.late {
 		s = max(s, ahead)
 	}
+	if x.rule == "listen heard" {
+		s = min(s, ahead/2) // after them
+	}
 	return s
 }
 
@@ -465,7 +482,8 @@ func (r *Run) score(x *group) float64 {
 // looked at now and then, the best of them at every ask.
 func (r *Run) best() (g *group) {
 	for again := false; ; again = true {
-		if r.stale <= 0 || again {
+		if r.stale <= 0 || again || time.Since(r.scored) > max(r.Full/100, 20*r.scan) {
+			begin := time.Now()
 			type scored struct {
 				g *group
 				s float64
@@ -485,6 +503,8 @@ func (r *Run) best() (g *group) {
 			if spent := time.Since(r.begin); spent > r.Full {
 				r.floor = spent.Seconds() / minute / float64(r.sent+1)
 			}
+			r.scored = time.Now()
+			r.scan = r.scored.Sub(begin)
 		}
 		top := -1.0
 		for _, x := range r.hot {
@@ -608,7 +628,7 @@ func (r *Run) push(a ask) bool {
 // dirs queues every directory an address is in and, when the address is
 // real, the guesses in each. A link alone says little: a page shown under a
 // wrong address has links to directories that are not there.
-func (r *Run) dirs(u *url.URL, real bool) {
+func (r *Run) dirs(u *url.URL, real, weak bool) {
 	static := reStatic.MatchString(u.Path)
 	for p := u.Path; p != ""; {
 		p = p[:strings.LastIndexByte(p, '/')+1]
@@ -620,7 +640,7 @@ func (r *Run) dirs(u *url.URL, real bool) {
 		}
 		bare := &url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimSuffix(p, "/")}
 		if p != u.Path {
-			r.push(ask{u: bare, rule: "parent", from: u.String()})
+			r.push(ask{u: bare, rule: "parent", from: u.String(), weak: weak})
 		}
 		p = bare.Path
 	}
@@ -683,9 +703,14 @@ func (r *Run) guess(d *url.URL, static bool) {
 func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 	switch q.rule {
 	case "listen", "listen alike":
-		return r.listen(ctx, q.u, q.name, append(slices.Clone(q.own), r.Names...))
+		return r.listen(ctx, q.u, q.name, append(slices.Clone(q.own), r.Names...), false)
+	case "listen heard":
+		r.mu.Lock()
+		names := append(slices.Sorted(maps.Keys(r.heard)), q.own...)
+		r.mu.Unlock()
+		return len(names) > 0 && r.listen(ctx, q.u, q.name, names, true)
 	case "listen more":
-		return r.listen(ctx, q.u, q.name, r.More)
+		return r.listen(ctx, q.u, q.name, r.More, false)
 	case "listen singly":
 		return r.single(ctx, q.h, q.name)
 	case "probe", "probe called":
@@ -732,7 +757,7 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 		v := *q.u
 		v.Path, v.RawPath = v.Path+"/", ""
 		r.mu.Lock()
-		r.push(ask{u: &v, rule: "parent", from: q.from})
+		r.push(ask{u: &v, rule: "parent", from: q.from, weak: q.weak})
 		r.mu.Unlock()
 	}
 	if a.Status == 0 || guess && !real {
@@ -788,11 +813,11 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 			r.Sink.Add(p.Method+" "+k+" "+p.In+" "+strings.Join(p.Params, ","), p)
 		}
 		delete(r.told, k)
-		r.dirs(a.URL, true)
+		r.dirs(a.URL, true, q.weak)
 		// One that leads to itself with a slash is a directory, whatever the
 		// directory itself answers.
 		if slashed {
-			r.dirs(to, true)
+			r.dirs(to, true, q.weak)
 		}
 	}
 	fresh := false
@@ -827,16 +852,21 @@ func (r *Run) one(ctx context.Context, q ask) (paid bool) {
 			r.Sink.Add(u.Host, Fact{Kind: "host", URL: u.Scheme + "://" + u.Host, Rule: l.Rule, From: f.URL})
 			continue
 		}
+		// Words that lead on from a page that words led to lead ever deeper.
+		weak := l.Rule == "mention" && !strings.HasPrefix(l.Ref, "/")
+		if weak && q.weak {
+			continue
+		}
 		r.ways.add(a.URL, u)
 		r.params(u, l, f.URL)
 		r.plugin(u, f.URL)
 		if s := shape(u); !r.shapes[s] {
 			r.shapes[s], fresh = true, true
 		}
-		if r.push(ask{u: u, rule: l.Rule, from: f.URL}) && q.rule == "second look" {
+		if r.push(ask{u: u, rule: l.Rule, from: f.URL, weak: weak}) && q.rule == "second look" {
 			r.news = true
 		}
-		r.dirs(u, false)
+		r.dirs(u, false, weak)
 	}
 	if guess {
 		return paid

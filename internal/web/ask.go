@@ -282,10 +282,33 @@ func (a *Answer) goes() string {
 	if dir := a.URL.Path[:strings.LastIndexByte(strings.TrimSuffix(a.URL.Path, "/"), '/')+1]; len(dir) > 1 {
 		loc = strings.ReplaceAll(loc, dir, "/")
 	}
-	if n := a.name(); n != "" {
-		loc = strings.ReplaceAll(loc, n, "")
+	// The address of the server itself has names in it too: 127, 8080, http.
+	loc = strings.ReplaceAll(loc, a.URL.Scheme+"://"+a.URL.Host, "")
+	return without(loc, a.name())
+}
+
+// without takes a name out of an address where it stands by itself: a "t" is
+// in most of them.
+func without(s, name string) string {
+	if name == "" {
+		return s
 	}
-	return loc
+	alnum := func(c byte) bool { return c >= '0' && c <= '9' || c|32 >= 'a' && c|32 <= 'z' }
+	var out strings.Builder
+	for {
+		i := strings.Index(s, name)
+		if i < 0 {
+			return out.String() + s
+		}
+		end := i + len(name)
+		if i > 0 && alnum(s[i-1]) || end < len(s) && alnum(s[end]) {
+			out.WriteString(s[:i+1])
+			s = s[i+1:]
+			continue
+		}
+		out.WriteString(s[:i])
+		s = s[end:]
+	}
 }
 
 // apart counts the words that one of two answers has and the other has not.
@@ -304,9 +327,19 @@ func apart(a, b *Answer) (n int) {
 }
 
 // steady counts the words that two answers of one address have and two of
-// others have not, and the other way round.
-func steady(a, again, x, y *Answer) (n int) {
-	names := strings.ToLower(a.URL.Path + " " + x.URL.Path + " " + y.URL.Path)
+// others have not, and the other way round. A page that shows other words each
+// time has some by chance: then other pairs of the four have as many, and it is
+// 0 unless there are three times more (a choice).
+func steady(a, again, x, y *Answer) int {
+	n := pairs(a, again, x, y)
+	if n > 0 && n <= 3*max(pairs(a, x, again, y), pairs(a, y, again, x)) {
+		return 0
+	}
+	return n
+}
+
+func pairs(a, again, x, y *Answer) (n int) {
+	names := strings.ToLower(a.URL.Path + " " + again.URL.Path + " " + x.URL.Path + " " + y.URL.Path)
 	for _, p := range [][4]map[string]bool{{a.words(), again.words(), x.words(), y.words()}, {x.words(), y.words(), a.words(), again.words()}} {
 		for w := range p[0] {
 			if p[1][w] && !p[2][w] && !p[3][w] && !strings.Contains(names, w) {

@@ -1417,12 +1417,12 @@ func TestNumbersAreOneAddress(t *testing.T) {
 func TestStopsWhenNothingPays(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		if q.URL.Path == "/" {
-			for i := range 60000 {
+			for i := range 15000 {
 				fmt.Fprintf(w, `<a href="/%s/%s%d">x</a>`, letters(8), letters(4), i)
 			}
 			return
 		}
-		time.Sleep(time.Millisecond)
+		time.Sleep(4 * time.Millisecond)
 		http.NotFound(w, q)
 	}))
 	defer s.Close()
@@ -1469,4 +1469,109 @@ func TestWhatWasAskedWhenItFell(t *testing.T) {
 	if len(r.Fell) != 1 || !slices.ContainsFunc(r.Fell[0], func(x string) bool { return strings.HasSuffix(x, "/boom") }) || r.Stopped == "" {
 		t.Errorf("%v, stopped %q", r.Fell, r.Stopped)
 	}
+}
+
+// Where an answer sends is read without the name asked for, and a short name
+// is in the address of the server as well.
+func TestGoesWithoutTheName(t *testing.T) {
+	at := func(name, to string) string {
+		u, _ := url.Parse("http://127.0.0.1:8080/board/" + name)
+		return (&Answer{URL: u, Status: 308, Location: to}).goes()
+	}
+	usual := at("abcdefghijkl", "http://127.0.0.1:8080/board/abcdefghijkl/")
+	for _, n := range []string{"t", "tt", "http", "127", "0", "8080", "p", "login"} {
+		if got := at(n, "http://127.0.0.1:8080/board/"+n+"/"); got != usual {
+			t.Errorf("%s: %q, usually %q", n, got, usual)
+		}
+	}
+	if at("login", "http://127.0.0.1:8080/board/start") == usual {
+		t.Error("another place is not told")
+	}
+}
+
+// Any address below /say/ shows a passage of a book, long or short and another
+// one each time, and among its words what looks like a path from there.
+func TestPagesOfOtherWords(t *testing.T) {
+	book, says := make([]string, 200), make([]string, 25)
+	for i := range book {
+		book[i] = letters(6)
+	}
+	for i := range says {
+		for _, k := range rand.Perm(len(book))[:10+rand.IntN(90)] {
+			says[i] += book[k] + " "
+		}
+		says[i] += book[rand.IntN(200)] + "/" + book[rand.IntN(200)]
+	}
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked.Add(1)
+		switch {
+		case q.URL.Path == "/":
+			fmt.Fprint(w, `<a href="/say/hello">say</a> <a href="/real">real</a>`)
+		case q.URL.Path == "/real":
+			fmt.Fprint(w, "a page of its own that is always so")
+		case strings.HasPrefix(q.URL.Path, "/say/"):
+			fmt.Fprint(w, says[rand.IntN(len(says))])
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	paths, rules := reads(t, &Run{Guesses: map[string][]string{"word": {"admin", "test", "lib", "user"}}}, s)
+	if len(paths) > 12 || asked.Load() > 400 || !slices.Contains(paths, "/real") {
+		t.Errorf("%d reported after %d asked, %+v", len(paths), asked.Load(), rules)
+	}
+	t.Logf("%d reported after %d asked", len(paths), asked.Load())
+}
+
+// Forty pages take one name. The first of them get all the names; when these
+// give no other one, the rest get the names that were heard, and it is heard
+// at each.
+func TestListenShort(t *testing.T) {
+	var asked atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		asked.Add(1)
+		if q.URL.Path == "/" {
+			for i := range 40 {
+				fmt.Fprintf(w, `<a href="/shop%c%c">s</a>`, 'a'+i%26, 'a'+i/26)
+			}
+			return
+		}
+		if !strings.HasPrefix(q.URL.Path, "/shop") {
+			http.NotFound(w, q)
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+		fmt.Fprint(w, "<title>", q.URL.Path, "</title> words of ", strings.Repeat(q.URL.Path[5:]+" ", 3))
+		if q.URL.Query().Has("lang") {
+			fmt.Fprint(w, " in another tongue")
+		}
+	}))
+	defer s.Close()
+	names := make([]string, 6000)
+	for i := range names {
+		names[i] = letters(8)
+	}
+	names[70] = "lang"
+	was := minute
+	minute = 0.5
+	defer func() { minute = was }()
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(8, 0, http.Header{}), Sink: NewSink(&b), Threads: 8, Names: names, Full: 300 * time.Millisecond, In: func(x *url.URL) bool { return x.Host == u.Host }}
+	rules := r.Do(context.Background(), u)
+	at := map[string]bool{}
+	for d := json.NewDecoder(&b); ; {
+		var f Fact
+		if d.Decode(&f) != nil {
+			break
+		}
+		if f.Kind == "param" && slices.Equal(f.Params, []string{"lang"}) {
+			at[strings.TrimPrefix(f.URL, s.URL)] = true
+		}
+	}
+	if len(at) < 40 || asked.Load() > 2400 {
+		t.Errorf("heard at %d pages with %d requests, %+v", len(at), asked.Load(), rules)
+	}
+	t.Logf("heard at %d pages with %d requests, %+v", len(at), asked.Load(), rules)
 }

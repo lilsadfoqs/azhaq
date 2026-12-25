@@ -157,8 +157,11 @@ class Asker:
         above = unquote(urlsplit(url).path).rstrip("/").rpartition("/")[0] + "/"
         loc = loc.replace(above, "/") if above != "/" else loc
         # Some servers leave odd characters at the end of a name out: /a! sends to /a.
+        # A name counts where it stands by itself: a "t" or an "80" is in any address.
+        at = urlsplit(url)
+        loc = loc.replace(at.scheme + "://" + at.netloc, "")
         for n in sorted({name, unquote(name), re.sub(r"[^\w.~-]+$", "", unquote(name))} - {""}, key=lambda n: -len(n)):
-            loc = loc.replace(n, "")
+            loc = re.sub(r"(?<![A-Za-z0-9])" + re.escape(n) + r"(?![A-Za-z0-9])", "", loc)
         words = {w.lower() for w in re.findall(r"[A-Za-z]+", body[:1 << 18].decode("latin-1"))}
         return (status, loc, hashlib.sha256(body).hexdigest(), frozenset(words), frozenset(own), urljoin(url, headers.get("Location") or "") if status // 100 == 3 else "")
 
