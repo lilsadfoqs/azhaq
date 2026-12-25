@@ -277,6 +277,20 @@ def once(ask, url):
     return out
 
 
+ENOUGH = 1500  # facts of one tool alone that are judged, a choice: 6,000 took over an hour
+
+
+def some(alone, alike):
+    """Of what one tool alone tells, a part drawn by lot where there is much of
+    it; all that is alike something the others tell stays, or that would seem
+    missing. Gives what to leave out, and (how many were drawn, of how many)."""
+    rest = sorted(x for x in alone if not alike(x))
+    if len(rest) <= ENOUGH:
+        return set(), None
+    drawn = set(random.sample(rest, ENOUGH))
+    return set(rest) - drawn, [ENOUGH, len(rest)]
+
+
 def verify(url, facts, out, panel=None, rate=RATE):
     urls = {}
     if panel:  # what the others found is asked on the same day by the same rules
@@ -295,6 +309,11 @@ def verify(url, facts, out, panel=None, rate=RATE):
                 urls[of_url(j["url"])] = j["url"].split("?")[0]
                 was[of_url(j["url"])] = (j["rule"], j.get("length") or 0, "?" in j["url"])
                 mine.add(of_url(j["url"]))
+    place = lambda r: re.sub(r"\d+", "N", r.rpartition("/")[0])  # noqa: E731
+    near_ = {place(r) for r in theirs} if panel else set()
+    skip, sampled = some(mine - theirs, lambda r: place(r) in near_) if panel else (set(), None)
+    mine -= skip
+    urls = {r: u for r, u in urls.items() if r not in skip}
     ask = Asker(rate)
     # The ruler is checked too: made-up routes go through the same judge, and
     # any that is confirmed means that this site cannot be read this way.
@@ -305,7 +324,7 @@ def verify(url, facts, out, panel=None, rate=RATE):
     left = {r for r in theirs if res[r]["confirmed"]} - {r for r in mine if res[r]["confirmed"]} if panel else set()
     pages = [urls[r] for r in sorted(mine) if res[r]["confirmed"] and res[r]["status"] == 200][:300]
     with open(out, "w") as h:
-        json.dump({"written": written(ask, left, pages, urls, else_, was) if left else {}, "routes": {r: res[r] for r in mine}, "panel": {r: res[r] for r in theirs} if panel else None, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
+        json.dump({"written": written(ask, left, pages, urls, else_, was) if left else {}, "routes": {r: res[r] for r in mine}, "panel": {r: res[r] for r in theirs} if panel else None, "sampled": sampled, "made_up_asked": len(fake), "made_up_confirmed": lies}, h, indent=1)
     print("reported %d, confirmed %d, made-up routes confirmed %d of %d" % (len(mine), sum(res[r]["confirmed"] for r in mine), lies, len(fake)))
 
 
@@ -384,7 +403,7 @@ def count(panel, facts, verified, name):
     run, wrong = lines[-1], collections.Counter()
     for j in lines:
         r = of_url(j["url"]) if j.get("kind") in ("route", "file") else None
-        if r and not v["routes"][r]["confirmed"]:
+        if r in v["routes"] and not v["routes"][r]["confirmed"]:
             size = v["routes"][r]["status"]
             wrong["%s; %s, asked again %s; %s; %s" % (j["rule"], j["status"], "the same" if size == j["status"] else size, v["routes"][r].get("not", ""), form(r))] += 1
     twice = collections.Counter(x["twice"] for x in v["routes"].values() if x.get("twice"))
@@ -396,7 +415,7 @@ def count(panel, facts, verified, name):
         if r in mine:
             first.setdefault(handler(r, seen), j.get("at", 0))
     ref, left, more = handlers(ref, mine, seen)
-    print(json.dumps({"name": name, "died": alive.died(facts), "others": len(ref), "has": len(ref) - len(left), "missing": len(left), "adds": more,
+    print(json.dumps({"name": name, "sampled": v.get("sampled"), "died": alive.died(facts), "others": len(ref), "has": len(ref) - len(left), "missing": len(left), "adds": more,
                       "why": why(left, mine, v["panel"]), "written": v.get("written", {}), "by_tool": {t: len(left & set(x)) for t, x in p["tools"].items()},
                       "others_answers": len({v["panel"][r].get("page") for r in ref}), "adds_answers": len({v["routes"][r].get("page") for r in mine - ref}),
                       "when": when(first, {handler(r, seen) for r in ref}), "wrong": len(v["routes"]) - len(mine), "wrong_why": dict(wrong.most_common(8)), "twice": dict(twice.most_common(12)), "listening": run.get("listening"), "lies": v["made_up_confirmed"] + p.get("made_up_confirmed", 0),

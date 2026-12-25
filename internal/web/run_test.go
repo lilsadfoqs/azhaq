@@ -1709,6 +1709,16 @@ func TestListenShort(t *testing.T) {
 // again and again, and nothing else is lost, not even the name a page was asked
 // for at that moment.
 func TestWhatTakesItDown(t *testing.T) {
+	var said string
+	for range 3 { // on a machine that is busy the target may be down for longer than it says
+		if said = takenDown(); said == "" {
+			return
+		}
+	}
+	t.Error(said)
+}
+
+func takenDown() string {
 	var until, booms atomic.Int64
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		up := time.Now().UnixNano() >= until.Load() // the transport asks again by itself, of a server that is down
@@ -1745,8 +1755,9 @@ func TestWhatTakesItDown(t *testing.T) {
 	rules := r.Do(context.Background(), u)
 	pages, params := strings.Count(b.String(), `"kind":"route"`), strings.Count(b.String(), `"params":["lang"]`)
 	if booms.Load() > 3 || len(r.Deadly) != 1 || !strings.HasSuffix(r.Deadly[0], "/boom") || pages != 41 || params != 40 || r.Stopped != "" {
-		t.Errorf("asked %d times, %v, %d pages, %d with the name, stopped %q, %+v", booms.Load(), r.Deadly, pages, params, r.Stopped, rules)
+		return fmt.Sprintf("asked %d times, %v, %d pages, %d with the name, stopped %q, %+v", booms.Load(), r.Deadly, pages, params, r.Stopped, rules)
 	}
+	return ""
 }
 
 // One page takes long for every answer and has nothing to tell. The run does

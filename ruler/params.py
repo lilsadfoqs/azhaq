@@ -355,6 +355,9 @@ def verify(url, facts, panel_file, out):
                 was[web.of_url(j["url"])] = (j["rule"], j.get("length") or 0, "?" in j["url"], j["url"].split("?")[0], j["status"])
     theirs = {k for x in p["tools"].values() for k in x}
     base = url.split("://")[0] + "://"
+    names = {k.split(" ", 2)[2] for k in theirs}
+    skip, sampled = web.some(mine - theirs, lambda k: k.split(" ", 2)[2] in names)
+    mine -= skip
     at = {k: real.get(k) or base + k.split(" ", 2)[1] for k in mine | theirs}
     ask = Asker(ask_rate())
     docs, wrote, told, page, status, home = [], set(), set(), {}, {}, web.of_url(url).partition("/")[0]
@@ -402,7 +405,7 @@ def verify(url, facts, panel_file, out):
     left = {k.split(" ")[1]: at[k] for k in theirs if res[k] and who[k] not in has and k.split(" ")[1] not in was}
     led = web.written(web.Asker(ask_rate()), set(left), [x[3] for x in was.values() if x[4] == 200][:300], left, {}, {r: x[:3] for r, x in was.items()}) if left else {}
     with open(out, "w") as f:
-        json.dump({"led": led, "names": {k: res[k] for k in mine}, "panel": {k: res[k] for k in theirs}, "is": who, "rule": rule, "how": {k: "declared" if res[k] == "declared" else (x or ["no answer"])[-1] for k, x in how.items()}, "status": {k: status.get(at[k], 0) for k in at}, "declared": len(told), "made_up_asked": len(fake), "made_up_confirmed": lies}, f)
+        json.dump({"sampled": sampled, "led": led, "names": {k: res[k] for k in mine}, "panel": {k: res[k] for k in theirs}, "is": who, "rule": rule, "how": {k: "declared" if res[k] == "declared" else (x or ["no answer"])[-1] for k, x in how.items()}, "status": {k: status.get(at[k], 0) for k in at}, "declared": len(told), "made_up_asked": len(fake), "made_up_confirmed": lies}, f)
 
 
 def count(verified, facts, panel_file, name):
@@ -432,7 +435,7 @@ def count(verified, facts, panel_file, name):
             k = key(j.get("method") or "GET", j["url"], n)
             if k in v["names"] and v["names"][k]:
                 first.setdefault(v["is"][k], j.get("at", 0))
-    print(json.dumps({"name": name, "when": web.when(first, ref), "died": alive.died(facts), "missing_pages": dict(lost), "led": v.get("led"), "wrong_how": dict(collections.Counter(v["rule"][k] + ": " + v["how"][k] for k, x in v["names"].items() if x is False).most_common(6)), "wrong_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["names"].items() if x is False}), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
+    print(json.dumps({"name": name, "sampled": v.get("sampled"), "when": web.when(first, ref), "died": alive.died(facts), "missing_pages": dict(lost), "led": v.get("led"), "wrong_how": dict(collections.Counter(v["rule"][k] + ": " + v["how"][k] for k, x in v["names"].items() if x is False).most_common(6)), "wrong_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["names"].items() if x is False}), "missing_on": len({v["is"][k].rsplit(" ", 1)[0] for k, x in v["panel"].items() if x and v["is"][k] in ref - mine}),
                       "memory_mb": run.get("memory_mb"), "names_unheard": run.get("names_unheard"), "listened": (run.get("rules") or {}).get("listen"), "listened_to": len(run.get("listened") or []), "others": len(ref), "has": len(ref & mine), "missing": len(ref - mine), "adds": len(mine - ref),
                       "wrong": wrong, "wrong_others": {t: sum(v["panel"][k] is False for k in x) for t, x in p["tools"].items()},
                       "silent": sum(x is None for x in list(v["names"].values()) + list(v["panel"].values())),
