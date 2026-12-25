@@ -197,6 +197,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if len(r.Fell) > 0 {
 		sum["asked_when_it_went_away"] = r.Fell
 	}
+	if len(r.Deadly) > 0 {
+		sum["takes_it_down"] = r.Deadly
+		fmt.Fprintln(stderr, "azhaq: the target goes away when this is asked:", strings.Join(r.Deadly, " "))
+	}
 	if r.Stopped != "" {
 		sum["stopped"] = r.Stopped
 		fmt.Fprintln(stderr, "stopped early:", r.Stopped)

@@ -1689,3 +1689,47 @@ func TestListenShort(t *testing.T) {
 	}
 	t.Logf("heard at %d pages with %d requests, %+v", len(at), asked.Load(), rules)
 }
+
+// One address takes the target down for a while. It is found out and not asked
+// again and again, and nothing else is lost, not even the name a page was asked
+// for at that moment.
+func TestWhatTakesItDown(t *testing.T) {
+	var until, booms atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		up := time.Now().UnixNano() >= until.Load() // the transport asks again by itself, of a server that is down
+		if up && q.URL.Path == "/boom" {
+			booms.Add(1)
+			until.Store(time.Now().Add(100 * time.Millisecond).UnixNano())
+		}
+		if !up || q.URL.Path == "/boom" {
+			panic(http.ErrAbortHandler)
+		}
+		time.Sleep(2 * time.Millisecond)
+		switch {
+		case q.URL.Path == "/":
+			for i := range 40 {
+				fmt.Fprintf(w, `<a href="/page%c%c">p</a>`, 'a'+i%26, 'a'+i/26)
+				if i == 20 {
+					fmt.Fprint(w, `<a href="/boom">b</a>`)
+				}
+			}
+		case strings.HasPrefix(q.URL.Path, "/page"):
+			fmt.Fprint(w, "the page ", q.URL.Path)
+			if q.URL.Query().Has("lang") {
+				fmt.Fprint(w, " in another tongue")
+			}
+		default:
+			http.NotFound(w, q)
+		}
+	}))
+	defer s.Close()
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	u, _ := url.Parse(s.URL + "/")
+	var b bytes.Buffer
+	r := &Run{Client: NewClient(16, 0, http.Header{}), Sink: NewSink(&b), Threads: 16, Pause: 20 * time.Millisecond, Names: append(madeUpNames(600), "lang"), In: func(x *url.URL) bool { return x.Host == u.Host }}
+	rules := r.Do(context.Background(), u)
+	pages, params := strings.Count(b.String(), `"kind":"route"`), strings.Count(b.String(), `"params":["lang"]`)
+	if booms.Load() > 3 || len(r.Deadly) != 1 || !strings.HasSuffix(r.Deadly[0], "/boom") || pages != 41 || params != 40 || r.Stopped != "" {
+		t.Errorf("asked %d times, %v, %d pages, %d with the name, stopped %q, %+v", booms.Load(), r.Deadly, pages, params, r.Stopped, rules)
+	}
+}

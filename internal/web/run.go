@@ -134,6 +134,8 @@ type ask struct {
 	rule  string
 	from  string
 	tries int      // times it was put back because the target was unwell
+	fell  int      // times the target went away while it was asked
+	alone bool     // no other that is suspected is asked with it
 	weak  bool     // words on a page that look like an address, from where it stands
 	h     *hearing // of a name that is asked by itself
 	took  float64  // to listen: the seconds the page took to answer
@@ -188,6 +190,7 @@ type Run struct {
 	Pause    time.Duration       // before a target that is unwell is asked again; 0: a second
 	Stopped  string              // why the run ended before its time
 	Fell     [][]string          // what was being asked each time the target went away
+	Deadly   []string            // what it went away at each time it was asked, the last time without another suspect
 	Keep     bool                // somebody's session: do not ask what ends it, or takes things away
 	Watch    time.Duration       // how often to see whether the session still holds
 	Left     []string            // what was not asked for that
@@ -210,6 +213,8 @@ type Run struct {
 	calls    int // ports that wait for the target to call
 	over     bool
 	sick     bool // it gives every name one refusal, or no answer
+	suspects []ask
+	trial    bool // one of them is being asked
 	beside   map[string]*sibling
 	numbers  map[string]string // where any number gets the same: the first one asked
 	kept     []string          // keys of beside, the oldest first
@@ -360,6 +365,11 @@ func (r *Run) work(ctx context.Context) {
 				r.cond.Wait()
 				continue
 			}
+			if len(r.suspects) > 0 && !r.trial {
+				a, r.suspects, r.trial = r.suspects[0], r.suspects[1:], true
+				a.alone, g = true, r.group("again", "")
+				break
+			}
 			if g = r.best(); g != nil {
 				a = r.take(g)
 				break
@@ -386,6 +396,9 @@ func (r *Run) work(ctx context.Context) {
 		took := time.Since(begin).Seconds()
 		r.mu.Lock()
 		r.busy--
+		if a.alone {
+			r.trial = false
+		}
 		t := r.rules[g.rule]
 		t.Sent, t.done, t.dry = t.Sent+int(sent.Load()), t.done+1, t.dry+1
 		t.Seconds, r.spent, r.sent = t.Seconds+took, r.spent+took, r.sent+int(sent.Load())
@@ -977,10 +990,22 @@ func (r *Run) unwell(ctx context.Context, q ask, sure bool) bool {
 	if q.tries++; well {
 		q.tries++ // it is this address that says nothing, or now this, now that
 	} else {
+		q.fell++
 		r.rest(ctx)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// What was asked twice when the target went away may be what does it. Such
+	// asks go one after another; one that does it again is not asked any more.
+	if q.alone && !well {
+		r.Deadly = append(r.Deadly, "GET "+q.u.String())
+		r.tally(q.rule).Left++
+		return true
+	}
+	if q.fell > 1 {
+		r.suspects = append(r.suspects, q)
+		return true
+	}
 	if q.tries < 4 {
 		g := r.group("again", "")
 		g.asks = append(g.asks, q)

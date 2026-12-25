@@ -96,6 +96,10 @@ func (r *Run) send(ctx context.Context, h *hearing, names []string, value func(s
 		body = q.Encode()
 	}
 	s.Answer = r.Client.Ask(ctx, h.method, &u, body)
+	if s.Status == 0 && ctx.Err() == nil && !r.well(ctx) {
+		r.rest(ctx) // it went away: nothing was heard, which is not that it does not listen
+		s.Answer = r.Client.Ask(ctx, h.method, &u, body)
+	}
 	s.sum = s.Answer.sum
 	if at := bytes.IndexByte(s.Body, '='); len(names) > 0 && at >= 0 {
 		var is []string
