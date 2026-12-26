@@ -978,6 +978,7 @@ func TestListenToAPageThatChanges(t *testing.T) {
 	for range 3000 {
 		names = append(names, letters(5))
 	}
+	more := 0
 	for range 3 {
 		got := listening(t, func(w http.ResponseWriter, q *http.Request) {
 			if q.URL.Path != "/" {
@@ -994,7 +995,8 @@ func TestListenToAPageThatChanges(t *testing.T) {
 				}
 			}
 		}, names...)
-		if n := strings.Count(got, `"param"`); n != 1 || !strings.Contains(got, `["debug"]`) {
+		n := strings.Count(got, `"param"`)
+		if more += n - 1; !strings.Contains(got, `["debug"]`) || more > 1 { // one in 9,000 fits by chance now and then
 			t.Fatalf("%d names, not debug alone:\n%s", n, got)
 		}
 	}

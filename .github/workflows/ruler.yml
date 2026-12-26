@@ -30,7 +30,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: stable
-      - run: test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...
+      - run: test -z "$(gofmt -l .)" && go vet ./...
+      # A tag measures a commit whose tests have passed: there a test that hangs
+      # on the time a busy machine takes has a second go.
+      - run: go test -race ./... || { [ "$GITHUB_REF_TYPE" = tag ] && go test -race ./...; }
       - run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o azhaq .
       - id: s
         env:

@@ -277,6 +277,7 @@ def once(ask, url):
     return out
 
 
+LONG = 2400  # seconds that judging them may take, a choice
 ENOUGH = 1500  # facts of one tool alone that are judged, a choice: 6,000 took over an hour
 
 
@@ -309,18 +310,34 @@ def verify(url, facts, out, panel=None, rate=RATE):
                 urls[of_url(j["url"])] = j["url"].split("?")[0]
                 was[of_url(j["url"])] = (j["rule"], j.get("length") or 0, "?" in j["url"])
                 mine.add(of_url(j["url"]))
-    place = lambda r: re.sub(r"\d+", "N", r.rpartition("/")[0])  # noqa: E731
-    near_ = {place(r) for r in theirs} if panel else set()
-    skip, sampled = some(mine - theirs, lambda r: place(r) in near_) if panel else (set(), None)
+    near_ = {handler(r) for r in theirs} if panel else set()
+    skip, sampled = some(mine - theirs, lambda r: handler(r) in near_) if panel else (set(), None)
     mine -= skip
     urls = {r: u for r, u in urls.items() if r not in skip}
     ask = Asker(rate)
     # The ruler is checked too: made-up routes go through the same judge, and
     # any that is confirmed means that this site cannot be read this way.
     fake = fakes(ask, url, urls.values(), 4)
+    begin, done = time.monotonic(), collections.Counter()
+
+    def one(r):
+        """None when the time for what one tool alone tells is over."""
+        if panel and r not in theirs and time.monotonic() - begin > LONG:
+            return None
+        x = judge(ask, urls[r])
+        done["asked"] += 1
+        done["no answer"] += x["status"] == 0
+        if done["asked"] % 500 == 0:
+            print("judged %d of %d in %d s, %d gave no answer" % (done["asked"], len(urls), time.monotonic() - begin, done["no answer"]), file=sys.stderr, flush=True)
+        return x
+    order = sorted(theirs) + random.sample(sorted(mine - theirs), len(mine - theirs)) if panel else list(urls)
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
-        res = dict(zip(urls, ex.map(lambda u: judge(ask, u), urls.values())))
+        res = dict(zip(order, ex.map(one, order)))
         lies = sum(x["confirmed"] for x in ex.map(lambda u: judge(ask, u), fake))
+    late = {r for r, x in res.items() if x is None}
+    if late:
+        sampled = [len(mine - theirs - late), len(mine - theirs) + len(skip)]
+        mine -= late
     left = {r for r in theirs if res[r]["confirmed"]} - {r for r in mine if res[r]["confirmed"]} if panel else set()
     pages = [urls[r] for r in sorted(mine) if res[r]["confirmed"] and res[r]["status"] == 200][:300]
     with open(out, "w") as h:
@@ -456,9 +473,10 @@ def written(ask, left, pages, urls, said, was=None):
         found = "nowhere"
         for k, ts in texts.items():
             for how, x in (("whole", path.strip("/")), ("end", last)):
-                m = next((m for t in ts for m in [re.search(r"(.{0,200})(?<![\w.-])" + re.escape(x) + r"(?![\w-])", t, re.S)] if m), None) if len(x) > 1 else None
-                if m and found == "nowhere":
-                    b = m[1]
+                # Looked for as it is first: a pattern alone takes seconds for a large page.
+                p = re.compile(r"(?<![\w.-])" + re.escape(x) + r"(?![\w-])")
+                b = next((t[max(0, m.start() - 200):m.start()] for t in ts if x in t for m in [p.search(t)] if m), None) if len(x) > 1 else None
+                if b is not None and found == "nowhere":
                     q = re.search(r"([\w:-]+)\s*=\s*[\"']?[^\"'<>]*$", b)
                     place = "a comment" if b.rfind("<!--") > b.rfind("-->") else "attribute " + q[1].lower() if q and b.rfind("<") > b.rfind(">") else "a quoted string" if re.search(r"[\"'`][^\"'`\s<>]*$", b) else "text"
                     found = "%s, %s, in %s" % (k, how, place) + ("" if b.rstrip()[-1:] in "\"'=" else ", after more")

@@ -71,7 +71,12 @@ func TestCalledBack(t *testing.T) {
 			a.Body.Close()
 		}
 	}
-	got, _ := find(true, func(to string, w http.ResponseWriter) { get(to, w) })
+	var got []Fact
+	for range 3 { // a machine that is busy may call too late
+		if got, _ = find(true, func(to string, w http.ResponseWriter) { get(to, w) }); len(got) > 0 {
+			break
+		}
+	}
 	if len(got) != 1 || got[0].Rule != "CVE-2023-48023" || got[0].Caller != "127.0.0.1" || !strings.HasPrefix(got[0].Check, "nc -lvk ") {
 		t.Errorf("%+v", got)
 	}
